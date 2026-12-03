@@ -1,0 +1,1 @@
+import { AccountShell } from '@/app/(areadoaluno)/(portal)/_components/account/AccountShell'; import { OrdersList } from '@/app/(areadoaluno)/(portal)/_components/account/AccountLists'; export default function Page() { return <AccountShell title="Meus pedidos"><OrdersList /></AccountShell>; }

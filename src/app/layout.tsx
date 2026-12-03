@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { sans, display, label, script } from './fonts';
-import { Providers } from '@/components/providers/Providers';
+import { Providers } from '@/app/_shared/components/providers/Providers';
 
 export const metadata: Metadata = {
   title: 'Coração Gaúcho | Tradição, Loja e Aulas de Dança Gaúcha',

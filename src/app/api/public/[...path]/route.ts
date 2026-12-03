@@ -1,6 +1,7 @@
 import { unstable_cache } from 'next/cache';
+import { localDataMode } from '@/app/_shared/services/local/mode';
 import { NextResponse, type NextRequest } from 'next/server';
-import { BACKEND_URL, CATALOG_REVALIDATE_SECONDS, backendHeaders, catalogTags } from '@/services/server/backend';
+import { BACKEND_URL, CATALOG_REVALIDATE_SECONDS, backendHeaders, catalogTags } from '@/app/_shared/services/server/backend';
 
 // Lado de leitura (CQRS): o catálogo público é servido por este cache em vez de cada visitante
 // bater no backend. Rota mais específica que o BFF (src/app/api/[...path]), por isso tem prioridade.
@@ -27,6 +28,7 @@ async function fetchBackend(path: string): Promise<Cached> {
 }
 
 export async function GET(request: NextRequest, { params }: { params: { path: string[] } }) {
+  if (localDataMode) return NextResponse.json({ message: 'API externa desativada no modo local.' }, { status: 404 });
   const path = `${params.path.map(encodeURIComponent).join('/')}${request.nextUrl.search}`;
   try {
     const cached = await unstable_cache(() => fromBackend(path), ['public-api-v1', path], { revalidate: CATALOG_REVALIDATE_SECONDS, tags: catalogTags(params.path[0]) })();

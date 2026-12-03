@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { BACKEND_URL, backendHeaders } from '@/services/server/backend';
+import { localDataMode } from '@/app/_shared/services/local/mode';
+import { BACKEND_URL, backendHeaders } from '@/app/_shared/services/server/backend';
 
 // BFF: o navegador só conversa com o próprio site; este handler, no servidor, repassa ao backend
 // apenas as rotas que o site realmente usa. Qualquer outra rota do backend (admin, internas,
@@ -38,6 +39,7 @@ const MAX_BODY_BYTES = 64 * 1024;
 const json = (status: number, message: string) => NextResponse.json({ message }, { status, headers: { 'Cache-Control': 'no-store' } });
 
 async function proxy(request: NextRequest, { params }: { params: { path: string[] } }) {
+  if (localDataMode) return NextResponse.json({ message: 'API externa desativada no modo local.' }, { status: 404 });
   const path = params.path.map(encodeURIComponent).join('/');
   const rule = ALLOWED.find(([pattern]) => pattern.test(path));
   if (!rule) return json(404, 'Rota não encontrada.');

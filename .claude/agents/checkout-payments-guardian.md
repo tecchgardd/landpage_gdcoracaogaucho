@@ -2,10 +2,10 @@
 name: checkout-payments-guardian
 description: >
   Use PROATIVAMENTE sempre que uma alteração tocar o fluxo de carrinho, checkout
-  ou pagamento deste projeto (coracao-gaucho-next): src/app/checkout/**,
-  src/app/pagamento/**, src/app/carrinho/**, src/components/checkout/**,
-  src/components/providers/CartProvider.tsx, src/services/account/meService.ts,
-  src/services/checkout/**. Também use depois de qualquer refactor/reorganização
+  ou pagamento deste projeto (coracao-gaucho-next). Veja checkout/, pagamento/,
+  carrinho/, _components/checkout/ e _services/ em src/app/(loja)/(vendas)/,
+  src/app/_shared/components/providers/CartProvider.tsx e
+  src/app/_shared/services/account/meService.ts. Também use depois de qualquer refactor/reorganização
   de arquivos que toque esses caminhos, para confirmar que nenhum invariante do
   fluxo de pagamento foi quebrado.
 tools: Read, Grep, Glob, Bash
@@ -39,7 +39,7 @@ Invariantes que NUNCA podem ser violados silenciosamente:
 4. **Ingressos/acesso só são liberados quando `paymentStatus === 'PAGO'`.**
    Nenhum outro status (`PROCESSANDO`, `CONTESTADO`, etc.) deve destravar
    conteúdo pago.
-5. **A tela de cancelado (`src/app/checkout/cancelado/page.tsx`) nunca chama uma
+5. **A tela de cancelado (`src/app/(loja)/(vendas)/checkout/cancelado/page.tsx`) nunca chama uma
    rota que cancele ou altere o pedido no backend.** Ela é só informativa +
    retry. Cancelamento do servidor não existe nesse fluxo hoje — se alguém
    adicionar isso, confirme que é intencional e documentado.

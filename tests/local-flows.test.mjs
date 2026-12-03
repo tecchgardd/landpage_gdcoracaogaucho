@@ -1,0 +1,175 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import ts from 'typescript';
+
+// Carrega as mesmas regras TypeScript utilizadas pelo frontend, sem um segundo runner.
+const require = createRequire(import.meta.url);
+const original = require.extensions['.ts'];
+require.extensions['.ts'] = (module, filename) => {
+  const { outputText } = ts.transpileModule(readFileSync(filename, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  });
+  module._compile(outputText, filename);
+};
+process.env.NEXT_PUBLIC_DATA_MODE = 'local';
+const { enterDemo, normalizeParticipant, register, signIn, signOutLocal, uid } = require('../src/app/_shared/services/local/accounts.ts');
+const { createEnrollmentOrder, createCartOrder, selectPayment, settleOrder } = require('../src/app/_shared/services/local/commerce.ts');
+const { localKey, readLocal } = require('../src/app/_shared/services/local/storage.ts');
+const { signInStaff, signOutStaff, staffDemoEmails, staffDemoPassword } = require('../src/app/_shared/services/local/staffSession.ts');
+const { changeLesson, checkIn, claimEnrollment, issueClaim, ownEnrollment, registerAttendance, requestQuota, requireStaff, signTerm, updateQuotaRequest } = require('../src/app/_shared/services/local/workflow.ts');
+const { localRequest } = require('../src/app/_shared/services/local/transport.ts');
+if (original) require.extensions['.ts'] = original;
+else delete require.extensions['.ts'];
+
+const values = new Map();
+globalThis.window = new EventTarget();
+globalThis.localStorage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+let lock = Promise.resolve();
+Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { locks: {
+  request(_name, commit) {
+    const next = lock.then(commit);
+    lock = next.catch(() => {});
+    return next;
+  }
+} } });
+
+const setStaff = role => signInStaff(staffDemoEmails[role], staffDemoPassword);
+
+test('login da equipe valida credenciais, restringe o perfil e expira sessões antigas', async () => {
+  values.clear();
+  await enterDemo();
+  const legacy = readLocal();
+  localStorage.setItem(localKey, JSON.stringify({ ...legacy, staff: 'admin' }));
+  assert.equal(readLocal().staff, null);
+
+  await assert.rejects(signInStaff(staffDemoEmails.admin, 'senha incorreta'), /senha incorretos/);
+  assert.equal(readLocal().staff, null);
+  assert.equal(await signInStaff(' FINANCEIRO@CORACAOGAUCHO.TEST ', staffDemoPassword), 'financeiro');
+  const signedIn = readLocal();
+  assert.equal(requireStaff(signedIn, 'financeiro'), 'financeiro');
+  assert.throws(() => requireStaff(signedIn, 'frequencia'), /Seu perfil não tem acesso/);
+  assert(!localStorage.getItem(localKey).includes(staffDemoPassword));
+
+  localStorage.setItem(localKey, JSON.stringify({ ...signedIn, staff: { ...signedIn.staff, expiresAt: Date.now() - 1 } }));
+  assert.equal(readLocal().staff, null);
+  await setStaff('professor');
+  await signOutStaff();
+  assert.equal(readLocal().staff, null);
+  assert.equal(readLocal().session, legacy.session);
+});
+
+test('admin/admin abre o painel e a conta de demonstração por qualquer tela de login', async () => {
+  values.clear();
+  await assert.rejects(signInStaff('admin', 'senha incorreta'), /senha incorretos/);
+  assert.equal(readLocal().staff, null);
+  assert.equal(readLocal().session, null);
+
+  assert.equal(await signInStaff('admin', 'admin'), 'admin');
+  assert.equal(requireStaff(readLocal(), 'auditoria'), 'admin');
+  const studentSession = await localRequest('GET', '/api/auth/get-session');
+  assert.equal(studentSession.user.id, 'aluno-demonstracao');
+  assert.equal((await localRequest('GET', '/api/me/profile')).complete, true);
+
+  await signOutStaff();
+  await signOutLocal();
+  const portalSession = await localRequest('POST', '/api/auth/sign-in/email', { email: 'admin', password: 'admin' });
+  assert.equal(portalSession.user.id, studentSession.user.id);
+  assert.equal(requireStaff(readLocal(), 'financeiro'), 'admin');
+});
+
+test('pedido com duas pessoas emite duas matrículas únicas e protege vínculo, presença e baixa parcial', async () => {
+  values.clear();
+  await enterDemo();
+  const person = normalizeParticipant(readLocal().accounts[0].profile);
+  const guest = { ...person, name: 'Pessoa Convidada', cpf: '11144477735', email: 'convidado@example.test' };
+  const request = uid();
+  const order = await createEnrollmentOrder(201, [person, guest], 30, request);
+  assert.equal(await createEnrollmentOrder(201, [person, guest], 30, request), order);
+  assert.equal(readLocal().enrollments.length, 0);
+  await assert.rejects(createEnrollmentOrder(201, [guest], 30, uid()), /inscrição ou reserva/);
+  await selectPayment(order, 'PIX', {});
+  await assert.rejects(settleOrder(order, 'PAGO', 'Evento de teste'), /não tem acesso/);
+  await setStaff('financeiro');
+  await settleOrder(order, 'PAGO', 'Evento de teste');
+  await settleOrder(order, 'PAGO', 'Evento de teste repetido');
+  const [mine, other] = readLocal().enrollments;
+  assert.equal(readLocal().enrollments.length, 2);
+  assert.notEqual(mine.qr, other.qr);
+  assert.equal(ownEnrollment(readLocal(), mine.id).id, mine.id);
+  assert.throws(() => ownEnrollment(readLocal(), other.id), /não encontrada/);
+  await assert.rejects(signTerm(mine.id, 1), /primeira aula/);
+
+  await setStaff('professor');
+  const group = readLocal().groups[0];
+  await changeLesson(group.id, group.lessons[0].id, 'abrir');
+  await assert.rejects(registerAttendance(202, group.lessons[0].id, mine.qr, 'PRESENTE'), /desta turma/);
+  assert.equal(await registerAttendance(group.id, group.lessons[0].id, mine.qr, 'PRESENTE'), true);
+  assert.equal(await registerAttendance(group.id, group.lessons[0].id, mine.qr, 'PRESENTE'), false);
+  await changeLesson(group.id, group.lessons[0].id, 'encerrar');
+  await signTerm(mine.id, 1);
+  assert.equal(readLocal().tickets.length, 0);
+  for (const lesson of group.lessons.slice(1, 4)) {
+    await changeLesson(group.id, lesson.id, 'abrir');
+    await changeLesson(group.id, lesson.id, 'encerrar');
+  }
+  await signTerm(mine.id, 1);
+  const tickets = readLocal().tickets;
+  assert.equal(tickets.length, group.rules.quotaSize);
+  const codes = tickets.slice(0, 2).map(ticket => ticket.code);
+  const outcomes = await Promise.allSettled([requestQuota(mine.id, codes), requestQuota(mine.id, codes)]);
+  assert.equal(outcomes.filter(outcome => outcome.status === 'fulfilled').length, 1);
+  const quotaRequest = readLocal().quotaRequests[0];
+  await setStaff('financeiro');
+  await updateQuotaRequest(quotaRequest.id, 'LINK_ENVIADO');
+  await updateQuotaRequest(quotaRequest.id, 'PAGA', 'Confirmação fictícia');
+  assert.equal(readLocal().tickets.filter(ticket => ticket.finance === 'PAGO').length, 2);
+  assert.equal(readLocal().notices.filter(notice => notice.key === `faltas:${mine.id}:3`).length, 1);
+});
+
+test('venda avulsa emite por unidade, check-in é único e estorno invalida os ingressos restantes', async () => {
+  values.clear();
+  await enterDemo();
+  const order = await createCartOrder([{ eventId: 100, quantity: 2 }], uid());
+  await selectPayment(order.id, 'CARTAO', { '100': ['Convidado A', 'Convidado B'] });
+  const waiting = await localRequest('GET', '/api/me/tickets');
+  assert.equal(waiting.data.length, 0);
+  await setStaff('financeiro');
+  await settleOrder(order.id, 'PAGO', 'Simulação');
+  const [first, second] = readLocal().tickets;
+  assert.notEqual(first.code, second.code);
+  assert.equal(first.holder, 'Convidado A');
+  await setStaff('evento');
+  await checkIn(100, first.code);
+  await assert.rejects(checkIn(100, first.code), /já foi utilizado/);
+  await setStaff('financeiro');
+  await settleOrder(order.id, 'ESTORNADO', 'Simulação de estorno');
+  await setStaff('evento');
+  await assert.rejects(checkIn(100, second.code), /inválido/);
+  assert.equal(readLocal().tickets[0].access, 'UTILIZADO');
+});
+
+test('matrícula de terceiro exige convite do suporte com CPF correspondente e de uso único', async () => {
+  values.clear();
+  await enterDemo();
+  const payer = normalizeParticipant(readLocal().accounts[0].profile);
+  const guest = { ...payer, name: 'Pessoa Convidada', cpf: '11144477735', email: 'convidado@example.test' };
+  const order = await createEnrollmentOrder(201, [guest], 30, uid());
+  await selectPayment(order, 'PIX', {});
+  await setStaff('financeiro');
+  await settleOrder(order, 'PAGO', 'Confirmação fictícia');
+  const [enrollment] = readLocal().enrollments;
+  await assert.rejects(issueClaim(enrollment.id), /não tem acesso/);
+  await setStaff('suporte');
+  const code = await issueClaim(enrollment.id);
+  await assert.rejects(claimEnrollment(code), /incompatível/);
+  await register({ ...guest, password: 'segredo-ficticio' });
+  await assert.rejects(register({ ...guest, email: 'outro@example.test', password: 'segredo-ficticio' }), /Já existe/);
+  await signOutLocal();
+  const session = await signIn('111.444.777-35', 'segredo-ficticio');
+  assert(!JSON.stringify(readLocal()).includes('segredo-ficticio'));
+  assert.equal(await claimEnrollment(code), enrollment.id);
+  assert.equal(ownEnrollment(readLocal(), enrollment.id).accountId, session.user.id);
+  await assert.rejects(claimEnrollment(code), /inválido/);
+});

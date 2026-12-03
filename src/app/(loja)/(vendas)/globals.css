@@ -1,0 +1,6 @@
+@screen md {
+  .store-featured-course {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+  }
+}

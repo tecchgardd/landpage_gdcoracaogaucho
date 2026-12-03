@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { localDataMode } from '@/app/_shared/services/local/mode';
 import { revalidateTag } from 'next/cache';
 import { NextResponse, type NextRequest } from 'next/server';
 
@@ -8,6 +9,7 @@ const ALLOWED = /^catalog(:[a-z-]+)?$/;
 const sameSecret = (received: string, expected: string) => received.length === expected.length && timingSafeEqual(Buffer.from(received), Buffer.from(expected));
 
 export async function POST(request: NextRequest) {
+  if (localDataMode) return NextResponse.json({ message: 'API externa desativada no modo local.' }, { status: 404 });
   const secret = process.env.REVALIDATE_SECRET;
   if (!secret || !sameSecret(request.headers.get('x-revalidate-secret') ?? '', secret)) return NextResponse.json({ message: 'Não autorizado.' }, { status: 401 });
   const body = await request.json().catch(() => ({})) as { tags?: unknown };

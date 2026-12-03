@@ -1,6 +1,6 @@
 # Arquitetura — Coração Gaúcho (site + loja + área do aluno)
 
-Status: **rascunho v2 (31/10/2026)**. O frontend consome só a API real (o modo local com `localStorage` foi removido). O que o backend precisa entregar, inclusive escala, cache, cookies e LGPD, está em **`docs/CONTRATO_BACKEND.md`**.
+O frontend oferece uma [demonstração dos fluxos funcionais](FLUXOS_LOCAIS.md) no navegador. Com `NEXT_PUBLIC_DATA_MODE=api`, as rotas existentes consomem o backend conforme [o contrato da API](CONTRATO_BACKEND.md).
 
 ## 1. Os três sistemas
 
@@ -13,8 +13,10 @@ Status: **rascunho v2 (31/10/2026)**. O frontend consome só a API real (o modo 
 O site do cliente tem três "portas", todas com **um único login** (better-auth, cookie first-party; o navegador só chama `/api/*` do próprio site e o servidor do Next faz cache de leitura + BFF para o backend):
 
 1. **Site institucional** — `/`, `/sobre`, `/curso`, `/blog`. Conta a história e converte para as outras duas portas.
-2. **Loja** — `/loja` (vitrine com categorias: bailes e eventos, cursos presenciais, cursos online, produtos), `/loja/eventos/[slug]`, `/loja/produtos/[slug]`, `/loja/cursos/[slug]`, `/carrinho`, `/checkout`. Substitui a antiga `/bilheteria` (redirect 301 em `next.config.mjs`).
+2. **Loja** — `/loja` (vitrine com categorias de bailes e eventos, cursos presenciais, cursos online e produtos), `/loja/eventos/[slug]`, `/loja/produtos/[slug]`, `/loja/cursos/[slug]`, `/carrinho` e `/checkout`. O redirecionamento permanente de `/bilheteria` está em `next.config.mjs`.
 3. **Área do aluno** — `/minha-conta/**` (pedidos, ingressos, turmas, **meus cursos**, **dispositivos**, dados) e a sala de aula `/aulas/[curso]`.
+
+No App Router, `src/app/(landinpage)/(site)`, `src/app/(loja)/(vendas)` e `src/app/(areadoaluno)/(portal)` reúnem as rotas, layouts, estilos e componentes de cada área. Os segmentos entre parênteses organizam os arquivos sem entrar nas URLs. O segmento `admin` fica dentro de [`(admin)`](../src/app/(admin)/README.md) e forma o prefixo `/admin`. As dependências comuns ficam em `src/app/_shared`.
 
 ### Decisão: um painel só para o cliente
 Optamos por **uma única área logada** (`/minha-conta`) com a sala de aula como tela imersiva separada (`/aulas/[curso]`), em vez de um portal de cursos à parte. Motivos: um login, um carrinho e um histórico de pedidos para tudo; o cliente que compra ingresso já vê o curso online como próximo passo; e o limite de aparelhos só precisa existir na sala de aula. Se no futuro o curso virar produto independente (outros grupos vendendo), a sala de aula pode ser extraída para um subdomínio sem mudar o backend.
@@ -67,9 +69,9 @@ O cliente quer usar o **Asaas**, que cobra (Pix, boleto, cartão) e emite **nota
 - O perfil completo (CPF + endereço) já é obrigatório antes do checkout, o que atende os dados exigidos para a nota.
 - `PaymentProvider` ganha `ASAAS`; as colunas `stripe*` ficam como histórico.
 
-## 3. Modo local (removido)
+## 3. Modo local
 
-O modo `NEXT_PUBLIC_USE_MOCKS` (catálogo simulado, `localDb` em `localStorage`, admin de teste) foi **removido** em 31/10/2026: o site depende do backend real. Observação: em 31/10/2026 o deploy `backend-coracaogaucho.vercel.app` está atrás da **Vercel Authentication** (toda chamada volta 302/401); é preciso desligar a proteção do deploy de produção ou usar um domínio próprio para o site funcionar com dados reais.
+O modo local usa dados fictícios e grava os fluxos na chave `cg-fluxos-funcionais-v1` do `localStorage`. Ele compartilha o estado entre abas na mesma origem. As chamadas usadas pela loja e pela conta passam por um adaptador que entrega as respostas no navegador. O painel administrativo e os novos fluxos presenciais usam as mesmas regras em `src/app/_shared/services/local/`.
 
 ## 4. Próximas fases sugeridas
 1. **Backend — catálogo**: Produto/Variante e CursoOnline/Módulo/Aula + rotas públicas. Painel admin: telas de cadastro.
