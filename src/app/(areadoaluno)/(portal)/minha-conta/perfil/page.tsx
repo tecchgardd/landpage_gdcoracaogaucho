@@ -1,0 +1,1 @@
+import { AccountShell } from '@/app/(areadoaluno)/(portal)/_components/account/AccountShell'; import { ProfileForm } from '@/app/(areadoaluno)/(portal)/_components/account/ProfileForm'; export default function Page() { return <AccountShell title="Meus dados"><ProfileForm /></AccountShell>; }
