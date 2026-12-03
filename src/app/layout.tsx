@@ -5,7 +5,9 @@ import { Providers } from '@/app/_shared/components/providers/Providers';
 import { homeTitle, isPreview, pageSocial, siteDescription, siteName, siteOrigin } from '@/app/_shared/services/server/siteMetadata';
 import { maintenanceEnabled } from '@/app/_shared/utils/maintenance';
 
-const googleVerification = process.env.GOOGLE_SITE_VERIFICATION?.trim();
+// Token público fornecido pelo Search Console. O arquivo HTML continua disponível
+// em /google0e28cb727b889316.html; a meta tag oferece um segundo método de validação.
+const googleVerification = process.env.GOOGLE_SITE_VERIFICATION?.trim() || 'google0e28cb727b889316.html';
 
 export const metadata: Metadata = {
   ...pageSocial(homeTitle, siteDescription),

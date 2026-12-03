@@ -25,6 +25,9 @@ function areaForRequest(request: NextRequest, segment: string): MaintenanceArea 
 
 export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  // Nunca redirecionar o arquivo do Search Console: o Google precisa receber o
+  // conteúdo cru da verificação, sem login, manutenção ou canonicalização.
+  if (pathname === '/google0e28cb727b889316.html') return NextResponse.next();
   const segment = pathname.split('/')[1];
   const area = areaForRequest(request, segment);
   if (area && maintenanceEnabled(area)) {
