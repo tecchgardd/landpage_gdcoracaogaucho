@@ -2,16 +2,20 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { Header } from '@/app/_shared/components/layout/Header';
 import { Feedback, Field, Panel, primary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
-import { requestRecovery, resetPassword } from '@/app/_shared/services/local/accounts';
+import { requestRecovery, resetPassword, returnPath } from '@/app/_shared/services/local/accounts';
 import { localDataMode, LocalError } from '@/app/_shared/services/local/mode';
 
 export default function RecoveryPage() {
+  const params = useSearchParams();
+  const destination = params.get('returnTo');
+  const loginHref = destination ? { pathname: '/login', query: { returnTo: returnPath(destination) } } : '/login';
   const [sent, setSent] = useState(false);
   const action = useLocalAction();
   return <main className="min-h-screen bg-gaucho-paper"><Header /><div className="mx-auto max-w-lg space-y-5 px-5 pb-20 pt-36">
-    <Link href="/login" className="font-bold text-gaucho-green">Voltar ao login</Link>
+    <Link href={loginHref} className="font-bold text-gaucho-green">Voltar ao login</Link>
     <h1 className="font-display text-4xl font-black">Recuperar senha</h1>
     {!localDataMode ? <p>A recuperação depende da integração com o serviço de autenticação.</p> : !sent ?
       <Panel title="Solicitar código"><form className="grid gap-4" onSubmit={event => {

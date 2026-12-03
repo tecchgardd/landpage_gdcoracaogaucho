@@ -8,6 +8,7 @@ import { PromotionalCtaProvider } from '../promotional-cta/PromotionalCtaProvide
 import { YoutubePlaylistPlayer } from '../layout/YoutubePlaylistPlayer';
 import { SiteModalsProvider } from '../site/SiteModals';
 import { WhatsAppButton } from '../site/WhatsAppButton';
+import { MAINTENANCE_PATH } from '@/app/_shared/utils/maintenance';
 
 function FloatingTools() {
   const pathname = usePathname() ?? '/';
@@ -55,6 +56,9 @@ function FloatingTools() {
 }
 
 export function Providers({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  if (pathname === MAINTENANCE_PATH) return <>{children}</>;
+
   return <ConsentProvider><AuthProvider><CartProvider><SiteModalsProvider><PromotionalCtaProvider>
     {children}<FloatingTools />
   </PromotionalCtaProvider></SiteModalsProvider></CartProvider></AuthProvider></ConsentProvider>;

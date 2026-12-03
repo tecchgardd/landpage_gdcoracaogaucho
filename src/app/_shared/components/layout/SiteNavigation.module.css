@@ -35,7 +35,7 @@
 
 .header[data-light='true'] .bar { min-height: 76px; }
 
-.start, .end, .brand, .trigger, .store, .headerBooking, .socials {
+.start, .end, .brand, .trigger, .headerShortcuts, .headerShortcut, .socials {
   display: flex;
   align-items: center;
 }
@@ -43,7 +43,7 @@
 .start { justify-self: start; }
 .end { justify-self: end; gap: clamp(.55rem, 1.5vw, 1.6rem); }
 
-.trigger, .store, .headerBooking, .position {
+.trigger, .headerShortcut, .position {
   min-height: 44px;
   font: 700 .875rem/1 var(--font-label), sans-serif;
   letter-spacing: .13em;
@@ -51,12 +51,12 @@
   white-space: nowrap;
 }
 
-.trigger, .store, .headerBooking, .socials a {
+.trigger, .headerShortcut, .socials a {
   transition: color 150ms ease, transform 150ms var(--nav-ease);
 }
 
-.trigger:active, .store:active, .headerBooking:active { transform: scale(.97); }
-.trigger:hover, .store:hover, .headerBooking:hover, .socials a:hover { color: var(--nav-accent); }
+.trigger:active, .headerShortcut:active { transform: scale(.97); }
+.trigger:hover, .socials a:hover { color: var(--nav-accent); }
 
 .trigger { gap: .65rem; }
 .menuGlyph { display: grid; gap: 4px; width: 24px; }
@@ -79,13 +79,33 @@
 
 .seal img { width: 88%; height: 88%; border-radius: inherit; object-fit: contain; mix-blend-mode: multiply; }
 .wordmark { display: none; }
-.store { gap: .4rem; }
-.store svg { width: .66rem; }
-.headerBooking, .headerSocials { display: none; }
+.headerShortcuts { gap: .4rem; }
+.headerShortcut {
+  justify-content: center;
+  gap: .5rem;
+  min-width: 44px;
+  padding-inline: .45rem;
+  border: 1px solid var(--nav-line);
+  border-radius: .375rem;
+  font-size: .78rem;
+  letter-spacing: .07em;
+}
+
+.headerShortcut:hover { border-color: currentColor; }
+.headerShortcut[data-primary] { background: #f6c545; border-color: transparent; color: #10251b; }
+.headerShortcut[data-primary]:hover { background: #ffe091; }
+.header[data-light='true'] .headerShortcut[data-primary] { background: #194731; color: #fdfaf3; }
+.header[data-light='true'] .headerShortcut[data-primary]:hover { background: #245c41; }
+.headerShortcut svg, .fullStudentLabel, .headerSocials { display: none; }
 
 .header :is(a, button):focus-visible {
   outline: 2px solid var(--nav-accent);
   outline-offset: 3px;
+}
+
+@media (min-width: 390px) {
+  .shortStudentLabel { display: none; }
+  .fullStudentLabel { display: inline; }
 }
 
 @media (min-width: 640px) {
@@ -97,6 +117,12 @@
     text-transform: uppercase;
   }
   .wordmark strong { font: 800 1.2rem/1 var(--font-display), serif; }
+}
+
+@media (min-width: 760px) {
+  .headerShortcuts { gap: .65rem; }
+  .headerShortcut { padding-inline: .9rem; font-size: .875rem; }
+  .headerShortcut svg { display: block; width: .9rem; }
 }
 
 @media (min-width: 900px) {
@@ -114,16 +140,6 @@
     font-size: .75rem;
   }
   .position::before { width: 5px; height: 5px; border-radius: 50%; background: var(--nav-accent); content: ''; }
-  .headerBooking { display: flex; gap: .55rem; }
-  .headerBooking svg {
-    box-sizing: content-box;
-    width: .8rem;
-    height: .8rem;
-    padding: .5rem;
-    border: 1px solid var(--nav-line);
-    border-radius: 50%;
-    color: var(--nav-accent);
-  }
 }
 
 @media (min-width: 1160px) {
@@ -216,12 +232,10 @@ html:has(.drawer[open]) { overflow: hidden; }
 .sectionLink:hover, .sectionLink[aria-current] { color: var(--nav-accent); }
 
 .shortcuts { display: flex; flex-wrap: wrap; gap: .5rem 1.35rem; margin-block: 1rem 1.8rem; }
-.shortcuts a, .drawerBooking { display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; font-weight: 700; }
+.shortcuts a { display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; font-weight: 700; }
 .shortcuts a svg { color: var(--nav-accent); }
 .shortcuts a:hover { color: var(--nav-accent); }
-.drawerFooter { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem 1rem; margin-top: auto; }
-.drawerBooking { padding: .45rem .8rem; border: 1px solid var(--nav-accent); border-radius: .3rem; color: var(--nav-accent); font-size: .875rem; }
-.drawerBooking:hover { background: var(--nav-accent); color: #10251b; }
+.drawerFooter { margin-top: auto; padding-top: .65rem; border-top: 1px solid var(--nav-line); }
 
 @media (prefers-reduced-motion: reduce) {
   .header *, .header { animation: none !important; transition: none !important; }

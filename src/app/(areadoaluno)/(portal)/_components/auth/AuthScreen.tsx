@@ -52,7 +52,7 @@ function LoginForm({ returnTo, onSwitch }: { returnTo: string; onSwitch: () => v
           catch (caught) { setError(message(caught, 'Não foi possível abrir a demonstração.')); }
           finally { setLoading(false); }
         }}>Usar conta de demonstração</button>
-        <Link href="/recuperar-senha">Recuperar senha</Link>
+        <Link href={{ pathname: '/recuperar-senha', query: { returnTo } }}>Recuperar senha</Link>
       </div>}
       <MobileSwitch text="Ainda não possui conta?" label="Criar conta" onClick={onSwitch} />
     </form>

@@ -23,6 +23,19 @@ Optamos por **uma única área logada** (`/minha-conta`) com a sala de aula como
 
 Rotas protegidas: `src/middleware.ts` barra `/minha-conta/**`, `/aulas/**` e `/checkout` sem o cookie `cg-admin.session_token` (redirect para `/login?returnTo=`), e os componentes continuam validando a sessão real no backend.
 
+### Publicação com áreas em manutenção
+
+A página reutilizável fica em `src/app/(manutencao)/manutencao`. Use `/manutencao` para um aviso genérico, `/manutencao?area=loja` para a Loja e `/manutencao?area=aluno` para a Área do Aluno.
+
+Por padrão, a Loja e a Área do Aluno ficam em manutenção nas builds de produção e ficam abertas com `npm run dev`. O middleware redireciona temporariamente os acessos diretos antes de verificar a sessão. A landing, as páginas institucionais, o Admin e as APIs ficam fora da regra.
+
+| Variável | Área | Valores |
+|---|---|---|
+| `MAINTENANCE_STORE` | Loja, carrinho, inscrição, checkout e páginas de retorno do pagamento | `true` ativa a manutenção e `false` libera a área |
+| `MAINTENANCE_STUDENT` | Área do Aluno, aulas, login, cadastro e recuperação | `true` ativa a manutenção e `false` libera a área |
+
+Configure as variáveis na hospedagem e faça um novo deploy para aplicar a mudança. Quando a Loja estiver aberta, os links de autenticação com `returnTo` para uma rota da Loja seguem a configuração dela.
+
 ## 2. O que o backend precisa ganhar
 
 Hoje o banco conhece **eventos** (`Evento` com tipo BAILE/CURSO/EVENTO), `Pedido`/`PedidoItem`, `Ingresso`, `Inscricao`, `Pagamento` (Stripe). `PedidoItem.productId` já existe, mas não há tabela de produto. O contrato que o frontend consome está em `public/docs/openapi.yaml` (seção **PLANEJADO**).

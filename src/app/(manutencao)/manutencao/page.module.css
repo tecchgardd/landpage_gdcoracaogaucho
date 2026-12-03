@@ -1,0 +1,93 @@
+.page {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100svh;
+  grid-template-rows: auto 1fr;
+}
+
+.brand {
+  display: grid;
+  place-items: center;
+  min-height: 13rem;
+  padding: 2rem;
+  border-bottom: 4px solid #f6c545;
+  background-color: #103321;
+  background-image: repeating-linear-gradient(45deg, transparent 0 10px, rgb(255 248 236 / 5%) 10px 11px);
+}
+
+.seal {
+  display: grid;
+  place-items: center;
+  width: clamp(8rem, 38vw, 9.5rem);
+  aspect-ratio: 1;
+  border: 1px solid #f6c545;
+  border-radius: 50%;
+  background: #fdfaf3;
+  outline: 1px solid rgb(246 197 69 / 45%);
+  outline-offset: 7px;
+  overflow: hidden;
+}
+
+.logo {
+  width: 92%;
+  height: 92%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+
+.content {
+  align-self: center;
+  width: 100%;
+  padding: clamp(2.25rem, 6vw, 6rem) clamp(1.5rem, 5vw, 5.25rem);
+}
+
+.title {
+  max-width: 15ch;
+  margin: 0;
+  font-family: var(--font-display), sans-serif;
+  font-size: clamp(2.5rem, 6.2vw, 5rem);
+  font-weight: 800;
+  line-height: .99;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
+
+.description {
+  max-width: 44ch;
+  margin-top: 1.4rem;
+  color: #465346;
+  font-size: clamp(1.0625rem, 2vw, 1.25rem);
+  line-height: 1.5;
+}
+
+.actions { display: flex; flex-wrap: wrap; gap: .7rem 1.1rem; margin-top: 1.85rem; }
+
+.home, .contact {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  gap: .55rem;
+  padding: .65rem 1.15rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.home { background: #103321; color: #fdfaf3; }
+.home:hover { background: #005b25; }
+.contact { border-color: #9ba89b; color: #103321; }
+.contact:hover { border-color: #103321; background-color: #e9edde; }
+.home:focus-visible, .contact:focus-visible { outline: 2px solid #005b25; outline-offset: 3px; }
+.home svg, .contact svg { width: 1em; }
+
+@media (min-width: 768px) {
+  .page { grid-template-columns: minmax(0, 39fr) minmax(0, 61fr); grid-template-rows: 1fr; }
+  .brand { border-right: 4px solid #f6c545; border-bottom: 0; }
+  .seal { width: clamp(10rem, 24vw, 19rem); outline-offset: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home, .contact { transition: none; }
+}
