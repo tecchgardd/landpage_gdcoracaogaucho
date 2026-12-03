@@ -17,6 +17,9 @@ import { Footer } from '@/app/_shared/components/layout/Footer';
 import { MotionSection, MotionStagger, MotionStaggerItem, ParallaxHero } from '@/app/(landinpage)/(site)/_components/ui/Motion';
 import { VideoBackground } from '@/app/(landinpage)/(site)/_components/ui/VideoBackground';
 import { FlagWave } from '@/app/(landinpage)/(site)/_components/ui/FlagWave';
+import { publicPageMetadata } from '@/app/_shared/services/server/siteMetadata';
+
+export const metadata = publicPageMetadata('/sobre', 'Sobre o grupo de danças', 'Conheça a história do Grupo de Danças Coração Gaúcho e a trajetória dos professores que ensinam e celebram a tradição gaúcha desde 2012.');
 
 const courseHighlights = [
   {

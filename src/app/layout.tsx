@@ -2,10 +2,18 @@ import type { Metadata } from 'next';
 import './globals.css';
 import { sans, display, label, script } from './fonts';
 import { Providers } from '@/app/_shared/components/providers/Providers';
+import { homeTitle, isPreview, pageSocial, siteDescription, siteName, siteOrigin } from '@/app/_shared/services/server/siteMetadata';
+
+const googleVerification = process.env.GOOGLE_SITE_VERIFICATION?.trim();
 
 export const metadata: Metadata = {
-  title: 'Coração Gaúcho | Tradição, Loja e Aulas de Dança Gaúcha',
-  description: 'Grupo de Danças Coração Gaúcho: bailes, cursos presenciais e online de dança gaúcha, loja oficial e área do aluno.'
+  ...pageSocial(homeTitle, siteDescription),
+  metadataBase: siteOrigin,
+  title: homeTitle,
+  description: siteDescription,
+  applicationName: siteName,
+  robots: isPreview ? { index: false, follow: false } : undefined,
+  verification: googleVerification && !isPreview ? { google: googleVerification } : undefined
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

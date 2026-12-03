@@ -1,6 +1,9 @@
 import { Header } from '@/app/_shared/components/layout/Header';
 import { Footer } from '@/app/_shared/components/layout/Footer';
 import { PublicClassesSection } from '@/app/(landinpage)/(site)/_components/catalog/PublicClassesSection';
+import { publicPageMetadata } from '@/app/_shared/services/server/siteMetadata';
+
+export const metadata = publicPageMetadata('/curso', 'Cursos de dança gaúcha de salão', 'Conheça os cursos de dança gaúcha de salão e consulte as turmas presenciais do Grupo de Danças Coração Gaúcho.');
 
 export default function CoursePage() {
   return (

@@ -36,6 +36,19 @@ Por padrão, a Loja e a Área do Aluno ficam em manutenção nas builds de produ
 
 Configure as variáveis na hospedagem e faça um novo deploy para aplicar a mudança. Quando a Loja estiver aberta, os links de autenticação com `returnTo` para uma rota da Loja seguem a configuração dela.
 
+### Busca e compartilhamento
+
+O sitemap (`/sitemap.xml`) lista a landing, Sobre, Cursos e Álbuns. O `robots.txt` aponta para o sitemap de produção. Os metadados dessas páginas incluem seus próprios títulos, descrições e URLs canônicas. A landing também publica os dados estruturados `Organization` e `WebSite`.
+
+| Variável | Uso |
+|---|---|
+| `SITE_URL` | URL pública canônica com `https://`. Se omitida, o site usa `VERCEL_PROJECT_PRODUCTION_URL` quando disponível. |
+| `GOOGLE_SITE_VERIFICATION` | Conteúdo da meta tag que o Google fornece no método de verificação por tag HTML. |
+
+Defina as variáveis antes do build de produção. As prévias da Vercel usam `noindex`. Em hospedagens sem domínio detectado, o site omite as URLs canônicas e serve um sitemap vazio até receber `SITE_URL`.
+
+Com a landing pública, verifique a propriedade no [Google Search Console](https://support.google.com/webmasters/answer/9008080). Envie o `sitemap.xml` em **Sitemaps** e solicite a indexação da página inicial pela [Inspeção de URL](https://support.google.com/webmasters/answer/12482179).
+
 ## 2. O que o backend precisa ganhar
 
 Hoje o banco conhece **eventos** (`Evento` com tipo BAILE/CURSO/EVENTO), `Pedido`/`PedidoItem`, `Ingresso`, `Inscricao`, `Pagamento` (Stripe). `PedidoItem.productId` já existe, mas não há tabela de produto. O contrato que o frontend consome está em `public/docs/openapi.yaml` (seção **PLANEJADO**).

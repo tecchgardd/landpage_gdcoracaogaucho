@@ -1,8 +1,8 @@
-import type { Metadata } from 'next';
+import { publicPageMetadata } from '@/app/_shared/services/server/siteMetadata';
 import Link from 'next/link';
 import { CONTACT_EMAIL, Fill, LegalPage } from '@/app/(landinpage)/(site)/_components/legal/LegalPage';
 
-export const metadata: Metadata = { title: 'Termos de Uso | Coração Gaúcho', description: 'Regras de uso do site, da loja, dos ingressos e das aulas online do Grupo de Danças Coração Gaúcho.' };
+export const metadata = publicPageMetadata('/termos', 'Termos de Uso', 'Regras de uso do site, da loja, dos ingressos e das aulas online do Grupo de Danças Coração Gaúcho.');
 
 export default function TermsPage() {
   return <LegalPage current="/termos" title="Termos de Uso" updatedAt="31 de outubro de 2026" intro="Estes termos valem para o uso do site, da loja (ingressos, turmas presenciais, cursos online e produtos) e da área do aluno do Grupo de Danças Coração Gaúcho. Ao criar uma conta ou fazer uma compra, você concorda com eles e com a nossa Política de Privacidade.">

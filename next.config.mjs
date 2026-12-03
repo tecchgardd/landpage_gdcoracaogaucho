@@ -11,6 +11,7 @@ const securityHeaders = [
   { key: 'Content-Security-Policy', value: "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests" }
 ];
 const staticAssetCache = [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=86400' }];
+const transactionalRoutes = ['/carrinho/:path*', '/checkout/:path*', '/pagamento/:path*', '/inscricao/:path*'];
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -25,7 +26,8 @@ const nextConfig = {
     return [
       { source: '/:path*', headers: securityHeaders },
       { source: '/assets/:path*', headers: staticAssetCache },
-      { source: '/videos/:path*', headers: staticAssetCache }
+      { source: '/videos/:path*', headers: staticAssetCache },
+      ...transactionalRoutes.map(source => ({ source, headers: [{ key: 'X-Robots-Tag', value: 'noindex' }] }))
     ];
   },
   async redirects() {
