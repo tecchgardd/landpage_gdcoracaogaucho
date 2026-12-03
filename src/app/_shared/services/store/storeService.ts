@@ -47,11 +47,9 @@ export const storeService = {
   product: async (slug: string) => mapProductFromApi(await publicApiGet<Raw>(`/api/public/products/${encodeURIComponent(slug)}`)),
   courses: async () => unwrapList(await publicApiGet<ApiListResponse<Raw>>('/api/public/courses')).map(mapCourseFromApi),
   course: async (slug: string) => mapCourseFromApi(await publicApiGet<Raw>(`/api/public/courses/${encodeURIComponent(slug)}`)),
-  async catalog(): Promise<{ items: StoreItem[]; failed: string[] }> {
-    const [events, products, courses] = await Promise.allSettled([storeService.events(), storeService.products(), storeService.courses()]);
-    const failed = [events.status === 'rejected' && 'eventos', products.status === 'rejected' && 'produtos', courses.status === 'rejected' && 'cursos online'].filter(Boolean) as string[];
-    return { failed, items: [...(events.status === 'fulfilled' ? events.value.map(eventItem) : []), ...(courses.status === 'fulfilled' ? courses.value.map(courseItem) : []), ...(products.status === 'fulfilled' ? products.value.map(productItem) : [])] };
+  async catalog(collection: 'presencial' | 'cursos-online' | 'produtos'): Promise<StoreItem[]> {
+    if (collection === 'produtos') return (await storeService.products()).map(productItem);
+    if (collection === 'cursos-online') return (await storeService.courses()).map(courseItem);
+    return (await ticketService.listEvents()).map(eventItem);
   }
 };
-
-export const toStoreItem = { event: eventItem, product: productItem, course: courseItem };

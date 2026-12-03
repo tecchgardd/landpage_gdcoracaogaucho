@@ -2,7 +2,7 @@
 
 Status: **v1 — 31/10/2026**. Este documento lista tudo o que o site (`landpage_gdcoracaogaucho`) espera do backend (`backend_coracaogaucho`) para funcionar em produção com muito tráfego. Os payloads detalhados estão em `public/docs/openapi.yaml` (Swagger em `/docs/index.html`). A visão de produto e os modelos novos estão em `docs/ARQUITETURA.md`.
 
-O frontend **não tem mais modo local**: sem o backend, não há catálogo, login nem compra.
+O frontend mantém um modo local de demonstração enquanto o backend não está configurado. Em produção, `NEXT_PUBLIC_DATA_MODE=api` exige este contrato para catálogo, autenticação e compra.
 
 ---
 
@@ -83,6 +83,8 @@ Tudo abaixo é chamado em `/api/...` na origem do site e repassado igual ao back
 | GET | `/api/auth/get-session` | existe |
 | POST | `/api/auth/sign-in/email`, `/api/auth/sign-out`, `/api/customer-auth/sign-up` | existe |
 | POST | `/api/auth/sign-in/social` com `provider`: `google` \| `apple` \| `facebook` \| `microsoft` | **ampliar** (hoje só Google) |
+
+O login da Minha Conta deve aceitar e-mail ou CPF no mesmo campo de identificador. O modo local já valida os dois formatos; o backend precisa aplicar a mesma regra sem expor se o cadastro existe.
 | GET/POST | `/api/auth/callback/{provider}` (a Apple usa `form_post`) | ampliar |
 | GET/PATCH | `/api/me/profile` | existe |
 | POST | `/api/me/checkout/validate` | existe (aceitar `productId`/`courseId`) |
@@ -112,6 +114,7 @@ O site não guarda mais o carrinho no navegador.
 - **Logado**: carrinho ligado ao `customerId`. **No login** (hook do better-auth), mesclar o carrinho do visitante no da conta: somar as quantidades respeitando os limites, manter os cursos com quantidade 1, apagar o carrinho do visitante e o cookie.
 - Todas as rotas respondem o **carrinho inteiro** (`Cart { items: CartLine[] }`). O site aplica a mudança na hora e depois substitui pelo que veio do servidor.
 - `POST /api/cart/items` é **upsert**: `quantity` substitui, não soma. A chave é `EVENT:<id>`, `PRODUCT:<id>:<variantId|u>` ou `COURSE:<id>`.
+- Linhas de evento podem carregar `holders: [{ name, cpf }]`, na mesma ordem da quantidade. O backend deve normalizar e validar o nome completo e o CPF antes de criar os ingressos. O comprador da conta não é automaticamente o portador.
 - `CartLine.unitPrice` é uma prévia: o valor final é sempre recalculado no checkout. Item esgotado retorna 409.
 - Após um pedido `PAGO`, o backend esvazia o carrinho da conta. O site também chama `DELETE /api/cart` no checkout gratuito.
 - `POST /api/payments/checkout` continua recebendo `items` (contrato e testes atuais). O backend pode validar contra o carrinho do servidor.
@@ -168,6 +171,7 @@ Os nomes e durações aparecem na página pública `/cookies`; se mudarem no bac
 - [ ] Webhooks idempotentes processados em fila
 - [ ] Outbox + chamada a `POST /api/revalidate` do site
 - [ ] Carrinho no servidor (`/api/cart*`) com cookie `cg_cart` e mescla no login
+- [ ] Persistir e validar portadores de ingresso no carrinho, pedido e emissão individual
 - [ ] Login social com Apple, Facebook e Microsoft além do Google
 - [ ] Cookie `cg_device` e novo body de sessões de curso
 - [ ] `POST /api/consents` e logs de acesso por 6 meses

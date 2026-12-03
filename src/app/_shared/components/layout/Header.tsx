@@ -6,12 +6,13 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowLeft, faCartShopping, faChevronDown, faClipboardList, faGraduationCap, faHouse, faIdCard, faLaptop, faMinus, faPlus, faTicket, faTrash, faUsers } from '@fortawesome/free-solid-svg-icons';
+import { faArrowLeft, faCartShopping, faChevronDown, faClipboardList, faGraduationCap, faHouse, faIdCard, faMinus, faPlus, faTicket, faTrash, faUsers } from '@fortawesome/free-solid-svg-icons';
 import { useAuth } from '../providers/AuthProvider';
 import { useCart } from '../providers/CartProvider';
 import type { SessionUser } from '@/app/_shared/services/account/authService';
 import { singleUnit, type CartItem } from '../providers/CartProvider';
 import { SiteNavigation } from './SiteNavigation';
+import { emptyAccountEntitlements, loadAccountEntitlements, type AccountEntitlements } from '@/app/_shared/services/account/entitlements';
 
 export type HeaderVariant = 'institutional' | 'ticketing';
 
@@ -34,7 +35,7 @@ function AccountStoreHeader({ section, pathname }: { section: Section; pathname:
             <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gaucho-snow"><Image src="/assets/logo.jpg" alt="" width={44} height={44} className="size-10 object-contain mix-blend-multiply" /></span>
             <span className="hidden min-w-0 leading-none sm:block">
               <span className="block truncate font-display text-[15px] font-bold text-gaucho-snow sm:text-lg">Coração Gaúcho</span>
-              <span className="mt-0.5 block font-label text-[11px] font-bold uppercase tracking-[.16em] text-gaucho-gold">{section === 'loja' ? 'Loja oficial' : 'Área do aluno'}</span>
+              <span className="mt-0.5 block font-label text-[11px] font-bold uppercase tracking-[.16em] text-gaucho-gold">{section === 'loja' ? 'Loja oficial' : 'Minha conta'}</span>
             </span>
           </Link>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
@@ -95,7 +96,7 @@ function CartRow({ item, setQuantity, remove }: { item: CartItem; setQuantity: (
 
 export function cartItemDetail(item: CartItem, date = item.snapshot.date ? new Date(item.snapshot.date) : null) {
   if (item.kind === 'PRODUCT') return ['Produto', item.variantLabel && `Tamanho ${item.variantLabel}`].filter(Boolean).join(' • ');
-  if (item.kind === 'COURSE') return 'Curso online • acesso na Área do aluno';
+  if (item.kind === 'COURSE') return 'Curso online • acesso na Minha conta';
   return [item.snapshot.type ?? 'EVENTO', item.snapshot.city, date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString('pt-BR') : 'Data a confirmar'].filter(Boolean).join(' • ');
 }
 
@@ -103,11 +104,10 @@ function money(value: number) { return new Intl.NumberFormat('pt-BR', { style: '
 
 const accountLinks = [
   { label: 'Visão geral', href: '/minha-conta', icon: faHouse },
-  { label: 'Meus cursos online', href: '/minha-conta/cursos', icon: faGraduationCap },
-  { label: 'Meus ingressos', href: '/minha-conta/ingressos', icon: faTicket },
-  { label: 'Inscrições em turmas', href: '/minha-conta/inscricoes', icon: faUsers },
+  { label: 'Meus cursos online', href: '/minha-conta/cursos', icon: faGraduationCap, access: 'onlineCourses' as const },
+  { label: 'Meus ingressos', href: '/minha-conta/ingressos', icon: faTicket, access: 'tickets' as const },
+  { label: 'Inscrições em turmas', href: '/minha-conta/inscricoes', icon: faUsers, access: 'enrollments' as const },
   { label: 'Meus pedidos', href: '/minha-conta/pedidos', icon: faClipboardList },
-  { label: 'Dispositivos', href: '/minha-conta/dispositivos', icon: faLaptop },
   { label: 'Meus dados', href: '/minha-conta/perfil', icon: faIdCard }
 ];
 
@@ -115,8 +115,11 @@ function ProfileMenu({ user, signOut }: { user: SessionUser; signOut: () => Prom
   const menu = useSmartPopover();
   const router = useRouter();
   const pathname = usePathname() ?? '';
+  const [entitlements, setEntitlements] = useState<AccountEntitlements>(emptyAccountEntitlements);
+  useEffect(() => { void loadAccountEntitlements(user).then(setEntitlements); }, [user]);
   const initials = user.name.split(' ').filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+  const visibleLinks = accountLinks.filter(link => !('access' in link) || Boolean(entitlements[link.access as keyof AccountEntitlements]));
   const logout = async () => { menu.close(); await signOut(); router.push('/'); };
   const itemClass = "flex items-center gap-3 rounded-lg px-3 py-3 text-sm hover:bg-white/10 focus:bg-white/10 focus:outline-none";
-  return <div ref={menu.containerRef} {...menu.hover} className="relative"><button onClick={menu.toggle} aria-haspopup="menu" aria-expanded={menu.open} aria-label="Abrir menu da conta" className="flex h-12 items-center gap-1 rounded-full p-1 pr-2 text-white transition-colors hover:bg-white/10"><span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-gaucho-gold text-xs font-black text-black">{user.image ? <Image src={user.image} alt="Foto do perfil" width={32} height={32} className="h-full w-full object-cover" /> : initials}</span><FontAwesomeIcon icon={faChevronDown} className={`text-[10px] transition-transform ${menu.open ? 'rotate-180' : ''}`} /></button><AnimatePresence>{menu.open && <motion.div {...popoverMotion} role="menu" aria-label="Menu da conta" className="fixed inset-x-3 top-[84px] z-[160] origin-top-right overflow-hidden rounded-xl border border-white/10 bg-[#07130d]/98 p-3 text-white shadow-2xl backdrop-blur-md md:absolute md:inset-x-auto md:right-0 md:top-14 md:w-72"><div className="flex items-center gap-3 border-b border-white/10 px-2 pb-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gaucho-gold text-sm font-black text-black">{user.image ? <Image src={user.image} alt="Foto do perfil" width={44} height={44} className="h-full w-full object-cover" /> : initials}</span><div className="min-w-0"><b className="block truncate">{user.name}</b><span className="block truncate text-xs text-white/60">{user.email}</span></div></div><div className="mt-2 grid gap-0.5">{accountLinks.map(({ label, href, icon }) => { const active = href === '/minha-conta' ? pathname === href : pathname.startsWith(href) || (href === '/minha-conta/cursos' && pathname.startsWith('/aulas')); return <Link key={href} role="menuitem" href={href} onClick={menu.close} aria-current={active ? 'page' : undefined} className={`${itemClass} ${active ? 'bg-gaucho-gold/15 font-bold text-gaucho-gold' : ''}`}><FontAwesomeIcon icon={icon} className="w-4 text-gaucho-gold" />{label}</Link>; })}</div><button role="menuitem" onClick={logout} className={`mt-1 w-full border-t border-white/10 text-left text-white/70 ${itemClass}`}><FontAwesomeIcon icon={faArrowLeft} className="w-4" />Sair</button></motion.div>}</AnimatePresence></div>;
+  return <div ref={menu.containerRef} {...menu.hover} className="relative"><button onClick={menu.toggle} aria-haspopup="menu" aria-expanded={menu.open} aria-label="Abrir menu da conta" className="flex h-12 items-center gap-1 rounded-full p-1 pr-2 text-white transition-colors hover:bg-white/10"><span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-gaucho-gold text-xs font-black text-black">{user.image ? <Image src={user.image} alt="Foto do perfil" width={32} height={32} className="h-full w-full object-cover" /> : initials}</span><FontAwesomeIcon icon={faChevronDown} className={`text-[10px] transition-transform ${menu.open ? 'rotate-180' : ''}`} /></button><AnimatePresence>{menu.open && <motion.div {...popoverMotion} role="menu" aria-label="Menu da conta" className="fixed inset-x-3 top-[84px] z-[160] origin-top-right overflow-hidden rounded-xl border border-white/10 bg-[#07130d]/98 p-3 text-white shadow-2xl backdrop-blur-md md:absolute md:inset-x-auto md:right-0 md:top-14 md:w-72"><div className="flex items-center gap-3 border-b border-white/10 px-2 pb-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gaucho-gold text-sm font-black text-black">{user.image ? <Image src={user.image} alt="Foto do perfil" width={44} height={44} className="h-full w-full object-cover" /> : initials}</span><div className="min-w-0"><b className="block truncate">{user.name}</b><span className="block truncate text-xs text-white/60">{user.email}</span></div></div><div className="mt-2 grid gap-0.5">{visibleLinks.map(({ label, href, icon }) => { const active = href === '/minha-conta' ? pathname === href : pathname.startsWith(href) || (href === '/minha-conta/cursos' && pathname.startsWith('/aulas')); return <Link key={href} role="menuitem" href={href} onClick={menu.close} aria-current={active ? 'page' : undefined} className={`${itemClass} ${active ? 'bg-gaucho-gold/15 font-bold text-gaucho-gold' : ''}`}><FontAwesomeIcon icon={icon} className="w-4 text-gaucho-gold" />{label}</Link>; })}</div><button role="menuitem" onClick={logout} className={`mt-1 w-full border-t border-white/10 text-left text-white/70 ${itemClass}`}><FontAwesomeIcon icon={faArrowLeft} className="w-4" />Sair</button></motion.div>}</AnimatePresence></div>;
 }

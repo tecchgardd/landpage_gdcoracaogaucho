@@ -1,5 +1,6 @@
 import type { Profile, ValidatedItem } from '../account/meService';
 import type { CartItem } from '../../components/providers/CartProvider';
+import type { TicketHolder } from '../store/types';
 
 export type Account = { id: string; profile: Profile; password?: { salt: string; digest: string } };
 export type Participant = Pick<Profile, 'name' | 'cpf' | 'email' | 'phone' | 'cep' | 'address' | 'number' | 'complement' | 'neighborhood' | 'city' | 'state'> & {
@@ -15,6 +16,8 @@ export type Publication = 'RASCUNHO' | 'PUBLICADO' | 'ENCERRADO';
 export type Lesson = { id: string; date: string; status: 'AGENDADA' | 'ABERTA' | 'ENCERRADA'; openedAt?: string; closedAt?: string };
 export type Group = {
   id: number; slug: string; title: string; city: string; place: string; description: string;
+  program?: string;
+  image?: string;
   price: number; capacity: number; status: Publication; lessons: Lesson[]; scheduleVersion: number;
   rules: {
     eventId: number; quotaSize: number; quotaLesson: number; graduationLesson: number;
@@ -24,13 +27,15 @@ export type Group = {
 };
 export type LocalEvent = {
   id: number; slug: string; title: string; city: string; place: string; description: string;
+  program?: string;
+  image?: string;
   price: number; capacity: number; date: string; status: Publication;
 };
 export type OrderStatus = 'PENDENTE' | 'PAGO' | 'FALHOU' | 'EXPIRADO' | 'CANCELADO' | 'ESTORNADO';
 export type LocalOrder = {
   id: number; accountId: string; requestKey: string; createdAt: string; expiresAt: string; paidAt?: string;
   status: OrderStatus; method?: 'PIX' | 'CARTAO'; items: ValidatedItem[]; total: number; participants?: Participant[];
-  holders?: Record<string, string[]>;
+  holders?: Record<string, TicketHolder[]>;
 };
 export type Attendance = { state: 'PRESENTE' | 'FALTA' | 'JUSTIFICADA'; at: string; actor: string; reason: string };
 export type Term = { version: number; text: string; at: string };
@@ -46,7 +51,7 @@ export type Enrollment = {
 };
 export type Ticket = {
   code: string; eventId: number; orderId?: number; enrollmentId?: string; accountId?: string;
-  holder?: string; price: number; finance: 'ABERTO' | 'RESERVADO' | 'PAGO' | 'CANCELADO';
+  holder?: string; holderCpf?: string; price: number; finance: 'ABERTO' | 'RESERVADO' | 'PAGO' | 'CANCELADO';
   access: 'DISPONIVEL' | 'UTILIZADO' | 'INVALIDO'; usedAt?: string;
 };
 export type QuotaRequest = {

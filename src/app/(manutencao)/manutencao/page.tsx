@@ -22,9 +22,9 @@ const notices: Record<MaintenanceArea, Notice> = {
     message: 'Olá! Vim pelo site do Coração Gaúcho e gostaria de informações sobre a Loja.'
   },
   aluno: {
-    title: 'A Área do Aluno está em manutenção',
+    title: 'A Minha Conta está em manutenção',
     description: 'Estamos preparando o espaço onde você vai acompanhar suas aulas, inscrições e ingressos.',
-    message: 'Olá! Vim pelo site do Coração Gaúcho e preciso de ajuda com a Área do Aluno.'
+    message: 'Olá! Vim pelo site do Coração Gaúcho e preciso de ajuda com a Minha Conta.'
   }
 };
 

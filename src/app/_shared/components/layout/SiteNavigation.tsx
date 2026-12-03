@@ -92,10 +92,10 @@ export function SiteNavigation() {
         <div className={styles.end}>
           <div className={styles.headerShortcuts}>
             <Link href="/loja" className={styles.headerShortcut}>Loja</Link>
-            <Link href="/minha-conta/cursos" aria-label="Área do aluno" className={styles.headerShortcut} data-primary>
+            <Link href="/minha-conta" aria-label="Minha conta" className={styles.headerShortcut} data-primary>
               <FontAwesomeIcon icon={faGraduationCap} aria-hidden="true" />
               <span className={styles.shortStudentLabel}>Aluno</span>
-              <span className={styles.fullStudentLabel}>Área do aluno</span>
+              <span className={styles.fullStudentLabel}>Minha conta</span>
             </Link>
           </div>
           <div className={styles.headerSocials}><SocialLinks /></div>
@@ -137,7 +137,7 @@ export function SiteNavigation() {
 
           <div className={styles.shortcuts}>
             <Link href="/loja" onClick={closeMenu}><FontAwesomeIcon icon={faBagShopping} aria-hidden="true" />Loja</Link>
-            <Link href="/minha-conta/cursos" onClick={closeMenu}><FontAwesomeIcon icon={faGraduationCap} aria-hidden="true" />Área do aluno</Link>
+            <Link href="/minha-conta" onClick={closeMenu}><FontAwesomeIcon icon={faGraduationCap} aria-hidden="true" />Minha conta</Link>
           </div>
 
           <div className={styles.drawerFooter}>

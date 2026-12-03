@@ -17,6 +17,18 @@ function validCatalog(input: Pick<LocalEvent, 'title' | 'city' | 'place' | 'pric
   if (!['RASCUNHO', 'PUBLICADO', 'ENCERRADO'].includes(input.status) || !Number.isFinite(dateInSaoPaulo(date).getTime())) throw new LocalError('Confira data e situação.');
 }
 
+function flyerUrl(value?: string) {
+  const image = text(value);
+  if (!image) return undefined;
+  const base = 'https://catalogo.invalid';
+  try {
+    const url = new URL(image, base);
+    if (image.startsWith('/assets/') && url.origin === base && url.pathname.startsWith('/assets/')) return `${url.pathname}${url.search}`;
+    if (url.origin === 'https://res.cloudinary.com' && !url.username && !url.password) return url.href;
+  } catch { /* A mensagem indica os caminhos aceitos. */ }
+  throw new LocalError('Use o caminho /assets/ do flyer ou uma URL HTTPS do Cloudinary.');
+}
+
 export const saveEvent = (input: Omit<LocalEvent, 'slug'>) => updateLocal(data => {
   const actor = requireStaff(data, 'catalogo');
   validCatalog(input, input.date);
@@ -24,7 +36,7 @@ export const saveEvent = (input: Omit<LocalEvent, 'slug'>) => updateLocal(data =
   if (input.id && !previous) throw new LocalError('Evento não encontrado.', 404);
   if (previous && input.capacity < previous.capacity - eventAvailability(data, previous)) throw new LocalError('A capacidade ficaria abaixo dos ingressos já atribuídos ou reservados.');
   const id = previous?.id ?? Math.max(299, ...data.groups.map(group => group.id), ...data.events.map(event => event.id)) + 1;
-  const event = { ...input, id, slug: previous?.slug ?? slugFor(input.title, id), price: moneyTotal(input.price), date: dateInSaoPaulo(input.date).toISOString() };
+  const event = { ...input, id, slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), price: moneyTotal(input.price), date: dateInSaoPaulo(input.date).toISOString() };
   if (previous) data.events[data.events.indexOf(previous)] = event;
   else data.events.push(event);
   reconcileQuotas(data);
@@ -55,7 +67,7 @@ export const saveGroup = (input: Omit<Group, 'slug' | 'scheduleVersion' | 'lesso
   const id = previous?.id ?? Math.max(299, ...data.groups.map(group => group.id), ...data.events.map(event => event.id)) + 1;
   const { lessonCount, firstDate: unused, ...values } = input;
   const update = {
-    ...values, id, slug: previous?.slug ?? slugFor(input.title, id), price: moneyTotal(input.price),
+    ...values, id, slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), price: moneyTotal(input.price),
     lessons: previous?.lessons[0]?.date === firstDate && previous.lessons.length === lessonCount ? previous.lessons : lessonsFrom(firstDate, lessonCount, id),
     scheduleVersion: (previous?.scheduleVersion ?? 0) + (scheduleChanged ? 1 : 0)
   };

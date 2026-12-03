@@ -7,6 +7,7 @@ import { localDataMode } from '@/app/_shared/services/local/mode';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faApple, faFacebookF, faGoogle, faMicrosoft, type IconDefinition } from '@fortawesome/free-brands-svg-icons';
 import { Header } from '@/app/_shared/components/layout/Header';
+import { LoadingOverlay } from '@/app/_shared/components/ui/LoadingOverlay';
 import { useAuth } from '@/app/_shared/components/providers/AuthProvider';
 import { SOCIAL_PROVIDER_NAMES, authService, type SocialProvider } from '@/app/_shared/services/account/authService';
 import { findAddressByCep } from '@/app/_shared/services/account/cepService';
@@ -38,6 +39,7 @@ function LoginForm({ returnTo, onSwitch }: { returnTo: string; onSwitch: () => v
   const enter = async (mail: string, pass: string, target: string) => { setLoading(true); setError(''); try { await signIn(mail, pass); router.replace(target); } catch (caught) { setError(message(caught, 'Não foi possível entrar.')); } finally { setLoading(false); } };
   return (
     <form onSubmit={(event) => { event.preventDefault(); enter(email, password, returnTo); }} className="my-auto w-full">
+      {loading && <LoadingOverlay label="Entrando na sua conta…" detail="Estamos validando seus dados de acesso." />}
       <h2 className="font-display text-3xl font-black text-gaucho-ink">Entrar</h2>
       <p className="mt-1 text-sm text-gaucho-ink/60">Seu carrinho está salvo. Entre para continuar com segurança.</p>
       {localDataMode ? <p className="my-4 rounded-lg bg-gaucho-green/10 p-3 text-sm text-gaucho-green">Demonstração local. Use dados fictícios.</p> : <SocialLogin returnTo={returnTo} label="Entrar" onError={setError} />}
@@ -94,6 +96,7 @@ function RegisterForm({ returnTo, onSwitch }: { returnTo: string; onSwitch: () =
   };
   return (
     <form onSubmit={submit} className="my-auto w-full">
+      {loading && <LoadingOverlay label="Criando sua conta…" detail="Estamos salvando seu cadastro com segurança." />}
       <h2 className="font-display text-3xl font-black text-gaucho-ink">Criar conta</h2>
       {!localDataMode && <p className="mt-1 text-sm text-gaucho-ink/60">Nascimento, gênero e detalhes do endereço você completa depois em &ldquo;Meus dados&rdquo;.</p>}
       {localDataMode ? <p className="my-3 text-sm font-semibold text-gaucho-green">Use dados fictícios neste ambiente local.</p> : <SocialLogin returnTo={returnTo} label="Criar conta" onError={setError} />}

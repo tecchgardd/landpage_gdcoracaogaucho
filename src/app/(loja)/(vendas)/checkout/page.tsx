@@ -10,6 +10,7 @@ import { meService, validatedKey, type CartValidation, type CheckoutResult, type
 import { ApiError, newIdempotencyKey } from '@/app/_shared/services/public/apiClient';
 import { rememberCheckoutOrder } from '@/app/(loja)/(vendas)/_services/checkoutRecovery';
 import { localDataMode } from '@/app/_shared/services/local/mode';
+import { LoadingOverlay } from '@/app/_shared/components/ui/LoadingOverlay';
 
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const emptyProfile = (user: { id: string; name?: string; email?: string }): Profile => ({
@@ -37,6 +38,7 @@ export default function CheckoutPage() {
   const [validationError, setValidationError] = useState('');
   const [actionError, setActionError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<CheckoutResult | null>(null);
   const [confirmedChanges, setConfirmedChanges] = useState(false);
   const attemptKey = useRef('');
@@ -71,7 +73,7 @@ export default function CheckoutPage() {
   const canFinish = profileComplete && Boolean(validation?.validItems.length) && !hasInvalidItems && !loading && (!validation?.changed || confirmedChanges);
 
   const finish = async () => {
-    setActionError(''); setLoading(true);
+    setActionError(''); setSubmitting(true); setLoading(true);
     try {
       const checkout = await meService.checkout(cart.items, attemptKey.current || newIdempotencyKey());
       rememberCheckoutOrder(checkout.orderId);
@@ -82,7 +84,7 @@ export default function CheckoutPage() {
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 422) { router.push('/minha-conta/perfil?returnTo=/checkout&incompleto=1'); return; }
       setActionError(caught instanceof Error ? caught.message : 'Não foi possível concluir o pedido.');
-    } finally { setLoading(false); }
+    } finally { setLoading(false); setSubmitting(false); }
   };
 
   if (authLoading || !cart.ready || (!profile && loading)) return <main className="min-h-screen bg-gaucho-cream"><Header /><div className="mx-auto max-w-5xl px-5 pt-36"><div className="h-72 animate-pulse rounded-3xl bg-black/10" /></div></main>;
@@ -90,6 +92,7 @@ export default function CheckoutPage() {
 
   return (
     <main className="min-h-screen bg-gaucho-cream text-black">
+      {submitting && <LoadingOverlay label={localDataMode ? 'Registrando seu pedido…' : 'Abrindo pagamento seguro…'} detail="Não feche esta página enquanto concluímos a operação." />}
       <Header />
       <section className="mx-auto max-w-6xl px-5 pb-24 pt-32 sm:px-6 sm:pt-36">
         <Link href="/carrinho" className="inline-flex items-center gap-2 text-sm font-bold text-black/55 transition hover:text-gaucho-green">← Voltar ao carrinho</Link>
@@ -98,7 +101,13 @@ export default function CheckoutPage() {
           {!result && <div className="hidden items-center gap-2 text-xs font-bold text-black/40 sm:flex"><StepDot active done={profileComplete}>1</StepDot><span>Dados</span><i className="h-px w-6 bg-black/15" /><StepDot active={Boolean(validation)}>2</StepDot><span>Itens</span><i className="h-px w-6 bg-black/15" /><StepDot>3</StepDot><span>Confirmar</span></div>}
         </div>
 
-        {result ? (
+        {result?.checkoutUrl ? (
+          <div role="status" className="mt-8 rounded-3xl border border-black/10 bg-white p-8 text-center sm:p-12">
+            <h2 className="text-2xl font-black">Abrindo o pagamento</h2>
+            <p className="mt-2 text-black/65">Seu pedido foi registrado. Continue para escolher a forma de pagamento.</p>
+            <a href={result.checkoutUrl} className="mt-5 inline-block font-bold text-gaucho-green underline underline-offset-4">Continuar para o pagamento</a>
+          </div>
+        ) : result ? (
           <div className="mt-8 rounded-3xl border border-green-200 bg-white p-8 text-center shadow-xl sm:p-12"><span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-2xl text-gaucho-green">✓</span><h2 className="mt-5 text-3xl font-black">Pedido confirmado!</h2><p className="mt-2 text-black/55">Seu pedido gratuito foi concluído.</p><Link href="/minha-conta" className="mt-6 inline-block rounded-xl bg-gaucho-green px-7 py-4 font-black text-white">Ir para a minha conta</Link></div>
         ) : (
           <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">

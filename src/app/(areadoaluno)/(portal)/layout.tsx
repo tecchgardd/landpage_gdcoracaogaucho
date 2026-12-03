@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Área do Aluno | Coração Gaúcho',
+  title: 'Minha Conta | Coração Gaúcho',
   robots: { index: false, follow: false }
 };
 

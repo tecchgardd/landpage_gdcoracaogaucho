@@ -6,64 +6,35 @@ import { Header } from '@/app/_shared/components/layout/Header';
 import { useAuth } from '@/app/_shared/components/providers/AuthProvider';
 import { brl, Feedback, Field, localDate, Panel, primary, secondary, useLocalAction, useLocalData } from '@/app/_shared/components/local/LocalUi';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
-import { retryOrder, selectPayment } from '@/app/_shared/services/local/commerce';
+import { retryOrder, selectPayment, simulatePayment } from '@/app/_shared/services/local/commerce';
 import { localDataMode } from '@/app/_shared/services/local/mode';
 import { orderLabel } from '@/app/_shared/services/local/transport';
 import type { LocalOrder } from '@/app/_shared/services/local/types';
+import type { TicketHolder } from '@/app/_shared/services/store/types';
+
+const methods = [{ value: 'PIX', title: 'Pix', description: 'Confirmação rápida no ambiente de demonstração.' }, { value: 'CARTAO', title: 'Cartão de crédito', description: 'Simule uma aprovação com cartão.' }] as const;
 
 export default function LocalPayment({ params }: { params: { id: string } }) {
   const { user, loading } = useAuth();
   const { data, error } = useLocalData();
   const order = data?.orders.find(item => item.id === Number(params.id) && item.accountId === user?.id);
-  return <main className="min-h-screen bg-gaucho-paper text-gaucho-ink"><Header />
-    <div className="mx-auto max-w-3xl space-y-6 px-5 pb-20 pt-36">
-      <h1 className="font-display text-4xl font-black">Pagamento de demonstração</h1>
-      {!localDataMode ? <p>Este fluxo está disponível no modo local.</p> : error ? <Feedback error={error} /> : loading || !data ? <p>Carregando pedido…</p> :
-        !user ? <Link className={primary} href={`/login?returnTo=${encodeURIComponent(`/checkout/local/${params.id}`)}`}>Entre para consultar o pedido</Link> :
-        order ? <PaymentForm key={order.id} order={order} /> : <p>Pedido não encontrado nesta conta.</p>}
-    </div>
-  </main>;
+  return <main className="min-h-screen bg-gaucho-paper text-gaucho-ink"><Header /><div className="mx-auto max-w-5xl px-5 pb-20 pt-32 sm:pt-36"><Link href="/minha-conta" className="text-sm font-bold text-gaucho-green">← Voltar para minha conta</Link><div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]"><div><p className="text-xs font-black uppercase tracking-[.22em] text-gaucho-red">Ambiente local</p><h1 className="mt-2 font-display text-4xl font-black sm:text-5xl">Finalize seu pedido</h1><p className="mt-3 max-w-2xl text-black/60">Escolha uma forma de pagamento e confirme a simulação para liberar os itens na sua conta.</p></div><PaymentSteps status={order ? orderStatus(order) : undefined} /></div>{!localDataMode ? <Feedback error="Este fluxo está disponível apenas no modo local." /> : error ? <Feedback error={error} /> : loading || !data ? <Loading /> : !user ? <Link className={`${primary} mt-8`} href={`/login?returnTo=${encodeURIComponent(`/checkout/local/${params.id}`)}`}>Entrar para consultar o pedido</Link> : order ? <PaymentForm key={`${order.id}-${order.status}`} order={order} /> : <Feedback error="Pedido não encontrado nesta conta." />}</div></main>;
 }
+
+function PaymentSteps({ status }: { status?: string }) {
+  const paid = status === 'PAGO';
+  return <div className="flex items-center justify-start gap-2 text-xs font-bold text-black/55 lg:justify-end"><Step active>1<span>Pedido</span></Step><i className="h-px w-5 bg-black/15" /><Step active={Boolean(status)} done={paid}>2<span>Pagamento</span></Step><i className="h-px w-5 bg-black/15" /><Step active={paid} done={paid}>3<span>Concluído</span></Step></div>;
+}
+function Step({ active = false, done = false, children }: { active?: boolean; done?: boolean; children: React.ReactNode }) { return <div className={`flex items-center gap-1.5 ${active ? 'text-gaucho-green' : ''}`}><b className={`flex h-7 w-7 items-center justify-center rounded-full ${done ? 'bg-gaucho-green text-white' : active ? 'bg-gaucho-gold text-gaucho-ink' : 'bg-black/10'}`}>{done ? '✓' : children}</b>{typeof children === 'string' && <span>{children}</span>}</div>; }
+function Loading() { return <div className="mt-8 h-80 animate-pulse rounded-3xl bg-black/5" />; }
 
 function PaymentForm({ order }: { order: LocalOrder }) {
   const action = useLocalAction();
-  const [method, setMethod] = useState(order.method ?? 'PIX');
-  const [holders, setHolders] = useState<Record<string, string[]>>(order.holders ?? {});
+  const [method, setMethod] = useState<LocalOrder['method']>(order.method ?? 'PIX');
+  const [holders, setHolders] = useState<Record<string, TicketHolder[]>>(order.holders ?? {});
   const status = orderStatus(order);
-  return <>
-    <Panel title={`Pedido CG-${String(order.id).padStart(4, '0')}`}>
-      <p className="font-bold text-gaucho-green">{orderLabel(order)}</p>
-      <ul className="divide-y divide-gaucho-ink/10">{order.items.map(item => <li key={item.key ?? item.name} className="flex justify-between gap-4 py-2"><span>{item.quantity} × {item.name}</span><b>{brl(item.total)}</b></li>)}</ul>
-      {order.participants && <p className="text-sm">Participantes: {order.participants.map(person => person.name).join(', ')}.</p>}
-      <p className="text-lg font-bold">Total {brl(order.total)}</p>
-      {status === 'PENDENTE' && <p className="text-sm">Reserva até {localDate(order.expiresAt)}.</p>}
-      {status === 'PAGO' && <div className="flex flex-wrap gap-2">
-        <Link href={order.participants ? '/minha-conta/inscricoes' : '/minha-conta/ingressos'} className={primary}>{order.participants ? 'Consultar minhas inscrições' : 'Consultar meus ingressos'}</Link>
-        {order.items.some(item => item.courseId) && <Link href="/minha-conta/cursos" className={secondary}>Abrir meus cursos</Link>}
-      </div>}
-    </Panel>
-    {status === 'PENDENTE' && <Panel title="Forma de pagamento">
-      <form className="grid gap-4" onSubmit={event => {
-        event.preventDefault();
-        void action.run(() => selectPayment(order.id, method, holders), 'Forma de pagamento registrada. Aguarde a confirmação no painel financeiro.');
-      }}>
-        <fieldset className="flex flex-wrap gap-5"><legend className="sr-only">Selecione a forma de pagamento</legend>
-          {(['PIX', 'CARTAO'] as const).map(value => <label key={value} className="font-bold"><input type="radio" name="method" className="mr-2 accent-gaucho-green" checked={method === value} onChange={() => setMethod(value)} />{value === 'PIX' ? 'Pix' : 'Cartão'}</label>)}
-        </fieldset>
-        {order.items.filter(item => item.itemType === 'EVENT').map(item => <fieldset key={item.eventId} className="grid gap-3 sm:grid-cols-2">
-          <legend className="mb-2 font-bold">{item.name}</legend>
-          {Array.from({ length: item.quantity }, (_, index) => <Field key={index} label={`Portador do ingresso ${index + 1} (opcional)`} maxLength={100}
-            value={holders[String(item.eventId)]?.[index] ?? ''} onChange={event => {
-              const value = event.target.value;
-              setHolders(previous => ({ ...previous, [String(item.eventId)]: Array.from({ length: item.quantity }, (_, pos) => pos === index ? value : previous[String(item.eventId)]?.[pos] ?? '') }));
-            }} />)}
-        </fieldset>)}
-        <p className="text-sm text-gaucho-ink/70">Nenhum dado bancário é necessário. A equipe simula a confirmação no painel financeiro.</p>
-        <button className={`${primary} w-fit`} disabled={action.busy}>Registrar forma de pagamento</button>
-      </form>
-    </Panel>}
-    {['EXPIRADO', 'FALHOU', 'CANCELADO'].includes(status) && <button className={primary} disabled={action.busy} onClick={() => void action.run(() => retryOrder(order.id), 'Reserva reaberta.')}>Reabrir reserva</button>}
-    <Feedback {...action} />
-    <Link className="font-bold text-gaucho-green" href={`/minha-conta/pedidos/${order.id}`}>Ver histórico do pedido</Link>
-  </>;
+  const eventItems = order.items.filter(item => item.itemType === 'EVENT');
+  const updateHolder = (eventId: number, index: number, key: keyof TicketHolder, value: string, quantity: number) => setHolders(previous => { const current = previous[String(eventId)] ?? Array.from({ length: quantity }, () => ({ name: '', cpf: '' })); return { ...previous, [String(eventId)]: current.map((holder, position) => position === index ? { ...holder, [key]: value } : holder) }; });
+  if (status === 'PAGO') return <div className="mt-8 space-y-5"><section className="rounded-3xl border border-gaucho-green/20 bg-white p-7 shadow-[0_18px_50px_rgba(40,30,15,.1)] sm:p-10"><div className="flex h-14 w-14 items-center justify-center rounded-full bg-gaucho-green/10 text-2xl font-black text-gaucho-green">✓</div><p className="mt-6 text-xs font-black uppercase tracking-[.2em] text-gaucho-green">Pedido CG-{String(order.id).padStart(4, '0')}</p><h2 className="mt-2 font-display text-3xl font-black">Pagamento confirmado</h2><p className="mt-3 max-w-xl text-black/60">Os itens foram liberados na sua conta. Este pagamento foi simulado somente para validar o fluxo local.</p><div className="mt-7 flex flex-wrap gap-3"><Link href={order.participants ? '/minha-conta/inscricoes' : '/minha-conta/ingressos'} className={primary}>{order.participants ? 'Ver minhas inscrições' : 'Ver meus ingressos'}</Link>{order.items.some(item => item.courseId) && <Link href="/minha-conta/cursos" className={secondary}>Abrir meus cursos</Link>}<Link href={`/minha-conta/pedidos/${order.id}`} className={secondary}>Ver pedido</Link></div></section></div>;
+  return <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]"><div className="space-y-5"><Panel title={`Pedido CG-${String(order.id).padStart(4, '0')}`}><div className="flex flex-wrap items-center justify-between gap-3"><span className="rounded-full bg-gaucho-gold/25 px-3 py-1 text-xs font-black uppercase tracking-wider text-gaucho-ink">{orderLabel(order)}</span><span className="text-sm text-black/55">Reserva até {localDate(order.expiresAt)}</span></div><ul className="mt-5 divide-y divide-black/10">{order.items.map(item => <li key={item.key ?? item.name} className="flex items-start justify-between gap-4 py-4"><div><b>{item.name}</b><p className="mt-1 text-sm text-black/55">{item.quantity} × {brl(item.unitPrice)}</p></div><b>{brl(item.total)}</b></li>)}</ul>{order.participants && <div className="mt-4 rounded-xl bg-gaucho-green/5 p-4 text-sm"><b>Participantes</b><p className="mt-1 text-black/65">{order.participants.map(person => person.name).join(' · ')}</p></div>}</Panel><Panel title="Quem vai usar os ingressos"><p className="mb-4 text-sm text-black/60">Cada ingresso precisa de um portador com nome completo e CPF. Essa informação não altera o comprador do pedido.</p>{eventItems.length === 0 ? <p className="rounded-xl bg-black/5 p-4 text-sm">Este pedido não precisa de identificação de portadores.</p> : eventItems.map(item => <fieldset key={item.eventId} className="grid gap-3 border-t border-black/10 py-4 sm:grid-cols-2"><legend className="mb-1 font-black">{item.name}</legend>{Array.from({ length: item.quantity }, (_, index) => <div key={index} className="contents"><p className="self-end text-sm font-bold text-black/60 sm:col-span-2">Ingresso {index + 1}</p><Field label="Nome completo" required maxLength={100} value={holders[String(item.eventId)]?.[index]?.name ?? ''} onChange={event => updateHolder(item.eventId!, index, 'name', event.target.value, item.quantity)} /><Field label="CPF" required inputMode="numeric" maxLength={14} value={holders[String(item.eventId)]?.[index]?.cpf ?? ''} onChange={event => updateHolder(item.eventId!, index, 'cpf', event.target.value, item.quantity)} /></div>)}</fieldset>)}</Panel><Panel title="Forma de pagamento"><div className="grid gap-3 sm:grid-cols-2">{methods.map(option => <label key={option.value} className={`cursor-pointer rounded-2xl border p-4 transition ${method === option.value ? 'border-gaucho-green bg-gaucho-green/5 ring-2 ring-gaucho-green/15' : 'border-black/10 bg-white hover:border-gaucho-green/40'}`}><input type="radio" name="method" className="sr-only" checked={method === option.value} onChange={() => setMethod(option.value)} /><span className="block font-black">{option.title}</span><span className="mt-1 block text-xs text-black/55">{option.description}</span></label>)}</div><p className="mt-4 rounded-xl bg-gaucho-paper p-4 text-sm text-black/65">Nenhum dado bancário real é solicitado. A confirmação abaixo apenas simula o retorno aprovado do gateway local.</p><div className="mt-5 flex flex-wrap gap-3"><button type="button" className={secondary} disabled={action.busy} onClick={() => void action.run(() => selectPayment(order.id, method, holders), 'Forma de pagamento salva. O financeiro ainda precisa confirmar.')}>Salvar e aguardar financeiro</button><button type="button" className={primary} disabled={action.busy} onClick={() => void action.run(() => simulatePayment(order.id, method, holders), 'Pagamento simulado e pedido liberado.')}>{action.busy ? 'Processando…' : 'Simular pagamento confirmado'}</button></div><Feedback {...action} /></Panel></div><aside className="h-fit rounded-3xl bg-gaucho-ink p-6 text-white shadow-[0_18px_50px_rgba(6,17,11,.22)] lg:sticky lg:top-6"><p className="text-xs font-black uppercase tracking-[.2em] text-gaucho-gold">Resumo</p><h2 className="mt-2 font-display text-2xl font-black">Total do pedido</h2><p className="mt-6 text-4xl font-black text-gaucho-gold">{brl(order.total)}</p><div className="mt-6 space-y-3 border-t border-white/15 pt-5 text-sm text-white/70"><p className="flex justify-between gap-3"><span>Itens</span><b className="text-white">{order.items.reduce((sum, item) => sum + item.quantity, 0)}</b></p><p className="flex justify-between gap-3"><span>Pedido</span><b className="text-white">CG-{String(order.id).padStart(4, '0')}</b></p></div><p className="mt-6 text-xs leading-5 text-white/50">Ambiente de demonstração. Asaas, Pix e cartão reais serão conectados no backend.</p></aside></div>;
 }

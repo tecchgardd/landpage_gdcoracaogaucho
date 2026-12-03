@@ -32,11 +32,11 @@ export function publicLocalEvents(data: LocalData) {
   return [
     ...data.events.filter(item => item.status === 'PUBLICADO').map(item => {
       const available = eventAvailability(data, item);
-      return { ...item, status: 'ATIVO', type: 'BAILE', image: poster, available, soldOut: available === 0, ticketAvailable: available > 0 };
+      return { ...item, status: 'ATIVO', type: 'BAILE', image: item.image ?? poster, available, soldOut: available === 0, ticketAvailable: available > 0 };
     }),
     ...data.groups.filter(item => item.status === 'PUBLICADO').map(item => {
       const available = groupAvailability(data, item);
-      return { ...item, status: 'ATIVO', type: 'CURSO', image: poster, startsAt: item.lessons[0]?.date, lessons: item.lessons.length,
+      return { ...item, status: 'ATIVO', type: 'CURSO', image: item.image ?? poster, startsAt: item.lessons[0]?.date, lessons: item.lessons.length,
         signupHref: `/inscricao?turma=${item.id}`, ticketAvailable: available > 0, available, soldOut: available === 0 };
     })
   ];

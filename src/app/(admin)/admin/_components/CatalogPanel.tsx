@@ -40,7 +40,7 @@ function CatalogForm({ data, item, group, isGroup, onSave }: { data: LocalData; 
       const fields = new FormData(event.currentTarget);
       void action.run(async () => {
         const common = { id: item?.id ?? 0, title: get(fields, 'title'), city: get(fields, 'city'), place: get(fields, 'place'),
-          description: get(fields, 'description'), price: numberOf(fields, 'price'), capacity: numberOf(fields, 'capacity'), status: get(fields, 'status') as Publication };
+          description: get(fields, 'description'), program: get(fields, 'program'), image: get(fields, 'image'), price: numberOf(fields, 'price'), capacity: numberOf(fields, 'capacity'), status: get(fields, 'status') as Publication };
         if (!isGroup) { onSave(await saveEvent({ ...common, date: get(fields, 'date') })); return; }
         onSave(await saveGroup({
           ...common, firstDate: get(fields, 'date'), lessonCount: numberOf(fields, 'lessonCount'),
@@ -64,8 +64,12 @@ function CatalogForm({ data, item, group, isGroup, onSave }: { data: LocalData; 
       </label>
       <Field name="price" label="Preço unitário (R$)" type="number" min={0} step="0.01" defaultValue={item?.price ?? 30} required />
       <Field name="capacity" label={isGroup ? 'Vagas' : 'Estoque total'} type="number" min={1} defaultValue={item?.capacity ?? 30} required />
-      <label className="grid gap-1.5 text-sm font-semibold sm:col-span-2">Descrição
-        <textarea className={inputStyle} name="description" rows={3} defaultValue={item?.description} />
+      <div className="sm:col-span-2"><Field name="image" label="Endereço do flyer (opcional)" placeholder="/assets/flyer.jpg ou URL HTTPS do Cloudinary" defaultValue={item?.image} maxLength={2048} /></div>
+      <label className="grid gap-1.5 text-sm font-semibold sm:col-span-2">{isGroup ? 'Sobre o curso' : 'Sobre o evento'}
+        <textarea className={inputStyle} name="description" rows={3} defaultValue={item?.description} placeholder={isGroup ? 'Para quem é a turma e como são as aulas?' : 'O que vai acontecer neste encontro?'} />
+      </label>
+      <label className="grid gap-1.5 text-sm font-semibold sm:col-span-2">{isGroup ? 'O que a turma vai aprender' : 'Programação do evento'}
+        <textarea className={inputStyle} name="program" rows={3} defaultValue={item?.program} placeholder={isGroup ? 'Descreva os ritmos e as atividades das aulas.' : 'Informe as atrações e os horários já confirmados.'} />
       </label>
       {isGroup && <>
         <h3 className="border-t pt-4 font-display text-lg font-bold sm:col-span-2">Calendário, cotas e formatura</h3>

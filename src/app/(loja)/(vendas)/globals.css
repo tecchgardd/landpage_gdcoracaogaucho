@@ -1,6 +1,7 @@
-@screen md {
-  .store-featured-course {
-    display: grid;
-    grid-template-columns: 1.1fr 1fr;
-  }
+.store-hero-shade {
+  background: linear-gradient(95deg, #06110b 10%, rgb(6 17 11 / 86%) 55%, rgb(6 17 11 / 32%));
+}
+
+@media (max-width: 639px) {
+  .store-hero-shade { background: rgb(6 17 11 / 64%); }
 }

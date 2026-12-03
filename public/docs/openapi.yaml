@@ -900,6 +900,10 @@ components:
           properties:
             eventId: { type: integer }
             quantity: { type: integer, minimum: 1, maximum: 20 }
+            holders:
+              type: array
+              description: "Um portador por ingresso, na mesma ordem de quantity"
+              items: { $ref: "#/components/schemas/TicketHolder" }
         - type: object
           required: [productId, quantity]
           properties:
@@ -933,6 +937,10 @@ components:
         variantId: { type: string }
         variantLabel: { type: string, example: M }
         quantity: { type: integer }
+        holders:
+          type: array
+          description: "Portadores dos ingressos desta linha, na mesma ordem de quantity"
+          items: { $ref: "#/components/schemas/TicketHolder" }
         title: { type: string }
         type: { type: string, description: "BAILE | CURSO | PRODUTO | CURSO ONLINE ..." }
         image: { type: string, format: uri }
@@ -948,6 +956,13 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/CartLine" } }
         updatedAt: { type: string, format: date-time }
+
+    TicketHolder:
+      type: object
+      required: [name, cpf]
+      properties:
+        name: { type: string, minLength: 3, description: "Nome completo do portador" }
+        cpf: { type: string, description: "CPF normalizado do portador" }
 
     ValidatedItem:
       type: object

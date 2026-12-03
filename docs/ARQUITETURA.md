@@ -1,4 +1,4 @@
-# Arquitetura — Coração Gaúcho (site + loja + área do aluno)
+# Arquitetura — Coração Gaúcho (site + loja + Minha Conta)
 
 O frontend oferece uma [demonstração dos fluxos funcionais](FLUXOS_LOCAIS.md) no navegador. Com `NEXT_PUBLIC_DATA_MODE=api`, as rotas existentes consomem o backend conforme [o contrato da API](CONTRATO_BACKEND.md).
 
@@ -14,7 +14,7 @@ O site do cliente tem três "portas", todas com **um único login** (better-auth
 
 1. **Site institucional** — `/`, `/sobre`, `/curso`, `/blog`. Conta a história e converte para as outras duas portas.
 2. **Loja** — `/loja` (vitrine com categorias de bailes e eventos, cursos presenciais, cursos online e produtos), `/loja/eventos/[slug]`, `/loja/produtos/[slug]`, `/loja/cursos/[slug]`, `/carrinho` e `/checkout`. O redirecionamento permanente de `/bilheteria` está em `next.config.mjs`.
-3. **Área do aluno** — `/minha-conta/**` (pedidos, ingressos, turmas, **meus cursos**, **dispositivos**, dados) e a sala de aula `/aulas/[curso]`.
+3. **Minha Conta** — `/minha-conta/**` (pedidos, dados e atalhos liberados por aquisição para ingressos, turmas e **meus cursos**) e a sala de aula `/aulas/[curso]`. O gerenciamento de dispositivos fica dentro dos cursos online.
 
 No App Router, `src/app/(landinpage)/(site)`, `src/app/(loja)/(vendas)` e `src/app/(areadoaluno)/(portal)` reúnem as rotas, layouts, estilos e componentes de cada área. Os segmentos entre parênteses organizam os arquivos sem entrar nas URLs. O segmento `admin` fica dentro de [`(admin)`](../src/app/(admin)/README.md) e forma o prefixo `/admin`. As dependências comuns ficam em `src/app/_shared`.
 

@@ -4,13 +4,13 @@ Contexto de referência para Claude Code (e qualquer agente) trabalhar neste rep
 
 ## 1. O que é este projeto
 
-Landing page institucional, loja e área do aluno do **Grupo de Danças Coração Gaúcho** (GD Coração Gaúcho), grupo de dança tradicionalista gaúcha.
+Landing page institucional, loja e Minha Conta do **Grupo de Danças Coração Gaúcho** (GD Coração Gaúcho), grupo de dança tradicionalista gaúcha.
 
 O site tem três áreas.
 
 1. **Institucional** (`/`, `/sobre`, `/blog`, `/curso`): apresentação do grupo, história, álbuns de fotos de formatura, turmas de curso.
 2. **Loja** (`/loja/**`, `/carrinho`, `/checkout`): vitrine única de bailes/eventos, turmas presenciais, cursos online e produtos; carrinho, checkout (gateway hoje Stripe, migração planejada para Asaas).
-3. **Área do aluno** (`/minha-conta/**`, `/aulas/[curso]`): pedidos, ingressos com QR code, turmas, cursos online com limite de aparelhos simultâneos, dispositivos, perfil.
+3. **Minha Conta** (`/minha-conta/**`, `/aulas/[curso]`): pedidos, ingressos com QR code, turmas, cursos online com limite de aparelhos simultâneos, perfil. Dispositivos ficam dentro dos cursos online.
 
 Arquitetura, decisões e contrato planejado do backend em **`docs/ARQUITETURA.md`**. O redirecionamento permanente de `/bilheteria` para `/loja` está em `next.config.mjs`.
 
@@ -108,7 +108,7 @@ O painel de produção fica em `painel_adm_gdcoracaogaucho` (Expo / React Native
 
 Este é o fluxo mais sensível do projeto — qualquer alteração aqui deve respeitar os testes de `tests/payment-contract.test.mjs` (seção 9). Resumo end-to-end:
 
-1. **Carrinho** (`src/app/_shared/components/providers/CartProvider.tsx` + `src/app/_shared/services/store/cartService.ts`): vive **no backend** (`/api/cart*`; visitante pelo cookie httpOnly `cg_cart`, mesclado na conta ao logar). Atualização otimista + fila serial de chamadas; quando a fila esvazia vale o estado do servidor. Expõe `ready` (aguarde antes de decidir que está vazio) e `error`. Cada item tem `key` (`EVENT:<id>`, `PRODUCT:<id>:<variante>`, `COURSE:<id>`), `kind`, `refId`, `quantity` e um snapshot leve — **nunca** é a fonte de verdade de preço/disponibilidade. `toCheckoutLines` gera `{ eventId }`, `{ productId, variantId }` ou `{ courseId }` para o backend.
+1. **Carrinho** (`src/app/_shared/components/providers/CartProvider.tsx` + `src/app/_shared/services/store/cartService.ts`): vive **no backend** (`/api/cart*`; visitante pelo cookie httpOnly `cg_cart`, mesclado na conta ao logar). Atualização otimista + fila serial de chamadas; quando a fila esvazia vale o estado do servidor. Expõe `ready` (aguarde antes de decidir que está vazio) e `error`. Cada item tem `key` (`EVENT:<id>`, `PRODUCT:<id>:<variante>`, `COURSE:<id>`), `kind`, `refId`, `quantity`, portadores opcionais para linhas de evento e um snapshot leve — **nunca** é a fonte de verdade de preço/disponibilidade. `toCheckoutLines` gera identificadores, quantidade e `holders: [{ name, cpf }]` para ingressos.
 2. **Página `/checkout`** (`src/app/(loja)/(vendas)/checkout/page.tsx`): ao entrar, chama em paralelo `meService.profile()` e `meService.validateCart(cart.items)` (`POST /api/me/checkout/validate`). O backend recalcula preço, disponibilidade e quantidade reais — se algo mudou (`validation.changed`), o usuário precisa confirmar explicitamente antes de continuar.
 3. **Confirmar pedido**: `meService.checkout(cart.items, idempotencyKey)` → `POST /api/payments/checkout` com `{ items, origin: 'SITE' }` e header `Idempotency-Key` (um por tentativa, gerado de novo quando o carrinho muda; o retry também manda). **O frontend nunca envia preço/subtotal/total nessa chamada** — isso é deliberado e testado (`tests/payment-contract.test.mjs`, teste 1). O backend sempre recalcula.
 4. `rememberCheckoutOrder(orderId)` (salva no cookie `cg_checkout_order`, 2 dias) é chamado **antes** de redirecionar para `checkoutUrl` (Stripe) — para que a volta do Stripe (sucesso, cancelado, ou fechar a aba e voltar depois) consiga retomar o status do pedido. Se o evento é gratuito e `status === 'PAGO'` de cara, não há redirect para Stripe: o carrinho é limpo e o usuário vai direto para `/checkout/sucesso`.

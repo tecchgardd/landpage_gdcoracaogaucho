@@ -10,6 +10,7 @@ import { useSiteModals } from '@/app/_shared/components/site/SiteModals';
 import { storeService } from '@/app/_shared/services/store/storeService';
 import type { OnlineCourse, Product } from '@/app/_shared/services/store/types';
 import type { PublicEvent } from '@/app/_shared/services/public/types';
+import { localDataMode } from '@/app/_shared/services/local/mode';
 import { formatCurrency, formatEventTime, formatShortDate } from '@/app/_shared/utils/publicFormatters';
 
 const tabs = [
@@ -73,9 +74,14 @@ function Dance({ events, loading }: { events: PublicEvent[]; loading: boolean })
 }
 
 function Ticket({ event }: { event: PublicEvent }) {
+  const { open } = useSiteModals();
   const date = event.date ? formatShortDate(event.date) : null;
-  const href = `/loja/eventos/${encodeURIComponent(event.slug ?? event.id)}`;
-  return <Link href={href} className="group relative flex overflow-hidden rounded-3xl bg-white text-gaucho-ink shadow-[0_10px_30px_rgba(40,25,10,.08)] ring-1 ring-black/5 transition duration-500 hover:-translate-y-1 hover:shadow-[0_24px_50px_rgba(40,25,10,.16)]">
+  const slug = event.slug ?? event.id;
+  return <Link href={`/loja/eventos/${encodeURIComponent(slug)}`} aria-haspopup="dialog" onClick={click => {
+    if (click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return;
+    click.preventDefault();
+    open({ type: 'baile', slug, title: event.title });
+  }} className="group relative flex w-full overflow-hidden rounded-3xl bg-white text-left text-gaucho-ink shadow-[0_10px_30px_rgba(40,25,10,.08)] ring-1 ring-black/5 transition duration-500 hover:-translate-y-1 hover:shadow-[0_24px_50px_rgba(40,25,10,.16)]">
     <div className="relative w-28 shrink-0 overflow-hidden sm:w-40">{event.image && <Image src={event.image} alt="" fill sizes="160px" className="object-cover transition duration-700 group-hover:scale-110" />}<div className="absolute inset-0 bg-gaucho-brushred/60 mix-blend-multiply" /><div className="absolute inset-0 flex flex-col items-center justify-center font-label font-bold leading-none text-white"><b className="text-5xl">{date?.day ?? '--'}</b><span className="mt-1 text-sm uppercase tracking-widest">{date?.month}</span></div></div>
     <div className="relative flex flex-1 items-center gap-4 border-l-2 border-dashed border-black/10 p-5"><span className="absolute -left-3 -top-3 h-6 w-6 rounded-full bg-[#c91f17]" /><span className="absolute -bottom-3 -left-3 h-6 w-6 rounded-full bg-[#c91f17]" />
       <div className="min-w-0 flex-1"><p className="font-label text-xs font-bold uppercase tracking-widest text-gaucho-brushred">{event.type === 'BAILE' ? 'Baile' : 'Evento'} • {event.time ?? (event.date ? formatEventTime(event.date) : '')}</p><h3 className="mt-1 font-display text-2xl font-extrabold leading-tight">{event.title}</h3><p className="mt-1 truncate text-sm text-gaucho-ink/80"><FontAwesomeIcon icon={faLocationDot} className="mr-1.5" />{[event.place, event.city].filter(Boolean).join(' • ')}</p></div>
@@ -86,13 +92,23 @@ function Ticket({ event }: { event: PublicEvent }) {
 }
 
 function Learn({ turmas, courses }: { turmas: PublicEvent[]; courses: OnlineCourse[] }) {
-  const { open } = useSiteModals();
-  const turma = turmas[0]; const course = courses[0];
+  const { open, storeInMaintenance } = useSiteModals();
+  const turma = storeInMaintenance && localDataMode ? undefined : turmas[0];
+  const course = storeInMaintenance ? undefined : courses[0];
   return <div>
     <p className="max-w-lg text-lg opacity-90">No salão com a turma ou em casa no seu ritmo. Não precisa ter par nem experiência.</p>
     <div className="mt-6 grid gap-4 md:grid-cols-2">
-      <div className="flex flex-col rounded-3xl bg-gaucho-snow p-7 text-gaucho-ink shadow-xl"><p className="font-script text-4xl text-gaucho-brushred">presencial</p><h3 className="font-display text-3xl font-extrabold leading-tight">Curso de dança em turma</h3><ul className="mt-4 space-y-1.5 text-gaucho-ink/80"><li>• 10 aulas, uma vez por semana</li><li>• Taxa única, sem mensalidade</li><li>• Termina no Baile de Formatura</li></ul>{turma && <p className="mt-5 rounded-2xl bg-gaucho-brushgreen/10 p-4 text-sm"><b className="block text-base">Próxima turma: {turma.title}</b>{turma.date && `${formatShortDate(turma.date).day} ${formatShortDate(turma.date).month}`} • {[turma.place, turma.city].filter(Boolean).join(' • ')}</p>}<div className="mt-auto flex flex-wrap gap-2 pt-6">{turma && <Link href={`/loja/eventos/${encodeURIComponent(turma.slug ?? turma.id)}`} className="rounded-full bg-gaucho-brushgreen px-5 py-3 font-bold text-white">Fazer inscrição</Link>}<button onClick={() => open({ type: 'cursos' })} className="rounded-full border-2 border-gaucho-ink px-5 py-3 font-bold">Todas as turmas</button></div></div>
-      {course ? <Link href={`/loja/cursos/${encodeURIComponent(course.slug)}`} className="group relative flex min-h-[340px] flex-col justify-end overflow-hidden rounded-3xl bg-gaucho-ink p-7 text-white">{course.trailerUrl ? <video src={course.trailerUrl} autoPlay muted loop playsInline poster={course.image} aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-60 transition duration-700 group-hover:scale-105 group-hover:opacity-75" /> : course.image && <Image src={course.image} alt="" fill className="object-cover opacity-60" />}<div className="absolute inset-0 bg-gradient-to-t from-gaucho-ink via-gaucho-ink/30 to-transparent" /><span className="absolute right-6 top-6 flex h-16 w-16 items-center justify-center rounded-full bg-gaucho-brushgold text-xl text-gaucho-ink transition group-hover:scale-110"><FontAwesomeIcon icon={faPlay} /></span><div className="relative"><p className="font-script text-3xl text-gaucho-brushgold">online</p><h3 className="font-display text-3xl font-extrabold leading-tight">{course.title}</h3><p className="mt-2 text-white/85">{course.lessonsCount} aulas • até {course.maxDevices} aparelhos • {formatCurrency(course.price)}</p></div></Link> : <div className="rounded-3xl bg-gaucho-ink p-7 text-white"><p className="font-script text-3xl text-gaucho-brushgold">online</p><h3 className="font-display text-3xl font-extrabold">Aulas online em breve</h3></div>}
+      <div className="flex flex-col rounded-3xl bg-gaucho-snow p-7 text-gaucho-ink shadow-xl">
+        <p className="font-script text-4xl text-gaucho-brushred">presencial</p>
+        <h3 className="font-display text-3xl font-extrabold leading-tight">Curso de dança em turma</h3>
+        <ul className="mt-4 space-y-1.5 text-gaucho-ink/80"><li>• 10 aulas, uma vez por semana</li><li>• Taxa única, sem mensalidade</li><li>• Termina no Baile de Formatura</li></ul>
+        {turma && <p className="mt-5 rounded-2xl bg-gaucho-brushgreen/10 p-4 text-sm"><b className="block text-base">Próxima turma: {turma.title}</b>{[turma.place, turma.city].filter(Boolean).join(' • ')}</p>}
+        <div className="mt-auto flex flex-wrap gap-2 pt-6">
+          {turma && <button type="button" aria-haspopup="dialog" onClick={() => open({ type: 'turma', slug: turma.slug ?? turma.id, title: turma.title })} className="rounded-full bg-gaucho-green px-5 py-3 font-bold text-white">Ver próxima turma</button>}
+          <button type="button" aria-haspopup="dialog" onClick={() => open({ type: 'cursos' })} className="rounded-full border-2 border-gaucho-ink px-5 py-3 font-bold">Todas as turmas</button>
+        </div>
+      </div>
+      {course ? <Link href={`/loja/cursos/${encodeURIComponent(course.slug)}`} className="group relative flex min-h-[340px] flex-col justify-end overflow-hidden rounded-3xl bg-gaucho-ink p-7 text-white">{course.trailerUrl ? <video src={course.trailerUrl} autoPlay muted loop playsInline poster={course.image} aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-60 transition duration-700 group-hover:scale-105 group-hover:opacity-75" /> : course.image && <Image src={course.image} alt="" fill className="object-cover opacity-60" />}<div className="absolute inset-0 bg-gradient-to-t from-gaucho-ink via-gaucho-ink/30 to-transparent" /><span className="absolute right-6 top-6 flex h-16 w-16 items-center justify-center rounded-full bg-gaucho-brushgold text-xl text-gaucho-ink transition group-hover:scale-110"><FontAwesomeIcon icon={faPlay} /></span><div className="relative"><p className="font-script text-3xl text-gaucho-brushgold">online</p><h3 className="font-display text-3xl font-extrabold leading-tight">{course.title}</h3><p className="mt-2 text-white/85">{course.lessonsCount} aulas • até {course.maxDevices} aparelhos • {formatCurrency(course.price)}</p></div></Link> : <div className="rounded-3xl bg-gaucho-ink p-7 text-white"><p className="font-script text-3xl text-gaucho-brushgold">online</p><h3 className="font-display text-3xl font-extrabold">Aulas online</h3><button type="button" aria-haspopup="dialog" onClick={() => open({ type: 'cursos', online: true })} className="mt-4 rounded-full border border-white/40 px-5 py-3 font-bold">Ver cursos online</button></div>}
     </div>
   </div>;
 }
