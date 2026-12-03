@@ -6,8 +6,8 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faInstagram, faYoutube } from '@fortawesome/free-brands-svg-icons';
-import { faArrowRight, faArrowUpRightFromSquare, faBagShopping, faGraduationCap, faXmark } from '@fortawesome/free-solid-svg-icons';
-import { INSTAGRAM_URL, YOUTUBE_URL, whatsappLink } from '@/app/_shared/components/site/whatsapp';
+import { faArrowRight, faBagShopping, faGraduationCap, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { INSTAGRAM_URL, YOUTUBE_URL } from '@/app/_shared/components/site/whatsapp';
 import styles from './SiteNavigation.module.css';
 
 const sections = [
@@ -22,8 +22,6 @@ const socialLinks = [
   { label: 'Instagram', href: INSTAGRAM_URL, icon: faInstagram },
   { label: 'YouTube', href: YOUTUBE_URL, icon: faYoutube }
 ];
-
-const bookingUrl = whatsappLink('Olá! Gostaria de contratar uma apresentação do Grupo de Danças Coração Gaúcho.');
 
 export function SiteNavigation() {
   const pathname = usePathname();
@@ -92,8 +90,14 @@ export function SiteNavigation() {
         </Link>
 
         <div className={styles.end}>
-          <Link href="/loja" className={styles.store}>Loja<FontAwesomeIcon icon={faArrowRight} aria-hidden="true" /></Link>
-          <BookingLink className={styles.headerBooking} />
+          <div className={styles.headerShortcuts}>
+            <Link href="/loja" className={styles.headerShortcut}>Loja</Link>
+            <Link href="/minha-conta/cursos" aria-label="Área do aluno" className={styles.headerShortcut} data-primary>
+              <FontAwesomeIcon icon={faGraduationCap} aria-hidden="true" />
+              <span className={styles.shortStudentLabel}>Aluno</span>
+              <span className={styles.fullStudentLabel}>Área do aluno</span>
+            </Link>
+          </div>
           <div className={styles.headerSocials}><SocialLinks /></div>
         </div>
       </nav>
@@ -137,19 +141,12 @@ export function SiteNavigation() {
           </div>
 
           <div className={styles.drawerFooter}>
-            <BookingLink className={styles.drawerBooking} />
             <SocialLinks />
           </div>
         </div>
       </dialog>
     </header>
   );
-}
-
-function BookingLink({ className }: { className: string }) {
-  return <a className={className} href={bookingUrl} target="_blank" rel="noopener noreferrer">
-    Contratar apresentação<FontAwesomeIcon icon={faArrowUpRightFromSquare} aria-hidden="true" />
-  </a>;
 }
 
 function SocialLinks() {
