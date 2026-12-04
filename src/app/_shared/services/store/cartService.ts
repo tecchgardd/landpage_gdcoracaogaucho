@@ -28,12 +28,15 @@ function mapLine(raw: Raw): CartItem {
 
 const toItems = (payload: unknown) => { const record = asRecord(asRecord(payload).data ?? payload); return (Array.isArray(record.items) ? record.items : []).map((item) => mapLine(asRecord(item))); };
 const path = (key: string) => `/api/cart/items/${encodeURIComponent(key)}`;
+// Resposta sem a lista completa (só a linha alterada, 204...) não pode zerar o carrinho: busca de novo.
+const hasItems = (payload: unknown) => Array.isArray(asRecord(asRecord(payload).data ?? payload).items);
+const settle = async (payload: unknown) => hasItems(payload) ? toItems(payload) : toItems(await publicApiGet('/api/cart'));
 
 export const cartService = {
   get: async () => toItems(await publicApiGet('/api/cart')),
-  add: async (line: CheckoutLine) => toItems(await publicApiPost('/api/cart/items', line)),
-  setQuantity: async (key: string, quantity: number) => toItems(await publicApiPatch(path(key), { quantity })),
-  setHolders: async (key: string, holders: TicketHolder[]) => toItems(await publicApiPatch(path(key), { holders })),
-  remove: async (key: string) => toItems(await publicApiDelete(path(key))),
+  add: async (line: CheckoutLine) => settle(await publicApiPost('/api/cart/items', line)),
+  setQuantity: async (key: string, quantity: number) => settle(await publicApiPatch(path(key), { quantity })),
+  setHolders: async (key: string, holders: TicketHolder[]) => settle(await publicApiPatch(path(key), { holders })),
+  remove: async (key: string) => settle(await publicApiDelete(path(key))),
   clear: async () => toItems(await publicApiDelete('/api/cart'))
 };

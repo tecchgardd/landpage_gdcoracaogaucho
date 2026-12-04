@@ -2,13 +2,14 @@ import type { CartItem } from '../../components/providers/CartProvider';
 import type { CartValidation, ValidatedItem } from '../account/meService';
 import { codeFor, normalizeParticipant, nowIso, requireAccount, text, uid, validateParticipant } from './accounts';
 import { isValidCpf, onlyDigits } from '../../utils/validators';
+import { audit } from './audit';
 import { eventAvailability, groupAvailability, localProduct, moneyTotal, orderStatus } from './catalog';
 import { LocalError } from './mode';
 import { poster, trialCourse } from './seed';
 import { updateLocal } from './storage';
-import type { Enrollment, LocalData, LocalOrder, Participant } from './types';
+import type { Audit, Enrollment, LocalData, LocalOrder, Participant } from './types';
 import type { TicketHolder } from '../store/types';
-import { audit, enqueue, findGroup, reconcileQuotas, requireStaff, scheduleReminders } from './workflow';
+import { enqueue, findGroup, reconcileQuotas, requireStaff, scheduleReminders } from './workflow';
 
 type InputLine = { eventId?: number; productId?: string; variantId?: string; courseId?: string; quantity: number; holders?: TicketHolder[] };
 type Quote = { item: ValidatedItem; cartItem: CartItem };
@@ -34,7 +35,7 @@ function quote(data: LocalData, line: InputLine): Quote {
   if (available < line.quantity) throw new LocalError('Quantidade acima da disponibilidade.');
   const title = (product?.title ?? course?.title ?? event?.title)!;
   const unitPrice = (product?.price ?? course?.price ?? event?.price)!;
-  const type = product ? 'PRODUTO' : course ? 'CURSO ONLINE' : 'BAILE';
+  const type = product ? 'PRODUTO' : course ? 'CURSO ONLINE' : event?.type ?? 'BAILE';
   const image = product?.images[0] ?? course?.image ?? poster;
   const slug = (product?.slug ?? course?.slug ?? event?.slug)!;
   const href = `/loja/${product ? 'produtos' : course ? 'cursos' : 'eventos'}/${slug}`;
@@ -72,7 +73,7 @@ export const editCart = (key?: string, quantity?: number, holders?: TicketHolder
     found.quantity = quote(data, line).cartItem.quantity;
   }
   if (found && holders && found.kind === 'EVENT') found.holders = quote(data, { eventId: Number(found.refId), quantity: found.quantity, holders }).cartItem.holders;
-  return { items: (data.carts[data.session ?? 'visitante'] = !key ? [] : quantity === undefined ? cart.filter(item => item.key !== key) : cart) };
+  return { items: (data.carts[data.session ?? 'visitante'] = !key ? [] : quantity === undefined && holders === undefined ? cart.filter(item => item.key !== key) : cart) };
 });
 
 export function validateCart(data: LocalData, lines: InputLine[]): CartValidation {
@@ -136,6 +137,37 @@ export const createEnrollmentOrder = (groupId: number, entries: Participant[], e
   return makeOrder(data, account.id, requestKey, [item], participants).id;
 });
 
+export type StaffPayment = 'PIX' | 'CARTAO' | 'DINHEIRO' | 'CORTESIA';
+
+// Inscrição feita pela equipe (na aula ou na secretaria): já entra paga e gera a matrícula na hora.
+// O endereço fica para o aluno completar depois; aqui bastam nome, CPF e WhatsApp.
+export const enrollByStaff = (groupId: number, input: Partial<Participant>, payment: StaffPayment, reference: string) => updateLocal(data => {
+  const actor = requireStaff(data, 'alunos');
+  const group = findGroup(data, groupId);
+  if (group.status === 'ENCERRADO' || group.details?.archived) throw new LocalError('Esta turma já foi encerrada.', 409);
+  if (groupAvailability(data, group) < 1) throw new LocalError('A turma não tem vagas livres.', 409);
+  const person = normalizeParticipant(input);
+  if (person.name.split(/\s+/).length < 2) throw new LocalError('Informe o nome completo do aluno.');
+  if (!isValidCpf(person.cpf)) throw new LocalError('Informe um CPF válido.');
+  if (person.phone.length < 10 || person.phone.length > 11) throw new LocalError('Informe o WhatsApp com DDD.');
+  if (person.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(person.email)) throw new LocalError('Confira o e-mail informado.');
+  if (data.enrollments.some(item => item.groupId === groupId && item.status === 'ATIVA' && item.participant.cpf === person.cpf)) throw new LocalError('Este CPF já está inscrito nesta turma.', 409);
+  if (!reference.trim() && payment !== 'CORTESIA') throw new LocalError('Registre como o pagamento foi recebido.');
+  const free = payment === 'CORTESIA' || group.price === 0;
+  const item: ValidatedItem = { eventId: group.id, itemType: 'DANCE', name: group.title, type: 'TURMA PRESENCIAL',
+    requestedQuantity: 1, quantity: 1, quantityAdjusted: false, unitPrice: free ? 0 : group.price, total: free ? 0 : moneyTotal(group.price),
+    available: groupAvailability(data, group), free };
+  const order = makeOrder(data, `equipe:${actor}`, uid(), [item], [person]);
+  order.status = 'PAGO';
+  order.paidAt = nowIso();
+  if (payment === 'PIX' || payment === 'CARTAO') order.method = payment;
+  fulfillPaidOrder(data, order, actor);
+  const labels: Record<StaffPayment, string> = { PIX: 'Pix', CARTAO: 'Cartão', DINHEIRO: 'Dinheiro', CORTESIA: 'Cortesia' };
+  audit(data, actor, 'Inscrição feita pela equipe', String(order.id), { after: `${person.name} · ${group.title}`, reason: [labels[payment], reference.trim()].filter(Boolean).join(' · ') });
+  reconcileQuotas(data);
+  return data.enrollments.filter(entry => entry.orderId === order.id).at(-1)!.id;
+});
+
 export function ownOrder(data: LocalData, id: number) {
   const account = requireAccount(data);
   const order = data.orders.find(item => item.id === id && item.accountId === account.id);
@@ -169,16 +201,7 @@ export async function simulatePayment(id: number, method: LocalOrder['method'], 
     if (orderStatus(order) !== 'PENDENTE') throw new LocalError('Este pedido não está aguardando pagamento.');
     order.status = 'PAGO';
     order.paidAt = nowIso();
-    if (order.participants) emitEnrollments(data, order);
-    for (const item of order.items) {
-      if (item.itemType === 'EVENT') for (let index = 0; index < item.quantity; index += 1) {
-        data.tickets.push({ code: codeFor('ING'), orderId: order.id, accountId: order.accountId, eventId: item.eventId!, holder: order.holders?.[String(item.eventId)]?.[index]?.name,
-          holderCpf: order.holders?.[String(item.eventId)]?.[index]?.cpf, price: item.unitPrice, finance: 'PAGO', access: 'DISPONIVEL' });
-      }
-      if (item.courseId && !data.onlineAccess.some(access => access.accountId === order.accountId && access.courseId === item.courseId)) {
-        data.onlineAccess.push({ id: `pedido-${order.id}`, accountId: order.accountId, courseId: item.courseId, code: codeFor('CURSO'), completed: [] });
-      }
-    }
+    fulfillPaidOrder(data, order, 'aluno');
     enqueue(data, { key: `pedido:${id}`, orderId: id, title: 'Pagamento confirmado', text: 'O pedido foi liberado no ambiente local de demonstração.' });
     audit(data, 'aluno', 'Pagamento simulado confirmado', String(id), { before: 'PENDENTE', after: 'PAGO', reason: method ?? 'PIX' });
     reconcileQuotas(data);
@@ -186,7 +209,27 @@ export async function simulatePayment(id: number, method: LocalOrder['method'], 
   });
 }
 
-function emitEnrollments(data: LocalData, order: LocalOrder) {
+function fulfillPaidOrder(data: LocalData, order: LocalOrder, actor: Audit['actor']) {
+  if (order.participants) emitEnrollments(data, order, actor);
+  let issued = 0;
+  for (const item of order.items) {
+    if (item.itemType === 'EVENT') {
+      for (let index = 0; index < item.quantity; index += 1) {
+        const holder = order.holders?.[String(item.eventId)]?.[index];
+        data.tickets.push({ code: codeFor('ING'), orderId: order.id, accountId: order.accountId, eventId: item.eventId!,
+          holder: holder?.name, holderCpf: holder?.cpf, price: item.unitPrice, finance: 'PAGO', access: 'DISPONIVEL' });
+        issued += 1;
+      }
+    }
+    if (item.courseId && !data.onlineAccess.some(access => access.accountId === order.accountId && access.courseId === item.courseId)) {
+      data.onlineAccess.push({ id: `pedido-${order.id}`, accountId: order.accountId, courseId: item.courseId, code: codeFor('CURSO'), completed: [] });
+      audit(data, actor, 'Acesso ao curso liberado', String(order.id), { after: item.name });
+    }
+  }
+  if (issued) audit(data, actor, 'Ingressos emitidos', String(order.id), { after: issued === 1 ? '1 ingresso' : `${issued} ingressos` });
+}
+
+function emitEnrollments(data: LocalData, order: LocalOrder, actor: Audit['actor']) {
   const group = findGroup(data, order.items[0].eventId!);
   const payer = data.accounts.find(account => account.id === order.accountId);
   for (const person of order.participants ?? []) {
@@ -196,6 +239,7 @@ function emitEnrollments(data: LocalData, order: LocalOrder) {
       joinedAt: nowIso(), attendance: {}, status: 'ATIVA', terms: [], quotaIssued: false
     };
     data.enrollments.push(enrollment);
+    audit(data, actor, 'Matrícula criada', enrollment.id, { after: enrollment.status });
     enqueue(data, { key: `inscricao:${enrollment.id}`, enrollmentId: enrollment.id, title: 'Inscrição confirmada', text: 'A ficha e o QR da matrícula já estão disponíveis na central.' });
     scheduleReminders(data, enrollment, group);
   }
@@ -215,17 +259,7 @@ export const settleOrder = (id: number, target: 'PAGO' | 'FALHOU' | 'CANCELADO' 
   order.status = target;
   if (target === 'PAGO') {
     order.paidAt = nowIso();
-    if (order.participants) emitEnrollments(data, order);
-    for (const item of order.items) {
-      if (item.itemType === 'EVENT') for (let i = 0; i < item.quantity; i += 1) {
-        data.tickets.push({ code: codeFor('ING'), orderId: order.id, accountId: order.accountId, eventId: item.eventId!, holder: order.holders?.[String(item.eventId)]?.[i]?.name,
-          holderCpf: order.holders?.[String(item.eventId)]?.[i]?.cpf,
-          price: item.unitPrice, finance: 'PAGO', access: 'DISPONIVEL' });
-      }
-      if (item.courseId && !data.onlineAccess.some(access => access.accountId === order.accountId && access.courseId === item.courseId)) {
-        data.onlineAccess.push({ id: `pedido-${order.id}`, accountId: order.accountId, courseId: item.courseId, code: codeFor('CURSO'), completed: [] });
-      }
-    }
+    fulfillPaidOrder(data, order, actor);
     enqueue(data, { key: `pedido:${id}`, orderId: id, title: 'Pedido confirmado', text: 'Consulte a confirmação e os itens liberados na sua conta.' });
   }
   if (target === 'ESTORNADO') {
@@ -239,7 +273,9 @@ export const settleOrder = (id: number, target: 'PAGO' | 'FALHOU' | 'CANCELADO' 
       ticket.finance = 'CANCELADO';
       if (ticket.access !== 'UTILIZADO') ticket.access = 'INVALIDO';
     }
-    data.onlineAccess = data.onlineAccess.filter(item => item.id !== `pedido-${id}`);
+    const remainingAccess = data.onlineAccess.filter(item => item.id !== `pedido-${id}`);
+    if (remainingAccess.length !== data.onlineAccess.length) audit(data, actor, 'Acesso ao curso revogado', String(id));
+    data.onlineAccess = remainingAccess;
   }
   audit(data, actor, 'Pedido atualizado', String(id), { before, after: target, reason: reason.trim() });
   reconcileQuotas(data);

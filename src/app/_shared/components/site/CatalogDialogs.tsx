@@ -4,14 +4,16 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowRight, faCalendarDays, faClock, faLocationDot, faUserGroup, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { faArrowRight, faCartShopping, faCheck, faClock, faCalendarDays, faLocationDot, faMinus, faPlus, faUserGroup, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
 import { publicClassService } from '@/app/_shared/services/public/publicClassService';
 import { eventSaleState, eventTimeZone } from '@/app/_shared/services/public/eventSales';
 import { ticketService } from '@/app/_shared/services/public/ticketService';
 import { storeService } from '@/app/_shared/services/store/storeService';
 import { localDataMode } from '@/app/_shared/services/local/mode';
-import type { PublicClass } from '@/app/_shared/services/public/types';
+import type { PublicClass, PublicEvent } from '@/app/_shared/services/public/types';
+import { cartKey, useCart } from '@/app/_shared/components/providers/CartProvider';
+import { MAX_CART_QUANTITY } from '@/app/_shared/services/store/types';
 import { formatCurrency, formatEventDate, formatEventTime } from '@/app/_shared/utils/publicFormatters';
 import { whatsappLink } from './whatsapp';
 import styles from './CatalogPreview.module.css';
@@ -122,15 +124,18 @@ function ClassBySlug({ slug, storeInMaintenance, onClose }: { slug: string; stor
 }
 
 function ClassDetails({ item, storeInMaintenance, onClose }: { item: PublicClass; storeInMaintenance: boolean; onClose: () => void }) {
-  const enrollmentHref = localDataMode ? `/inscricao?turma=${encodeURIComponent(item.id)}` : `/loja/eventos/${encodeURIComponent(item.slug ?? item.id)}`;
+  const detailsHref = `/loja/eventos/${encodeURIComponent(item.slug ?? item.id)}`;
+  const quickAdd = !storeInMaintenance && !localDataMode && canEnroll(item) && item.signupFee != null;
   return <FlyerLayout image={item.image} title={item.title} priceLabel="Inscrição por pessoa" price={classPrice(item)}
+    detailsHref={localDataMode ? undefined : detailsHref} onClose={onClose}
+    booking={quickAdd ? <QuickAdd event={classAsEvent(item)} priceLabel="Inscrição por pessoa" onClose={onClose} /> : undefined}
     sections={[
       { title: 'Sobre o curso', text: item.description },
       { title: 'O que você vai aprender', text: item.program },
       { title: 'Como se inscrever', text: localDataMode && canEnroll(item) ? 'Você pode se inscrever ou incluir outras pessoas no mesmo pedido. Separe o CPF de cada participante. Depois da confirmação, cada pessoa recebe a própria matrícula.' : undefined }
     ]}
     action={storeInMaintenance ? <WhatsAppCourse message={`Olá! Gostaria de saber como me inscrever na turma ${item.title}.`} /> : canEnroll(item) &&
-      <Link href={enrollmentHref} onClick={onClose} className={styles.action}>Continuar inscrição<FontAwesomeIcon icon={faArrowRight} aria-hidden="true" /></Link>}>
+      <Link href={localDataMode ? `/inscricao?turma=${encodeURIComponent(item.id)}` : detailsHref} onClick={onClose} className={styles.action}>Continuar inscrição<FontAwesomeIcon icon={faArrowRight} aria-hidden="true" /></Link>}>
     <Detail icon={faCalendarDays} label="Primeira aula" value={classDate(item)} />
     <Detail icon={faLocationDot} label="Local" value={[item.place, item.city].filter(Boolean).join(' · ') || 'Local a confirmar'} />
     {item.lessons != null && <Detail icon={faClock} label="Duração" value={`${item.lessons} ${item.lessons === 1 ? 'aula' : 'aulas'}`} />}
@@ -152,14 +157,18 @@ function EventBySlug({ slug, storeInMaintenance, onClose }: { slug: string; stor
   const event = result.data;
   const state = eventSaleState(event);
   const price = event.startingPrice == null ? (event.free ? 'Gratuita' : 'Valor a confirmar') : (event.startingPrice === 0 ? 'Gratuita' : formatCurrency(event.startingPrice));
-  return <FlyerLayout image={event.image} title={event.title} sections={[
+  const detailsHref = `/loja/eventos/${encodeURIComponent(event.slug ?? event.id)}`;
+  const priceLabel = event.startingPrice != null && event.startingPrice > 0 ? 'Ingressos a partir de' : 'Entrada';
+  const quickAdd = !storeInMaintenance && state === 'open' && (event.startingPrice != null || Boolean(event.free));
+  return <FlyerLayout image={event.image} title={event.title} detailsHref={detailsHref} onClose={onClose}
+    booking={quickAdd ? <QuickAdd event={event} priceLabel={event.type === 'CURSO' ? 'Inscrição por pessoa' : 'Ingresso individual'} onClose={onClose} /> : undefined} sections={[
     { title: event.type === 'BAILE' ? 'Sobre o baile' : 'Sobre o evento', text: event.description },
     { title: 'Programação', text: event.program },
     { title: 'Como entrar no evento', text: 'Cada ingresso tem um QR code individual. Depois da confirmação do pedido, abra Meus ingressos na Minha Conta e apresente o código na portaria.' }
   ]}
-    priceLabel={event.startingPrice != null && event.startingPrice > 0 ? 'Ingressos a partir de' : 'Entrada'} price={price}
+    priceLabel={priceLabel} price={price}
     action={storeInMaintenance ? <WhatsAppCourse message={`Olá! Gostaria de informações sobre o evento ${event.title}.`} /> :
-      <Link href={`/loja/eventos/${encodeURIComponent(event.slug ?? event.id)}`} onClick={onClose} className={styles.action}>{state === 'open' ? 'Continuar para os ingressos' : 'Ver detalhes do evento'}<FontAwesomeIcon icon={faArrowRight} aria-hidden="true" /></Link>}>
+      <Link href={detailsHref} onClick={onClose} className={styles.action}>{state === 'open' ? 'Continuar para os ingressos' : 'Ver detalhes do evento'}<FontAwesomeIcon icon={faArrowRight} aria-hidden="true" /></Link>}>
     <Detail icon={faCalendarDays} label="Data" value={formatEventDate(event.date, eventTimeZone)} />
     <Detail icon={faClock} label="Horário" value={event.time ?? formatEventTime(event.date, eventTimeZone)} />
     <Detail icon={faLocationDot} label="Local" value={[event.place, event.city].filter(Boolean).join(' · ') || 'Local a confirmar'} />
@@ -167,9 +176,9 @@ function EventBySlug({ slug, storeInMaintenance, onClose }: { slug: string; stor
   </FlyerLayout>;
 }
 
-function FlyerLayout({ image, title, sections, children, priceLabel, price, action }: {
+function FlyerLayout({ image, title, sections, children, priceLabel, price, action, booking, detailsHref, onClose }: {
   image?: string; title: string; sections: { title: string; text?: string }[];
-  children: ReactNode; priceLabel: string; price: string; action: ReactNode;
+  children: ReactNode; priceLabel: string; price: string; action: ReactNode; booking?: ReactNode; detailsHref?: string; onClose?: () => void;
 }) {
   return <div data-catalog-preview className={styles.preview}>
     <div className={styles.scroll}>
@@ -180,11 +189,53 @@ function FlyerLayout({ image, title, sections, children, priceLabel, price, acti
       {sections.map(section => section.text?.trim() && <section key={section.title} className={styles.reading}>
         <h3>{section.title}</h3><p className={styles.description}>{section.text}</p>
       </section>)}
+      {detailsHref && booking && <p className={styles.reading}><Link href={detailsHref} onClick={onClose} className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-gaucho-green underline underline-offset-4">Ver página completa<FontAwesomeIcon icon={faArrowRight} aria-hidden="true" /></Link></p>}
     </div>
     <footer className={styles.booking}>
-      <p className={styles.price}><span>{priceLabel}</span><strong>{price}</strong></p>
-      {action}
+      {booking ?? <><p className={styles.price}><span>{priceLabel}</span><strong>{price}</strong></p>{action}</>}
     </footer>
+  </div>;
+}
+
+function classAsEvent(item: PublicClass): PublicEvent {
+  return { id: item.id, slug: item.slug, title: item.title, type: 'CURSO', image: item.image, date: item.startsAt, time: item.time, place: item.place, city: item.city, startingPrice: item.signupFee, free: item.signupFee === 0, available: item.availableSpots ?? null, status: 'ATIVO' };
+}
+
+function QuickAdd({ event, priceLabel, onClose }: { event: PublicEvent; priceLabel: string; onClose: () => void }) {
+  const cart = useCart();
+  const course = event.type === 'CURSO';
+  const saved = cart.items.find(item => item.key === cartKey.event(event.id));
+  const max = Math.max(1, Math.min(event.available ?? MAX_CART_QUANTITY, course ? 1 : MAX_CART_QUANTITY));
+  const [quantity, setQuantity] = useState(() => Math.min(saved?.quantity ?? 1, max));
+  const [status, setStatus] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
+  const unit = event.startingPrice ?? 0;
+  const unchanged = saved?.quantity === quantity;
+  const label = (count: number) => course ? 'inscrição' : count === 1 ? 'ingresso' : 'ingressos';
+  const add = async () => {
+    if (status === 'saving' || !cart.ready) return;
+    setStatus('saving');
+    setStatus(await cart.add(event, quantity, saved?.holders) ? 'done' : 'error');
+  };
+  const change = (value: number) => { setQuantity(Math.max(1, Math.min(max, value))); setStatus('idle'); };
+
+  if (status === 'done') return <div role="status" className="flex w-full flex-wrap items-center justify-between gap-3">
+    <p className="flex items-center gap-3 font-bold text-gaucho-green"><span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gaucho-green text-white"><FontAwesomeIcon icon={faCheck} aria-hidden="true" /></span><span>{course ? 'Inscrição no carrinho' : `${quantity} ${label(quantity)} no carrinho`}<span className="block text-xs font-normal text-gaucho-ink/70">{course ? 'Finalize para garantir a vaga.' : 'Nome e CPF de cada portador são pedidos no checkout.'}</span></span></p>
+    <div className="flex flex-1 flex-wrap justify-end gap-2"><button type="button" onClick={onClose} className={secondaryClass}>Continuar comprando</button><Link href="/carrinho" onClick={onClose} className={styles.action}><FontAwesomeIcon icon={faCartShopping} aria-hidden="true" />Ver carrinho</Link></div>
+  </div>;
+
+  return <div className="flex w-full flex-wrap items-center justify-between gap-3">
+    <p className={styles.price}><span>{priceLabel}{!course && quantity > 1 && ` · ${quantity} × ${formatCurrency(unit)}`}</span><strong aria-live="polite">{unit > 0 ? formatCurrency(unit * quantity) : 'Gratuito'}</strong></p>
+    <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
+      {!course && max > 1 && <div className="flex h-[46px] items-center rounded-lg border border-gaucho-ink/20 bg-white">
+        <button type="button" aria-label="Diminuir quantidade" disabled={quantity <= 1 || status === 'saving'} onClick={() => change(quantity - 1)} className="h-full w-11 rounded-l-lg hover:bg-gaucho-paper disabled:opacity-30"><FontAwesomeIcon icon={faMinus} aria-hidden="true" /></button>
+        <output aria-label="Quantidade de ingressos" className="w-8 text-center font-display text-lg font-extrabold">{quantity}</output>
+        <button type="button" aria-label="Aumentar quantidade" disabled={quantity >= max || status === 'saving'} onClick={() => change(quantity + 1)} className="h-full w-11 rounded-r-lg hover:bg-gaucho-paper disabled:opacity-30"><FontAwesomeIcon icon={faPlus} aria-hidden="true" /></button>
+      </div>}
+      {saved && unchanged ? <Link href="/carrinho" onClick={onClose} className={styles.action}><FontAwesomeIcon icon={faCartShopping} aria-hidden="true" />Já está no carrinho</Link>
+        : <button type="button" disabled={!cart.ready || status === 'saving'} onClick={() => void add()} className={`${styles.action} disabled:opacity-50`}><FontAwesomeIcon icon={faCartShopping} aria-hidden="true" />{status === 'saving' ? 'Adicionando…' : saved ? 'Atualizar carrinho' : course ? 'Garantir minha vaga' : 'Adicionar ao carrinho'}</button>}
+    </div>
+    {status === 'error' && <p role="alert" className="basis-full text-sm font-bold text-gaucho-red">Não foi possível adicionar agora. Tente novamente.</p>}
+    {!course && max <= 3 && <p className="basis-full text-xs font-bold text-gaucho-red">{max === 1 ? 'Último ingresso disponível!' : `Restam apenas ${max} ingressos.`}</p>}
   </div>;
 }
 

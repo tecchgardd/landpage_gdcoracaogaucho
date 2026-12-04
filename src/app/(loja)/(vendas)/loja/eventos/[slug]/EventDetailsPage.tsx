@@ -17,6 +17,7 @@ import { localDataMode } from '@/app/_shared/services/local/mode';
 import { MAX_CART_QUANTITY } from '@/app/_shared/services/store/types';
 import { eventSaleState, eventTimeZone } from '@/app/_shared/services/public/eventSales';
 import type { TicketHolder } from '@/app/_shared/services/store/types';
+import { TicketHolderFields, cleanHolders, fillHolders, holdersComplete } from '@/app/(loja)/(vendas)/_components/checkout/TicketHolders';
 
 export function EventDetailsPage({ slug }: { slug: string }) {
   const [event, setEvent] = useState<PublicEvent | null>(null);
@@ -76,7 +77,7 @@ function TicketPurchase({ event, onShare }: { event: PublicEvent; onShare: () =>
   const saved = savedItem?.quantity;
   const [selected, setSelected] = useState<number>();
   const quantity = Math.min(selected ?? saved ?? 1, max);
-  const [holders, setHolders] = useState<TicketHolder[]>(() => Array.from({ length: quantity }, (_, index) => savedItem?.holders?.[index] ?? { name: '', cpf: '' }));
+  const [holders, setHolders] = useState<TicketHolder[]>(() => fillHolders(quantity, savedItem?.holders));
   const [adding, setAdding] = useState(false);
   const [result, setResult] = useState<'success' | 'error'>();
   const [holderError, setHolderError] = useState('');
@@ -84,19 +85,19 @@ function TicketPurchase({ event, onShare }: { event: PublicEvent; onShare: () =>
   const total = price == null && !event.free ? 'A confirmar' : formatCurrency((price ?? 0) * quantity);
   const availability = state === 'sold-out' ? (course ? 'Não há vagas disponíveis.' : 'Os ingressos estão esgotados.') : 'Vendas encerradas ou indisponíveis.';
 
-  useEffect(() => { setHolders(current => Array.from({ length: quantity }, (_, index) => current[index] ?? savedItem?.holders?.[index] ?? { name: '', cpf: '' })); }, [quantity, savedItem?.holders]);
+  useEffect(() => { setHolders(current => fillHolders(quantity, Array.from({ length: quantity }, (_, index) => current[index] ?? savedItem?.holders?.[index] ?? { name: '', cpf: '' }))); }, [quantity, savedItem?.holders]);
 
   async function addToCart() {
     if (adding || !cart.ready || quantity < 1) return;
-    if (!course && holders.some(holder => holder.name.trim().split(/\s+/).length < 2 || holder.cpf.replace(/\D/g, '').length !== 11)) {
-      setHolderError('Informe o nome completo e o CPF de cada portador.');
+    if (!course && !holdersComplete(holders)) {
+      setHolderError('Revise o nome completo e o CPF de cada portador.');
       return;
     }
     setHolderError('');
     setAdding(true);
     setResult(undefined);
     try {
-      setResult(await cart.add(event, quantity, course ? undefined : holders) ? 'success' : 'error');
+      setResult(await cart.add(event, quantity, course ? undefined : cleanHolders(holders)) ? 'success' : 'error');
     } finally {
       setAdding(false);
     }
@@ -122,7 +123,7 @@ function TicketPurchase({ event, onShare }: { event: PublicEvent; onShare: () =>
         </div>}
       </div>
       {!course && max > 0 && <p className="mt-5 text-sm text-white/70">Os ingressos confirmados ficam na Área do Aluno, com um QR code por ingresso.</p>}
-      {!course && max > 0 && <fieldset className="mt-5 rounded-2xl border border-gaucho-gold/25 bg-white/5 p-4"><legend className="px-1 text-sm font-black text-gaucho-gold">Portadores dos ingressos</legend><p className="mt-1 text-sm text-white/70">Informe o nome e o CPF de quem usará cada ingresso.</p><div className="mt-4 grid gap-3">{holders.map((holder, index) => <div key={index} className="grid gap-3 rounded-xl border border-white/10 p-3 sm:grid-cols-2"><label className="grid gap-1 text-xs font-bold">Ingresso {index + 1} · nome<input value={holder.name} onChange={e => setHolders(current => current.map((entry, position) => position === index ? { ...entry, name: e.target.value } : entry))} className="rounded-lg border-0 bg-white px-3 py-2 text-sm font-normal text-black outline-none" placeholder="Nome completo" /></label><label className="grid gap-1 text-xs font-bold">CPF<input value={holder.cpf} onChange={e => setHolders(current => current.map((entry, position) => position === index ? { ...entry, cpf: e.target.value } : entry))} className="rounded-lg border-0 bg-white px-3 py-2 text-sm font-normal text-black outline-none" inputMode="numeric" placeholder="000.000.000-00" /></label></div>)}</div>{holderError && <p role="alert" className="mt-3 text-sm font-bold text-red-200">{holderError}</p>}</fieldset>}
+      {!course && max > 0 && <fieldset className="mt-5 rounded-2xl border border-gaucho-gold/25 bg-white/5 p-4"><legend className="px-1 text-sm font-black text-gaucho-gold">Portadores dos ingressos</legend><p className="mt-1 text-sm text-white/70">Informe o nome e o CPF de quem usará cada ingresso.</p><div className="mt-4"><TicketHolderFields idPrefix={`evento-${event.id}`} holders={holders} onChange={next => { setHolders(next); setResult(undefined); }} dark showErrors={Boolean(holderError)} /></div>{holderError && <p role="alert" className="mt-3 text-sm font-bold text-red-200">{holderError}</p>}</fieldset>}
     </div>
     <aside className="h-fit rounded-3xl border border-gaucho-gold/25 bg-[#07100b] p-6">
       <h2 className="text-xl font-black">Resumo da compra</h2>

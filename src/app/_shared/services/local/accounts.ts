@@ -1,5 +1,6 @@
 import { isValidBirthDate, isValidCpf, isValidEmail, isValidPhone, onlyDigits } from '../../utils/validators';
 import type { Profile } from '../account/meService';
+import { audit } from './audit';
 import { LocalError } from './mode';
 import { DEMO_ID } from './seed';
 import { readLocal, updateLocal } from './storage';
@@ -45,13 +46,13 @@ export function validateParticipant(person: Participant) {
 }
 
 const encode = new TextEncoder();
-async function passwordDigest(password: string, salt: string) {
+export async function passwordDigest(password: string, salt: string) {
   const key = await crypto.subtle.importKey('raw', encode.encode(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: encode.encode(salt), iterations: 210_000 }, key, 256);
   return Array.from(new Uint8Array(bits), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-async function makePassword(password: string) {
+export async function makePassword(password: string) {
   if (password.length < 8) throw new LocalError('A senha deve ter pelo menos 8 caracteres.');
   const salt = uid();
   return { salt, digest: await passwordDigest(password, salt) };
@@ -79,6 +80,7 @@ export async function register(input: Partial<Participant> & { password?: string
     const profile: Profile = { ...details, userId: id, birthDate: '', gender: '', complete: true };
     const account = { id, profile, password };
     data.accounts.push(account);
+    audit(data, 'aluno', 'Conta cadastrada', id);
     return beginSession(data, account);
   });
 }

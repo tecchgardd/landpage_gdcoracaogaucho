@@ -11,6 +11,7 @@ import { storeService } from '@/app/_shared/services/store/storeService';
 import type { OnlineCourse, Product } from '@/app/_shared/services/store/types';
 import type { PublicEvent } from '@/app/_shared/services/public/types';
 import { localDataMode } from '@/app/_shared/services/local/mode';
+import { useSiteContent } from '@/app/_shared/services/site/useSiteContent';
 import { formatCurrency, formatEventTime, formatShortDate } from '@/app/_shared/utils/publicFormatters';
 
 const tabs = [
@@ -34,14 +35,15 @@ export function Experiences() {
   const bailes = (events ?? []).filter((event) => event.type !== 'CURSO');
   const turmas = (events ?? []).filter((event) => event.type === 'CURSO');
   const current = tabs.find((item) => item.id === tab) ?? tabs[0];
+  const { content: { experiences } } = useSiteContent();
 
   return <motion.section id="viver" animate={{ backgroundColor: current.bg }} transition={{ duration: 0.7, ease }} style={{ backgroundColor: tabs[0].bg }} className={`grain relative scroll-mt-16 overflow-hidden py-24 transition-colors duration-700 md:py-32 ${current.light ? 'text-white' : 'text-gaucho-ink'}`}>
     <BrushStroke key={`a-${tab}`} trigger="mount" seed={current.seed + 100} className="absolute -right-24 top-16 h-24 w-[45%] rotate-[8deg] opacity-25" innerClassName={current.light ? 'bg-white' : 'bg-gaucho-ink'} />
     <BrushStroke key={`b-${tab}`} trigger="mount" seed={current.seed + 200} delay={0.2} reverse className="absolute -left-24 bottom-10 h-16 w-[35%] -rotate-[5deg] opacity-20" innerClassName={current.light ? 'bg-gaucho-ink' : 'bg-gaucho-brushred'} />
     <div className="mx-auto grid max-w-[1400px] gap-12 px-4 md:px-8 lg:grid-cols-[minmax(0,.9fr)_minmax(0,1.3fr)]">
       <div>
-        <p className={`font-script text-5xl ${current.light ? 'text-gaucho-brushgold' : 'text-gaucho-brushred'}`}>e aí, tchê?</p>
-        <h2 className="mt-1 font-display text-5xl font-extrabold leading-[0.9] tracking-tight md:text-6xl">O que você quer viver?</h2>
+        <p className={`font-script text-5xl ${current.light ? 'text-gaucho-brushgold' : 'text-gaucho-brushred'}`}>{experiences.script}</p>
+        <h2 className="mt-1 font-display text-5xl font-extrabold leading-[0.9] tracking-tight md:text-6xl">{experiences.title}</h2>
         <div role="tablist" aria-label="Escolha uma experiência" className="mt-10 space-y-2">
           {tabs.map((item) => { const active = tab === item.id; return <button key={item.id} role="tab" aria-selected={active} onClick={() => setTab(item.id)} className="group relative block w-full text-left">
             {active && <motion.span layoutId="exp-brush" className="absolute inset-y-1 -left-3 right-0 -z-0" transition={{ duration: 0.5, ease }}><BrushStroke trigger="mount" seed={item.seed} duration={0.6} className="h-full w-full" innerClassName={current.light ? 'bg-gaucho-snow' : 'bg-gaucho-ink'} /></motion.span>}
@@ -53,9 +55,9 @@ export function Experiences() {
       <div className="relative min-h-[520px]">
         <AnimatePresence mode="wait">
           <motion.div key={tab} role="tabpanel" initial={{ opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.45, ease }}>
-            {tab === 'dancar' && <Dance events={bailes} loading={events === null} />}
-            {tab === 'aprender' && <Learn turmas={turmas} courses={courses} />}
-            {tab === 'vestir' && <Wear products={products} />}
+            {tab === 'dancar' && <Dance events={bailes} loading={events === null} intro={experiences.dance} />}
+            {tab === 'aprender' && <Learn turmas={turmas} courses={courses} intro={experiences.learn} />}
+            {tab === 'vestir' && <Wear products={products} intro={experiences.wear} />}
           </motion.div>
         </AnimatePresence>
       </div>
@@ -63,10 +65,10 @@ export function Experiences() {
   </motion.section>;
 }
 
-function Dance({ events, loading }: { events: PublicEvent[]; loading: boolean }) {
+function Dance({ events, loading, intro }: { events: PublicEvent[]; loading: boolean; intro: string }) {
   if (loading) return <div className="space-y-4">{[0, 1, 2].map((index) => <div key={index} className="h-32 animate-pulse rounded-3xl bg-black/5" />)}</div>;
   return <div>
-    <p className="max-w-lg text-lg opacity-90">Ingresso pela loja, QR code direto na sua conta. É só chegar e dançar.</p>
+    <p className="max-w-lg text-lg opacity-90">{intro}</p>
     <ul className="mt-6 space-y-4">{events.slice(0, 3).map((event, index) => <motion.li key={event.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.08 }}><Ticket event={event} /></motion.li>)}</ul>
     {!events.length && <p className="mt-6 rounded-3xl bg-white p-8 text-gaucho-ink/80 ring-1 ring-black/5">Novos bailes em breve. Chame no WhatsApp para ser avisado.</p>}
     <Link href="/loja?categoria=ingressos" className="mt-8 inline-flex items-center gap-2 rounded-full bg-gaucho-ink px-6 py-4 font-bold text-white transition hover:gap-3">Todos os bailes e eventos<FontAwesomeIcon icon={faArrowRight} /></Link>
@@ -91,12 +93,12 @@ function Ticket({ event }: { event: PublicEvent }) {
   </Link>;
 }
 
-function Learn({ turmas, courses }: { turmas: PublicEvent[]; courses: OnlineCourse[] }) {
+function Learn({ turmas, courses, intro }: { turmas: PublicEvent[]; courses: OnlineCourse[]; intro: string }) {
   const { open, storeInMaintenance } = useSiteModals();
   const turma = storeInMaintenance && localDataMode ? undefined : turmas[0];
   const course = storeInMaintenance ? undefined : courses[0];
   return <div>
-    <p className="max-w-lg text-lg opacity-90">No salão com a turma ou em casa no seu ritmo. Não precisa ter par nem experiência.</p>
+    <p className="max-w-lg text-lg opacity-90">{intro}</p>
     <div className="mt-6 grid gap-4 md:grid-cols-2">
       <div className="flex flex-col rounded-3xl bg-gaucho-snow p-7 text-gaucho-ink shadow-xl">
         <p className="font-script text-4xl text-gaucho-brushred">presencial</p>
@@ -113,10 +115,10 @@ function Learn({ turmas, courses }: { turmas: PublicEvent[]; courses: OnlineCour
   </div>;
 }
 
-function Wear({ products }: { products: Product[] }) {
+function Wear({ products, intro }: { products: Product[]; intro: string }) {
   const list = products.filter((product) => !product.soldOut).slice(0, 4);
   return <div>
-    <p className="max-w-lg text-lg opacity-90">Pilcha, acessórios e a camiseta oficial para levar o Coração Gaúcho com você.</p>
+    <p className="max-w-lg text-lg opacity-90">{intro}</p>
     <div className="mt-6 grid grid-cols-2 gap-4">{list.map((product, index) => <motion.div key={product.id} initial={{ opacity: 0, y: 20, rotate: index % 2 ? 2 : -2 }} animate={{ opacity: 1, y: 0, rotate: index % 2 ? 1 : -1 }} transition={{ delay: index * 0.07 }}><Link href={`/loja/produtos/${encodeURIComponent(product.slug)}`} className="group block rounded-3xl bg-white p-3 shadow-[0_10px_30px_rgba(40,25,10,.08)] ring-1 ring-black/5 transition hover:-translate-y-1 hover:rotate-0"><div className="relative aspect-square overflow-hidden rounded-2xl bg-gaucho-paper">{product.images[0] && <Image src={product.images[0]} alt="" fill sizes="(max-width:768px) 45vw, 300px" className="object-cover transition duration-700 group-hover:scale-105" />}</div><div className="flex items-end justify-between gap-2 px-1 pb-1 pt-3"><b className="leading-tight">{product.title}</b><span className="shrink-0 rounded-full bg-gaucho-brushgold px-3 py-1 text-sm font-bold">{formatCurrency(product.price)}</span></div></Link></motion.div>)}</div>
     <Link href="/loja?categoria=produtos" className="mt-8 inline-flex items-center gap-2 rounded-full bg-gaucho-ink px-6 py-4 font-bold text-white transition hover:gap-3">Ver todos os produtos<FontAwesomeIcon icon={faArrowRight} /></Link>
   </div>;

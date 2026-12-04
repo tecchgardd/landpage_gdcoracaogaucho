@@ -15,7 +15,10 @@ require.extensions['.ts'] = (module, filename) => {
 };
 process.env.NEXT_PUBLIC_DATA_MODE = 'local';
 const { enterDemo, normalizeParticipant, register, signIn, signOutLocal, uid } = require('../src/app/_shared/services/local/accounts.ts');
-const { createEnrollmentOrder, createCartOrder, selectPayment, settleOrder } = require('../src/app/_shared/services/local/commerce.ts');
+const { createEnrollmentOrder, createCartOrder, selectPayment, settleOrder, simulatePayment } = require('../src/app/_shared/services/local/commerce.ts');
+const { saveEvent } = require('../src/app/_shared/services/local/adminCatalog.ts');
+const { cancelEventTableReservation, reserveEventTable, saveEventTable } = require('../src/app/_shared/services/local/eventTables.ts');
+const { trialCourse } = require('../src/app/_shared/services/local/seed.ts');
 const { localKey, readLocal } = require('../src/app/_shared/services/local/storage.ts');
 const { signInStaff, signOutStaff, staffDemoEmails, staffDemoPassword } = require('../src/app/_shared/services/local/staffSession.ts');
 const { changeLesson, checkIn, claimEnrollment, issueClaim, ownEnrollment, registerAttendance, requestQuota, requireStaff, signTerm, updateQuotaRequest } = require('../src/app/_shared/services/local/workflow.ts');
@@ -36,6 +39,70 @@ Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { lo
 } } });
 
 const setStaff = role => signInStaff(staffDemoEmails[role], staffDemoPassword);
+
+test('eventos locais preservam os bailes antigos e publicam o tipo cadastrado', async () => {
+  values.clear();
+  await enterDemo();
+  await setStaff('admin');
+  const [sample] = readLocal().events;
+  const eventId = await saveEvent({ ...sample, id: 0, title: 'Mostra de dança', type: 'EVENTO' });
+  await assert.rejects(saveEvent({ ...sample, id: eventId, type: 'CURSO' }), /tipo do evento/);
+  const events = await localRequest('GET', '/api/public/events?type=EVENTO');
+  assert.deepEqual(events.map(event => event.id), [eventId]);
+  assert.equal((await localRequest('GET', `/api/public/events/${sample.id}`)).type, 'BAILE');
+  const order = await createCartOrder([{ eventId, quantity: 1 }], uid());
+  assert.equal(order.items[0].type, 'EVENTO');
+});
+
+test('reservas são exclusivas por mesa, respeitam a capacidade e liberam o lugar ao cancelar', async () => {
+  values.clear();
+  await enterDemo();
+  const [event] = readLocal().events;
+  await setStaff('evento');
+  await assert.rejects(saveEventTable(event.id, { number: 1, seats: 4 }), /não tem acesso/);
+  await setStaff('admin');
+  const id = await saveEventTable(event.id, { number: 1, seats: 4 });
+  await assert.rejects(saveEventTable(event.id, { number: 1, seats: 6 }), /esse número/);
+  await assert.rejects(reserveEventTable(event.id, id, { name: 'Pessoa de teste', guests: 5 }), /caber na mesa/);
+  const first = { name: 'Pessoa de teste', guests: 4 };
+  const second = { name: 'Outra pessoa', guests: 2 };
+  const attempts = await Promise.allSettled([reserveEventTable(event.id, id, first), reserveEventTable(event.id, id, second)]);
+  assert.equal(attempts.filter(item => item.status === 'fulfilled').length, 1);
+  const [table] = readLocal().eventTables;
+  assert.equal(table.reservation.name, first.name);
+  await assert.rejects(saveEventTable(event.id, { id, number: 1, seats: 3 }), /reserva atual/);
+  const firstReservation = table.reservation.id;
+  await cancelEventTableReservation(event.id, id, firstReservation);
+  await reserveEventTable(event.id, id, second);
+  await assert.rejects(cancelEventTableReservation(event.id, id, firstReservation), /reserva mudou/);
+  assert.equal(readLocal().eventTables[0].reservation.name, second.name);
+});
+
+test('reserva vinculada aplica o limite da matrícula no evento da turma', async () => {
+  values.clear();
+  await enterDemo();
+  await setStaff('admin');
+  const data = readLocal();
+  const [group] = data.groups;
+  const holder = normalizeParticipant(data.accounts[0].profile);
+  const order = await createEnrollmentOrder(group.id, [holder], group.price, uid());
+  await selectPayment(order, 'PIX', {});
+  await settleOrder(order, 'PAGO', 'Simulação de matrícula');
+  const [enrollment] = readLocal().enrollments;
+  const eventId = group.rules.eventId;
+  const reservation = { name: '', guests: 2, enrollmentId: enrollment.id };
+  for (const number of [1, 2]) {
+    const table = await saveEventTable(eventId, { number, seats: 4 });
+    await reserveEventTable(eventId, table, reservation);
+  }
+  const third = await saveEventTable(eventId, { number: 3, seats: 4 });
+  await assert.rejects(reserveEventTable(eventId, third, reservation), /limite de mesas/);
+  const [first] = readLocal().eventTables;
+  assert.equal(first.reservation.name, holder.name);
+  await cancelEventTableReservation(eventId, first.id, first.reservation.id);
+  await reserveEventTable(eventId, third, reservation);
+  assert.equal(readLocal().eventTables.filter(table => table.reservation?.enrollmentId === enrollment.id).length, 2);
+});
 
 test('login da equipe valida credenciais, restringe o perfil e expira sessões antigas', async () => {
   values.clear();
@@ -96,6 +163,7 @@ test('pedido com duas pessoas emite duas matrículas únicas e protege vínculo,
   await settleOrder(order, 'PAGO', 'Evento de teste repetido');
   const [mine, other] = readLocal().enrollments;
   assert.equal(readLocal().enrollments.length, 2);
+  assert.deepEqual(readLocal().audit.filter(item => item.action === 'Matrícula criada').map(item => item.target).sort(), [mine.id, other.id].sort());
   assert.notEqual(mine.qr, other.qr);
   assert.equal(ownEnrollment(readLocal(), mine.id).id, mine.id);
   assert.throws(() => ownEnrollment(readLocal(), other.id), /não encontrada/);
@@ -140,6 +208,10 @@ test('venda avulsa emite por unidade, check-in é único e estorno invalida os i
   const [first, second] = readLocal().tickets;
   assert.notEqual(first.code, second.code);
   assert.equal(first.holder, 'Convidado A');
+  const issued = readLocal().audit.filter(item => item.action === 'Ingressos emitidos');
+  assert.deepEqual(issued.map(({ actor, target, after }) => ({ actor, target, after })), [
+    { actor: 'financeiro', target: String(order.id), after: '2 ingressos' }
+  ]);
   await setStaff('evento');
   await checkIn(100, first.code);
   await assert.rejects(checkIn(100, first.code), /já foi utilizado/);
@@ -166,10 +238,32 @@ test('matrícula de terceiro exige convite do suporte com CPF correspondente e d
   await assert.rejects(claimEnrollment(code), /incompatível/);
   await register({ ...guest, password: 'segredo-ficticio' });
   await assert.rejects(register({ ...guest, email: 'outro@example.test', password: 'segredo-ficticio' }), /Já existe/);
+  const state = readLocal();
+  assert.deepEqual(state.audit.filter(item => item.action === 'Conta cadastrada').map(item => item.target), [state.session]);
   await signOutLocal();
   const session = await signIn('111.444.777-35', 'segredo-ficticio');
   assert(!JSON.stringify(readLocal()).includes('segredo-ficticio'));
   assert.equal(await claimEnrollment(code), enrollment.id);
   assert.equal(ownEnrollment(readLocal(), enrollment.id).accountId, session.user.id);
   await assert.rejects(claimEnrollment(code), /inválido/);
+});
+
+test('auditoria registra a liberação e a revogação de um curso por pedido', async () => {
+  values.clear();
+  const person = normalizeParticipant(readLocal().accounts[0].profile);
+  const session = await register({ ...person, name: 'Pessoa Convidada', cpf: '11144477735', email: 'curso@example.test', password: 'segredo-ficticio' });
+  const order = await createCartOrder([{ courseId: trialCourse.id, quantity: 1 }], uid());
+  await simulatePayment(order.id, 'PIX', {});
+  const data = readLocal();
+  assert.equal(data.onlineAccess.filter(item => item.accountId === session.user.id).length, 1);
+  const granted = data.audit.filter(item => item.action === 'Acesso ao curso liberado');
+  assert.deepEqual(granted.map(({ actor, target }) => ({ actor, target })), [{ actor: 'aluno', target: String(order.id) }]);
+
+  await setStaff('financeiro');
+  await settleOrder(order.id, 'ESTORNADO', 'Estorno fictício');
+  await settleOrder(order.id, 'ESTORNADO', 'Estorno fictício repetido');
+  const refunded = readLocal();
+  assert.equal(refunded.onlineAccess.filter(item => item.accountId === session.user.id).length, 0);
+  const revoked = refunded.audit.filter(item => item.action === 'Acesso ao curso revogado');
+  assert.deepEqual(revoked.map(({ actor, target }) => ({ actor, target })), [{ actor: 'financeiro', target: String(order.id) }]);
 });

@@ -4,7 +4,9 @@ import { LocalError } from './mode';
 import { lessonsFrom } from './seed';
 import { updateLocal } from './storage';
 import type { Group, LocalEvent } from './types';
-import { audit, reconcileQuotas, requireStaff, scheduleReminders } from './workflow';
+import { audit } from './audit';
+import { reconcileQuotas, requireStaff, scheduleReminders } from './workflow';
+import { normalizeDetails } from './adminPeople';
 
 function slugFor(value: string, id: number) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + id;
@@ -34,9 +36,11 @@ export const saveEvent = (input: Omit<LocalEvent, 'slug'>) => updateLocal(data =
   validCatalog(input, input.date);
   const previous = data.events.find(event => event.id === input.id);
   if (input.id && !previous) throw new LocalError('Evento não encontrado.', 404);
+  const type = input.type ?? previous?.type ?? 'BAILE';
+  if (type !== 'BAILE' && type !== 'EVENTO') throw new LocalError('Selecione o tipo do evento.');
   if (previous && input.capacity < previous.capacity - eventAvailability(data, previous)) throw new LocalError('A capacidade ficaria abaixo dos ingressos já atribuídos ou reservados.');
   const id = previous?.id ?? Math.max(299, ...data.groups.map(group => group.id), ...data.events.map(event => event.id)) + 1;
-  const event = { ...input, id, slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), price: moneyTotal(input.price), date: dateInSaoPaulo(input.date).toISOString() };
+  const event = { ...input, id, type, slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), price: moneyTotal(input.price), date: dateInSaoPaulo(input.date).toISOString() };
   if (previous) data.events[data.events.indexOf(previous)] = event;
   else data.events.push(event);
   reconcileQuotas(data);
@@ -67,7 +71,7 @@ export const saveGroup = (input: Omit<Group, 'slug' | 'scheduleVersion' | 'lesso
   const id = previous?.id ?? Math.max(299, ...data.groups.map(group => group.id), ...data.events.map(event => event.id)) + 1;
   const { lessonCount, firstDate: unused, ...values } = input;
   const update = {
-    ...values, id, slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), price: moneyTotal(input.price),
+    ...values, id, slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), price: moneyTotal(input.price), details: normalizeDetails(input.details, previous?.details),
     lessons: previous?.lessons[0]?.date === firstDate && previous.lessons.length === lessonCount ? previous.lessons : lessonsFrom(firstDate, lessonCount, id),
     scheduleVersion: (previous?.scheduleVersion ?? 0) + (scheduleChanged ? 1 : 0)
   };

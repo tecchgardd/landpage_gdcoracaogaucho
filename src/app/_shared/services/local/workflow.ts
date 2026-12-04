@@ -1,25 +1,47 @@
 import { codeFor, nowIso, requireAccount, text, uid } from './accounts';
+import { audit } from './audit';
 import { eventAvailability, moneyTotal } from './catalog';
 import { LocalError } from './mode';
 import { updateLocal } from './storage';
-import type { Audit, Capability, Enrollment, Graduation, Group, LocalData, Notice, QuotaRequest, Role, Ticket } from './types';
+import { staffRoles, type AccessProfile, type Capability, type Enrollment, type Graduation, type Group, type LocalData, type Notice, type QuotaRequest, type Role, type Ticket } from './types';
 
 export const roles: Record<Role, { label: string; grants: Capability[] }> = {
-  admin: { label: 'Administração', grants: ['catalogo', 'frequencia', 'financeiro', 'evento', 'alunos', 'formatura', 'termos', 'automacoes', 'auditoria'] },
+  admin: { label: 'Administração', grants: ['catalogo', 'frequencia', 'financeiro', 'evento', 'alunos', 'formatura', 'termos', 'automacoes', 'auditoria', 'configuracoes'] },
   professor: { label: 'Professor', grants: ['frequencia'] },
   financeiro: { label: 'Financeiro', grants: ['financeiro'] },
   evento: { label: 'Portaria', grants: ['evento'] },
   suporte: { label: 'Suporte', grants: ['alunos'] }
 };
+const roleDescriptions: Record<Role, string> = {
+  admin: 'Acesso total ao painel, inclusive configurações.', professor: 'Chamada das aulas e check-in.', financeiro: 'Pedidos, pagamentos, cotas e caixa.',
+  evento: 'Portaria dos bailes e validação de ingressos.', suporte: 'Atendimento a alunos e inscrições.'
+};
+
+// Perfis padrão (podem ter as permissões ajustadas em Configurações) + perfis criados pela equipe.
+export function accessProfiles(data: LocalData): AccessProfile[] {
+  const saved = data.accessProfiles ?? [];
+  const builtIn = staffRoles.map(role => {
+    const override = saved.find(item => item.id === role);
+    const grants = override?.grants ?? roles[role].grants;
+    return { id: role, label: override?.label ?? roles[role].label, description: override?.description ?? roleDescriptions[role], base: role, builtIn: true, grants: role === 'admin' ? Array.from(new Set([...grants, 'configuracoes' as Capability])) : grants };
+  });
+  return [...builtIn, ...saved.filter(item => !staffRoles.includes(item.id as Role))];
+}
+
+export function profileOf(data: LocalData) {
+  const session = data.staff;
+  if (!session) return undefined;
+  // Usuário desativado perde o acesso na hora, mesmo com a sessão aberta.
+  const user = session.userId ? data.staffUsers?.find(item => item.id === session.userId) : undefined;
+  if (session.userId && (!user || !user.active)) return undefined;
+  return accessProfiles(data).find(item => item.id === (user?.profileId ?? session.profileId ?? session.role));
+}
+export const grantsOf = (data: LocalData): Capability[] => profileOf(data)?.grants ?? [];
 
 export function requireStaff(data: LocalData, capability: Capability) {
   const role = data.staff?.role;
-  if (!role || !roles[role].grants.includes(capability)) throw new LocalError('Seu perfil não tem acesso a esta operação.', 403);
+  if (!role || !grantsOf(data).includes(capability)) throw new LocalError('Seu perfil não tem acesso a esta operação.', 403);
   return role;
-}
-
-export function audit(data: LocalData, actor: Audit['actor'], action: string, target: string, changes: Pick<Audit, 'before' | 'after' | 'reason'> = {}) {
-  data.audit.unshift({ id: uid(), at: nowIso(), actor, action, target, ...changes });
 }
 
 export function enqueue(data: LocalData, item: Omit<Notice, 'status' | 'at'> & { at?: string }) {
@@ -237,6 +259,7 @@ export const checkIn = (eventId: number, code: string) => updateLocal(data => {
   ticket.access = 'UTILIZADO';
   ticket.usedAt = nowIso();
   audit(data, actor, 'Entrada registrada', ticket.code, { before: 'DISPONIVEL', after: 'UTILIZADO' });
+  return ticket.holder;
 });
 
 export const saveGraduation = (id: string, values: Graduation) => updateLocal(data => {

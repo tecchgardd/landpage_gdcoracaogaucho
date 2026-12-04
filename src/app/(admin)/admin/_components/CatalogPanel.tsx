@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
 import { brl, Feedback, Field, inputStyle, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
+import { DatePicker } from '@/app/_shared/components/ui/DatePicker';
 import { saveEvent, saveGroup } from '@/app/_shared/services/local/adminCatalog';
 import { eventAvailability, groupAvailability } from '@/app/_shared/services/local/catalog';
 import type { Group, LocalData, LocalEvent, Publication } from '@/app/_shared/services/local/types';
@@ -11,22 +11,22 @@ const toInputDate = (date: string) => date ? new Date(new Date(date).getTime() -
 const numberOf = (fields: FormData, name: string) => Number(fields.get(name));
 const get = (fields: FormData, name: string) => String(fields.get(name) ?? '').trim();
 
-export function CatalogPanel({ data, type }: { data: LocalData; type: 'groups' | 'events' }) {
-  const [selected, setSelected] = useState(0);
+export function CatalogPanel({ data, type, selected, onSelect }: { data: LocalData; type: 'groups' | 'events'; selected: number; onSelect: (value: number) => void }) {
   const isGroup = type === 'groups';
   const entries = isGroup ? data.groups : data.events;
   const item = entries.find(entry => entry.id === selected);
   const group = isGroup ? item as Group | undefined : undefined;
   return <div className="grid items-start gap-4 xl:grid-cols-[270px_minmax(0,1fr)]">
     <Panel title={isGroup ? 'Turmas cadastradas' : 'Eventos cadastrados'}>
-      <button className={selected === 0 ? primary : secondary} onClick={() => setSelected(0)}>{isGroup ? 'Nova turma' : 'Novo evento'}</button>
+      <button type="button" className={selected === 0 ? primary : secondary} onClick={() => onSelect(0)}>{isGroup ? 'Nova turma' : 'Novo evento'}</button>
+      {!entries.length && <p className="text-sm text-[var(--muted)]">Nenhum cadastro ainda.</p>}
       <ul className="space-y-2">{entries.map(entry => <li key={entry.id}>
-        <button onClick={() => setSelected(entry.id)} aria-pressed={selected === entry.id}
-          className={`w-full rounded-lg border p-3 text-left ${selected === entry.id ? 'border-gaucho-green bg-green-50' : 'border-gaucho-ink/10'}`}>
-          <b className="block">{entry.title}</b><span className="text-xs">{statuses[entry.status]} · {brl(entry.price)} · {'lessons' in entry ? groupAvailability(data, entry) : eventAvailability(data, entry)} disponíveis</span>
+        <button type="button" onClick={() => onSelect(entry.id)} aria-pressed={selected === entry.id}
+          className={`w-full rounded-lg border p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${selected === entry.id ? 'border-[var(--accent)] bg-green-50' : 'border-[var(--line)] hover:bg-[var(--soft)]'}`}>
+          <b className="block break-words">{entry.title}</b><span className="text-xs text-[var(--muted)]">{!('lessons' in entry) && `${entry.type === 'EVENTO' ? 'Evento' : 'Baile'} · `}{statuses[entry.status]} · {brl(entry.price)} · {'lessons' in entry ? groupAvailability(data, entry) : eventAvailability(data, entry)} disponíveis</span>
         </button></li>)}</ul>
     </Panel>
-    <CatalogForm key={selected} data={data} item={item} group={group} isGroup={isGroup} onSave={setSelected} />
+    <CatalogForm key={selected} data={data} item={item} group={group} isGroup={isGroup} onSave={onSelect} />
   </div>;
 }
 
@@ -41,7 +41,7 @@ function CatalogForm({ data, item, group, isGroup, onSave }: { data: LocalData; 
       void action.run(async () => {
         const common = { id: item?.id ?? 0, title: get(fields, 'title'), city: get(fields, 'city'), place: get(fields, 'place'),
           description: get(fields, 'description'), program: get(fields, 'program'), image: get(fields, 'image'), price: numberOf(fields, 'price'), capacity: numberOf(fields, 'capacity'), status: get(fields, 'status') as Publication };
-        if (!isGroup) { onSave(await saveEvent({ ...common, date: get(fields, 'date') })); return; }
+        if (!isGroup) { onSave(await saveEvent({ ...common, date: get(fields, 'date'), type: get(fields, 'type') as LocalEvent['type'] })); return; }
         onSave(await saveGroup({
           ...common, firstDate: get(fields, 'date'), lessonCount: numberOf(fields, 'lessonCount'),
           rules: {
@@ -56,7 +56,12 @@ function CatalogForm({ data, item, group, isGroup, onSave }: { data: LocalData; 
       <div className="sm:col-span-2"><Field name="title" label="Título" defaultValue={item?.title} required /></div>
       <Field name="city" label="Cidade" defaultValue={item?.city} required />
       <Field name="place" label="Local" defaultValue={item?.place} required />
-      <Field name="date" label={isGroup ? 'Primeira aula (horário de Brasília)' : 'Data e hora (horário de Brasília)'} type="datetime-local" defaultValue={toInputDate(date ?? '')} required />
+      {!isGroup && <label className="grid gap-1.5 text-sm font-semibold">Tipo
+        <select className={inputStyle} name="type" defaultValue={(item as LocalEvent | undefined)?.type ?? 'BAILE'}>
+          <option value="BAILE">Baile</option><option value="EVENTO">Evento</option>
+        </select>
+      </label>}
+      <DatePicker key={item?.id ?? 'novo'} name="date" withTime label={isGroup ? 'Primeira aula (horário de Brasília)' : 'Data e hora (horário de Brasília)'} defaultValue={toInputDate(date ?? '')} min={new Date(new Date().getFullYear() - 1, 0)} required labelClassName="text-sm font-semibold" buttonClassName={inputStyle} />
       <label className="grid gap-1.5 text-sm font-semibold">Situação
         <select className={inputStyle} name="status" defaultValue={item?.status ?? 'RASCUNHO'}>
           {Object.entries(statuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
