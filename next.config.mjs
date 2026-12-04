@@ -6,10 +6,11 @@ const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), browsing-topics=()' },
   { key: 'Cross-Origin-Opener-Policy', value: 'same-origin-allow-popups' },
   { key: 'Content-Security-Policy', value: "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests" }
 ];
+// A câmera só é liberada no painel (/admin), para a leitura do QR Code na chamada e na entrega de ingressos.
+const permissions = (camera) => [{ key: 'Permissions-Policy', value: `camera=${camera}, microphone=(), geolocation=(), browsing-topics=()` }];
 const staticAssetCache = [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=86400' }];
 
 /** @type {import('next').NextConfig} */
@@ -24,6 +25,8 @@ const nextConfig = {
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
+      { source: '/:path((?!admin(?:/|$)).*)', headers: permissions('()') },
+      { source: '/admin/:path*', headers: permissions('(self)') },
       { source: '/assets/:path*', headers: staticAssetCache },
       { source: '/videos/:path*', headers: staticAssetCache }
     ];

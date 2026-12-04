@@ -211,3 +211,17 @@
   .cg-admin-login { display: grid; grid-template-columns: 45% minmax(0, 1fr); }
   .cg-admin-login__portrait { display: block; margin: .875rem 0 .875rem .875rem; }
 }
+@media print {
+  body:has(.local-printable) *:not(:has(.local-printable)):not(.local-printable):not(.local-printable *) {
+    display: none !important;
+  }
+  body:has(.local-printable) *:has(.local-printable) {
+    display: block !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  .local-printable { break-inside: avoid; }
+}

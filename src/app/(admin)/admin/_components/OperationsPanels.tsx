@@ -3,17 +3,19 @@
 import { useState } from 'react';
 import { Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { listRecoveryForSupport } from '@/app/_shared/services/local/adminCatalog';
-import { attendanceCount, changeLesson, checkIn, fileIncident, issueCertificate, issueClaim, mayGraduate, publishTerm, registerAttendance, resolveIncident } from '@/app/_shared/services/local/workflow';
+import { attendanceCount, changeLesson, checkIn, fileIncident, issueCertificate, issueClaim, mayGraduate, publishTerm, registerAttendance, resolveIncident, staffGroups } from '@/app/_shared/services/local/workflow';
+import { QrScanner } from './QrScanner';
 import type { Group, LocalData } from '@/app/_shared/services/local/types';
 
 export function AttendancePanel({ data }: { data: LocalData }) {
   const [selected, select] = useState<number>();
-  const group = data.groups.find(item => item.id === selected) ?? data.groups[0];
-  if (!group) return <Panel title="Nenhuma turma"><p>Cadastre uma turma para acompanhar a frequência.</p></Panel>;
+  const groups = staffGroups(data);
+  const group = groups.find(item => item.id === selected) ?? groups[0];
+  if (!group) return <Panel title="Nenhuma turma"><p>Não há turmas atribuídas ao seu perfil.</p></Panel>;
   return <div className="grid gap-4">
-    <Panel title="Selecionar turma"><label className="grid gap-1.5 text-sm font-semibold">Turma
+    <Panel title="Minhas turmas"><label className="grid gap-1.5 text-sm font-semibold">Turma
       <select className={inputStyle} value={group.id} onChange={event => select(Number(event.target.value))}>
-        {data.groups.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+        {groups.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
       </select>
     </label></Panel>
     <ClassAttendance key={group.id} group={group} data={data} />
@@ -27,8 +29,13 @@ function ClassAttendance({ group, data }: { group: Group; data: LocalData }) {
   const students = data.enrollments.filter(item => item.groupId === group.id && item.status === 'ATIVA');
   if (!lesson) return <Panel title="Sem aulas"><p>Configure um calendário no cadastro da turma.</p></Panel>;
   const index = group.lessons.indexOf(lesson);
-  const canOpen = lesson.status === 'AGENDADA' && group.status === 'PUBLICADO' && group.lessons.slice(0, index).every(item => item.status === 'ENCERRADA');
-  return <Panel title={`Aula ${index + 1} · ${lesson.status === 'ABERTA' ? 'Aberta' : lesson.status === 'ENCERRADA' ? 'Encerrada' : 'Agendada'}`}>
+  const canOpen = lesson.status === 'AGENDADA' && group.status === 'PUBLICADO' && group.lessons.slice(0, index).every(item => item.status === 'ENCERRADA' || item.status === 'CANCELADA');
+  const scan = (code: string) => void action.run(async () => {
+    const saved = await registerAttendance(group.id, lesson.id, code, 'PRESENTE');
+    if (!saved) throw new Error('Esta presença já foi registrada nesta aula.');
+  }, `Presença registrada · ${new Date().toLocaleTimeString('pt-BR')}`);
+  const present = students.filter(item => item.attendance[lesson.id]?.state === 'PRESENTE').length;
+  return <Panel title={`Aula ${index + 1} · ${({ ABERTA: 'Chamada aberta', ENCERRADA: 'Encerrada', CANCELADA: 'Cancelada', AGENDADA: 'Agendada' })[lesson.status]}`}>
     <label className="grid gap-1.5 text-sm font-semibold">Selecionar aula
       <select className={inputStyle} value={lesson.id} onChange={event => select(event.target.value)}>
         {group.lessons.map((item, pos) => <option key={item.id} value={item.id}>Aula {pos + 1} · {localDate(item.date)} · {item.status}</option>)}
@@ -38,6 +45,14 @@ function ClassAttendance({ group, data }: { group: Group; data: LocalData }) {
       await changeLesson(group.id, lesson.id, 'abrir');
       select(lesson.id);
     }, 'Aula aberta para registro de frequência.')}>Abrir aula</button>}
+    {lesson.status === 'AGENDADA' && <details><summary className="cursor-pointer text-sm font-bold">Cancelar esta aula</summary>
+      <form className="mt-2 grid items-end gap-3 sm:grid-cols-[1fr_auto]" onSubmit={event => {
+        event.preventDefault();
+        const values = new FormData(event.currentTarget);
+        void action.run(() => changeLesson(group.id, lesson.id, 'cancelar', String(values.get('reason'))), 'Aula cancelada. Nenhuma falta será registrada.');
+      }}><Field name="reason" label="Justificativa do cancelamento" required /><button className={secondary} disabled={action.busy}>Cancelar aula</button></form>
+    </details>}
+    {lesson.status === 'ABERTA' && <><p className="text-sm font-bold">{present} de {students.length} presença(s) registradas</p><QrScanner onCode={scan} /></>}
     {lesson.status === 'ABERTA' && <form className="grid items-end gap-3 sm:grid-cols-[1fr_auto]" onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;
@@ -54,7 +69,7 @@ function ClassAttendance({ group, data }: { group: Group; data: LocalData }) {
     <ul className="divide-y divide-gaucho-ink/10">{students.map(item => <li key={item.id} className="flex justify-between gap-3 py-2 text-sm">
       <span>{item.participant.name}</span><b>{item.attendance[lesson.id]?.state ?? 'Sem registro'}</b>
     </li>)}</ul>
-    {lesson.status !== 'AGENDADA' && students.length > 0 && <details className="border-t border-gaucho-ink/10 pt-3">
+    {['ABERTA', 'ENCERRADA'].includes(lesson.status) && students.length > 0 && <details className="border-t border-gaucho-ink/10 pt-3">
       <summary className="cursor-pointer font-bold">Registrar ou corrigir manualmente</summary>
       <form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={event => {
         event.preventDefault();

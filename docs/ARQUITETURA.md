@@ -84,6 +84,8 @@ O cliente quer usar o **Asaas**, que cobra (Pix, boleto, cartão) e emite **nota
 
 ## 3. Modo local
 
+As regras de liberação progressiva ficam centralizadas em `src/app/_shared/services/local/journey.ts` (funções puras); as operações em `workflow.ts` e `commerce.ts`; a régua de mensagens em `messages.ts`. O dashboard (`/minha-conta`), a central da matrícula e o `/admin` consomem essas mesmas funções. O backend deve reproduzi-las — ver [regras de negócio](BUSINESS_RULES.md) e [modelo de dados](DATABASE_SCHEMA.md).
+
 O modo local usa dados fictícios e grava os fluxos na chave `cg-fluxos-funcionais-v1` do `localStorage`. Ele compartilha o estado entre abas na mesma origem. As chamadas usadas pela loja e pela conta passam por um adaptador que entrega as respostas no navegador. O painel administrativo e os novos fluxos presenciais usam as mesmas regras em `src/app/_shared/services/local/`.
 
 ## 4. Próximas fases sugeridas

@@ -6,7 +6,7 @@ import { LocalError } from './mode';
 import { poster, trialCourse } from './seed';
 import { updateLocal } from './storage';
 import type { Enrollment, LocalData, LocalOrder, Participant } from './types';
-import { audit, enqueue, findGroup, reconcileQuotas, requireStaff, scheduleReminders } from './workflow';
+import { audit, enqueue, findGroup, notify, requireStaff, scheduleReminders } from './workflow';
 
 type InputLine = { eventId?: number; productId?: string; variantId?: string; courseId?: string; quantity: number };
 type Quote = { item: ValidatedItem; cartItem: CartItem };
@@ -147,20 +147,47 @@ export const selectPayment = (id: number, method: LocalOrder['method'], holders:
   ]));
 });
 
+const enrollmentNumber = (data: LocalData) => `CG${new Date().getFullYear()}-${String(data.enrollments.length + 1).padStart(5, '0')}`;
+
+// Uma matrícula por participante e pedido. Idempotente: reprocessar o mesmo pedido não duplica matrículas.
+// O QR usa um identificador aleatório (MAT-<uuid>), sem CPF ou outro dado pessoal.
 function emitEnrollments(data: LocalData, order: LocalOrder) {
   const group = findGroup(data, order.items[0].eventId!);
   const payer = data.accounts.find(account => account.id === order.accountId);
+  let created = 0;
   for (const person of order.participants ?? []) {
+    if (data.enrollments.some(item => item.orderId === order.id && item.participant.cpf === person.cpf)) continue;
     const enrollment: Enrollment = {
-      id: uid(), qr: codeFor('MAT'), groupId: group.id, orderId: order.id, participant: person,
+      id: uid(), qr: codeFor('MAT'), number: enrollmentNumber(data), groupId: group.id, orderId: order.id, participant: person,
       accountId: person.cpf === payer?.profile.cpf ? payer.id : undefined,
-      joinedAt: nowIso(), attendance: {}, status: 'ATIVA', terms: [], quotaIssued: false
+      joinedAt: order.paidAt ?? nowIso(), attendance: {}, status: 'ATIVA', terms: [], quotaIssued: false
     };
     data.enrollments.push(enrollment);
-    enqueue(data, { key: `inscricao:${enrollment.id}`, enrollmentId: enrollment.id, title: 'Inscrição confirmada', text: 'A ficha e o QR da matrícula já estão disponíveis na central.' });
+    notify(data, 'boas-vindas', enrollment, { key: `inscricao:${enrollment.id}` });
     scheduleReminders(data, enrollment, group);
+    created += 1;
   }
+  return created;
 }
+
+// Reconciliação auditada para pedidos pagos sem as matrículas esperadas e para matrículas do próprio comprador sem vínculo.
+export const reconcilePaidOrders = () => updateLocal(data => {
+  const actor = requireStaff(data, 'financeiro');
+  let created = 0;
+  let linked = 0;
+  for (const order of data.orders.filter(item => item.status === 'PAGO' && item.participants?.length)) {
+    if (!data.groups.some(group => group.id === order.items[0]?.eventId)) continue;
+    created += emitEnrollments(data, order);
+    const payer = data.accounts.find(account => account.id === order.accountId);
+    for (const enrollment of data.enrollments.filter(item => item.orderId === order.id && !item.accountId && item.participant.cpf === payer?.profile.cpf)) {
+      enrollment.accountId = payer!.id;
+      linked += 1;
+    }
+  }
+  for (const enrollment of data.enrollments.filter(item => !item.number)) enrollment.number = `CG-${enrollment.qr.slice(-8)}`;
+  audit(data, actor, 'Reconciliação de pedidos pagos', 'pedidos', { after: `${created} matrícula(s) criada(s) · ${linked} vínculo(s)` });
+  return { created, linked };
+});
 
 export const settleOrder = (id: number, target: 'PAGO' | 'FALHOU' | 'CANCELADO' | 'ESTORNADO', reason: string) => updateLocal(data => {
   const actor = requireStaff(data, 'financeiro');
@@ -180,13 +207,13 @@ export const settleOrder = (id: number, target: 'PAGO' | 'FALHOU' | 'CANCELADO' 
     for (const item of order.items) {
       if (item.itemType === 'EVENT') for (let i = 0; i < item.quantity; i += 1) {
         data.tickets.push({ code: codeFor('ING'), orderId: order.id, accountId: order.accountId, eventId: item.eventId!, holder: order.holders?.[String(item.eventId)]?.[i],
-          price: item.unitPrice, finance: 'PAGO', access: 'DISPONIVEL' });
+          price: item.unitPrice, finance: 'PAGO', access: 'DISPONIVEL', kind: 'LOJA' });
       }
       if (item.courseId && !data.onlineAccess.some(access => access.accountId === order.accountId && access.courseId === item.courseId)) {
         data.onlineAccess.push({ id: `pedido-${order.id}`, accountId: order.accountId, courseId: item.courseId, code: codeFor('CURSO'), completed: [] });
       }
     }
-    enqueue(data, { key: `pedido:${id}`, orderId: id, title: 'Pedido confirmado', text: 'Consulte a confirmação e os itens liberados na sua conta.' });
+    enqueue(data, { key: `pedido:${id}`, orderId: id, template: 'pedido-confirmado', title: 'Pedido confirmado', text: 'Consulte a confirmação e os itens liberados na sua conta.' });
   }
   if (target === 'ESTORNADO') {
     const enrollments = data.enrollments.filter(item => item.orderId === id);
@@ -202,7 +229,6 @@ export const settleOrder = (id: number, target: 'PAGO' | 'FALHOU' | 'CANCELADO' 
     data.onlineAccess = data.onlineAccess.filter(item => item.id !== `pedido-${id}`);
   }
   audit(data, actor, 'Pedido atualizado', String(id), { before, after: target, reason: reason.trim() });
-  reconcileQuotas(data);
 });
 
 export const retryOrder = (id: number) => updateLocal(data => {

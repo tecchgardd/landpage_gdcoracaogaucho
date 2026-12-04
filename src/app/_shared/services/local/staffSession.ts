@@ -17,7 +17,7 @@ export const staffDemoPassword = 'CoracaoDemo!26';
 const sessionDuration = 8 * 60 * 60_000;
 
 export const isDemoAdminUsername = (identifier: string) => identifier.trim().toLowerCase() === adminDemoCredentials.username;
-const newStaffSession = (role: Role) => ({ role, expiresAt: Date.now() + sessionDuration });
+const newStaffSession = (role: Role, email = staffDemoEmails[role]) => ({ role, email, expiresAt: Date.now() + sessionDuration });
 const invalidCredentials = () => new LocalError('Usuário, e-mail ou senha incorretos.', 401);
 
 export async function signInDemoAdmin(password: string) {

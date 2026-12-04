@@ -4,7 +4,7 @@ import { LocalError } from './mode';
 import { lessonsFrom } from './seed';
 import { updateLocal } from './storage';
 import type { Group, LocalEvent } from './types';
-import { audit, reconcileQuotas, requireStaff, scheduleReminders } from './workflow';
+import { audit, requireStaff, scheduleReminders } from './workflow';
 
 function slugFor(value: string, id: number) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + id;
@@ -27,7 +27,6 @@ export const saveEvent = (input: Omit<LocalEvent, 'slug'>) => updateLocal(data =
   const event = { ...input, id, slug: previous?.slug ?? slugFor(input.title, id), price: moneyTotal(input.price), date: dateInSaoPaulo(input.date).toISOString() };
   if (previous) data.events[data.events.indexOf(previous)] = event;
   else data.events.push(event);
-  reconcileQuotas(data);
   audit(data, actor, 'Evento salvo', String(id), { before: previous?.status, after: event.status });
   return id;
 });
@@ -37,7 +36,8 @@ export const saveGroup = (input: Omit<Group, 'slug' | 'scheduleVersion' | 'lesso
   validCatalog(input, input.firstDate);
   const rule = input.rules;
   if (!Number.isInteger(input.lessonCount) || input.lessonCount < 1 || input.lessonCount > 52 ||
-    ![rule.quotaLesson, rule.graduationLesson].every(value => Number.isInteger(value) && value >= 1 && value <= input.lessonCount) ||
+    ![rule.quotaLesson, rule.graduationLesson, rule.closingCardLesson ?? 1].every(value => Number.isInteger(value) && value >= 1 && value <= input.lessonCount) ||
+    !Number.isInteger(rule.termLesson ?? 1) || (rule.termLesson ?? 1) < 0 || (rule.termLesson ?? 1) >= rule.quotaLesson ||
     ![rule.minimumAttendances, rule.minimumCertificateAttendances, rule.absenceAlert].every(value => Number.isInteger(value) && value >= 0 && value <= input.lessonCount) ||
     !Number.isInteger(rule.quotaSize) || rule.quotaSize < 0 || rule.quotaSize > 200 ||
     (rule.quotaSize > 0 && !data.events.some(event => event.id === rule.eventId))) {
@@ -67,7 +67,6 @@ export const saveGroup = (input: Omit<Group, 'slug' | 'scheduleVersion' | 'lesso
       if (update.status === 'PUBLICADO') scheduleReminders(data, enrollment, update);
     }
   }
-  reconcileQuotas(data);
   audit(data, actor, 'Turma salva', String(id), { before: previous?.status, after: update.status });
   return id;
 });

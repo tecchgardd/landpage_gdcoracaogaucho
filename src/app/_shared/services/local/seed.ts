@@ -38,12 +38,15 @@ export function seedLocalData(): LocalData {
     return date.toISOString();
   };
   const rules = {
-    eventId: 100, quotaSize: 7, quotaLesson: 4, graduationLesson: 4, requireTerm: true,
+    eventId: 100, quotaSize: 7, quotaLesson: 4, graduationLesson: 4, requireTerm: true, termLesson: 1, closingCardLesson: 9, deliveryRequiresAttendance: false,
     minimumAttendances: 0, absenceAlert: 3, minimumCertificateAttendances: 0, ceremony: 'Cerimônia de demonstração. Local a confirmar.'
   };
   const groups: Group[] = [
-    { id: 201, slug: 'turma-palhoca', title: 'Dança gaúcha em Palhoça', city: 'Palhoça', place: 'Salão de dança', description: 'Aulas presenciais às quartas-feiras, às 20h. Você pode se inscrever sem par.', price: 30, capacity: 30, status: 'PUBLICADO', lessons: lessonsFrom(next(3), 10, 201), scheduleVersion: 1, rules },
-    { id: 202, slug: 'turma-pinheira', title: 'Dança gaúcha na Pinheira', city: 'Pinheira', place: 'Salão de dança', description: 'Aulas presenciais às terças-feiras, às 20h. Você pode se inscrever sem par.', price: 30, capacity: 30, status: 'PUBLICADO', lessons: lessonsFrom(next(2), 10, 202), scheduleVersion: 1, rules: { ...rules } }
+    { id: 201, slug: 'turma-palhoca', title: 'Dança gaúcha em Palhoça', city: 'Palhoça', place: 'Salão de dança', description: 'Aulas presenciais às quartas-feiras, às 20h. Você pode se inscrever sem par.', price: 30, capacity: 30, status: 'PUBLICADO', lessons: lessonsFrom(next(3), 10, 201), scheduleVersion: 1, rules,
+      details: { schedule: '20h às 21h30', address: 'Endereço de demonstração, Palhoça/SC', professor: 'Professor de demonstração', professorEmail: 'professor@coracaogaucho.test' },
+      closing: { place: 'Salão de dança', address: 'Endereço de demonstração, Palhoça/SC', description: 'Coquetel de encerramento da turma após a décima aula.', guidance: 'Data, cardápio e orientações a confirmar pela escola.' } },
+    { id: 202, slug: 'turma-pinheira', title: 'Dança gaúcha na Pinheira', city: 'Pinheira', place: 'Salão de dança', description: 'Aulas presenciais às terças-feiras, às 20h. Você pode se inscrever sem par.', price: 30, capacity: 30, status: 'PUBLICADO', lessons: lessonsFrom(next(2), 10, 202), scheduleVersion: 1, rules: { ...rules },
+      details: { schedule: '20h às 21h30', address: 'Endereço de demonstração, Pinheira/SC', professor: 'Outro professor', professorEmail: 'outro.professor@coracaogaucho.test' } }
   ];
   const eventDate = new Date(now.getTime() + 13 * 7 * 86_400_000);
   eventDate.setUTCHours(23, 30, 0, 0);

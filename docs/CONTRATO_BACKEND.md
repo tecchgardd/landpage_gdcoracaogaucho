@@ -174,3 +174,18 @@ Os nomes e durações aparecem na página pública `/cookies`; se mudarem no bac
 - [ ] 429 com `Retry-After`; erros JSON em PT-BR
 - [ ] `trust proxy` + validação de `x-bff-key`; `trustedOrigins` com o domínio do site
 - [ ] Desligar a Vercel Authentication do deploy de produção do backend (hoje responde 302 para tudo)
+
+## Jornada presencial (novo — 03/12/2026)
+
+O modo local implementa e testa estas regras; o backend precisa expô-las para o modo API (hoje `/minha-conta/inscricoes/[id]` responde 404 com `NEXT_PUBLIC_DATA_MODE=api`). Formato sugerido, espelhando `enrollmentView()` de `journey.ts`:
+
+| Método e rota | Uso |
+|---|---|
+| `GET /api/me/dashboard` | pedidos pendentes, matrículas (com `walk`, `term`, `finance`, `features`), cursos online, próximos eventos, inscrições feitas para terceiros |
+| `GET /api/me/enrollments/{id}` | ficha completa (número, QR token, turma, professor, horário, endereço, par, padrinhos, calendário) |
+| `GET /api/me/enrollments/{id}/term` · `POST …/term/sign { version }` | termo vigente e assinatura (servidor grava hash, IP, user-agent) |
+| `GET /api/me/enrollments/{id}/tickets` · `POST …/settlement` | ingressos atribuídos com histórico; quitação integral (409 se houver solicitação ativa) |
+| `PUT /api/me/enrollments/{id}/graduation` | dados do certificado |
+| `POST /api/me/enrollments/claim { code }` | vínculo de matrícula de terceiro |
+
+Rotas de equipe (painel): abrir/encerrar/cancelar aula, presença por token do QR, gerar lote, entregar ingressos (bloqueio por etapa e termo **no servidor**), baixa manual, aprovar/rejeitar quitação, reconciliação de pedidos pagos, modelos de mensagem. Toda rota de professor valida o vínculo com a turma. Cada nova rota usada pelo site entra em `ALLOWED` do BFF e no OpenAPI.

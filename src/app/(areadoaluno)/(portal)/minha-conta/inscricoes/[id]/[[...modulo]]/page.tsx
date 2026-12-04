@@ -6,7 +6,7 @@ import { notFound } from 'next/navigation';
 export default function Page({ params }: { params: { id: string; modulo?: string[] } }) {
   if (!localDataMode || (params.modulo?.length ?? 0) > 1) notFound();
   const section = params.modulo?.[0] ?? 'ficha';
-  const names: Record<string, string> = { ficha: 'Minha matrícula', termo: 'Termo de compromisso', cota: 'Minha cota', formatura: 'Minha formatura', certificado: 'Certificado' };
+  const names: Record<string, string> = { ficha: 'Minha matrícula', termo: 'Termo de compromisso', cota: 'Ingressos e acertos', formatura: 'Minha formatura', certificado: 'Certificado' };
   if (!names[section]) notFound();
   return <AccountShell title={names[section]}><EnrollmentDetail id={params.id} section={section} /></AccountShell>;
 }
