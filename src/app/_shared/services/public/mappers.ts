@@ -62,6 +62,7 @@ export function mapEventFromApi(item: PublicEventApi): PublicEvent {
     slug: optionalString(item.slug),
     type: optionalString(item.type ?? item.tipo ?? item.category ?? item.eventType),
     description: optionalString(item.description ?? item.descricao),
+      program: optionalString(item.program ?? item.programacao),
     image: optionalString(item.banner ?? item.bannerUrl ?? item.image ?? item.imageUrl ?? item.coverImage),
     date: optionalString(item.date ?? item.data ?? item.startsAt ?? item.startDate),
     time: optionalString(item.time ?? item.horario),
@@ -84,6 +85,8 @@ export function mapClassFromApi(item: PublicClassApi): PublicClass {
     id: stringValue(item.id),
     title: stringValue(item.title ?? item.titulo ?? item.name ?? item.nome, 'Turma'),
     slug: optionalString(item.slug),
+    description: optionalString(item.description ?? item.descricao),
+      program: optionalString(item.program ?? item.programacao),
     city: optionalString(item.city ?? item.cidade),
     place: optionalString(item.place ?? item.local ?? item.venue),
     startsAt: optionalString(item.startsAt ?? item.startDate ?? item.dataInicio),
@@ -94,7 +97,7 @@ export function mapClassFromApi(item: PublicClassApi): PublicClass {
     capacity: optionalNumber(item.capacity ?? item.capacidade),
     occupied: optionalNumber(item.occupied ?? item.vagasOcupadas),
     availableSpots: optionalNumber(item.availableSpots ?? item.vagasDisponiveis ?? item.available),
-    image: optionalString(item.image ?? item.imageUrl ?? item.banner),
+    image: optionalString(item.image ?? item.imageUrl ?? item.banner ?? item.bannerUrl ?? item.coverImage),
     status: optionalString(item.status),
     signupHref: optionalString(item.signupHref ?? item.registrationUrl ?? item.linkInscricao)
   };

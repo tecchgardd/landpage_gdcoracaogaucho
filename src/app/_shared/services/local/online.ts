@@ -31,7 +31,10 @@ export async function onlineRequest(path: string, method: string, body: Record<s
     access.accountId = owner.id;
     return mapAccess(access);
   });
-  if (path === '/api/me/devices' && method === 'GET') return activeDevices(data, account.id).map(formatDevice);
+  if (path === '/api/me/devices' && method === 'GET') {
+    if (!owned.length) throw new LocalError('Gerenciamento de aparelhos disponível apenas para cursos online adquiridos.', 403);
+    return activeDevices(data, account.id).map(formatDevice);
+  }
   const lesson = path.match(/^\/api\/me\/lessons\/([^/]+)\/(playback|progress)$/);
   if (lesson) {
     const id = decodeURIComponent(lesson[1]);
@@ -75,7 +78,7 @@ export async function onlineRequest(path: string, method: string, body: Record<s
   if (session && (method === 'DELETE' || (method === 'POST' && session[3]))) return updateLocal(state => {
     const owner = requireAccount(state);
     const device = activeDevices(state, owner.id).find(item => item.id === decodeURIComponent(session[2]) && (session[1] === 'devices' || item.deviceId === deviceId()));
-    if (!device) throw new LocalError('Sessão encerrada.', 409, 'SESSION_REVOKED');
+    if (!device || !owned.some(access => access.courseId === device.courseId)) throw new LocalError('Aparelho não pertence a um curso disponível nesta conta.', 403);
     if (method === 'DELETE') device.revoked = true;
     else device.at = nowIso();
     return { success: true };

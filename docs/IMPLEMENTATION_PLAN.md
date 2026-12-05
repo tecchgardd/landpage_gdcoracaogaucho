@@ -1,21 +1,48 @@
 # Plano de implementação
 
-| Prioridade | Escopo | Situação |
-|---|---|---|
-| 1 Diagnóstico | Repositório, git, dados, causa do dashboard | Concluído (CHANGELOG) |
-| 2 Fundação | Vínculos pedido/matrícula, reconciliação, regras centralizadas, autorização por turma | Concluído no modo local |
-| 3 Minha Conta | Dashboard por aquisições, primeira/próxima aula, ficha, QR, caminhada, termo | Concluído no modo local; modo API básico |
-| 4 Presencial | Calendário, cancelamento, chamada por câmera, faltas, termo com evidências | Concluído no modo local |
-| 5 Ingressos/financeiro | Lotes, entrega pelo professor, baixa manual, quitação integral, baixa automática | Concluído no modo local; Asaas pendente |
-| 6 Automações | Modelos editáveis, agenda, checagem no envio, histórico | Concluído no modo local; WhatsApp pendente |
-| 7 Encerramento | Coquetel, prazo final, formatura, certificado | Concluído no modo local (datas a validar) |
-| 8 Homologação | Testes, lint, tipos, build, docs | Concluído |
+Este plano acompanha o prompt mestre e respeita a separação entre o frontend deste repositório e o backend de produção.
 
-## Próximos passos (ordem sugerida)
+## Fase 1 · Fundamento e contrato
 
-1. **Backend** (`backend_coracaogaucho`): reproduzir `journey.ts`/`workflow.ts` no servidor com Prisma ([DATABASE_SCHEMA](DATABASE_SCHEMA.md)), transações e unicidades; expor endpoints de jornada (ver CONTRATO_BACKEND § Jornada presencial).
-2. **Asaas**: cobrança do checkout e da quitação; webhook idempotente; sandbox primeiro.
-3. **Frontend modo API**: ligar `EnrollmentDetail` e `AccountDashboard` aos novos endpoints (hoje `inscricoes/[id]` dá 404 no modo API).
-4. **WhatsApp**: provedor oficial, templates aprovados, scheduler.
-5. **Painel de produção**: portar Entrega, Acertos, Chamada com câmera para `painel_adm_gdcoracaogaucho` ou adotar o `/admin` deste repo com sessão real.
-6. Validações do cliente ([DECISIONS](DECISIONS.md) § Pendentes).
+- Manter os quatro ambientes visíveis da plataforma: Landing Page, Loja Oficial, Minha Conta e Administrativo.
+- Preservar os route groups atuais e remover duplicações apenas quando a rota equivalente estiver validada.
+- Documentar regras, permissões, contratos e integrações.
+- Fechar a representação de comprador, participante, beneficiário e portador.
+- Garantir que o frontend não envie preço, subtotal ou total como fonte de verdade.
+
+## Fase 2 · Loja e pagamentos
+
+- Consolidar catálogo de produtos, cursos presenciais, cursos online, eventos e lotes.
+- Persistir carrinho de visitante e mesclar o carrinho no login.
+- Reservar vagas, estoque e lotes com expiração e operação atômica no backend.
+- Enviar portadores de ingressos com nome e CPF no pedido.
+- Integrar Asaas em sandbox, incluindo cobrança, webhook, idempotência, estorno e reconciliação.
+
+## Fase 3 · Minha Conta
+
+- Liberar menus pelos direitos de acesso e pelas condições das matrículas, mantendo pedidos e dados sempre disponíveis.
+- Manter o gerenciamento de aparelhos restrito a contas com curso online ativo e acessá-lo pelo contexto de cursos.
+- Exibir pedidos, ingressos individuais, QR Codes, matrículas, termos e documentos.
+- Separar o acesso do comprador ao pedido do acesso do participante à própria matrícula.
+
+## Fase 4 · Cursos online
+
+- Implementar conteúdo, progresso, códigos de acesso, limite de aparelhos e sessões.
+- Entregar playback assinado por sessão ativa.
+- Adicionar gestão de módulos, aulas e materiais no administrativo.
+
+## Fase 5 · Presencial e encerramento
+
+- Consolidar calendário, presença, faltas, termos, cotas, acertos, coquetel, formatura e certificado.
+- Processar avisos por fila e registrar histórico de comunicação.
+- Validar ingresso individual na portaria e impedir reutilização.
+
+## Fase 6 · Homologação
+
+- Executar typecheck, lint, testes, build e testes de contrato.
+- Testar concorrência de estoque, reservas expiradas, webhooks duplicados e pagamentos fora de ordem.
+- Revisar acessibilidade, mobile, segurança, logs, privacidade, backups e recuperação.
+
+## Critério de conclusão
+
+Uma etapa só é considerada concluída quando a persistência, a autorização, os estados de erro e as regras de negócio estiverem validados. Uma tela que apenas apresenta o fluxo não encerra a etapa.

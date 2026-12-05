@@ -4,16 +4,13 @@ Contexto de referência para Claude Code (e qualquer agente) trabalhar neste rep
 
 ## 1. O que é este projeto
 
-Landing page institucional, loja e área do aluno do **Grupo de Danças Coração Gaúcho** (GD Coração Gaúcho), grupo de dança tradicionalista gaúcha.
+Landing page institucional, loja e Minha Conta do **Grupo de Danças Coração Gaúcho** (GD Coração Gaúcho), grupo de dança tradicionalista gaúcha.
 
-O site tem quatro ambientes.
+O site tem três áreas.
 
 1. **Institucional** (`/`, `/sobre`, `/blog`, `/curso`): apresentação do grupo, história, álbuns de fotos de formatura, turmas de curso.
 2. **Loja** (`/loja/**`, `/carrinho`, `/checkout`): vitrine única de bailes/eventos, turmas presenciais, cursos online e produtos; carrinho, checkout (gateway hoje Stripe, migração planejada para Asaas).
-3. **Minha Conta** (`/minha-conta/**`, `/aulas/[curso]`): dashboard que muda conforme as aquisições (curso presencial com primeira/próxima aula, ficha, QR, Minha caminhada, termo, ingressos para venda e quitação, coquetel, formatura; cursos online; ingressos), pedidos, perfil.
-4. **Administrativo** (`/admin/**`): painel de demonstração por perfis (admin, professor restrito às próprias turmas, financeiro, portaria, suporte).
-
-Princípio: **uma plataforma, uma conta por pessoa, uma loja, uma área logada e um administrativo.** Não criar portais separados para alunos, professores ou staff. Contexto funcional completo em **`docs/PROJECT_CONTEXT.md`** e regras em **`docs/BUSINESS_RULES.md`**.
+3. **Minha Conta** (`/minha-conta/**`, `/aulas/[curso]`): pedidos, ingressos com QR code, turmas, cursos online com limite de aparelhos simultâneos, perfil. Dispositivos ficam dentro dos cursos online.
 
 Arquitetura, decisões e contrato planejado do backend em **`docs/ARQUITETURA.md`**. O redirecionamento permanente de `/bilheteria` para `/loja` está em `next.config.mjs`.
 
@@ -71,13 +68,12 @@ src/
       layout.tsx, globals.css, _components/
     api/               # BFF, cache do catálogo e invalidação
     _shared/
-      services/local/  # modo local = especificação executável das regras (journey.ts regras puras, workflow.ts/commerce.ts operações, messages.ts régua)
       components/      # cabeçalho, rodapé, providers, modais e UI usados entre áreas
       services/        # API, sessão, conta, catálogo, carrinho e acesso aos cursos
       utils/           # cookies, formatação e validação
   middleware.ts        # proteção de /minha-conta/**, /aulas/** e /checkout
 public/                # arquivos estáticos e documentação OpenAPI
-tests/                 # contrato de pagamento e regras do modo local
+tests/                 # contrato de pagamento
 ```
 
 O layout raiz aplica as fontes, a base do Tailwind e os providers compartilhados. Assim, sessão, carrinho e consentimento persistem durante a navegação entre áreas. Cada layout de área importa o seu `globals.css` para estilos específicos daquela área.
@@ -112,7 +108,7 @@ O painel de produção fica em `painel_adm_gdcoracaogaucho` (Expo / React Native
 
 Este é o fluxo mais sensível do projeto — qualquer alteração aqui deve respeitar os testes de `tests/payment-contract.test.mjs` (seção 9). Resumo end-to-end:
 
-1. **Carrinho** (`src/app/_shared/components/providers/CartProvider.tsx` + `src/app/_shared/services/store/cartService.ts`): vive **no backend** (`/api/cart*`; visitante pelo cookie httpOnly `cg_cart`, mesclado na conta ao logar). Atualização otimista + fila serial de chamadas; quando a fila esvazia vale o estado do servidor. Expõe `ready` (aguarde antes de decidir que está vazio) e `error`. Cada item tem `key` (`EVENT:<id>`, `PRODUCT:<id>:<variante>`, `COURSE:<id>`), `kind`, `refId`, `quantity` e um snapshot leve — **nunca** é a fonte de verdade de preço/disponibilidade. `toCheckoutLines` gera `{ eventId }`, `{ productId, variantId }` ou `{ courseId }` para o backend.
+1. **Carrinho** (`src/app/_shared/components/providers/CartProvider.tsx` + `src/app/_shared/services/store/cartService.ts`): vive **no backend** (`/api/cart*`; visitante pelo cookie httpOnly `cg_cart`, mesclado na conta ao logar). Atualização otimista + fila serial de chamadas; quando a fila esvazia vale o estado do servidor. Expõe `ready` (aguarde antes de decidir que está vazio) e `error`. Cada item tem `key` (`EVENT:<id>`, `PRODUCT:<id>:<variante>`, `COURSE:<id>`), `kind`, `refId`, `quantity`, portadores opcionais para linhas de evento e um snapshot leve — **nunca** é a fonte de verdade de preço/disponibilidade. `toCheckoutLines` gera identificadores, quantidade e `holders: [{ name, cpf }]` para ingressos.
 2. **Página `/checkout`** (`src/app/(loja)/(vendas)/checkout/page.tsx`): ao entrar, chama em paralelo `meService.profile()` e `meService.validateCart(cart.items)` (`POST /api/me/checkout/validate`). O backend recalcula preço, disponibilidade e quantidade reais — se algo mudou (`validation.changed`), o usuário precisa confirmar explicitamente antes de continuar.
 3. **Confirmar pedido**: `meService.checkout(cart.items, idempotencyKey)` → `POST /api/payments/checkout` com `{ items, origin: 'SITE' }` e header `Idempotency-Key` (um por tentativa, gerado de novo quando o carrinho muda; o retry também manda). **O frontend nunca envia preço/subtotal/total nessa chamada** — isso é deliberado e testado (`tests/payment-contract.test.mjs`, teste 1). O backend sempre recalcula.
 4. `rememberCheckoutOrder(orderId)` (salva no cookie `cg_checkout_order`, 2 dias) é chamado **antes** de redirecionar para `checkoutUrl` (Stripe) — para que a volta do Stripe (sucesso, cancelado, ou fechar a aba e voltar depois) consiga retomar o status do pedido. Se o evento é gratuito e `status === 'PAGO'` de cara, não há redirect para Stripe: o carrinho é limpo e o usuário vai direto para `/checkout/sucesso`.
@@ -143,8 +139,6 @@ Enum de status de pagamento (`PaymentStatus.paymentStatus`): `PENDENTE | PROCESS
 
 **Se você mover ou renomear** `src/app/_shared/services/account/meService.ts`, `src/app/(loja)/(vendas)/checkout/page.tsx`, `src/app/(loja)/(vendas)/_components/checkout/CheckoutStatusPage.tsx` ou `src/app/(loja)/(vendas)/checkout/cancelado/page.tsx`, atualize os paths lidos no topo de `tests/payment-contract.test.mjs` — eles são caminhos de arquivo literais (`new URL('../src/...', import.meta.url)`), não imports resolvidos pelo TypeScript/alias `@/*`.
 
-`tests/local-flows.test.mjs` transpila e executa as regras de `src/app/_shared/services/local/` (matrículas, dashboard, frequência, termo, entrega, quitação, régua, permissões do professor, reconciliação). Toda regra nova de jornada precisa de teste aqui.
-
 Rode com `npm test`. Não há testes de componente/E2E neste projeto — `npm run typecheck` + `npm run lint` + `npm run build` são a rede de segurança para o resto.
 
 ## 10. Variáveis de ambiente
@@ -170,22 +164,8 @@ Ver `.env.example`. Imagens remotas: `next.config.mjs` permite apenas `res.cloud
 
 ## 12. Documentação e automação complementar
 
-- `docs/` — PROJECT_CONTEXT, BUSINESS_RULES, USER_FLOWS, ARQUITETURA, IMPLEMENTATION_PLAN, **IMPLEMENTATION_STATUS** (matriz atualizada), AUTOMATIONS, MESSAGE_TEMPLATES, DATABASE_SCHEMA, SECURITY, TEST_PLAN, **DECISIONS** (inclui o que depende de aprovação do cliente), CHANGELOG, FLUXOS_LOCAIS, CONTRATO_BACKEND.
-
 - `public/docs/openapi.yaml` + `public/docs/index.html` — contrato da API (Swagger UI), ver seção 3.
 - `docs/CONTRATO_BACKEND.md` — requisitos para o backend (BFF, cache/CQRS, idempotência, carrinho, cookies, LGPD, checklist).
 - `.claude/agents/checkout-payments-guardian.md` — subagente especializado em revisar mudanças no fluxo de pagamento/checkout.
 - `.claude/agents/catalog-api-sync.md` — subagente especializado em manter `src/app/_shared/services/public/**`, `src/app/_shared/services/account/**` e o OpenAPI spec sincronizados quando o contrato do backend mudar.
 - `.claude/skills/` — skills de projeto (invocáveis com `/nome-da-skill`) para fluxos recorrentes deste repositório: ver `.claude/skills/*/SKILL.md`.
-
-## 13. Regras críticas e continuidade
-
-- Regras de liberação **somente** em `src/app/_shared/services/local/journey.ts`; componentes leem `enrollmentView()`/`dashboardOf()`, nunca recalculam condições.
-- Operações de equipe passam por `requireStaff` e, para professor, `requireGroup` (vínculo pelo e-mail da turma). Não confie em visibilidade de menu.
-- Ingressos físicos: nunca liberar automaticamente; entrega só via `deliverTickets` (etapa + termo validados no serviço). Baixa ≠ utilização; atribuição ≠ venda.
-- Liberação de produto só com pagamento confirmado pelo gateway (webhook), nunca pela página de sucesso. Emissões são idempotentes.
-- QR Code nunca contém CPF ou dados pessoais. Fuso dos calendários: `America/Sao_Paulo`.
-- Não inventar valores comerciais/contratuais: deixe configurável e registre em `docs/DECISIONS.md`.
-- Campos novos no modelo local devem ser opcionais (há dados gravados nos navegadores).
-- Ao concluir uma etapa: atualize `docs/IMPLEMENTATION_STATUS.md`, `docs/CHANGELOG.md` e `docs/DECISIONS.md`; rode `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`.
-- Sem cobranças reais, disparos reais de mensagem ou deploy sem autorização.

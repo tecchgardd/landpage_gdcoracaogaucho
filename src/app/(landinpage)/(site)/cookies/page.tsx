@@ -1,9 +1,9 @@
-import type { Metadata } from 'next';
+import { publicPageMetadata } from '@/app/_shared/services/server/siteMetadata';
 import Link from 'next/link';
 import { CONTACT_EMAIL, LegalPage } from '@/app/(landinpage)/(site)/_components/legal/LegalPage';
 import { CookiePreferencesButton } from './CookiePreferencesButton';
 
-export const metadata: Metadata = { title: 'Política de Cookies | Coração Gaúcho', description: 'Quais cookies o site do Coração Gaúcho usa e como gerenciar suas preferências.' };
+export const metadata = publicPageMetadata('/cookies', 'Política de Cookies', 'Quais cookies o site do Coração Gaúcho usa e como gerenciar suas preferências.');
 
 const cookies: Array<[string, string, string, string]> = [
   ['cg-admin.session_token', 'Mantém você conectado à sua conta', 'Necessário', 'Até sair da conta ou expirar a sessão'],

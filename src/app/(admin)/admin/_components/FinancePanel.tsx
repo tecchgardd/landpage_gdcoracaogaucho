@@ -3,19 +3,13 @@
 import { useState } from 'react';
 import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
-import { reconcilePaidOrders, settleOrder } from '@/app/_shared/services/local/commerce';
+import { settleOrder } from '@/app/_shared/services/local/commerce';
 import { orderLabel } from '@/app/_shared/services/local/transport';
-import { requestExpiry, settleQuotaManually, staffGroups, updateQuotaRequest } from '@/app/_shared/services/local/workflow';
+import { requestExpiry, settleQuotaManually, updateQuotaRequest } from '@/app/_shared/services/local/workflow';
 import type { LocalData, LocalOrder, QuotaRequest } from '@/app/_shared/services/local/types';
 
 export function FinancePanel({ data }: { data: LocalData }) {
-  const action = useLocalAction();
   return <div className="grid gap-4">
-    <Panel title="Reconciliação de pedidos pagos">
-      <p className="text-sm">Recria, sem duplicar, matrículas que deveriam ter sido geradas por pedidos pagos e vincula ao comprador as matrículas com o mesmo CPF. A operação fica registrada na auditoria.</p>
-      <button className={secondary} disabled={action.busy} onClick={() => void action.run(async () => { const result = await reconcilePaidOrders(); return result; }, 'Reconciliação concluída. Consulte o resultado na auditoria.')}>Reconciliar pedidos pagos</button>
-      <Feedback {...action} />
-    </Panel>
     {!data.orders.length && <Panel title="Nenhum pedido recebido"><p>Pedidos de eventos, loja e turmas aparecem aqui após a reserva.</p></Panel>}
     {data.orders.slice().reverse().map(order => <OrderLine key={order.id} order={order} data={data} />)}
   </div>;
@@ -48,19 +42,12 @@ function OrderLine({ order, data }: { order: LocalOrder; data: LocalData }) {
   </Panel>;
 }
 
-const scoped = (data: LocalData) => {
-  const groups = data.staff?.role === 'professor' ? new Set(staffGroups(data).map(item => item.id)) : null;
-  return data.enrollments.filter(item => !groups || groups.has(item.groupId));
-};
-
 export function QuotaPanel({ data }: { data: LocalData }) {
-  const mine = scoped(data);
-  const open = mine.filter(item => item.quotaIssued);
-  const requests = data.quotaRequests.filter(item => mine.some(entry => entry.id === item.enrollmentId));
+  const open = data.enrollments.filter(item => item.quotaIssued);
   return <div className="grid gap-4">
+    {data.quotaRequests.length ? data.quotaRequests.slice().reverse().map(item => <RequestLine key={item.id} request={item} data={data} />)
+      : <Panel title="Fila de solicitações"><p>Quando o aluno solicitar baixa de ingressos, a solicitação aparece aqui.</p></Panel>}
     {open.length > 0 && <ManualQuota data={data} />}
-    {requests.length ? requests.slice().reverse().map(item => <RequestLine key={item.id} request={item} data={data} />)
-      : <Panel title="Solicitações de quitação"><p>Quando um aluno solicitar a quitação do saldo, a solicitação aparece aqui para análise.</p></Panel>}
   </div>;
 }
 
@@ -68,7 +55,7 @@ function RequestLine({ request, data }: { request: QuotaRequest; data: LocalData
   const action = useLocalAction();
   const terminal = requestExpiry(request) || ['PAGA', 'REJEITADA', 'EXPIRADA'].includes(request.status);
   const owner = data.enrollments.find(item => item.id === request.enrollmentId);
-  return <Panel title={`Quitação · ${owner?.participant.name ?? 'Matrícula'}`}>
+  return <Panel title={`Baixa de cota · ${owner?.participant.name ?? 'Matrícula'}`}>
     <p className="text-sm">{request.codes.length} ingresso(s) · {brl(request.total)} · {requestExpiry(request) ? 'EXPIRADA' : request.status}</p>
     {request.evidence && <p className="text-sm">Referência: {request.evidence}</p>}
     <details><summary className="cursor-pointer text-sm font-bold">Códigos da cobrança</summary><ul className="break-all pt-2 text-xs">{request.codes.map(code => <li key={code}>{code}</li>)}</ul></details>
@@ -81,7 +68,7 @@ function RequestLine({ request, data }: { request: QuotaRequest; data: LocalData
       <label className="grid gap-1.5 text-sm font-semibold">Operação
         <select className={inputStyle} name="status" defaultValue={request.status === 'LINK_ENVIADO' ? 'PAGA' : 'LINK_ENVIADO'}>
           {request.status === 'NOVA' && <option value="EM_ANALISE">Colocar em análise</option>}
-          {request.status === 'LINK_ENVIADO' ? <option value="PAGA">Simular confirmação do gateway (webhook)</option> : <option value="LINK_ENVIADO">Aprovar e gerar cobrança (simulada)</option>}
+          {request.status === 'LINK_ENVIADO' ? <option value="PAGA">Simular confirmação</option> : <option value="LINK_ENVIADO">Aprovar cobrança simulada</option>}
           <option value="REJEITADA">Devolver solicitação</option>
         </select>
       </label>
@@ -94,11 +81,11 @@ function RequestLine({ request, data }: { request: QuotaRequest; data: LocalData
 function ManualQuota({ data }: { data: LocalData }) {
   const action = useLocalAction();
   const [picked, select] = useState('');
-  const eligible = scoped(data).filter(item => item.quotaIssued && item.status === 'ATIVA');
+  const eligible = data.enrollments.filter(item => item.quotaIssued && item.status === 'ATIVA');
   const id = picked || eligible[0]?.id || '';
   const open = data.tickets.filter(item => item.enrollmentId === id && (item.finance === 'ABERTO' ||
     (item.finance === 'RESERVADO' && data.quotaRequests.some(request => requestExpiry(request) && request.codes.includes(item.code)))));
-  return <Panel title="Baixa manual (acerto com o professor)">
+  return <Panel title="Baixa manual com comprovante">
     <form key={id} className="grid gap-4" onSubmit={event => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);

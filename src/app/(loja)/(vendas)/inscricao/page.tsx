@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useRef, useState } from 'react';
 import { Header } from '@/app/_shared/components/layout/Header';
 import { useAuth } from '@/app/_shared/components/providers/AuthProvider';
+import { SiteDialog } from '@/app/_shared/components/ui/SiteDialog';
 import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction, useLocalData } from '@/app/_shared/components/local/LocalUi';
 import { currentAccount, normalizeParticipant, uid, validateParticipant } from '@/app/_shared/services/local/accounts';
 import { groupAvailability } from '@/app/_shared/services/local/catalog';
@@ -18,7 +19,7 @@ export default function EnrollmentPage() {
     <div className="mx-auto max-w-5xl space-y-6 px-5 pb-20 pt-36">
       <Link href="/loja?categoria=cursos-presenciais" className="text-sm font-bold text-gaucho-green">Voltar às turmas</Link>
       <h1 className="font-display text-4xl font-black sm:text-5xl">Inscrição na turma</h1>
-      {localDataMode ? <Suspense fallback={<p>Carregando inscrição…</p>}><EnrollmentForm /></Suspense> : <p>Confira as inscrições disponíveis na loja.</p>}
+      {localDataMode ? <Suspense fallback={<p>Carregando inscrição…</p>}><EnrollmentByQuery /></Suspense> : <p>Confira as inscrições disponíveis na loja.</p>}
     </div>
   </main>;
 }
@@ -30,26 +31,43 @@ const personFields: Array<[keyof Participant, string, boolean]> = [
   ['partner', 'Nome do par', false], ['sponsorOne', 'Primeiro padrinho ou madrinha', false], ['sponsorTwo', 'Segundo padrinho ou madrinha', false]
 ];
 
-function EnrollmentForm() {
-  const params = useSearchParams();
+function EnrollmentByQuery() {
+  const requested = useSearchParams().get('turma');
+  return <EnrollmentForm key={requested} initialGroupId={requested ? Number(requested) : undefined} />;
+}
+
+function EnrollmentForm({ initialGroupId }: { initialGroupId?: number }) {
   const router = useRouter();
   const { user, loading } = useAuth();
   const { data, error } = useLocalData();
   const action = useLocalAction();
   const key = useRef('');
-  const [groupId, select] = useState(Number(params.get('turma')));
+  const [groupId, select] = useState(initialGroupId);
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [review, setReview] = useState<number | null>(null);
   const [accept, setAccept] = useState(false);
   if (error) return <Feedback error={error} />;
   if (!data || loading) return <p>Carregando inscrição…</p>;
   const groups = data.groups.filter(item => item.status === 'PUBLICADO');
-  const group = groups.find(item => item.id === groupId) ?? groups[0];
+  const group = groupId === undefined ? groups.find(item => groupAvailability(data, item) > 0) ?? groups[0] : groups.find(item => item.id === groupId);
   const account = currentAccount(data);
-  if (!group) return <p>Nenhuma turma aberta para inscrições.</p>;
+  if (!group) return <Panel title="Turma indisponível"><p>Confira outras turmas com inscrições abertas na Loja.</p><Link href="/loja?categoria=cursos-presenciais" className={primary}>Ver turmas</Link></Panel>;
   const available = groupAvailability(data, group);
   const edit = () => { setReview(null); setAccept(false); key.current = ''; };
   const returnTo = `/inscricao?turma=${group.id}`;
+  const term = data.terms.at(-1);
+
+  function reserve() {
+    if (!group || review === null || !accept) return;
+    const price = review;
+    const id = group.id;
+    void action.run(async () => {
+      const order = await createEnrollmentOrder(id, participants, price, key.current);
+      rememberCheckoutOrder(order);
+      router.push(`/checkout/local/${order}`);
+    });
+  }
+
   return <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_310px]">
     <div className="space-y-5">
       <Panel title="Turma">
@@ -58,12 +76,16 @@ function EnrollmentForm() {
             {groups.map(item => <option key={item.id} value={item.id}>{item.title} · {item.lessons[0] ? localDate(item.lessons[0].date) : 'Data a confirmar'}</option>)}
           </select>
         </label>
-        <p className="text-sm">{group.description}</p>
+        {group.description && <p className="whitespace-pre-line text-sm">{group.description}</p>}
+        {group.program && <details className="border-t border-gaucho-ink/15 pt-3 text-sm">
+          <summary className="cursor-pointer font-bold text-gaucho-green">O que você vai aprender</summary>
+          <p className="mt-2 whitespace-pre-line leading-relaxed">{group.program}</p>
+        </details>}
       </Panel>
-      {!user || !account ? <Panel title="Entre para inscrever os participantes"><p>Você pode se inscrever, inscrever outras pessoas ou fazer as duas coisas no mesmo pedido.</p>
+      {!available && !participants.length ? <Panel title="Turma sem vagas"><p>Escolha outra turma para continuar com a inscrição.</p></Panel> : !user || !account ? <Panel title="Entre para inscrever os participantes"><p>Você pode se inscrever, inscrever outras pessoas ou fazer as duas coisas no mesmo pedido.</p>
         <Link href={`/login?returnTo=${encodeURIComponent(returnTo)}`} className={primary}>Entrar para continuar</Link></Panel> :
-        <Panel title={review !== null ? 'Revisão das inscrições' : 'Participantes'}>
-          {review === null ? <form className="grid gap-5" onSubmit={event => {
+        <Panel title="Participantes">
+          <form className="grid gap-5" onSubmit={event => {
             event.preventDefault();
             void action.run(async () => {
               if (!participants.length || participants.length > available) throw new LocalError('Confira a quantidade de vagas disponíveis.');
@@ -87,33 +109,40 @@ function EnrollmentForm() {
                 onClick={() => setParticipants(entries => [...entries, normalizeParticipant(account.profile)])}>Usar meus dados</button>
               <button type="button" className={secondary} disabled={participants.length >= Math.min(available, 20)}
                 onClick={() => setParticipants(entries => [...entries, normalizeParticipant({})])}>Adicionar outra pessoa</button>
-              <button type="submit" className={primary} disabled={action.busy || !participants.length || participants.length > available}>Revisar inscrições</button>
+            <button type="submit" aria-haspopup="dialog" className={primary} disabled={action.busy || !participants.length || participants.length > available}>Revisar inscrições</button>
             </div>
-          </form> : <>
-            <ul className="divide-y divide-gaucho-ink/10">{participants.map(person => <li key={person.cpf} className="py-3">
-              <details><summary className="cursor-pointer font-bold">{person.name} <span className="text-sm font-normal text-gaucho-ink/65">{person.city}/{person.state}</span></summary>
-                <div className="mt-2 grid gap-1 text-sm">
-                  <p>CPF {person.cpf} · {person.phone} · {person.email}</p>
-                  <p>{person.address}, {person.number}{person.complement && ` · ${person.complement}`} · {person.neighborhood} · CEP {person.cep}</p>
-                  {(person.partner || person.sponsorOne || person.sponsorTwo) && <p>Par e padrinhos: {[person.partner, person.sponsorOne, person.sponsorTwo].filter(Boolean).join(', ')}.</p>}
-                </div>
-              </details>
-            </li>)}</ul>
-            <p className="text-sm">Cada pessoa recebe uma matrícula e um QR próprios após a confirmação. A turma prevê a distribuição de ingressos vinculados à matrícula.</p>
-            {data.terms.at(-1) && <details className="rounded-lg border border-gaucho-ink/15 p-3 text-sm"><summary className="cursor-pointer font-bold">Ler as condições da turma</summary>
-              <p className="mt-2 whitespace-pre-wrap">{data.terms.at(-1)?.text}</p>
-            </details>}
-            <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 accent-gaucho-green" checked={accept} onChange={event => setAccept(event.target.checked)} /> Revisei os participantes, o valor e as informações da turma.</label>
-            <div className="flex flex-wrap gap-2"><button className={secondary} onClick={edit}>Editar participantes</button>
-              <button className={primary} disabled={action.busy || !accept} onClick={() => void action.run(async () => {
-                const id = await createEnrollmentOrder(group.id, participants, review, key.current);
-                rememberCheckoutOrder(id);
-                router.push(`/checkout/local/${id}`);
-              })}>Reservar vagas e seguir ao pagamento</button></div>
-          </>}
-          <Feedback {...action} />
+          </form>
+          {review === null && <Feedback {...action} />}
         </Panel>}
     </div>
+    <SiteDialog open={review !== null} title="Revisar inscrições" onClose={edit} busy={action.busy} footer={review !== null && (
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+        <button type="button" className={secondary} disabled={action.busy} onClick={edit}>Editar participantes</button>
+        <button type="button" className={primary} disabled={action.busy || !accept} onClick={reserve}>{action.busy ? 'Reservando vagas…' : 'Reservar vagas e seguir ao pagamento'}</button>
+      </div>
+    )}>
+      {review !== null && <div className="space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-gaucho-green/20 bg-gaucho-green/5 p-4">
+          <div><h3 className="font-display text-lg font-extrabold">{group.title}</h3><p className="mt-1 text-sm text-gaucho-ink/80">{participants.length} {participants.length === 1 ? 'participante' : 'participantes'} · {brl(review)} por pessoa</p></div>
+          <p className="font-display text-xl font-extrabold">Total {brl(review * participants.length)}</p>
+        </div>
+        <ul className="divide-y divide-gaucho-ink/10 rounded-xl border border-gaucho-ink/15 bg-white px-4">{participants.map(person => <li key={person.cpf} className="py-3">
+          <details><summary className="cursor-pointer font-bold">{person.name} <span className="text-sm font-normal text-gaucho-ink/70">{person.city}/{person.state}</span></summary>
+            <div className="mt-2 grid gap-1 break-words text-sm">
+              <p>CPF {person.cpf} · {person.phone} · {person.email}</p>
+              <p>{person.address}, {person.number}{person.complement && ` · ${person.complement}`} · {person.neighborhood} · CEP {person.cep}</p>
+              {(person.partner || person.sponsorOne || person.sponsorTwo) && <p>Par e padrinhos: {[person.partner, person.sponsorOne, person.sponsorTwo].filter(Boolean).join(', ')}.</p>}
+            </div>
+          </details>
+        </li>)}</ul>
+        <p className="text-sm">Cada participante recebe a própria matrícula e QR code após a confirmação. A turma prevê a distribuição de ingressos vinculados à matrícula.</p>
+        {term && <details className="rounded-lg border border-gaucho-ink/15 p-3 text-sm"><summary className="cursor-pointer font-bold">Ler as condições da turma</summary><p className="mt-2 whitespace-pre-wrap">{term.text}</p></details>}
+        <label className="flex min-h-11 items-center gap-3 rounded-lg border border-gaucho-green/20 bg-white px-3 py-2 text-sm font-semibold">
+          <input type="checkbox" className="size-4 shrink-0 accent-gaucho-green" checked={accept} disabled={action.busy} onChange={event => setAccept(event.target.checked)} />Revisei os participantes, o valor e as informações da turma.
+        </label>
+        <Feedback {...action} />
+      </div>}
+    </SiteDialog>
     <Panel title="Resumo da turma">
       <dl className="grid gap-3 text-sm">
         <div className="flex justify-between gap-4"><dt>Vagas disponíveis</dt><dd className="font-bold">{available}</dd></div>

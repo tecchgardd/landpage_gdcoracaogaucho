@@ -38,6 +38,7 @@ export type PublicEvent = {
   slug?: string;
   type?: string;
   description?: string;
+  program?: string;
   image?: string;
   date?: string;
   time?: string;
@@ -64,6 +65,8 @@ export type PublicClass = {
   id: string;
   title: string;
   slug?: string;
+  description?: string;
+  program?: string;
   city?: string;
   place?: string;
   startsAt?: string;

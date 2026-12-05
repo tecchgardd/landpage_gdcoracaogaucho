@@ -1,143 +1,170 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
-import { brl, Feedback, localDate, Panel, primary, secondary, useLocalAction, useLocalData } from '@/app/_shared/components/local/LocalUi';
+import { Feedback, localDate, Panel, primary, useLocalAction, useLocalData } from '@/app/_shared/components/local/LocalUi';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
 import { signOutStaff } from '@/app/_shared/services/local/staffSession';
-import { processNotices, roles, saveTemplate } from '@/app/_shared/services/local/workflow';
-import { templateFor, templates } from '@/app/_shared/services/local/messages';
+import { grantsOf, processNotices, profileOf, roles } from '@/app/_shared/services/local/workflow';
 import type { Capability, LocalData } from '@/app/_shared/services/local/types';
-import { CatalogPanel } from './CatalogPanel';
-import { AttendancePanel, CheckInPanel, GraduationPanel, PeoplePanel, TermPanel, IncidentPanel } from './OperationsPanels';
+import { EventsPanel } from './EventsPanel';
+import { AuditPanel } from './AuditPanel';
+import { GraduationPanel, TermPanel, IncidentPanel } from './OperationsPanels';
+import { CheckInPanel } from './CheckInPanel';
 import { FinancePanel, QuotaPanel } from './FinancePanel';
-import { DeliveryPanel } from './DeliveryPanel';
 import { AdminLogin } from './AdminLogin';
+import { AdminScopeProvider, ScopeBar } from './AdminScope';
+import { ClassesPanel } from './ClassesPanel';
+import { StudentFile, StudentsPanel } from './StudentsPanel';
+import { ProductPanel } from './ProductPanel';
+import { DashboardPanel } from './DashboardPanel';
+import { CompanyPanel, ProfilesPanel, SiteContentPanel, UsersPanel } from './SettingsModule';
+import { EnrollmentsPanel } from './EnrollmentsPanel';
+import { FinanceSummaryPanel, LedgerPanel } from './FinanceModule';
+import { AdminSidebar, type NavEntry, type NavLeaf, type QuickAction } from './AdminSidebar';
+import { faBagShopping, faCalendarDays, faChair, faArrowRightArrowLeft, faBuilding, faChartColumn, faGear, faGlobe, faUserShield, faUsersGear, faChartPie, faWallet, faClipboardList, faSchool, faComments, faFileSignature, faGraduationCap, faHouse, faPeopleGroup, faQrcode, faReceipt, faShieldHalved, faStore, faTicket, faTriangleExclamation, faUserGraduate, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { useEffect, useState } from 'react';
+import { currentAcceptance, requestExpiry } from '@/app/_shared/services/local/workflow';
 
-const sections: Array<{ key: string; title: string; grant?: Capability }> = [
-  { key: '', title: 'Visão geral' }, { key: 'cursos', title: 'Cursos e turmas', grant: 'catalogo' }, { key: 'eventos', title: 'Bailes e eventos', grant: 'catalogo' },
-  { key: 'frequencia', title: 'Chamada e frequência', grant: 'frequencia' }, { key: 'entrega-ingressos', title: 'Entrega de ingressos', grant: 'entrega' },
-  { key: 'solicitacoes-baixa', title: 'Acertos e quitações', grant: 'acertos' }, { key: 'alunos', title: 'Alunos e matrículas', grant: 'alunos' },
-  { key: 'termos', title: 'Termos', grant: 'termos' }, { key: 'ocorrencias', title: 'Ocorrências', grant: 'termos' },
-  { key: 'financeiro', title: 'Pedidos e pagamentos', grant: 'financeiro' },
-  { key: 'eventos/check-in', title: 'Portaria', grant: 'evento' }, { key: 'formaturas', title: 'Formaturas', grant: 'formatura' },
-  { key: 'automacoes', title: 'Automações', grant: 'automacoes' }, { key: 'acessos', title: 'Acessos e auditoria', grant: 'auditoria' }
+type Menu = 'curso' | 'eventos' | 'financas' | 'site' | 'config';
+const sections: Array<{ key: string; title: string; subtitle: string; icon: IconDefinition; menu?: Menu; grant?: Capability | Capability[]; scoped?: boolean }> = [
+  { key: '', icon: faHouse, title: 'Visão geral', subtitle: 'Como estão as turmas, os alunos e as pendências da equipe.', scoped: false },
+  { key: 'turmas', icon: faPeopleGroup, title: 'Turmas', subtitle: 'Cadastro, calendário, padrões de ingressos e link de inscrição.', menu: 'curso', grant: 'catalogo', scoped: true },
+  { key: 'inscricoes', icon: faClipboardList, title: 'Inscrições', subtitle: 'Inscrições pelo site e pela equipe, links de inscrição e vagas de cada turma.', menu: 'curso', grant: 'alunos', scoped: true },
+  { key: 'alunos', icon: faUserGraduate, title: 'Cadastro de alunos', subtitle: 'Cadastro único, situação, compromisso e acompanhamento de cada aluno.', menu: 'curso', grant: 'alunos', scoped: true },
+  { key: 'termos', icon: faFileSignature, title: 'Termos', subtitle: 'Versões do termo e quem já assinou. Sem termo, nenhum ingresso é entregue.', menu: 'curso', grant: 'termos' },
+  { key: 'solicitacoes-baixa', icon: faTicket, title: 'Ingressos e cotas', subtitle: 'Pedidos de baixa e quitação das cotas de ingressos.', menu: 'curso', grant: 'financeiro' },
+  { key: 'ocorrencias', icon: faTriangleExclamation, title: 'Ocorrências', subtitle: 'Situações que precisam de decisão da equipe.', menu: 'curso', grant: 'termos' },
+  { key: 'formaturas', icon: faGraduationCap, title: 'Formaturas', subtitle: 'Dados dos formandos, pares, padrinhos e certificados.', menu: 'curso', grant: 'formatura' },
+  { key: 'check-in', icon: faQrcode, title: 'Check-in', subtitle: 'Valide ingressos de eventos e registre a presença nas aulas.', grant: ['evento', 'frequencia'] },
+  { key: 'eventos', icon: faCalendarDays, title: 'Cadastro de eventos', subtitle: 'Cadastre bailes e eventos e configure a disponibilidade de ingressos.', menu: 'eventos', grant: 'catalogo' },
+  { key: 'eventos/ingressos', icon: faTicket, title: 'Ingressos', subtitle: 'Consulte, imprima e valide os ingressos de cada evento.', menu: 'eventos', grant: ['evento', 'financeiro'] },
+  { key: 'eventos/mesas', icon: faChair, title: 'Mesas e reservas', subtitle: 'Organize as mesas do evento e acompanhe as reservas.', menu: 'eventos', grant: 'catalogo' },
+  { key: 'financeiro/resumo', icon: faChartPie, title: 'Resumo financeiro', subtitle: 'Entradas, saídas, saldo e o que falta receber em cada mês.', menu: 'financas', grant: 'financeiro' },
+  { key: 'financeiro/lancamentos', icon: faArrowRightArrowLeft, title: 'Entradas e saídas', subtitle: 'Extrato do mês e lançamento de despesas e receitas fora do site.', menu: 'financas', grant: 'financeiro' },
+  { key: 'financeiro', icon: faReceipt, title: 'Pedidos e pagamentos', subtitle: 'Pedidos do site e confirmação de pagamentos.', menu: 'financas', grant: 'financeiro' },
+  { key: 'loja', icon: faBagShopping, title: 'Loja', subtitle: 'Produto, preço, fotos e estoque por variação.', menu: 'site', grant: 'catalogo' },
+  { key: 'automacoes', icon: faComments, title: 'Mensagens', subtitle: 'Central de atendimento: WhatsApp, Instagram e chat do site.', grant: 'automacoes' },
+  { key: 'acessos', icon: faShieldHalved, title: 'Histórico e acessos', subtitle: 'Consulte as operações por categoria, responsável e período.', grant: 'auditoria' },
+  { key: 'configuracoes/usuarios', icon: faUsersGear, title: 'Usuários', subtitle: 'Quem pode entrar no painel, com qual perfil e senha.', menu: 'config', grant: 'configuracoes' },
+  { key: 'configuracoes/perfis', icon: faUserShield, title: 'Perfis de acesso', subtitle: 'O que cada perfil pode ver e fazer no painel.', menu: 'config', grant: 'configuracoes' },
+  { key: 'configuracoes/empresa', icon: faBuilding, title: 'Perfil da empresa', subtitle: 'Dados do grupo, contatos, redes sociais e logo.', menu: 'config', grant: 'configuracoes' },
+  { key: 'configuracoes/site', icon: faGlobe, title: 'Configuração do site', subtitle: 'Textos e fotos da página inicial do site.', menu: 'config', grant: 'configuracoes' }
 ];
+const menus: Record<Menu, { title: string; icon: IconDefinition }> = {
+  config: { title: 'Configurações', icon: faGear },
+  curso: { title: 'Curso', icon: faSchool },
+  eventos: { title: 'Eventos', icon: faCalendarDays },
+  financas: { title: 'Financeiro', icon: faWallet },
+  site: { title: 'Site e loja', icon: faStore }
+};
+const soon: NavEntry[] = [
+  { soon: 'relatorios', title: 'Relatórios', icon: faChartColumn, text: 'Exportação em Excel, PDF e CSV por cidade e turma: alunos, presenças, termos, ingressos, pagamentos e formatura.' }
+];
+const aliases: Record<string, string> = { cursos: 'turmas', 'eventos/check-in': 'check-in', frequencia: 'check-in' };
+const themeKey = 'cg-admin-tema';
+
+function canOpenSection(grants: Capability[], grant?: Capability | Capability[]) {
+  return !grant || (Array.isArray(grant) ? grant.some(item => grants.includes(item)) : grants.includes(grant));
+}
+
+function useTheme() {
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  useEffect(() => { if (localStorage.getItem(themeKey) === 'dark') setTheme('dark'); }, []);
+  const toggle = () => setTheme(value => { const next = value === 'dark' ? 'light' : 'dark'; localStorage.setItem(themeKey, next); return next; });
+  return [theme, toggle] as const;
+}
 
 export function AdminWorkspace({ section }: { section: string }) {
   const { data, error } = useLocalData();
   const action = useLocalAction();
   const router = useRouter();
+  const [theme, toggleTheme] = useTheme();
   if (!data || error) return <div className="mx-auto max-w-2xl p-8">{error ? <Feedback error={error} /> : <p>Carregando painel…</p>}</div>;
-  const target = sections.find(item => item.key === section);
+  const route = aliases[section] ?? section;
+  const studentId = route.startsWith('alunos/') ? decodeURIComponent(route.slice(7)) : '';
+  const target = sections.find(item => item.key === (studentId ? 'alunos' : route));
+  const attendanceEntry = section === 'frequencia';
+  const grant = attendanceEntry ? 'frequencia' : target?.grant;
   if (!data.staff) return <AdminLogin onSignIn={role => {
-    if (target?.grant && !roles[role].grants.includes(target.grant)) router.replace('/admin');
+    if (!canOpenSection(roles[role].grants, grant)) router.replace('/admin');
   }} />;
-  const info = roles[data.staff.role];
-  const allowed = target && (!target.grant || info.grants.includes(target.grant));
-  return <div className="cg-admin-shell">
-    <aside className="cg-admin-rail px-4 py-6">
-      <Link href="/admin" className="block px-2 font-display text-2xl font-black text-gaucho-gold">Coração Gaúcho</Link>
-      <p className="mb-5 mt-1 px-2 text-sm text-white/65">Painel de demonstração</p>
-      <nav aria-label="Módulos administrativos" className="flex flex-wrap gap-1 lg:flex-col">
-        {sections.filter(item => !item.grant || info.grants.includes(item.grant)).map(item =>
-          <Link key={item.key} href={item.key ? `/admin/${item.key}` : '/admin'} aria-current={section === item.key ? 'page' : undefined}
-            className={`rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-gaucho-gold ${section === item.key ? 'bg-gaucho-gold text-gaucho-ink' : 'text-white/85 hover:bg-white/10'}`}>{item.title}</Link>)}
-      </nav>
-      <Link href="/" className="mt-6 inline-block px-2 text-sm font-bold text-gaucho-gold">Voltar ao site</Link>
-    </aside>
-    <main className="mx-auto w-full min-w-0 max-w-[1240px] space-y-5 px-4 pb-12 pt-5 sm:px-8 lg:pt-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-gaucho-ink/20 pb-4">
-        <h1 className="font-display text-3xl font-black sm:text-4xl">{target?.title ?? 'Página não encontrada'}</h1>
-        <div className="flex flex-wrap items-center gap-3"><span className="text-sm font-bold text-gaucho-green">{info.label}</span><button className={secondary} disabled={action.busy} onClick={() => void action.run(signOutStaff)}>Sair</button></div>
+  const profile = profileOf(data);
+  const info = { label: data.staff.name ? `${data.staff.name} · ${profile?.label ?? 'Sem acesso'}` : profile?.label ?? roles[data.staff.role].label, grants: grantsOf(data) };
+  const allowed = target && canOpenSection(info.grants, grant);
+  const badges: Record<string, number> = {
+    termos: data.enrollments.filter(item => item.status === 'ATIVA' && !currentAcceptance(data, item)).length,
+    'solicitacoes-baixa': data.quotaRequests.filter(item => ['NOVA', 'EM_ANALISE'].includes(item.status) && !requestExpiry(item)).length,
+    ocorrencias: data.incidents.filter(item => !item.decision).length,
+    automacoes: data.inbox?.conversations.filter(item => item.status === 'FILA').length ?? 0,
+    inscricoes: data.orders.filter(item => item.items[0]?.itemType === 'DANCE' && orderStatus(item) === 'PENDENTE').length,
+    financeiro: data.orders.filter(item => orderStatus(item) === 'PENDENTE').length
+  };
+  const visible = sections.filter(item => canOpenSection(info.grants, item.grant));
+  const leaf = (item: typeof sections[number]): NavLeaf => ({ key: item.key, title: item.title, icon: item.icon, badge: badges[item.key] || undefined, external: item.key === 'automacoes' ? '/admin/atendimento' : undefined });
+  const entries: NavEntry[] = [];
+  for (const item of visible) {
+    if (!item.menu) { entries.push(leaf(item)); continue; }
+    if (entries.some(entry => 'group' in entry && entry.group === item.menu)) continue;
+    const children = visible.filter(other => other.menu === item.menu).map(leaf);
+    entries.push(children.length === 1 && item.menu !== 'eventos' ? children[0] : { group: item.menu, title: menus[item.menu].title, icon: menus[item.menu].icon, children });
+  }
+  const last = entries.findIndex(entry => 'key' in entry && entry.key === 'acessos');
+  entries.splice(last < 0 ? entries.length : last, 0, ...soon);
+  const can = (grant: Capability) => info.grants.includes(grant);
+  const quick: QuickAction[] = [
+    ...(can('catalogo') ? [{ href: '/admin/turmas', title: 'Turma', icon: faPeopleGroup }, { href: '/admin/eventos', title: 'Evento', icon: faCalendarDays }, { href: '/admin/loja', title: 'Produto', icon: faBagShopping }] : []),
+    ...(can('evento') || can('frequencia') ? [{ href: '/admin/check-in', title: 'Check-in', icon: faQrcode }] : [])
+  ];
+  return <AdminScopeProvider><div className="cg-adm min-h-dvh bg-[var(--adm-bg)] text-[var(--ink)] lg:flex" data-theme={theme}>
+    <AdminSidebar entries={entries} active={target?.key} roleLabel={info.label} theme={theme} onTheme={toggleTheme} busy={action.busy} onSignOut={() => void action.run(signOutStaff)} quick={quick} tabs={['', 'alunos', 'turmas', 'check-in']} />
+    <main className="mx-auto w-full min-w-0 max-w-[1240px] flex-1 space-y-5 px-4 pb-28 pt-6 sm:px-8 lg:pb-12 lg:pt-9">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div><h1 className="font-display text-3xl font-black tracking-tight sm:text-[2.1rem]">{target?.key === '' ? 'Olá, equipe!' : target?.title ?? 'Página não encontrada'}</h1>{target && <p className="mt-1 text-[15px] text-[var(--muted)]">{target.subtitle}</p>}</div>
       </header>
       <Feedback {...action} />
-      {allowed ? <Section key={section} section={section} data={data} /> : <Feedback error="Este perfil não tem acesso a esta página." />}
+      {allowed && target?.scoped && !studentId && <ScopeBar data={data} />}
+      {allowed ? (route === 'check-in'
+        ? <CheckInPanel key={section} data={data} initialMode={attendanceEntry ? 'inscricoes' : 'ingressos'} />
+        : <Section key={route} section={target!.key} studentId={studentId} data={data} />)
+        : <Feedback error="Este perfil não tem acesso a esta página." />}
     </main>
-  </div>;
+  </div></AdminScopeProvider>;
 }
 
-function Section({ section, data }: { section: string; data: LocalData }) {
+function Section({ section, studentId, data }: { section: string; studentId: string; data: LocalData }) {
   switch (section) {
-    case 'cursos': return <CatalogPanel data={data} type="groups" />;
-    case 'eventos': return <CatalogPanel data={data} type="events" />;
-    case 'frequencia': return <AttendancePanel data={data} />;
-    case 'alunos': return <PeoplePanel data={data} />;
+    case 'turmas': return <ClassesPanel data={data} />;
+    case 'inscricoes': return <EnrollmentsPanel data={data} />;
+    case 'alunos': return studentId ? <StudentFile data={data} id={studentId} /> : <StudentsPanel data={data} />;
+    case 'loja': return <ProductPanel data={data} />;
+    case 'eventos': return <EventsPanel data={data} view="cadastro" />;
+    case 'eventos/ingressos': return <EventsPanel data={data} view="ingressos" />;
+    case 'eventos/mesas': return <EventsPanel data={data} view="mesas" />;
     case 'termos': return <TermPanel data={data} />;
     case 'ocorrencias': return <IncidentPanel data={data} />;
     case 'financeiro': return <FinancePanel data={data} />;
+    case 'financeiro/resumo': return <FinanceSummaryPanel data={data} />;
+    case 'financeiro/lancamentos': return <LedgerPanel data={data} />;
     case 'solicitacoes-baixa': return <QuotaPanel data={data} />;
-    case 'entrega-ingressos': return <DeliveryPanel data={data} />;
-    case 'eventos/check-in': return <CheckInPanel data={data} />;
     case 'formaturas': return <GraduationPanel data={data} />;
     case 'automacoes': return <NoticesPanel data={data} />;
-    case 'acessos': return <AuditPanel data={data} />;
-    default: return <Overview data={data} />;
+    case 'configuracoes/usuarios': return <UsersPanel data={data} />;
+    case 'configuracoes/perfis': return <ProfilesPanel data={data} />;
+    case 'configuracoes/empresa': return <CompanyPanel data={data} />;
+    case 'configuracoes/site': return <SiteContentPanel data={data} />;
+    case 'acessos': return <AuditPanel entries={data.audit} />;
+    default: return <DashboardPanel data={data} grants={grantsOf(data)} />;
   }
-}
-
-function Overview({ data }: { data: LocalData }) {
-  const grants = data.staff ? roles[data.staff.role].grants : [];
-  const stats: { grant: Capability; label: string; value: number | string }[] = [
-    { grant: 'alunos', label: 'Matrículas ativas', value: data.enrollments.filter(item => item.status === 'ATIVA').length },
-    { grant: 'frequencia', label: 'Aulas abertas', value: data.groups.flatMap(item => item.lessons).filter(item => item.status === 'ABERTA').length },
-    { grant: 'financeiro', label: 'Pedidos aguardando confirmação', value: data.orders.filter(item => orderStatus(item) === 'PENDENTE').length },
-    { grant: 'evento', label: 'Entradas registradas', value: data.tickets.filter(item => item.access === 'UTILIZADO').length },
-    { grant: 'financeiro', label: 'Total de pedidos pagos', value: brl(data.orders.filter(item => item.status === 'PAGO').reduce((sum, item) => sum + item.total, 0)) }
-  ];
-  return <Panel title="Operação de hoje">
-    <dl className="grid gap-3 sm:grid-cols-2">{stats.filter(item => grants.includes(item.grant)).map(item => <div key={item.label} className="border-b border-gaucho-ink/10 py-2">
-      <dt className="text-sm">{item.label}</dt><dd className="font-display text-2xl font-bold">{item.value}</dd>
-    </div>)}</dl>
-    <p className="text-sm text-gaucho-ink/70">Use o menu para abrir as tarefas do seu perfil. O painel compartilha os dados da loja e da área do aluno neste navegador.</p>
-  </Panel>;
 }
 
 function NoticesPanel({ data }: { data: LocalData }) {
   const action = useLocalAction();
-  return <div className="grid gap-4"><Panel title="Fila de comunicação">
-    <p className="text-sm">Antes do envio, cada mensagem consulta a situação atual da matrícula: lembretes financeiros sem saldo, pedidos de termo já assinado e avisos de matrícula cancelada são suspensos. Nesta demonstração o envio por WhatsApp é simulado.</p>
-    <button className={primary} disabled={action.busy} onClick={() => void action.run(processNotices, 'Fila processada.')}>Processar mensagens prontas</button>
+  return <Panel title="Fila de comunicação local">
+    <p className="text-sm">As mensagens prontas são registradas na central da matrícula neste navegador.</p>
+    <button className={primary} disabled={action.busy} onClick={() => void action.run(processNotices, 'Fila local processada.')}>Processar mensagens prontas</button>
     <Feedback {...action} />
-    {data.notices.length ? <ul className="divide-y divide-gaucho-ink/10">{data.notices.slice(0, 80).map(item => <li key={item.key} className="py-3">
-      <b>{item.title}</b><details><summary className="cursor-pointer text-xs">Texto</summary><p className="whitespace-pre-line text-sm">{item.text}</p></details>
-      <p className="mt-1 text-xs font-bold">{localDate(item.at)} · {item.status === 'REGISTRADA' ? 'Enviada (simulação)' : item.status}{item.skipReason && ` · ${item.skipReason}`}{item.template && ` · ${item.template}`}</p>
+    {data.notices.length ? <ul className="divide-y divide-gaucho-ink/10">{data.notices.map(item => <li key={item.key} className="py-3">
+      <b>{item.title}</b><p className="text-sm">{item.text}</p><p className="mt-1 text-xs font-bold">{localDate(item.at)} · {item.status}</p>
     </li>)}</ul> : <p>Os avisos aparecem quando houver eventos de negócio.</p>}
-  </Panel><TemplatesPanel data={data} /></div>;
-}
-
-function TemplatesPanel({ data }: { data: LocalData }) {
-  const action = useLocalAction();
-  const [key, setKey] = useState(templates[0].key);
-  const model = templateFor(data, key);
-  return <Panel title="Modelos de mensagem">
-    <p className="text-sm">Variáveis disponíveis: {'{{primeiro_nome}}, {{local}}, {{endereco}}, {{data_inicio}}, {{horario}}, {{aula_entrega}}, {{quantidade_pendentes}}, {{saldo_devedor}}, {{prazo_final}}, {{quantidade_recebidos}}, {{valor_total}}, {{faltas}}, {{valor_solicitacao}}'}.</p>
-    <select className="w-full rounded-lg border border-gaucho-ink/20 bg-white px-3 py-2.5" value={key} onChange={event => setKey(event.target.value)}>
-      {templates.map(item => <option key={item.key} value={item.key}>{item.moment} · {item.title}</option>)}
-    </select>
-    <form key={key} className="grid gap-3" onSubmit={event => {
-      event.preventDefault();
-      const values = new FormData(event.currentTarget);
-      void action.run(() => saveTemplate(key, String(values.get('title')), String(values.get('text'))), 'Modelo salvo.');
-    }}>
-      <input name="title" defaultValue={model.title} aria-label="Título" className="w-full rounded-lg border border-gaucho-ink/20 bg-white px-3 py-2.5" required />
-      <textarea name="text" defaultValue={model.text} rows={10} aria-label="Texto" className="w-full rounded-lg border border-gaucho-ink/20 bg-white px-3 py-2.5" required />
-      <p className="text-xs">Tipo: {model.kind}. Mensagens já agendadas usam o texto vigente no momento do envio.</p>
-      <button className={`${primary} w-fit`} disabled={action.busy}>Salvar modelo</button>
-    </form>
-    <Feedback {...action} />
   </Panel>;
-}
-
-function AuditPanel({ data }: { data: LocalData }) {
-  return <div className="grid gap-4">
-    <Panel title="Papéis disponíveis"><ul className="divide-y divide-gaucho-ink/10">{Object.values(roles).map(role => <li key={role.label} className="py-2">
-      <b>{role.label}</b><p className="text-sm">{sections.filter(item => item.grant && role.grants.includes(item.grant)).map(item => item.title).join(', ')}</p>
-    </li>)}</ul></Panel>
-    <Panel title="Histórico de operações">{data.audit.length ? <ul className="divide-y divide-gaucho-ink/10">{data.audit.slice(0, 100).map(item => <li key={item.id} className="py-2 text-sm">
-      <b>{item.action}</b><p>{localDate(item.at)} · {item.actor} · {item.target}</p>
-      {(item.before || item.after) && <p>{item.before ?? '—'} → {item.after ?? '—'}</p>}{item.reason && <p>Motivo: {item.reason}</p>}
-    </li>)}</ul> : <p>O histórico será preenchido conforme a equipe executar operações.</p>}</Panel>
-  </div>;
 }

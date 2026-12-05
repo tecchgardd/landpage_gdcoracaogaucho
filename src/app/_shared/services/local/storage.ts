@@ -1,5 +1,5 @@
 import { localDataMode, LocalError } from './mode';
-import { seedLocalData } from './seed';
+import { refreshSampleCopy, seedLocalData } from './seed';
 import { staffRoles, type LocalData } from './types';
 
 export const localKey = 'cg-fluxos-funcionais-v1';
@@ -13,6 +13,7 @@ export function readLocal(): LocalData {
     try {
       const parsed = JSON.parse(value) as LocalData;
       if (parsed.version === 1) {
+        refreshSampleCopy(parsed);
         // Os perfis selecionados no painel antigo não são sessões autenticadas.
         if (!parsed.staff || !staffRoles.includes(parsed.staff.role) || !Number.isFinite(parsed.staff.expiresAt) || parsed.staff.expiresAt <= Date.now()) {
           parsed.staff = null;

@@ -1,12 +1,13 @@
 import { publicApiGet, publicApiPatch, publicApiPost } from '../public/apiClient';
 import { toCheckoutLines, type CartItem } from '@/app/_shared/components/providers/CartProvider';
+import type { TicketHolder } from '@/app/_shared/services/store/types';
 
 export type Profile = {
   userId: string; name: string; email: string; phone: string; cpf: string;
   birthDate: string; gender: string; cep: string; address: string; number: string;
   complement: string; neighborhood: string; state: string; city: string; complete: boolean;
 };
-export type ValidatedItem = { key?: string; eventId?: number; productId?: string; variantId?: string; courseId?: string; itemType: 'EVENT' | 'DANCE' | 'COURSE' | 'PRODUCT' | 'ONLINE_COURSE'; name: string; type: string; banner?: string; startsAt?: string; city?: string; venue?: string; requestedQuantity: number; quantity: number; quantityAdjusted: boolean; unitPrice: number; total: number; available: number | null; free: boolean };
+export type ValidatedItem = { key?: string; eventId?: number; productId?: string; variantId?: string; courseId?: string; holders?: TicketHolder[]; itemType: 'EVENT' | 'DANCE' | 'COURSE' | 'PRODUCT' | 'ONLINE_COURSE'; name: string; type: string; banner?: string; startsAt?: string; city?: string; venue?: string; requestedQuantity: number; quantity: number; quantityAdjusted: boolean; unitPrice: number; total: number; available: number | null; free: boolean };
 export type CartValidation = { validItems: ValidatedItem[]; invalidItems: Array<{ key?: string; eventId?: number; productId?: string; variantId?: string; courseId?: string; name?: string; reason: string }>; subtotal: number; fee: number; total: number; changed: boolean };
 export type CheckoutResult = { orderId: number; paymentId: number | null; checkoutSessionId: string | null; checkoutUrl: string | null; status: string };
 export type PaymentStatus = { orderId: number; orderStatus: string; paymentStatus: string; checkoutStatus: string | null; paidAt: string | null; paymentId: number | null };

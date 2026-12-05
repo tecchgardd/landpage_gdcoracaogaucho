@@ -1,4 +1,4 @@
-# Arquitetura — Coração Gaúcho (site + loja + área do aluno)
+# Arquitetura — Coração Gaúcho (site + loja + Minha Conta)
 
 O frontend oferece uma [demonstração dos fluxos funcionais](FLUXOS_LOCAIS.md) no navegador. Com `NEXT_PUBLIC_DATA_MODE=api`, as rotas existentes consomem o backend conforme [o contrato da API](CONTRATO_BACKEND.md).
 
@@ -14,7 +14,7 @@ O site do cliente tem três "portas", todas com **um único login** (better-auth
 
 1. **Site institucional** — `/`, `/sobre`, `/curso`, `/blog`. Conta a história e converte para as outras duas portas.
 2. **Loja** — `/loja` (vitrine com categorias de bailes e eventos, cursos presenciais, cursos online e produtos), `/loja/eventos/[slug]`, `/loja/produtos/[slug]`, `/loja/cursos/[slug]`, `/carrinho` e `/checkout`. O redirecionamento permanente de `/bilheteria` está em `next.config.mjs`.
-3. **Área do aluno** — `/minha-conta/**` (pedidos, ingressos, turmas, **meus cursos**, **dispositivos**, dados) e a sala de aula `/aulas/[curso]`.
+3. **Minha Conta** — `/minha-conta/**` (pedidos, dados e atalhos liberados por aquisição para ingressos, turmas e **meus cursos**) e a sala de aula `/aulas/[curso]`. O gerenciamento de dispositivos fica dentro dos cursos online.
 
 No App Router, `src/app/(landinpage)/(site)`, `src/app/(loja)/(vendas)` e `src/app/(areadoaluno)/(portal)` reúnem as rotas, layouts, estilos e componentes de cada área. Os segmentos entre parênteses organizam os arquivos sem entrar nas URLs. O segmento `admin` fica dentro de [`(admin)`](../src/app/(admin)/README.md) e forma o prefixo `/admin`. As dependências comuns ficam em `src/app/_shared`.
 
@@ -35,6 +35,19 @@ Por padrão, a Loja e a Área do Aluno ficam em manutenção nas builds de produ
 | `MAINTENANCE_STUDENT` | Área do Aluno, aulas, login, cadastro e recuperação | `true` ativa a manutenção e `false` libera a área |
 
 Configure as variáveis na hospedagem e faça um novo deploy para aplicar a mudança. Quando a Loja estiver aberta, os links de autenticação com `returnTo` para uma rota da Loja seguem a configuração dela.
+
+### Busca e compartilhamento
+
+O sitemap (`/sitemap.xml`) lista a landing, Sobre, Cursos e Álbuns. O `robots.txt` aponta para o sitemap de produção. Os metadados dessas páginas incluem seus próprios títulos, descrições e URLs canônicas. A landing também publica os dados estruturados `Organization` e `WebSite`.
+
+| Variável | Uso |
+|---|---|
+| `SITE_URL` | URL pública canônica com `https://`. Se omitida, o site usa `VERCEL_PROJECT_PRODUCTION_URL` quando disponível. |
+| `GOOGLE_SITE_VERIFICATION` | Conteúdo da meta tag que o Google fornece no método de verificação por tag HTML. |
+
+Defina as variáveis antes do build de produção. As prévias da Vercel usam `noindex`. Em hospedagens sem domínio detectado, o site omite as URLs canônicas e serve um sitemap vazio até receber `SITE_URL`.
+
+Com a landing pública, verifique a propriedade no [Google Search Console](https://support.google.com/webmasters/answer/9008080). Envie o `sitemap.xml` em **Sitemaps** e solicite a indexação da página inicial pela [Inspeção de URL](https://support.google.com/webmasters/answer/12482179).
 
 ## 2. O que o backend precisa ganhar
 
@@ -83,8 +96,6 @@ O cliente quer usar o **Asaas**, que cobra (Pix, boleto, cartão) e emite **nota
 - `PaymentProvider` ganha `ASAAS`; as colunas `stripe*` ficam como histórico.
 
 ## 3. Modo local
-
-As regras de liberação progressiva ficam centralizadas em `src/app/_shared/services/local/journey.ts` (funções puras); as operações em `workflow.ts` e `commerce.ts`; a régua de mensagens em `messages.ts`. O dashboard (`/minha-conta`), a central da matrícula e o `/admin` consomem essas mesmas funções. O backend deve reproduzi-las — ver [regras de negócio](BUSINESS_RULES.md) e [modelo de dados](DATABASE_SCHEMA.md).
 
 O modo local usa dados fictícios e grava os fluxos na chave `cg-fluxos-funcionais-v1` do `localStorage`. Ele compartilha o estado entre abas na mesma origem. As chamadas usadas pela loja e pela conta passam por um adaptador que entrega as respostas no navegador. O painel administrativo e os novos fluxos presenciais usam as mesmas regras em `src/app/_shared/services/local/`.
 

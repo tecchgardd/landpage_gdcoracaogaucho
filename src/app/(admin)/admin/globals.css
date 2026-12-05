@@ -11,9 +11,11 @@
   border-bottom: 3px solid #f6c545;
 }
 @media (min-width: 1024px) {
-  .cg-admin-shell { grid-template-columns: 15rem minmax(0, 1fr); }
+  .cg-admin-shell { grid-template-columns: auto minmax(0, 1fr); }
   .cg-admin-rail { border-bottom: 0; border-right: 3px solid #f6c545; }
 }
+
+.cg-admin-scroll { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 
 .cg-admin-login {
   --login-forest: #103c2d;
@@ -211,17 +213,61 @@
   .cg-admin-login { display: grid; grid-template-columns: 45% minmax(0, 1fr); }
   .cg-admin-login__portrait { display: block; margin: .875rem 0 .875rem .875rem; }
 }
-@media print {
-  body:has(.local-printable) *:not(:has(.local-printable)):not(.local-printable):not(.local-printable *) {
-    display: none !important;
-  }
-  body:has(.local-printable) *:has(.local-printable) {
-    display: block !important;
-    min-height: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: 0 !important;
-    box-shadow: none !important;
-  }
-  .local-printable { break-inside: avoid; }
+
+/* Tema do painel (claro e escuro). Os componentes usam estas variáveis. */
+.cg-adm {
+  /* Paleta da landing (tailwind.config.ts › gaucho): papel, neve, creme, verde, vermelho e dourado da bandeira. */
+  --adm-bg: #f4ecdc;
+  --surface: #fdfaf3;
+  --soft: #fff8ec;
+  --line: #e5d9c2;
+  --ink: #0b1a12;
+  --ink-2: #2f3b32;
+  --muted: #7a4a24;
+  --accent: #005b25;
+  --grad: linear-gradient(135deg, #14913f 0%, #005b25 60%, #06110b 140%);
+  --flag: linear-gradient(90deg, #14913f 0 33.3%, #e2261d 33.3% 66.6%, #f3c614 66.6%);
+  /* Séries dos gráficos, sempre nesta ordem (validadas para daltonismo): inscrições, ingressos, loja e cursos. */
+  --c1: #14913f;
+  --c2: #d09e12;
+  --c3: #c81e1e;
+  --track: #ece2cd;
+  --shadow-sm: 0 1px 2px rgba(11, 26, 18, .05), 0 4px 14px rgba(11, 26, 18, .05);
+  --shadow: 0 2px 6px rgba(11, 26, 18, .06), 0 18px 48px -12px rgba(11, 26, 18, .2);
+  transition: background-color .25s, color .25s;
 }
+.cg-adm[data-theme="dark"] {
+  color-scheme: dark;
+  --adm-bg: #020805;
+  --surface: #06110b;
+  --soft: #0b1a12;
+  --line: #1a2c21;
+  --ink: #fdfaf3;
+  --ink-2: #e9dfcb;
+  --muted: #b8a888;
+  --accent: #f6c545;
+  --grad: linear-gradient(135deg, #14913f 0%, #005b25 70%);
+  --c1: #16883f;
+  --c2: #c29610;
+  --c3: #dc3c2e;
+  --track: #13241a;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 14px rgba(0, 0, 0, .25);
+  --shadow: 0 2px 6px rgba(0, 0, 0, .3), 0 18px 48px -12px rgba(0, 0, 0, .55);
+}
+/* Os painéis compartilhados (LocalUi) usam utilitários fixos: aqui eles seguem o tema. */
+.cg-adm .bg-white { background-color: var(--surface); }
+.cg-adm :is(.border-gaucho-ink\/10, .border-gaucho-ink\/15, .border-gaucho-ink\/20) { border-color: var(--line); }
+.cg-adm .divide-gaucho-ink\/10 > * + * { border-color: var(--line); }
+.cg-adm :is(.text-gaucho-ink) { color: var(--ink); }
+.cg-adm :is(.text-gaucho-ink\/50, .text-gaucho-ink\/60, .text-gaucho-ink\/70) { color: var(--muted); }
+.cg-adm :is(.bg-gaucho-paper, .bg-gaucho-paper\/60) { background-color: var(--soft); }
+.cg-adm main section.rounded-xl { border-radius: 1rem; box-shadow: var(--shadow-sm); }
+.cg-adm :is(input, select, textarea) { background-color: var(--surface); color: var(--ink); border-color: var(--line); }
+.cg-adm[data-theme="dark"] :is(.bg-green-50) { background-color: rgba(18, 146, 74, .14); }
+.cg-adm[data-theme="dark"] :is(.text-gaucho-green) { color: #3fcf6e; }
+.cg-adm[data-theme="dark"] .bg-gaucho-green { background-color: #0a6a32; }
+.cg-adm[data-theme="dark"] :is(.bg-amber-50) { background-color: rgba(247, 144, 9, .12); }
+.cg-adm[data-theme="dark"] :is(.text-amber-900, .text-amber-800) { color: #fec84b; }
+.cg-adm[data-theme="dark"] :is(.bg-red-50) { background-color: rgba(240, 68, 56, .14); }
+.cg-adm[data-theme="dark"] :is(.text-red-900, .text-red-800, .text-red-700) { color: #f97066; }
+.cg-adm[data-theme="dark"] .hover\:bg-gaucho-paper\/60:hover { background-color: var(--soft); }

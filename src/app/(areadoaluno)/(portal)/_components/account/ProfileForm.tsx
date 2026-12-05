@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { DatePicker } from '@/app/_shared/components/ui/DatePicker';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { meService, type Profile } from '@/app/_shared/services/account/meService';
@@ -107,7 +108,7 @@ export function ProfileForm() {
             <ProfileField label="Nome completo" value={profile.name} disabled={Boolean(profile.name)} onChange={(value) => update('name', value)} autoComplete="name" className="sm:col-span-2" required />
             <ProfileField label="E-mail" value={profile.email} disabled autoComplete="email" className="sm:col-span-2" required />
             <ProfileField label="CPF" value={formatCpf(profile.cpf)} disabled={cpfLocked} onChange={(value) => update('cpf', formatCpf(value))} autoComplete="off" inputMode="numeric" placeholder="000.000.000-00" required />
-            <ProfileField label="Data de nascimento" type="date" value={profile.birthDate} onChange={(value) => update('birthDate', value)} autoComplete="bday" required />
+            <DatePicker label="Data de nascimento" value={profile.birthDate} onChange={(value) => update('birthDate', value)} max={new Date()} defaultMonth={new Date(new Date().getFullYear() - 25, 0)} required requiredMark={<Required />} labelClassName="text-sm font-bold text-black/75" buttonClassName={inputClass} />
             <fieldset className="sm:col-span-2">
               <legend className="mb-3 text-sm font-bold text-black/75">Sexo <Required /></legend>
               <div className="flex flex-wrap gap-6">

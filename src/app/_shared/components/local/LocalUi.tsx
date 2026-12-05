@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode }
 import { localChanged, localKey, readLocal } from '../../services/local/storage';
 import { localDataMode } from '../../services/local/mode';
 import type { LocalData } from '../../services/local/types';
+import { LoadingOverlay } from '../ui/LoadingOverlay';
 
 export const brl = (amount: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(amount);
 export const localDate = (value: string) => new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
@@ -59,7 +60,8 @@ export function useLocalAction() {
   return { run, busy, error, message };
 }
 
-export function Feedback({ error = '', message = '' }: { error?: string; message?: string }) {
+export function Feedback({ error = '', message = '', busy = false }: { error?: string; message?: string; busy?: boolean }) {
+  if (busy) return <LoadingOverlay label="Processando…" detail="Estamos registrando a operação e atualizando os dados." />;
   if (error) return <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-900">{error}</p>;
   if (message) return <p role="status" className="rounded-lg border border-gaucho-green/20 bg-green-50 px-4 py-3 text-sm font-semibold text-gaucho-green">{message}</p>;
   return null;

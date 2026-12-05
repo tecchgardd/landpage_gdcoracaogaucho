@@ -21,22 +21,23 @@ export function eventAvailability(data: LocalData, event: LocalEvent) {
 }
 
 export function localProduct(data: LocalData) {
-  const items = data.orders.filter(reserved).flatMap(order => order.items).filter(item => item.productId === trialProduct.id);
-  const variants = trialProduct.variants.map(variant => ({
+  const base = data.product ?? trialProduct;
+  const items = data.orders.filter(reserved).flatMap(order => order.items).filter(item => item.productId === base.id);
+  const variants = base.variants.map(variant => ({
     ...variant, available: Math.max(0, variant.available - items.filter(item => item.variantId === variant.id).reduce((sum, item) => sum + item.quantity, 0))
   }));
-  return { ...trialProduct, variants, available: variants.reduce((sum, variant) => sum + variant.available, 0) };
+  return { ...base, variants, available: variants.reduce((sum, variant) => sum + variant.available, 0) };
 }
 
 export function publicLocalEvents(data: LocalData) {
   return [
     ...data.events.filter(item => item.status === 'PUBLICADO').map(item => {
       const available = eventAvailability(data, item);
-      return { ...item, status: 'ATIVO', type: 'BAILE', image: poster, available, soldOut: available === 0, ticketAvailable: available > 0 };
+      return { ...item, status: 'ATIVO', type: item.type ?? 'BAILE', image: item.image ?? poster, available, soldOut: available === 0, ticketAvailable: available > 0 };
     }),
     ...data.groups.filter(item => item.status === 'PUBLICADO').map(item => {
       const available = groupAvailability(data, item);
-      return { ...item, status: 'ATIVO', type: 'CURSO', image: poster, startsAt: item.lessons[0]?.date, lessons: item.lessons.length,
+      return { ...item, status: 'ATIVO', type: 'CURSO', image: item.image ?? poster, startsAt: item.lessons[0]?.date, lessons: item.lessons.length,
         signupHref: `/inscricao?turma=${item.id}`, ticketAvailable: available > 0, available, soldOut: available === 0 };
     })
   ];

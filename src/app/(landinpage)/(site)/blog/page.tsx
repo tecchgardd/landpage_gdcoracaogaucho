@@ -2,6 +2,9 @@ import { Header } from '@/app/_shared/components/layout/Header';
 import { Footer } from '@/app/_shared/components/layout/Footer';
 import { PublicAlbumsCarousel } from '@/app/(landinpage)/(site)/_components/catalog/PublicAlbumsCarousel';
 import { VideoBackground } from '@/app/(landinpage)/(site)/_components/ui/VideoBackground';
+import { publicPageMetadata } from '@/app/_shared/services/server/siteMetadata';
+
+export const metadata = publicPageMetadata('/blog', 'Álbuns de fotos', 'Veja os registros dos bailes, das formaturas e dos encontros do Grupo de Danças Coração Gaúcho.');
 
 export default function BlogPage() {
   return <main className="min-h-screen bg-gaucho-cream text-black"><Header active="blog"/>

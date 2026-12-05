@@ -55,11 +55,11 @@ function FloatingTools() {
   </>;
 }
 
-export function Providers({ children }: { children: React.ReactNode }) {
+export function Providers({ children, storeInMaintenance }: { children: React.ReactNode; storeInMaintenance: boolean }) {
   const pathname = usePathname();
   if (pathname === MAINTENANCE_PATH) return <>{children}</>;
 
-  return <ConsentProvider><AuthProvider><CartProvider><SiteModalsProvider><PromotionalCtaProvider>
+  return <ConsentProvider><AuthProvider><CartProvider><SiteModalsProvider storeInMaintenance={storeInMaintenance}><PromotionalCtaProvider>
     {children}<FloatingTools />
   </PromotionalCtaProvider></SiteModalsProvider></CartProvider></AuthProvider></ConsentProvider>;
 }

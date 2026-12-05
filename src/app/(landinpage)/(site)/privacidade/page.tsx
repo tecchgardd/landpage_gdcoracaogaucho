@@ -1,8 +1,8 @@
-import type { Metadata } from 'next';
+import { publicPageMetadata } from '@/app/_shared/services/server/siteMetadata';
 import Link from 'next/link';
 import { CONTACT_EMAIL, Fill, LegalPage } from '@/app/(landinpage)/(site)/_components/legal/LegalPage';
 
-export const metadata: Metadata = { title: 'Política de Privacidade | Coração Gaúcho', description: 'Como o Grupo de Danças Coração Gaúcho trata seus dados pessoais, conforme a LGPD.' };
+export const metadata = publicPageMetadata('/privacidade', 'Política de Privacidade', 'Como o Grupo de Danças Coração Gaúcho trata seus dados pessoais, conforme a LGPD.');
 
 export default function PrivacyPage() {
   return <LegalPage current="/privacidade" title="Política de Privacidade" updatedAt="31 de outubro de 2026" intro="Esta política explica quais dados pessoais o Grupo de Danças Coração Gaúcho coleta no site, na loja e na área do aluno, para que usamos, com quem compartilhamos e como você exerce seus direitos, nos termos da Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — LGPD).">

@@ -42,7 +42,7 @@ export async function localRequest(method: Method, url: string, payload?: unknow
   if (path === '/api/me/profile' && method === 'PATCH') return saveProfile(body);
   const cartKey = segments[3];
   if (path === '/api/cart/items' && method === 'POST') return upsertCart(body as Line);
-  if (segments[0] === 'api' && segments[1] === 'cart' && segments[2] === 'items' && cartKey && method === 'PATCH') return editCart(cartKey, Number(body.quantity));
+  if (segments[0] === 'api' && segments[1] === 'cart' && segments[2] === 'items' && cartKey && method === 'PATCH') return editCart(cartKey, body.quantity === undefined ? undefined : Number(body.quantity), Array.isArray(body.holders) ? body.holders : undefined);
   if (segments[0] === 'api' && segments[1] === 'cart' && method === 'DELETE') return editCart(cartKey);
   const lines = Array.isArray(body.items) ? body.items as Line[] : [];
   if (path === '/api/payments/checkout' && method === 'POST') return checkoutResult(await createCartOrder(lines, requestKey ?? uid()));
@@ -63,7 +63,7 @@ export async function localRequest(method: Method, url: string, payload?: unknow
     }
     if (resource === 'products') {
       const product = localProduct(data);
-      if (!reference) return [product];
+      if (!reference) return data.product?.status && data.product.status !== 'PUBLICADO' ? [] : [product];
       if (reference === product.id || reference === product.slug) return product;
     }
     if (resource === 'courses') {
@@ -98,7 +98,7 @@ export async function localRequest(method: Method, url: string, payload?: unknow
     }) };
     if (segments[2] === 'tickets' && method === 'GET') return { data: data.tickets.filter(item => item.accountId === account.id).map(item => {
       const event = data.events.find(entry => entry.id === item.eventId);
-      return { id: item.code, qrcode: item.code, holder: item.holder, status: item.access,
+      return { id: item.code, qrcode: item.code, holder: item.holder, holderCpf: item.holderCpf, status: item.access,
         statusLabel: item.access === 'UTILIZADO' ? 'Utilizado' : item.finance === 'PAGO' ? 'Válido' : 'Cancelado',
         evento: { nome: event?.title, local: event?.place, cidade: event?.city } };
     }) };

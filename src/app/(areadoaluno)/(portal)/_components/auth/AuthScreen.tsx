@@ -7,12 +7,11 @@ import { localDataMode } from '@/app/_shared/services/local/mode';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faApple, faFacebookF, faGoogle, faMicrosoft, type IconDefinition } from '@fortawesome/free-brands-svg-icons';
 import { Header } from '@/app/_shared/components/layout/Header';
+import { LoadingOverlay } from '@/app/_shared/components/ui/LoadingOverlay';
 import { useAuth } from '@/app/_shared/components/providers/AuthProvider';
 import { SOCIAL_PROVIDER_NAMES, authService, type SocialProvider } from '@/app/_shared/services/account/authService';
 import { findAddressByCep } from '@/app/_shared/services/account/cepService';
 import { isValidCpf, isValidEmail, isValidPhone, onlyDigits } from '@/app/_shared/utils/validators';
-import Image from 'next/image';
-import { BottomSheetLayout } from './BottomSheet';
 import { GradientWaves } from './GradientWaves';
 
 type Mode = 'login' | 'register';
@@ -40,6 +39,7 @@ function LoginForm({ returnTo, onSwitch }: { returnTo: string; onSwitch: () => v
   const enter = async (mail: string, pass: string, target: string) => { setLoading(true); setError(''); try { await signIn(mail, pass); router.replace(target); } catch (caught) { setError(message(caught, 'Não foi possível entrar.')); } finally { setLoading(false); } };
   return (
     <form onSubmit={(event) => { event.preventDefault(); enter(email, password, returnTo); }} className="my-auto w-full">
+      {loading && <LoadingOverlay label="Entrando na sua conta…" detail="Estamos validando seus dados de acesso." />}
       <h2 className="font-display text-3xl font-black text-gaucho-ink">Entrar</h2>
       <p className="mt-1 text-sm text-gaucho-ink/60">Seu carrinho está salvo. Entre para continuar com segurança.</p>
       {localDataMode ? <p className="my-4 rounded-lg bg-gaucho-green/10 p-3 text-sm text-gaucho-green">Demonstração local. Use dados fictícios.</p> : <SocialLogin returnTo={returnTo} label="Entrar" onError={setError} />}
@@ -96,6 +96,7 @@ function RegisterForm({ returnTo, onSwitch }: { returnTo: string; onSwitch: () =
   };
   return (
     <form onSubmit={submit} className="my-auto w-full">
+      {loading && <LoadingOverlay label="Criando sua conta…" detail="Estamos salvando seu cadastro com segurança." />}
       <h2 className="font-display text-3xl font-black text-gaucho-ink">Criar conta</h2>
       {!localDataMode && <p className="mt-1 text-sm text-gaucho-ink/60">Nascimento, gênero e detalhes do endereço você completa depois em &ldquo;Meus dados&rdquo;.</p>}
       {localDataMode ? <p className="my-3 text-sm font-semibold text-gaucho-green">Use dados fictícios neste ambiente local.</p> : <SocialLogin returnTo={returnTo} label="Criar conta" onError={setError} />}
@@ -138,27 +139,13 @@ export function AuthScreen({ initialMode }: { initialMode: Mode }) {
   const requestedReturn = params?.get('returnTo');
   const returnTo = returnPath(requestedReturn ?? null);
   const switchTo = (next: Mode) => { setMode(next); window.history.replaceState(null, '', `${next === 'register' ? '/cadastro' : '/login'}${window.location.search}`); };
-  // Celular: tela de boas-vindas + formulário em folha inferior arrastável. Computador: cartão deslizante.
-  const [open, setOpen] = useState(false);
-  const [sheetMode, setSheetMode] = useState<Mode>(initialMode);
-  const openSheet = (next: Mode) => { setSheetMode(next); switchTo(next); setOpen(true); };
-  useEffect(() => {
-    const desktop = window.matchMedia('(min-width: 768px)');
-    if (!desktop.matches && initialMode === 'register') { setSheetMode('register'); setOpen(true); }
-    const change = () => { if (desktop.matches) setOpen(false); };
-    desktop.addEventListener('change', change);
-    return () => desktop.removeEventListener('change', change);
-  }, [initialMode]);
-  const sheet = sheetMode === 'login' ? <LoginForm returnTo={returnTo} onSwitch={() => openSheet('register')} /> : <RegisterForm returnTo={returnTo} onSwitch={() => openSheet('login')} />;
   return (
-    <BottomSheetLayout open={open} onClose={() => setOpen(false)} label={sheetMode === 'login' ? 'Entrar' : 'Criar conta'} sheet={sheet}>
     <main className="relative min-h-screen overflow-hidden bg-gaucho-night">
       <div aria-hidden="true" className="pointer-events-none fixed inset-0"><GradientWaves horizonColor="#173b27" waveColor="#06110b" crestColor="#2f6b45" amplitude={2.8} fogDepth={34} brightness={1.1} /></div>
       <Header />
       <section className="relative flex min-h-screen items-center justify-center px-4 pb-16 pt-32">
         <h1 className="sr-only">{isRegister ? 'Criar conta' : 'Entrar na sua conta'}</h1>
-        <GetStarted onLogin={() => openSheet('login')} onRegister={() => openSheet('register')} />
-        <div className="relative z-[1] hidden w-full max-w-[980px] overflow-hidden rounded-[32px] border-8 md:block border-gaucho-snow bg-gaucho-snow shadow-[0_40px_100px_rgba(0,0,0,.55)] md:h-[660px]">
+        <div className="relative z-[1] w-full max-w-[980px] overflow-hidden rounded-[32px] border-8 border-gaucho-snow bg-gaucho-snow shadow-[0_40px_100px_rgba(0,0,0,.55)] md:h-[660px]">
           <div aria-hidden="true" className={`${fade} absolute inset-y-0 left-0 z-[2] hidden w-1/2 overflow-hidden rounded-[26px] bg-gaucho-green md:block ${isRegister ? 'translate-x-0' : 'translate-x-full'}`}>
             <GradientWaves horizonColor="#0a5a2a" waveColor="#a8141b" crestColor="#f3c614" amplitude={3.2} fogDepth={22} brightness={0.9} />
             <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-black/25 to-black/40" />
@@ -174,20 +161,5 @@ export function AuthScreen({ initialMode }: { initialMode: Mode }) {
         </div>
       </section>
     </main>
-    </BottomSheetLayout>
-  );
-}
-
-function GetStarted({ onLogin, onRegister }: { onLogin: () => void; onRegister: () => void }) {
-  return (
-    <div className="relative z-[1] flex w-full max-w-sm flex-col items-center text-center text-gaucho-snow md:hidden">
-      <Image src="/assets/logo.jpg" alt="" width={88} height={88} className="rounded-full ring-4 ring-gaucho-gold/40" priority />
-      <span className="mt-5 font-script text-4xl text-gaucho-gold drop-shadow">Coração Gaúcho</span>
-      <h2 className="mt-2 font-display text-3xl font-black drop-shadow">Que bom ter você aqui!</h2>
-      <p className="mt-3 leading-relaxed text-white/75">Entre para acompanhar seus ingressos, suas turmas, sua caminhada e seus cursos online.</p>
-      <button type="button" onClick={onLogin} className="mt-8 w-full rounded-2xl bg-gaucho-gold py-4 font-black text-gaucho-ink shadow-lg shadow-black/30 transition active:scale-[.98]">Entrar com e-mail ou CPF</button>
-      <button type="button" onClick={onRegister} className="mt-3 w-full rounded-2xl border border-white/25 bg-white/5 py-4 font-black text-white backdrop-blur transition active:scale-[.98]">Criar minha conta</button>
-      <p className="mt-6 text-xs text-white/50">Seu carrinho fica salvo enquanto você entra.</p>
-    </div>
   );
 }

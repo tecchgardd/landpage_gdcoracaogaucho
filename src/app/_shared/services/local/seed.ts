@@ -1,6 +1,27 @@
 import type { Group, LocalData } from './types';
 
 export const poster = '/assets/bg-hero.png';
+const danceProgram = 'Você começa pelos passos básicos e aprende a acompanhar o compasso do seu par. Ao longo dos encontros, pratica vanera, xote, chamamé, bugio, marchinha, milonga e valsa. As aulas acolhem quem está começando. Venha com roupa confortável para dançar.';
+const integrationDance = 'O baile de integração reúne a turma e seus convidados no salão. É a oportunidade de levar para a pista os passos das aulas e conhecer outros pares ao som dos ritmos gaúchos.';
+const integrationProgram = '20h30 · abertura do salão\n21h · recepção e integração das turmas\n21h30 · baile com ritmos gaúchos\nDurante a noite, a equipe orienta quem está começando e apresenta os professores.';
+
+// Atualiza apenas os exemplos originais de navegadores que já iniciaram a demonstração.
+export function refreshSampleCopy(data: LocalData) {
+  const demoAccess = data.onlineAccess.find(item => item.id === 'acesso-demo');
+  if (demoAccess && !demoAccess.accountId) demoAccess.accountId = DEMO_ID;
+  for (const group of data.groups) {
+    if (group.program !== undefined) continue;
+    const originalClass = (group.id === 201 && group.slug === 'turma-palhoca' && group.description === 'Aulas presenciais às quartas-feiras, às 20h. Você pode se inscrever sem par.')
+      || (group.id === 202 && group.slug === 'turma-pinheira' && group.description === 'Aulas presenciais às terças-feiras, às 20h. Você pode se inscrever sem par.');
+    if (originalClass) group.program = danceProgram;
+  }
+  const event = data.events.find(item => item.id === 100 && item.slug === 'baile-coracao-gaucho');
+  if (event?.description === 'Baile de integração do grupo. Os ingressos desta vitrine fazem parte da demonstração local.') {
+    event.description = integrationDance;
+    event.program = integrationProgram;
+  }
+  if (event?.description === integrationDance && event.program === undefined) event.program = integrationProgram;
+}
 export const DEMO_ID = 'aluno-demonstracao';
 export const trialCourse = {
   id: 'danca-online', slug: 'introducao-a-danca-gaucha', title: 'Introdução à dança gaúcha',
@@ -38,15 +59,12 @@ export function seedLocalData(): LocalData {
     return date.toISOString();
   };
   const rules = {
-    eventId: 100, quotaSize: 7, quotaLesson: 4, graduationLesson: 4, requireTerm: true, termLesson: 1, closingCardLesson: 9, deliveryRequiresAttendance: false,
+    eventId: 100, quotaSize: 7, quotaLesson: 4, graduationLesson: 4, requireTerm: true,
     minimumAttendances: 0, absenceAlert: 3, minimumCertificateAttendances: 0, ceremony: 'Cerimônia de demonstração. Local a confirmar.'
   };
   const groups: Group[] = [
-    { id: 201, slug: 'turma-palhoca', title: 'Dança gaúcha em Palhoça', city: 'Palhoça', place: 'Salão de dança', description: 'Aulas presenciais às quartas-feiras, às 20h. Você pode se inscrever sem par.', price: 30, capacity: 30, status: 'PUBLICADO', lessons: lessonsFrom(next(3), 10, 201), scheduleVersion: 1, rules,
-      details: { schedule: '20h às 21h30', address: 'Endereço de demonstração, Palhoça/SC', professor: 'Professor de demonstração', professorEmail: 'professor@coracaogaucho.test' },
-      closing: { place: 'Salão de dança', address: 'Endereço de demonstração, Palhoça/SC', description: 'Coquetel de encerramento da turma após a décima aula.', guidance: 'Data, cardápio e orientações a confirmar pela escola.' } },
-    { id: 202, slug: 'turma-pinheira', title: 'Dança gaúcha na Pinheira', city: 'Pinheira', place: 'Salão de dança', description: 'Aulas presenciais às terças-feiras, às 20h. Você pode se inscrever sem par.', price: 30, capacity: 30, status: 'PUBLICADO', lessons: lessonsFrom(next(2), 10, 202), scheduleVersion: 1, rules: { ...rules },
-      details: { schedule: '20h às 21h30', address: 'Endereço de demonstração, Pinheira/SC', professor: 'Outro professor', professorEmail: 'outro.professor@coracaogaucho.test' } }
+    { id: 201, slug: 'turma-palhoca', title: 'Dança gaúcha em Palhoça', city: 'Palhoça', place: 'Salão de dança', description: 'Aulas presenciais às quartas-feiras, às 20h. Você pode se inscrever sem par.', price: 30, capacity: 30, status: 'PUBLICADO', lessons: lessonsFrom(next(3), 10, 201), scheduleVersion: 1, rules },
+    { id: 202, slug: 'turma-pinheira', title: 'Dança gaúcha na Pinheira', city: 'Pinheira', place: 'Salão de dança', description: 'Aulas presenciais às terças-feiras, às 20h. Você pode se inscrever sem par.', price: 30, capacity: 30, status: 'PUBLICADO', lessons: lessonsFrom(next(2), 10, 202), scheduleVersion: 1, rules: { ...rules } }
   ];
   const eventDate = new Date(now.getTime() + 13 * 7 * 86_400_000);
   eventDate.setUTCHours(23, 30, 0, 0);
@@ -57,11 +75,12 @@ export function seedLocalData(): LocalData {
       birthDate: '1995-01-01', gender: 'NAO_INFORMADO', cep: '88130000', address: 'Rua de Exemplo',
       number: '10', complement: '', neighborhood: 'Centro', city: 'Palhoça', state: 'SC', complete: true
     } }],
-    groups, events: [{ id: 100, slug: 'baile-coracao-gaucho', title: 'Baile do Coração Gaúcho', city: 'Palhoça', place: 'Salão de dança',
-      description: 'Baile de integração do grupo. Os ingressos desta vitrine fazem parte da demonstração local.',
+    groups: groups.map(group => ({ ...group, program: danceProgram })), events: [{ id: 100, slug: 'baile-coracao-gaucho', title: 'Baile do Coração Gaúcho', city: 'Palhoça', place: 'Salão de dança',
+      description: integrationDance,
+      program: integrationProgram,
       price: 30, capacity: 120, date: eventDate.toISOString(), status: 'PUBLICADO' }],
     orders: [], enrollments: [], tickets: [], quotaRequests: [], notices: [], audit: [], incidents: [], devices: [], recovery: [],
-    onlineAccess: [{ id: 'acesso-demo', courseId: trialCourse.id, code: 'CURSODEMO', completed: [] }],
+    onlineAccess: [{ id: 'acesso-demo', accountId: DEMO_ID, courseId: trialCourse.id, code: 'CURSODEMO', completed: [] }],
     terms: [{ version: 1, at: now.toISOString(), text: 'Termo de demonstração. A turma prevê aulas presenciais e colaboração na distribuição de ingressos da formatura. Nesta simulação, vagas, preços, cotas e condições podem ser configurados. O aceite local serve apenas para testar o fluxo e não gera obrigação financeira.' }]
   };
 }

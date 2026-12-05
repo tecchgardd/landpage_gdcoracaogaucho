@@ -3,6 +3,9 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Header } from '@/app/_shared/components/layout/Header';
+import { useAuth } from '@/app/_shared/components/providers/AuthProvider';
+import { PaymentCard, StageIcon, type PaymentStage } from '@/app/(loja)/(vendas)/_components/checkout/PaymentCard';
+import { CheckoutSteps } from '@/app/(loja)/(vendas)/_components/checkout/CheckoutLayout';
 import { meService, type PaymentStatus } from '@/app/_shared/services/account/meService';
 import { forgetCheckoutOrder, recoverCheckoutOrder } from '@/app/(loja)/(vendas)/_services/checkoutRecovery';
 
@@ -26,6 +29,7 @@ export function CheckoutStatusPage() {
   const [timedOut, setTimedOut] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const running = useRef(false);
+  const { user } = useAuth();
 
   useEffect(() => { setOrderId(recoverCheckoutOrder()); }, []);
   useEffect(() => {
@@ -54,6 +58,7 @@ export function CheckoutStatusPage() {
   };
 
   const status = payment?.paymentStatus;
+  const stage: PaymentStage = !orderId ? 'idle' : status === 'PAGO' ? 'success' : status && RETRYABLE.has(status) ? 'error' : error || timedOut || (status && !WAITING.has(status)) ? 'idle' : 'processing';
   const [title, description] = status && COPY[status] ? COPY[status] : timedOut ? ['A confirmação está demorando', 'Acompanhe seu pedido. A confirmação continuará sendo processada pelo servidor.'] : ['Confirmando pagamento…', 'A confirmação pode levar alguns segundos. Não feche esta página.'];
-  return <main className="min-h-screen bg-gaucho-cream text-black"><Header /><section aria-live="polite" className="mx-auto max-w-2xl px-5 pb-24 pt-36 text-center"><div className="rounded-3xl border border-black/5 bg-white p-8 shadow-xl sm:p-12"><span className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full text-3xl ${status === 'PAGO' ? 'bg-green-100 text-gaucho-green' : WAITING.has(status ?? '') && !timedOut ? 'animate-pulse bg-gaucho-gold/20' : 'bg-amber-100 text-amber-800'}`}>{status === 'PAGO' ? '✓' : WAITING.has(status ?? '') && !timedOut ? '…' : '!'}</span><h1 className="mt-6 font-display text-4xl font-black">{orderId ? title : 'Pedido não encontrado'}</h1><p className="mt-3 text-black/55">{orderId ? description : 'Acesse seus pedidos para acompanhar ou retomar o pagamento.'}</p>{error && <p className="mt-5 rounded-xl bg-red-50 p-4 text-sm font-bold text-red-700">{error}</p>}{status === 'PAGO' && <div className="mt-7 flex flex-wrap justify-center gap-3"><Link href="/minha-conta/ingressos" className="inline-block rounded-xl bg-gaucho-green px-6 py-3 font-black text-white">Ver meus ingressos</Link><Link href="/minha-conta/cursos" className="inline-block rounded-xl border border-gaucho-green px-6 py-3 font-black text-gaucho-green">Meus cursos online</Link></div>}{status && RETRYABLE.has(status) && <button onClick={retry} disabled={retrying} className="mt-7 w-full rounded-xl bg-gaucho-red px-6 py-4 font-black text-white disabled:opacity-50">{retrying ? 'Abrindo pagamento…' : 'Tentar novamente'}</button>}{orderId && <Link href={`/minha-conta/pedidos/${orderId}`} className="mt-5 block font-bold text-gaucho-green">Ver meu pedido</Link>}<Link href="/loja" className="mt-4 block text-sm font-bold text-black/50">Voltar à loja</Link></div></section></main>;
+  return <main className="min-h-screen bg-gaucho-paper text-black"><Header active="loja" /><section aria-live="polite" className="mx-auto max-w-2xl px-5 pb-24 pt-32 text-center sm:pt-36"><div className="mb-6 flex justify-center"><CheckoutSteps current={status === 'PAGO' ? 3 : 2} /></div><div className="rounded-3xl bg-white p-8 shadow-[0_18px_50px_rgba(40,30,15,0.12)] sm:p-12"><PaymentCard stage={stage} holder={user?.name ?? ''} className="mx-auto w-full max-w-[340px]" />{stage !== 'processing' && <div className="mt-7 flex justify-center">{stage === 'idle' ? <span className="flex size-14 items-center justify-center rounded-full bg-amber-100 text-2xl font-black text-amber-800">!</span> : <StageIcon stage={stage} />}</div>}<h1 className="mt-6 font-display text-4xl font-black">{orderId ? title : 'Pedido não encontrado'}</h1><p className="mt-3 text-black/55">{orderId ? description : 'Acesse seus pedidos para acompanhar ou retomar o pagamento.'}</p>{error && <p className="mt-5 rounded-xl bg-red-50 p-4 text-sm font-bold text-red-700">{error}</p>}{status === 'PAGO' && <div className="mt-7 flex flex-wrap justify-center gap-3"><Link href="/minha-conta/ingressos" className="inline-block rounded-xl bg-gaucho-green px-6 py-3 font-black text-white">Ver meus ingressos</Link><Link href="/minha-conta/cursos" className="inline-block rounded-xl border border-gaucho-green px-6 py-3 font-black text-gaucho-green">Meus cursos online</Link></div>}{status && RETRYABLE.has(status) && <button onClick={retry} disabled={retrying} className="mt-7 w-full rounded-xl bg-gaucho-red px-6 py-4 font-black text-white disabled:opacity-50">{retrying ? 'Abrindo pagamento…' : 'Tentar novamente'}</button>}{orderId && <Link href={`/minha-conta/pedidos/${orderId}`} className="mt-5 block font-bold text-gaucho-green">Ver meu pedido</Link>}<Link href="/loja" className="mt-4 block text-sm font-bold text-black/50">Voltar à loja</Link></div></section></main>;
 }

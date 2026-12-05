@@ -38,3 +38,5 @@ export function isValidBirthDate(value: string): boolean {
   const minDate = new Date(now.getFullYear() - 120, now.getMonth(), now.getDate());
   return date <= now && date >= minDate;
 }
+
+export const formatCpf = (value?: string) => onlyDigits(value ?? '').slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');

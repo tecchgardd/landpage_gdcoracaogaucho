@@ -2,6 +2,7 @@ import type { PublicEvent } from '../public/types';
 
 export type StoreKind = 'EVENT' | 'PRODUCT' | 'COURSE';
 export type StoreCategory = 'ingressos' | 'cursos-presenciais' | 'cursos-online' | 'produtos';
+export type TicketHolder = { name: string; cpf: string };
 
 export type ProductVariant = { id: string; label: string; available: number | null; price?: number };
 export type Product = {
@@ -26,10 +27,4 @@ export type StoreItem = {
   event?: PublicEvent; product?: Product; course?: OnlineCourse;
 };
 
-export const storeCategories: Array<{ id: StoreCategory | 'tudo'; label: string }> = [
-  { id: 'tudo', label: 'Tudo' },
-  { id: 'ingressos', label: 'Bailes e eventos' },
-  { id: 'cursos-presenciais', label: 'Cursos presenciais' },
-  { id: 'cursos-online', label: 'Cursos online' },
-  { id: 'produtos', label: 'Produtos' }
-];
+export const MAX_CART_QUANTITY = 20;

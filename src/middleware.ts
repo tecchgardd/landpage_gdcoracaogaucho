@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { localDataMode } from './app/_shared/services/local/mode';
-import { MAINTENANCE_PATH, type MaintenanceArea } from './app/_shared/utils/maintenance';
+import { MAINTENANCE_PATH, maintenanceEnabled, type MaintenanceArea } from './app/_shared/utils/maintenance';
 
 // Primeira barreira das rotas logadas: sem o cookie de sessão do better-auth (prefixo
 // "cg-admin", ver backend src/lib/auth.ts) nem renderiza a página e vai direto ao login.
@@ -23,13 +23,11 @@ function areaForRequest(request: NextRequest, segment: string): MaintenanceArea 
   return 'aluno';
 }
 
-function maintenanceEnabled(area: MaintenanceArea) {
-  const flag = area === 'loja' ? process.env.MAINTENANCE_STORE : process.env.MAINTENANCE_STUDENT;
-  return flag === 'true' || (flag !== 'false' && process.env.NODE_ENV === 'production');
-}
-
 export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  // Nunca redirecionar o arquivo do Search Console: o Google precisa receber o
+  // conteúdo cru da verificação, sem login, manutenção ou canonicalização.
+  if (pathname === '/google0e28cb727b889316.html') return NextResponse.next();
   const segment = pathname.split('/')[1];
   const area = areaForRequest(request, segment);
   if (area && maintenanceEnabled(area)) {

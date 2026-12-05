@@ -1,6 +1,7 @@
 import { publicApiDelete, publicApiGet, publicApiPatch, publicApiPost } from '../public/apiClient';
 import { asRecord, optionalNumber, optionalString, stringValue } from '../public/mappers';
 import type { CartItem, CartKind, CheckoutLine } from '@/app/_shared/components/providers/CartProvider';
+import type { TicketHolder } from './types';
 
 // Carrinho no backend. Visitante sem login é identificado por um cookie httpOnly (cg_cart) que o
 // próprio backend cria no primeiro GET/POST; ao entrar na conta, o backend junta esse carrinho ao
@@ -16,6 +17,7 @@ function mapLine(raw: Raw): CartItem {
   return {
     key: stringValue(raw.key, kind === 'PRODUCT' ? `PRODUCT:${refId}:${variantId ?? 'u'}` : `${kind}:${refId}`), kind, refId, variantId,
     variantLabel: optionalString(raw.variantLabel ?? raw.tamanho), quantity: optionalNumber(raw.quantity ?? raw.quantidade) ?? 1,
+    holders: Array.isArray(raw.holders) ? raw.holders.map((holder) => { const value = asRecord(holder); return { name: stringValue(value.name ?? value.nome), cpf: stringValue(value.cpf) }; }) : undefined,
     snapshot: {
       title: stringValue(snapshot.title ?? snapshot.name ?? snapshot.nome, 'Item'), type: optionalString(snapshot.type ?? snapshot.tipo), image: optionalString(snapshot.image ?? snapshot.imagem ?? snapshot.banner),
       startingPrice: optionalNumber(snapshot.unitPrice ?? snapshot.startingPrice ?? snapshot.preco), date: optionalString(snapshot.date ?? snapshot.startsAt ?? snapshot.data),
@@ -26,11 +28,15 @@ function mapLine(raw: Raw): CartItem {
 
 const toItems = (payload: unknown) => { const record = asRecord(asRecord(payload).data ?? payload); return (Array.isArray(record.items) ? record.items : []).map((item) => mapLine(asRecord(item))); };
 const path = (key: string) => `/api/cart/items/${encodeURIComponent(key)}`;
+// Resposta sem a lista completa (só a linha alterada, 204...) não pode zerar o carrinho: busca de novo.
+const hasItems = (payload: unknown) => Array.isArray(asRecord(asRecord(payload).data ?? payload).items);
+const settle = async (payload: unknown) => hasItems(payload) ? toItems(payload) : toItems(await publicApiGet('/api/cart'));
 
 export const cartService = {
   get: async () => toItems(await publicApiGet('/api/cart')),
-  add: async (line: CheckoutLine) => toItems(await publicApiPost('/api/cart/items', line)),
-  setQuantity: async (key: string, quantity: number) => toItems(await publicApiPatch(path(key), { quantity })),
-  remove: async (key: string) => toItems(await publicApiDelete(path(key))),
+  add: async (line: CheckoutLine) => settle(await publicApiPost('/api/cart/items', line)),
+  setQuantity: async (key: string, quantity: number) => settle(await publicApiPatch(path(key), { quantity })),
+  setHolders: async (key: string, holders: TicketHolder[]) => settle(await publicApiPatch(path(key), { holders })),
+  remove: async (key: string) => settle(await publicApiDelete(path(key))),
   clear: async () => toItems(await publicApiDelete('/api/cart'))
 };

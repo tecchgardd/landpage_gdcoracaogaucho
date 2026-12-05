@@ -2,7 +2,11 @@ export const WHATSAPP_NUMBER = '554892210952';
 export const INSTAGRAM_URL = 'https://www.instagram.com/gdcoracaogaucho/';
 export const YOUTUBE_URL = 'https://www.youtube.com/@nossoscaminhos_gdcoracaogaucho';
 
-export const whatsappLink = (text = 'Olá! Vim pelo site do GD Coração Gaúcho.') => `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+// O número pode vir do perfil da empresa (Configurações); sem ele, vale o oficial acima.
+let currentNumber: string = WHATSAPP_NUMBER;
+export const setWhatsappNumber = (digits: string) => { const clean = digits.replace(/\D/g, ''); currentNumber = clean.length >= 12 ? clean : WHATSAPP_NUMBER; };
+
+export const whatsappLink = (text = 'Olá! Vim pelo site do GD Coração Gaúcho.') => `https://wa.me/${currentNumber}?text=${encodeURIComponent(text)}`;
 
 // Assuntos que o robô do WhatsApp sabe triar e encaminhar para a pessoa certa do grupo.
 export const whatsappTopics = [
