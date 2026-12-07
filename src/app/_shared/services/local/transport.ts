@@ -4,6 +4,7 @@ import { cartItems, createCartOrder, editCart, ownOrder, retryOrder, upsertCart,
 import { LocalError } from './mode';
 import { onlineRequest } from './online';
 import { trialAlbum, trialCourse } from './seed';
+import { ticketsOf } from './studentTickets';
 import { isDemoAdminUsername, signInDemoAdmin } from './staffSession';
 import { readLocal } from './storage';
 import type { LocalOrder } from './types';
@@ -55,6 +56,7 @@ export async function localRequest(method: Method, url: string, payload?: unknow
     const resource = segments[2];
     const reference = segments[3];
     if (resource === 'empresas') return { data: [] };
+    if (resource === 'site' && !reference) return { siteContent: data.siteContent ?? null, company: data.company ?? null };
     if (resource === 'events') {
       const events = publicLocalEvents(data);
       if (!reference) return events.filter(item => !searchParams.has('type') || item.type === searchParams.get('type'));
@@ -96,12 +98,7 @@ export async function localRequest(method: Method, url: string, payload?: unknow
       return { id: item.id, status: item.status, statusLabel: item.status === 'ATIVA' ? 'Confirmada' : 'Cancelada',
         evento: { nome: group?.title, local: group?.place, cidade: group?.city } };
     }) };
-    if (segments[2] === 'tickets' && method === 'GET') return { data: data.tickets.filter(item => item.accountId === account.id).map(item => {
-      const event = data.events.find(entry => entry.id === item.eventId);
-      return { id: item.code, qrcode: item.code, holder: item.holder, holderCpf: item.holderCpf, status: item.access,
-        statusLabel: item.access === 'UTILIZADO' ? 'Utilizado' : item.finance === 'PAGO' ? 'Válido' : 'Cancelado',
-        evento: { nome: event?.title, local: event?.place, cidade: event?.city } };
-    }) };
+    if (segments[2] === 'tickets' && method === 'GET') return ticketsOf(data, account.id);
     if (['courses', 'course-sessions', 'devices', 'lessons'].includes(segments[2])) return onlineRequest(path, method, body, searchParams);
   }
   throw new LocalError('Operação indisponível na demonstração.', 404);

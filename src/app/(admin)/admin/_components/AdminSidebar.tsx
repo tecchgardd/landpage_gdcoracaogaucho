@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowUpRightFromSquare, faChevronRight, faEllipsisVertical, faMoon, faPlus, faRightFromBracket, faSun, faUser, faXmark, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
 
-export type NavLeaf = { key: string; title: string; icon: IconDefinition; badge?: number; external?: string };
+export type NavLeaf = { key: string; title: string; icon: IconDefinition; badge?: number; external?: string; comingSoon?: boolean };
 export type NavEntry = NavLeaf | { group: string; title: string; icon: IconDefinition; children: NavLeaf[] } | { soon: string; title: string; icon: IconDefinition; text: string };
 export type QuickAction = { href: string; title: string; icon: IconDefinition };
 type Theme = 'light' | 'dark';
@@ -18,6 +18,10 @@ const leavesOf = (entries: NavEntry[]) => entries.flatMap(entry => isLeaf(entry)
 
 export function Badge({ value }: { value?: number }) {
   return value ? <span className="ml-auto rounded-full bg-gaucho-red px-1.5 py-0.5 text-[10px] font-black leading-none text-white">{value > 99 ? '99+' : value}</span> : null;
+}
+
+function ComingSoonBadge() {
+  return <span className="shrink-0 whitespace-nowrap rounded-full bg-gaucho-gold px-2 py-0.5 text-[10px] font-bold text-gaucho-ink">Em breve</span>;
 }
 
 // Painel flutuante à direita da barra: posição fixa para não ser cortado pela rolagem do menu.
@@ -65,7 +69,7 @@ function Leaf({ item, active, onNavigate, menuItem = false }: { item: NavLeaf; a
     <FontAwesomeIcon icon={item.icon} className="w-[18px] text-[15px]" /><span className="min-w-0 flex-1 truncate">{item.title}</span><Badge value={item.badge} /><FontAwesomeIcon icon={faArrowUpRightFromSquare} className="text-[11px] text-[var(--muted)]" aria-label="abre em outra guia" />
   </a>;
   return <Link href={href(item.key)} role={menuItem ? 'menuitem' : undefined} onClick={onNavigate} aria-current={current ? 'page' : undefined} className={`${row} ${current ? on : idle}`}>
-    <FontAwesomeIcon icon={item.icon} className="w-[18px] text-[15px]" /><span className="min-w-0 flex-1 truncate">{item.title}</span><Badge value={item.badge} />
+    <FontAwesomeIcon icon={item.icon} className="w-[18px] text-[15px]" /><span className="min-w-0 flex-1 truncate">{item.title}</span>{item.comingSoon ? <ComingSoonBadge /> : <Badge value={item.badge} />}
   </Link>;
 }
 
@@ -74,11 +78,12 @@ function Group({ entry, active, open, setOpen }: { entry: Extract<NavEntry, { gr
   const { trigger, panel, style } = useFlyout(open, close);
   const inside = entry.children.some(child => child.key === active);
   const pending = entry.children.reduce((sum, child) => sum + (child.badge ?? 0), 0);
+  const comingSoon = entry.children.every(child => child.comingSoon);
   return <div>
     <button ref={trigger} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(open ? null : entry.group)} onKeyDown={event => { if (event.key === 'ArrowRight' && !open) { event.preventDefault(); setOpen(entry.group); } }}
       className={`${row} ${inside ? 'bg-[var(--soft)] text-[var(--accent)]' : open ? 'bg-[var(--soft)] text-[var(--ink)]' : idle}`}>
       <FontAwesomeIcon icon={entry.icon} className="w-[18px] text-[15px]" /><span className="min-w-0 flex-1 truncate">{entry.title}</span>
-      {pending > 0 && <i role="img" aria-label={`${pending} pendências`} className="size-2 rounded-full bg-gaucho-red" />}
+      {comingSoon ? <ComingSoonBadge /> : pending > 0 && <i role="img" aria-label={`${pending} pendências`} className="size-2 rounded-full bg-gaucho-red" />}
       <FontAwesomeIcon icon={faChevronRight} className="text-[10px] opacity-60" />
     </button>
     {open && <div ref={panel} role="menu" aria-label={entry.title} style={style} className={flyoutBox}>
@@ -142,7 +147,7 @@ export function AdminSidebar(props: Common & { quick: QuickAction[]; tabs: strin
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => setOpen(null), [active]);
   return <>
-    <aside className="sticky top-0 z-40 hidden h-dvh w-[252px] flex-col gap-1.5 border-r border-[var(--line)] bg-[var(--surface)] px-4 py-5 before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-[image:var(--flag)] lg:flex">
+    <aside className="sticky top-0 z-40 hidden h-dvh w-[216px] shrink-0 flex-col gap-1.5 border-r border-[var(--line)] bg-[var(--surface)] px-3 py-5 before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-[image:var(--flag)] sm:flex xl:w-[252px] xl:px-4">
       <div className="px-2 pb-4"><Brand /></div>
       <nav aria-label="Módulos administrativos" className="cg-admin-scroll grid min-h-0 flex-1 content-start gap-0.5 overflow-y-auto">
         {entries.map(entry => isLeaf(entry) ? <Leaf key={entry.key} item={entry} active={active} />
@@ -159,16 +164,18 @@ export function AdminSidebar(props: Common & { quick: QuickAction[]; tabs: strin
 function MobileNav({ entries, active, roleLabel, theme, onTheme, onSignOut, busy, quick, tabs }: Common & { quick: QuickAction[]; tabs: string[] }) {
   const [sheet, setSheet] = useState<'criar' | 'menu' | null>(null);
   useEffect(() => setSheet(null), [active]);
+  useEffect(() => { const desktop = window.matchMedia('(min-width: 720px)'); const close = () => { if (desktop.matches) setSheet(null); }; desktop.addEventListener('change', close); return () => desktop.removeEventListener('change', close); }, []);
   const leaves = leavesOf(entries);
   const tabItems = tabs.map(key => leaves.find(item => item.key === key)).filter((item): item is NavLeaf => Boolean(item));
-  const tab = (item: NavLeaf) => <Link key={item.key} href={href(item.key)} title={item.title} aria-current={item.key === active ? 'page' : undefined} className={`relative flex flex-1 flex-col items-center justify-center gap-1 text-[10px] font-semibold ${item.key === active ? 'text-[var(--accent)]' : 'text-[var(--muted)]'}`}><FontAwesomeIcon icon={item.icon} className="text-lg" />{item.title}{item.badge ? <i className="absolute right-[28%] top-2 size-2 rounded-full bg-gaucho-red" /> : null}</Link>;
+  const labels: Record<string, string> = { '': 'Início', alunos: 'Alunos', turmas: 'Turmas', 'check-in': 'Check-in' };
+  const tab = (item: NavLeaf) => <Link key={item.key} href={href(item.key)} title={item.title} aria-label={item.title} aria-current={item.key === active ? 'page' : undefined} className={`relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 text-xs font-semibold ${item.key === active ? 'bg-[var(--soft)] text-[var(--accent)]' : 'text-[var(--muted)]'}`}><FontAwesomeIcon icon={item.icon} className="text-lg" /><span>{labels[item.key] ?? item.title}</span>{item.badge ? <i className="absolute right-[28%] top-2 size-2 rounded-full bg-gaucho-red" /> : null}</Link>;
   return <>
-    <div className="sticky top-0 z-40 flex items-center justify-between border-b border-[var(--line)] bg-[var(--surface)] px-4 pb-3 pt-4 before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-[image:var(--flag)] lg:hidden"><Brand /></div>
-    <nav aria-label="Navegação principal" className="fixed inset-x-0 bottom-0 z-40 flex h-16 items-stretch border-t border-[var(--line)] bg-[var(--surface)] pb-[env(safe-area-inset-bottom)] lg:hidden">
+    <div className="cg-admin-mobile-header sticky z-40 mx-4 flex items-center justify-between overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-[image:var(--flag)] sm:hidden"><Brand /></div>
+    <nav aria-label="Navegação principal" className="cg-admin-tabbar fixed z-40 flex items-stretch gap-1 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow)] sm:hidden">
       {tabItems.slice(0, 2).map(tab)}
-      {quick.length > 0 && <button type="button" aria-label="Criar novo" aria-haspopup="dialog" onClick={() => setSheet('criar')} className="flex flex-1 items-center justify-center"><span className="flex size-11 items-center justify-center rounded-2xl bg-[image:var(--grad)] text-white shadow-lg"><FontAwesomeIcon icon={faPlus} /></span></button>}
+      {quick.length > 0 && <button type="button" aria-label="Criar novo" aria-haspopup="dialog" aria-expanded={sheet === 'criar'} onClick={() => setSheet('criar')} className="flex min-w-0 flex-1 items-center justify-center rounded-xl"><span className="flex size-11 items-center justify-center rounded-xl bg-[image:var(--grad)] text-white"><FontAwesomeIcon icon={faPlus} /></span></button>}
       {tabItems.slice(2).map(tab)}
-      <button type="button" aria-label="Menu e perfil" aria-haspopup="dialog" onClick={() => setSheet('menu')} className="flex flex-1 flex-col items-center justify-center gap-1 text-[10px] font-semibold text-[var(--muted)]"><Avatar label={roleLabel} size="size-7" />Menu</button>
+      <button type="button" aria-label="Menu e perfil" aria-haspopup="dialog" aria-expanded={sheet === 'menu'} onClick={() => setSheet('menu')} className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold ${active && !tabItems.some(item => item.key === active) ? 'bg-[var(--soft)] text-[var(--accent)]' : 'text-[var(--muted)]'}`}><Avatar label={roleLabel} size="size-6" />Menu</button>
     </nav>
     <Sheet open={sheet === 'criar'} title="Criar novo" onClose={() => setSheet(null)}>
       <div className="grid grid-cols-3 gap-3">{quick.map(action => <Link key={action.title} href={action.href} onClick={() => setSheet(null)} className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--line)] p-3 text-center text-xs font-semibold"><span className="flex size-11 items-center justify-center rounded-xl bg-[var(--soft)] text-[var(--accent)]"><FontAwesomeIcon icon={action.icon} /></span>{action.title}</Link>)}</div>
@@ -190,8 +197,8 @@ function MobileNav({ entries, active, roleLabel, theme, onTheme, onSignOut, busy
 function Sheet({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const dialog = ref.current; if (!dialog) return; if (open && !dialog.open) dialog.showModal(); if (!open && dialog.open) dialog.close(); }, [open]);
-  return <dialog ref={ref} aria-label={title} onClose={onClose} onClick={event => { if (event.target === ref.current) onClose(); }} className="m-0 mt-auto max-h-[85dvh] w-full max-w-none rounded-t-3xl border-t border-[var(--line)] bg-[var(--surface)] p-0 text-[var(--ink)] backdrop:bg-black/50 lg:hidden">
-    <div className="sticky top-0 z-10 flex items-center justify-between bg-[var(--surface)] px-5 pb-2 pt-4"><span aria-hidden="true" className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-[var(--line)]" /><h2 className="font-display text-lg font-black">{title}</h2><button type="button" onClick={onClose} aria-label="Fechar" className="flex size-10 items-center justify-center rounded-xl hover:bg-[var(--soft)]"><FontAwesomeIcon icon={faXmark} /></button></div>
+  return <dialog ref={ref} aria-label={title} onClose={onClose} onClick={event => { if (event.target === ref.current) onClose(); }} className="cg-admin-sheet m-0 mt-auto max-h-[85dvh] max-w-none overflow-y-auto rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-0 text-[var(--ink)] backdrop:bg-black/50 sm:hidden">
+    <div className="sticky top-0 z-10 flex items-center justify-between bg-[var(--surface)] px-4 pb-2 pt-4"><span aria-hidden="true" className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-[var(--line)]" /><h2 className="font-display text-lg font-black">{title}</h2><button type="button" onClick={onClose} aria-label="Fechar" className="flex size-11 items-center justify-center rounded-xl hover:bg-[var(--soft)]"><FontAwesomeIcon icon={faXmark} /></button></div>
     <div className="px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">{children}</div>
   </dialog>;
 }

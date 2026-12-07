@@ -1,4 +1,4 @@
-import { LocalError, localDataMode } from '../local/mode';
+import { LocalError, localDataMode, serverDataMode } from '../local/mode';
 
 // Em modo API, as chamadas usam a própria origem do site e mantêm os
 // cookies de sessão first-party. /api/public/** passa antes pelo cache do servidor (src/app/api/public).
@@ -52,7 +52,7 @@ const inflight = new Map<string, Promise<unknown>>();
 
 export function publicApiGet<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const url = normalize(path);
-  if (localDataMode && typeof window !== 'undefined') return requestInBrowser<T>('GET', url, undefined, options);
+  if (localDataMode && !serverDataMode && typeof window !== 'undefined') return requestInBrowser<T>('GET', url, undefined, options);
   const shared = !options.signal && inflight.get(url);
   if (shared) return shared as Promise<T>;
   const request = (async () => {
@@ -71,7 +71,7 @@ export function publicApiGet<T>(path: string, options: RequestOptions = {}): Pro
 // Escritas não são repetidas automaticamente. Com idempotencyKey, o backend devolve o mesmo resultado
 // se a mesma operação chegar duas vezes (duplo clique, rede instável, retry manual).
 async function write<T>(method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
-  if (localDataMode && typeof window !== 'undefined') return requestInBrowser<T>(method, normalize(path), body, options);
+  if (localDataMode && !serverDataMode && typeof window !== 'undefined') return requestInBrowser<T>(method, normalize(path), body, options);
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;

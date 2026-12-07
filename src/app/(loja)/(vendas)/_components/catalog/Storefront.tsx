@@ -9,7 +9,7 @@ import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons';
 import { Header } from '@/app/_shared/components/layout/Header';
 import { Footer } from '@/app/_shared/components/layout/Footer';
 import { EmptyState, SkeletonRow } from '@/app/_shared/components/ui/PublicDataState';
-import { localDataMode } from '@/app/_shared/services/local/mode';
+import { localDataMode, serverDataMode } from '@/app/_shared/services/local/mode';
 import { storeService } from '@/app/_shared/services/store/storeService';
 import type { StoreCategory, StoreItem } from '@/app/_shared/services/store/types';
 import { eventSaleState } from '@/app/_shared/services/public/eventSales';
@@ -30,12 +30,12 @@ function searchText(value: string) {
 
 export function Storefront() {
   return (
-    <main className="paper min-h-screen text-gaucho-ink">
+    <main className="cg-mobile-layout cg-store paper min-h-screen text-gaucho-ink">
       <Header active="loja" />
       <section className="relative isolate overflow-hidden bg-gaucho-night pb-12 pt-32 text-white sm:pb-16 sm:pt-36">
         <Image src="/assets/bg-hero.png" alt="" fill priority sizes="100vw" className="-z-20 object-cover object-left opacity-40 lg:object-center" />
         <div aria-hidden="true" className="store-hero-shade absolute inset-0 -z-10" />
-        <div className="mx-auto max-w-7xl px-5 sm:px-8">
+        <div className="mx-auto max-w-7xl px-4 sm:px-8">
           <h1 className="max-w-[15ch] text-balance font-display text-[clamp(2.45rem,7vw,5.25rem)] font-extrabold leading-[.95] tracking-tight">Bailes e turmas presenciais</h1>
           <p className="mt-5 max-w-lg text-base leading-relaxed text-white/85 sm:text-lg">Garanta seu ingresso para o próximo baile ou encontre uma turma para aprender dança gaúcha de salão.</p>
         </div>
@@ -74,7 +74,7 @@ function Catalog() {
 
   return <>
     <div className="border-b border-gaucho-ink/10 bg-gaucho-snow">
-      <div className="mx-auto flex max-w-7xl flex-col gap-4 px-5 py-4 md:flex-row md:items-center md:justify-between sm:px-8">
+      <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-4 md:flex-row md:items-center md:justify-between sm:px-8">
         <nav aria-label="Categorias da loja" className="flex flex-wrap gap-1">
           {filters.map(id => <Link
             key={id ?? 'tudo'}
@@ -92,8 +92,8 @@ function Catalog() {
       </div>
     </div>
 
-    <div className="mx-auto max-w-7xl space-y-10 px-5 pb-24 pt-8 sm:px-8 sm:pt-10" aria-busy={!result}>
-      {localDataMode && <p className="border-l-4 border-gaucho-gold pl-3 text-sm text-gaucho-ink/80">Loja de demonstração. Os pagamentos são simulados.</p>}
+    <div className="mx-auto max-w-7xl space-y-10 px-4 pb-24 pt-8 sm:px-8 sm:pt-10" aria-busy={!result}>
+      {localDataMode && !serverDataMode && <p className="border-l-4 border-gaucho-gold pl-3 text-sm text-gaucho-ink/80">Loja de demonstração. Os pagamentos são simulados.</p>}
       {!result ? <SkeletonRow count={3} className="h-80 w-72" /> : result.error ? (
         <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-red-900">
           <p>Não foi possível carregar a vitrine agora.</p>

@@ -1,0 +1,234 @@
+import { codeFor, nowIso, text, uid } from './accounts';
+import { personOf, syncStudentFromClient, validatePerson } from './clients';
+import { situationOf } from './adminPeople';
+import { audit } from './audit';
+import { eventAvailability } from './catalog';
+import { command } from './command';
+import { LocalError } from './mode';
+import { updateLocal } from './storage';
+import type { Capability, Certificate, CertificateTemplate, Enrollment, Group, LocalData, Student } from './types';
+import { attendanceCount, currentAcceptance, detectBenefits, enqueue, findGroup, grantsOf, issueQuota, reconcileQuotas, requireStaff } from './workflow';
+
+// Módulo Curso: cadastro do aluno (a partir do cliente), termos em papel, cotas por turma, benefícios, contatos e formatura.
+export type StudentInput = { id?: string; clientId: string; partner?: string; sponsorOne?: string; sponsorTwo?: string };
+export type SendChannel = 'WHATSAPP' | 'EMAIL';
+export type ContactChannel = NonNullable<Enrollment['contacts']>[number]['channel'];
+
+const imageLimit = 1_500_000;
+
+export const defaultCertificateTemplate: CertificateTemplate = {
+  background: '', title: 'Certificado de conclusão',
+  studentText: 'Certificamos que {nome} concluiu o curso {curso}, realizado em {cidade}, com {presencas} presenças, em {data}.',
+  sponsorText: 'Certificamos que {nomes} apadrinharam {aluno} na formatura do curso {curso}, em {data}.',
+  signatureImage: '', signerName: 'Coordenação', signerRole: 'Grupo de Danças Coração Gaúcho', accent: '#005b25'
+};
+export const certificateTemplateOf = (data: LocalData): CertificateTemplate => ({ ...defaultCertificateTemplate, ...data.certificateTemplate });
+
+function staffWithAny(data: LocalData, capabilities: Capability[]) {
+  const grants = grantsOf(data);
+  return requireStaff(data, capabilities.find(item => grants.includes(item)) ?? capabilities[0]);
+}
+
+// Aluno = cliente + par e padrinhos. Os dados pessoais vêm do cadastro do cliente (módulo Clientes) e o acesso à
+// plataforma de cursos é liberado aqui, com o usuário e a senha criados no cliente.
+async function saveStudentImpl(input: StudentInput, platformAccess = false) {
+  return updateLocal(data => {
+    const actor = requireStaff(data, 'alunos');
+    data.students ??= [];
+    const current = input.id ? data.students.find(item => item.id === input.id) : undefined;
+    if (input.id && !current) throw new LocalError('Aluno não encontrado. Atualize a lista e tente de novo.', 404);
+    const client = data.accounts.find(item => item.id === text(input.clientId));
+    if (!client) throw new LocalError('Escolha o cliente. Se a pessoa ainda não tem cadastro, cadastre em Clientes.', 400);
+    try { validatePerson(personOf(client), client.profile.birthDate); }
+    catch (caught) { throw new LocalError(`Complete o cadastro do cliente antes: ${(caught as Error).message.toLowerCase()}`, 400); }
+    if (data.students.some(item => item.id !== current?.id && (item.clientId === client.id || item.cpf === client.profile.cpf))) throw new LocalError('Este cliente já está cadastrado como aluno.', 409);
+    if (platformAccess && !client.password) throw new LocalError('Este cliente ainda não tem usuário e senha. Crie o acesso no cadastro do cliente.', 409);
+    const extra = { partner: text(input.partner).slice(0, 100), sponsorOne: text(input.sponsorOne).slice(0, 100), sponsorTwo: text(input.sponsorTwo).slice(0, 100) };
+    const at = nowIso();
+    const student: Student = current ? Object.assign(current, extra) : { ...personOf(client, extra), id: uid(), clientId: client.id, createdAt: at, updatedAt: at };
+    if (!current) data.students.push(student);
+    syncStudentFromClient(data, student, client);
+    const before = student.accountId;
+    if (platformAccess) {
+      student.accountId = client.id;
+      for (const enrollment of data.enrollments.filter(item => item.studentId === student.id && !item.accountId)) enrollment.accountId = client.id;
+    } else if (before) {
+      delete student.accountId;
+      // Inscrição comprada pelo próprio cliente no site continua na conta dele.
+      for (const enrollment of data.enrollments.filter(item => item.studentId === student.id && item.accountId === before)) {
+        if (data.orders.find(order => order.id === enrollment.orderId)?.accountId !== before) delete enrollment.accountId;
+      }
+    }
+    if (Boolean(before) !== platformAccess) audit(data, actor, platformAccess ? 'Acesso do aluno liberado' : 'Acesso do aluno retirado', student.id, { after: client.username ?? client.profile.email });
+    audit(data, actor, 'Aluno salvo', student.id, { after: student.name });
+    return { id: student.id, access: platformAccess ? 'LIBERADO' as const : null };
+  });
+}
+export const saveStudent = command('alunos/salvar', saveStudentImpl);
+
+// Termo assinado no papel, na aula: a equipe registra o aceite da versão vigente.
+export const registerPaperTerm = command('termos/assinatura-papel', (enrollmentId: string) => updateLocal(data => {
+  const actor = requireStaff(data, 'termos');
+  const enrollment = data.enrollments.find(item => item.id === enrollmentId && item.status === 'ATIVA');
+  const term = data.terms.at(-1);
+  if (!enrollment) throw new LocalError('Inscrição não encontrada ou cancelada.', 404);
+  if (!term) throw new LocalError('Publique o termo antes de registrar assinaturas.');
+  if (currentAcceptance(data, enrollment)) return false;
+  enrollment.terms.push({ ...term, signer: enrollment.participant.name, signedAt: nowIso(), channel: 'PAPEL', registeredBy: data.staff?.name ?? actor });
+  audit(data, actor, 'Termo em papel registrado', enrollment.id, { after: `versão ${term.version}` });
+  reconcileQuotas(data);
+  return true;
+}));
+
+// Entrega a cota (10 ingressos para o compromisso de 7) a todos os inscritos ativos da turma. Quem ainda não assinou
+// o termo fica de fora quando a turma exige o termo.
+export const issueGroupQuotas = command('cotas/gerar-turma', (groupId: number) => updateLocal(data => {
+  const actor = requireStaff(data, 'financeiro');
+  const group = findGroup(data, groupId);
+  const event = data.events.find(item => item.id === group.rules.eventId);
+  if (!event) throw new LocalError('Escolha o baile das cotas no combinado de ingressos da turma.');
+  const count = group.details?.initialTickets ?? 10;
+  const pending = data.enrollments.filter(item => item.groupId === groupId && item.status === 'ATIVA' && !item.quotaIssued);
+  const skipped: string[] = [];
+  let issued = 0;
+  for (const enrollment of pending) {
+    if (group.rules.requireTerm && !currentAcceptance(data, enrollment)) { skipped.push(enrollment.participant.name); continue; }
+    if (eventAvailability(data, event) < count) throw new LocalError(`O baile não tem ${count} ingressos livres para a próxima cota. ${issued} cota(s) entregue(s).`, 409);
+    issueQuota(data, group, enrollment, event, actor);
+    issued += 1;
+  }
+  if (issued) audit(data, actor, 'Cotas da turma geradas', String(groupId), { after: `${issued} aluno(s) · ${count} ingressos cada` });
+  return { issued, skipped };
+}));
+
+// Ingressos a mais pedidos pelo aluno (na aula ou pelo WhatsApp).
+export const addExtraTickets = command('cotas/adicionar', (enrollmentId: string, quantity: number, reason: string) => updateLocal(data => {
+  const actor = requireStaff(data, 'financeiro');
+  const enrollment = data.enrollments.find(item => item.id === enrollmentId && item.status === 'ATIVA');
+  if (!enrollment) throw new LocalError('Inscrição não encontrada ou cancelada.', 404);
+  const group = findGroup(data, enrollment.groupId);
+  const event = data.events.find(item => item.id === group.rules.eventId);
+  if (!event) throw new LocalError('Escolha o baile das cotas no combinado de ingressos da turma.');
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 30) throw new LocalError('Informe de 1 a 30 ingressos.');
+  if (eventAvailability(data, event) < quantity) throw new LocalError('O baile não tem ingressos livres suficientes.', 409);
+  for (let index = 0; index < quantity; index += 1) {
+    data.tickets.push({ code: codeFor('COTA'), eventId: event.id, enrollmentId, price: event.price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'EXTRA' });
+  }
+  audit(data, actor, 'Ingressos adicionais entregues', enrollmentId, { after: `${quantity} ingresso(s)`, reason: text(reason) || 'Pedido do aluno' });
+  return quantity;
+}));
+
+// Benefício por vendas: cortesia vira um ingresso pago de valor zero; mesa fica registrada para a reserva no baile.
+export const decideBenefit = command('cotas/beneficio', (id: string, decision: 'CORTESIA' | 'MESA' | 'RECUSADO', note = '') => updateLocal(data => {
+  const actor = requireStaff(data, 'financeiro');
+  const benefit = data.benefits?.find(item => item.id === id);
+  if (!benefit) throw new LocalError('Benefício não encontrado.', 404);
+  if (benefit.status !== 'PENDENTE') throw new LocalError('Este benefício já foi decidido.', 409);
+  if (!['CORTESIA', 'MESA', 'RECUSADO'].includes(decision)) throw new LocalError('Escolha cortesia, mesa ou recusar.');
+  if (decision === 'RECUSADO' && text(note).length < 3) throw new LocalError('Informe o motivo da recusa.');
+  if (decision === 'CORTESIA') {
+    const group = findGroup(data, benefit.groupId);
+    const event = data.events.find(item => item.id === group.rules.eventId);
+    if (!event) throw new LocalError('A turma não tem baile vinculado para a cortesia.');
+    const code = codeFor('CORT');
+    data.tickets.push({ code, eventId: event.id, enrollmentId: benefit.enrollmentId, price: 0, finance: 'PAGO', access: 'DISPONIVEL', kind: 'CORTESIA', paidAt: nowIso() });
+    benefit.ticketCode = code;
+  }
+  Object.assign(benefit, { status: decision, decidedAt: nowIso(), decidedBy: data.staff?.name ?? actor, note: text(note) });
+  enqueue(data, { key: `beneficio:${id}`, enrollmentId: benefit.enrollmentId, title: decision === 'RECUSADO' ? 'Benefício revisado' : 'Você ganhou um benefício!',
+    text: decision === 'CORTESIA' ? `Parabéns pelos ${benefit.milestone} ingressos vendidos: uma cortesia foi liberada na sua central.` : decision === 'MESA' ? `Parabéns pelos ${benefit.milestone} ingressos vendidos: você ganhou uma mesa no baile.` : 'A equipe revisou o benefício das suas vendas.' });
+  audit(data, actor, 'Benefício decidido', benefit.enrollmentId, { after: decision, reason: text(note) });
+  detectBenefits(data);
+  return benefit.ticketCode ?? true;
+}));
+
+// Contato feito com o aluno (faltas, ingressos sem baixa, outros).
+export const registerContact = command('inscricoes/contato', (enrollmentId: string, channel: ContactChannel, reason: string, note = '') => updateLocal(data => {
+  const actor = staffWithAny(data, ['alunos', 'termos', 'financeiro']);
+  const enrollment = data.enrollments.find(item => item.id === enrollmentId);
+  if (!enrollment) throw new LocalError('Inscrição não encontrada.', 404);
+  if (!['WHATSAPP', 'EMAIL', 'TELEFONE', 'PRESENCIAL'].includes(channel)) throw new LocalError('Escolha o canal do contato.');
+  if (text(reason).length < 3) throw new LocalError('Informe o motivo do contato.');
+  (enrollment.contacts ??= []).unshift({ id: uid(), at: nowIso(), channel, reason: text(reason), note: text(note), by: data.staff?.name ?? actor });
+  audit(data, actor, 'Contato registrado', enrollment.id, { after: channel, reason: text(reason) });
+  return true;
+}));
+
+// Envio pelo WhatsApp (wa.me) ou e-mail (mailto) feito no aparelho da equipe: fica registrado na fila de mensagens e no histórico do aluno.
+export const logMessage = command('mensagens/registrar-envio', (target: { enrollmentId?: string; orderId?: number }, channel: SendChannel, title: string, body: string) => updateLocal(data => {
+  const actor = staffWithAny(data, ['alunos', 'financeiro', 'termos', 'formatura']);
+  if (channel !== 'WHATSAPP' && channel !== 'EMAIL') throw new LocalError('Canal inválido.');
+  const enrollment = target?.enrollmentId ? data.enrollments.find(item => item.id === target.enrollmentId) : undefined;
+  const order = target?.orderId ? data.orders.find(item => item.id === target.orderId) : undefined;
+  if (!enrollment && !order) throw new LocalError('Informe a inscrição ou o pedido da mensagem.', 404);
+  if (text(title).length < 2 || text(body).length < 2) throw new LocalError('A mensagem está vazia.');
+  data.notices.unshift({ key: `envio:${uid()}`, enrollmentId: enrollment?.id, orderId: order?.id, title: text(title).slice(0, 140), text: text(body).slice(0, 2000), at: nowIso(), status: 'REGISTRADA' });
+  if (enrollment) (enrollment.contacts ??= []).unshift({ id: uid(), at: nowIso(), channel, reason: text(title).slice(0, 140), note: 'Mensagem enviada pelo painel', by: data.staff?.name ?? actor });
+  audit(data, actor, 'Mensagem enviada', enrollment?.id ?? String(order?.id), { after: channel === 'WHATSAPP' ? 'WhatsApp' : 'E-mail', reason: text(title).slice(0, 140) });
+  return true;
+}));
+
+const sponsorsOf = (enrollment: Enrollment) => [enrollment.graduation?.sponsorOne ?? enrollment.participant.sponsorOne, enrollment.graduation?.sponsorTwo ?? enrollment.participant.sponsorTwo].map(item => text(item)).filter(Boolean);
+export const graduates = (data: LocalData, group: Group) => data.enrollments.filter(item => item.groupId === group.id && item.status === 'ATIVA' && !['DESISTENTE', 'TRANSFERIDO'].includes(situationOf(item)));
+
+// Formatura da turma: um certificado por aluno e um por casal de padrinhos. Quem não cumpre as presenças mínimas fica de fora.
+export const issueGroupCertificates = command('formatura/emitir-turma', (groupId: number) => updateLocal(data => {
+  const actor = requireStaff(data, 'formatura');
+  const group = findGroup(data, groupId);
+  data.certificates ??= [];
+  const issuedAt = nowIso();
+  const result = { students: 0, sponsors: 0, skipped: [] as string[] };
+  for (const enrollment of graduates(data, group)) {
+    if (attendanceCount(enrollment, 'PRESENTE') < group.rules.minimumCertificateAttendances) { result.skipped.push(enrollment.participant.name); continue; }
+    const name = text(enrollment.graduation?.certificateName) || enrollment.participant.name;
+    const mine = data.certificates.filter(item => item.enrollmentId === enrollment.id);
+    const base = { groupId, enrollmentId: enrollment.id, course: group.title, issuedAt, operator: data.staff?.name ?? actor };
+    if (!mine.some(item => item.kind === 'ALUNO')) {
+      const certificate: Certificate = { ...base, id: uid(), code: codeFor('CERT'), kind: 'ALUNO', names: [name] };
+      data.certificates.push(certificate);
+      enrollment.certificate ??= { certificateName: name, partner: text(enrollment.graduation?.partner ?? enrollment.participant.partner), sponsorOne: sponsorsOf(enrollment)[0] ?? '', sponsorTwo: sponsorsOf(enrollment)[1] ?? '', code: certificate.code, issuedAt, operator: actor, course: group.title, ceremony: group.rules.ceremony };
+      result.students += 1;
+    }
+    const sponsors = sponsorsOf(enrollment);
+    if (sponsors.length && !mine.some(item => item.kind === 'PADRINHOS')) {
+      data.certificates.push({ ...base, id: uid(), code: codeFor('CERT'), kind: 'PADRINHOS', names: sponsors });
+      result.sponsors += 1;
+    }
+  }
+  if (result.students || result.sponsors) audit(data, actor, 'Certificados da turma emitidos', String(groupId), { after: `${result.students} aluno(s) · ${result.sponsors} casal(is) de padrinhos` });
+  return result;
+}));
+
+export const saveCertificateTemplate = command('configuracoes/certificado', (input: Partial<CertificateTemplate>) => updateLocal(data => {
+  const actor = requireStaff(data, 'configuracoes');
+  const value: CertificateTemplate = {
+    background: String(input.background ?? ''), title: text(input.title), studentText: text(input.studentText), sponsorText: text(input.sponsorText),
+    signatureImage: String(input.signatureImage ?? ''), signerName: text(input.signerName), signerRole: text(input.signerRole), accent: text(input.accent) || defaultCertificateTemplate.accent
+  };
+  if (value.title.length < 3) throw new LocalError('Informe o título do certificado.');
+  if (!value.studentText.includes('{nome}')) throw new LocalError('O texto do aluno precisa ter o campo {nome}.');
+  if (value.sponsorText && !value.sponsorText.includes('{nomes}')) throw new LocalError('O texto dos padrinhos precisa ter o campo {nomes}.');
+  if (!value.signerName) throw new LocalError('Informe quem assina o certificado.');
+  if (!/^#[0-9a-f]{6}$/i.test(value.accent)) throw new LocalError('Escolha uma cor válida.');
+  for (const image of [value.background, value.signatureImage]) {
+    if (image && (!/^data:image\/(png|jpeg|webp);base64,/.test(image) && !/^https:\/\//.test(image))) throw new LocalError('Use imagens PNG, JPG ou WebP.');
+    if (image.length > imageLimit) throw new LocalError('A imagem passa de 1 MB. Use uma versão menor.');
+  }
+  data.certificateTemplate = value;
+  audit(data, actor, 'Modelo de certificado salvo', 'certificado');
+  return true;
+}));
+
+// Texto final do certificado com os campos trocados.
+export function certificateText(data: LocalData, certificate: Certificate) {
+  const template = certificateTemplateOf(data);
+  const enrollment = data.enrollments.find(item => item.id === certificate.enrollmentId);
+  const group = data.groups.find(item => item.id === certificate.groupId);
+  const date = new Date(certificate.issuedAt).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Sao_Paulo' });
+  const names = certificate.names.join(' e ');
+  const fields: Record<string, string> = {
+    nome: names, nomes: names, curso: certificate.course, data: date, cidade: group?.city ?? '', aluno: enrollment?.graduation?.certificateName || enrollment?.participant.name || '',
+    presencas: String(enrollment ? attendanceCount(enrollment, 'PRESENTE') : 0), padrinhos: enrollment ? sponsorsOf(enrollment).join(' e ') : ''
+  };
+  return (certificate.kind === 'ALUNO' ? template.studentText : template.sponsorText || defaultCertificateTemplate.sponsorText).replace(/\{(\w+)\}/g, (match, key: string) => fields[key] ?? match);
+}

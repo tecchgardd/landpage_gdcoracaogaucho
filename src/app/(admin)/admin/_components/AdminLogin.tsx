@@ -7,6 +7,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowLeft, faArrowRight, faChevronDown, faEnvelope, faEye, faEyeSlash, faKey, faLock } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { useAuth } from '@/app/_shared/components/providers/AuthProvider';
+import { serverDataMode } from '@/app/_shared/services/local/mode';
 import { adminDemoCredentials, isDemoAdminUsername, signInStaff, staffDemoEmails, staffDemoPassword } from '@/app/_shared/services/local/staffSession';
 import { staffRoles, type Role } from '@/app/_shared/services/local/types';
 import { roles } from '@/app/_shared/services/local/workflow';
@@ -50,6 +51,8 @@ export function AdminLogin({ onSignIn }: { onSignIn: (role: Role) => void }) {
           void action.run(async () => {
             const role = await signInStaff(identifier, password);
             if (isDemoAdminUsername(identifier)) await refresh();
+            const back = new URLSearchParams(window.location.search).get('returnTo');
+            if (back && /^\/admin\/[\w\-/?=&%.]*$/.test(back)) { window.location.assign(back); return; }
             onSignIn(role);
           });
         }}>
@@ -82,7 +85,7 @@ export function AdminLogin({ onSignIn }: { onSignIn: (role: Role) => void }) {
           </button>
         </form>
 
-        <details ref={disclosure} className="cg-admin-login__demo">
+        {!serverDataMode && <details ref={disclosure} className="cg-admin-login__demo">
           <summary>
             <FontAwesomeIcon icon={faKey} className="size-3.5" aria-hidden="true" />
             <span>Credenciais de demonstração</span>
@@ -103,12 +106,12 @@ export function AdminLogin({ onSignIn }: { onSignIn: (role: Role) => void }) {
               }}>Preencher acesso</button>
             </div>
           </div>
-        </details>
+        </details>}
       </section>
 
       <footer className="cg-admin-login__foot">
         <span aria-hidden="true" />
-        Ambiente de demonstração
+        {serverDataMode ? 'Acesso restrito à equipe' : 'Ambiente de demonstração'}
       </footer>
     </div>
   </main>;

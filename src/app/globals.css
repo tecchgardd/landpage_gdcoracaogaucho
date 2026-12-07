@@ -35,6 +35,34 @@ body {
   color: #101010;
 }
 
+@media (width < 720px) {
+  html { scroll-padding-top: calc(6.5rem + env(safe-area-inset-top)); scroll-padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
+  .cg-mobile-layout :where(.grid, .flex) > :where(div, section, article, aside, form, fieldset, label) { min-width: 0; }
+  .cg-mobile-layout :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { min-width: 0; max-width: 100%; font-size: 1rem; }
+  .cg-mobile-layout :where(h1, h2, h3, p, label) { overflow-wrap: anywhere; }
+  .cg-commerce-header { padding-top: max(1rem, env(safe-area-inset-top)); padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right)); }
+  .cg-commerce-header > div { border-radius: 1rem; backdrop-filter: none; }
+  .cg-commerce-header [role="menu"] { inset-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right)); top: calc(5.75rem + env(safe-area-inset-top)); max-height: calc(100dvh - 7rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; }
+  .cg-commerce-header button[aria-label] { min-width: 2.75rem; min-height: 2.75rem; }
+  .cg-cart-menu-row { grid-template-columns: 3rem minmax(0, 1fr); }
+  .cg-cart-menu-row > div:nth-child(2) > b { overflow: visible; white-space: normal; }
+  .cg-cart-menu-row > div:last-child { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; text-align: left; }
+  .cg-cart-menu-row > div:last-child > button { order: 1; margin-left: auto; }
+  body:has(.cg-checkout-mobile-bar) .cg-whatsapp-float { bottom: calc(7.5rem + env(safe-area-inset-bottom)); }
+  .cg-mobile-content { padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right)); }
+  .cg-account .cg-mobile-content { padding-top: calc(7rem + env(safe-area-inset-top)); padding-bottom: calc(3rem + env(safe-area-inset-bottom)); }
+  .cg-checkout .cg-mobile-content { padding-top: calc(7rem + env(safe-area-inset-top)); padding-bottom: calc(9rem + env(safe-area-inset-bottom)); }
+  .cg-checkout-mobile-bar {
+    inset-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+    border: 1px solid rgb(11 26 18 / 10%);
+    border-radius: 1rem;
+    padding: .75rem;
+  }
+  .cg-checkout-mobile-bar > div { flex-wrap: wrap; gap: .75rem; }
+  .cg-checkout-mobile-bar button { min-width: 8rem; }
+}
+
 select option {
   color: #111;
 }

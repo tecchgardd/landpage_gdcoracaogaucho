@@ -14,7 +14,11 @@ O site tem três áreas.
 
 Arquitetura, decisões e contrato planejado do backend em **`docs/ARQUITETURA.md`**. O redirecionamento permanente de `/bilheteria` para `/loja` está em `next.config.mjs`.
 
-Este repositório é **somente o frontend**. O backend (API, banco, Stripe, auth) vive em outro repositório, hoje publicado em `https://backend-coracaogaucho.vercel.app` (configurável via `NEXT_PUBLIC_API_URL`). Não há código de backend aqui — ver seção 6.
+O repositório tem três modos de dados (`NEXT_PUBLIC_DATA_MODE`, seção 10):
+
+- `local`: demonstração no navegador, com dados fictícios em `localStorage`.
+- `api`: o backend externo (API, banco, Stripe, auth), em outro repositório, publicado em `https://backend-coracaogaucho.vercel.app` (`NEXT_PUBLIC_API_URL`).
+- `server`: a API e o banco **deste** repositório. As funções de domínio de `src/app/_shared/services/local/*` são registradas com `command('dominio/acao', impl)`. No navegador, viram `POST /api/painel/comandos/<dominio>/<acao>`. O estado das telas vem de `GET /api/painel/estado`, recortado por sessão em `services/server/db/scope.ts`. O banco é Postgres (Neon), acessado pelo **Prisma** (`prisma/schema.prisma`, migrations em `prisma/migrations/`, cliente em `services/server/db/prisma.ts`); a unidade de trabalho fica em `services/server/db/state.ts`. A autenticação é o **BetterAuth** (`services/server/auth.ts`): uma sessão httpOnly `cg-admin.session_token` vale para o site e para o painel. O navegador só alcança as rotas liberadas por `services/server/authGateway.ts` (sessão, login por e-mail/CPF/usuário, login social, saída). Cada comando tem um nível de acesso fixo em `services/server/access.ts` (`publico`, `conta`, `equipe` ou `bloqueado`), conferido no servidor antes da regra. O carrinho de visitante usa o cookie `cg_visitante`. O painel tem os módulos Clientes (cadastro único da pessoa, com usuário e senha do site) e Curso (alunos a partir do cliente, inscrições, termos, cotas, ocorrências, formatura). Ver [o laudo do módulo](docs/LAUDO_MODULO_CURSO.md).
 
 ## 2. Stack
 
@@ -24,7 +28,7 @@ Este repositório é **somente o frontend**. O backend (API, banco, Stripe, auth
 - **FontAwesome** (`@fortawesome/*`) para ícones
 - **qrcode** para gerar QR code dos ingressos no cliente
 - Testes: `node --test` nativo (sem Jest/Vitest) — ver seção 9
-- Sem ORM/banco neste repo — todo dado vem de fetch para a API do backend
+- Modo `server`: Prisma 7 (`@prisma/adapter-pg`) + Postgres (Neon) e BetterAuth 1.7. Nos modos `local`/`api` não há banco neste repo
 
 Scripts (`package.json`):
 | Script | Comando | Uso |
@@ -35,6 +39,11 @@ Scripts (`package.json`):
 | `npm run lint` | `next lint` | ESLint (`next/core-web-vitals`) |
 | `npm test` | `node --test tests/*.test.mjs` | testes de contrato (ver seção 9) |
 | `npm start` | `next start` | servidor de produção |
+| `npm run test:api` | `node --test --test-concurrency=1 tests/api/*.test.mjs` | testes da API do modo `server` contra um servidor rodando (`API_BASE_URL`, padrão `http://localhost:3147`) |
+| `npm run db:migrate` / `db:status` | `prisma migrate deploy` / `status` | aplica e lista as migrations (lê `.env.local`, conexão `DIRECT_URL`) |
+| `npm run db:nova-migration` / `db:generate` | `prisma migrate dev` / `generate` | cria uma migration a partir do `schema.prisma` / gera o cliente em `src/generated/prisma` |
+| `npm run db:contagem` | `scripts/db-contagem.mjs` | conta as linhas por tabela |
+| `npm run db:teste:limpar` / `db:teste:migrate` | `scripts/schema-teste.mjs` | apaga e recria / migra o schema `teste`, usado só pelos testes de API |
 
 ## 3. Como o frontend fala com o backend
 
@@ -73,7 +82,9 @@ src/
       utils/           # cookies, formatação e validação
   middleware.ts        # proteção de /minha-conta/**, /aulas/** e /checkout
 public/                # arquivos estáticos e documentação OpenAPI
-tests/                 # contrato de pagamento
+tests/                 # contrato de pagamento, fluxos locais e tests/api (modo server)
+prisma/                # schema.prisma e migrations do modo server
+scripts/               # contagem de linhas e schema de teste
 ```
 
 O layout raiz aplica as fontes, a base do Tailwind e os providers compartilhados. Assim, sessão, carrinho e consentimento persistem durante a navegação entre áreas. Cada layout de área importa o seu `globals.css` para estilos específicos daquela área.
@@ -84,13 +95,20 @@ Os retornos `/pagamento/sucesso` e `/pagamento/cancelado` reexportam as páginas
 
 O painel de produção fica em `painel_adm_gdcoracaogaucho` (Expo / React Native). O grupo `(admin)` atende [ao painel de demonstração](src/app/(admin)/README.md).
 
+Liberação inicial do admin deste repositório: Loja e Mensagens exibem “Em breve”, inclusive em acesso direto às rotas e à central `/admin/atendimento`. Financeiro fica em prévia controlada por `NEXT_PUBLIC_FINANCE_ENABLED=true` (desabilitado por padrão). A configuração fica em `admin/_components/moduleAvailability.ts` (`adminModuleRelease`). A pausa é da interface administrativa: não desliga a loja pública, nem o módulo Curso, suas inscrições, ingressos e cotas, baixas ou certificados.
+
+Financeiro: `local/financeReporting.ts` unifica pedidos pagos, cotas com baixa (manual ou por solicitação), receitas/despesas avulsas e estornos. Os relatórios usam Brasília, semanas de segunda-feira a domingo, janelas de hoje/semana/mês/ano/90 dias e datas personalizadas. Pedidos mistos rateiam o total em centavos entre inscrições, ingressos e loja/cursos online. Cards de vendas são brutos e contam só pedidos/cotas pagos; receitas avulsas entram no caixa. Estornos usam `LocalOrder.refundedAt` (ou auditoria nos registros antigos). O novo campo opcional `LedgerEntry.segment` categoriza despesas e receitas sem migration; filtros por turma/evento permitem acompanhar o caixa do curso. Casos de apuração, datas, rateio e exportação estão em `tests/finance-reporting.test.mjs`.
+
+Configurações: criação e redefinição de senhas da equipe seguem `local/password.ts` e exigem troca no primeiro acesso. O usuário não pode retirar seu próprio acesso ao editar o usuário nem o perfil. As seções do site têm formato validado e são montadas individualmente no editor; dados antigos inválidos recebem os valores padrão na leitura. `empresa/salvar` preserva os campos omitidos. Os cenários de configuração e permissões são verificados em `tests/settings-flows.test.mjs`.
+
 ## 5. Design system / convenções de UI
 
 - Paleta em `tailwind.config.ts` sob o namespace `gaucho`: `gaucho-green` (#005b25), `gaucho-dark`, `gaucho-red` (#cf1616), `gaucho-gold` (#f6c545), `gaucho-cream` (#fff8ec). Use esses tokens em vez de cores Tailwind genéricas para qualquer elemento de marca.
 - Paleta extra: `gaucho-night` (#06110b, fundos escuros), `gaucho-ink`, `gaucho-paper` (#f4ecdc, fundo claro padrão).
 - Classe `.eyebrow` para sobretítulos; `font-label` (Barlow Condensed) para rótulos.
 - Assinatura visual: **pincelada** da bandeira (como no logo) — `src/app/_shared/components/brand/BrushStroke.tsx` (borda irregular por seed, "pintada" ao entrar na tela, pode conter foto/vídeo); abertura animada em `IntroLoader.tsx` (uma vez por sessão). Fontes: Bricolage Grotesque (`font-display`), Great Vibes (`font-script`, cursiva do logo), Barlow. Cores de pincel: `gaucho-brushgreen/brushred/brushgold`, papel `gaucho-snow`. Seções da home em `src/app/(landinpage)/(site)/_components/home/`, alternando fundos coloridos.
-- **`Header`** (`src/app/_shared/components/layout/Header.tsx`) usa uma barra fixa nas páginas institucionais, com links para as seções da landing e atalhos para a Área do Aluno e a Loja. O menu vira um painel expansível no celular. O carrinho e o botão Entrar ficam no cabeçalho da Loja, do carrinho, da inscrição, do checkout e do pagamento. A Área do Aluno mantém o menu de perfil para navegar entre as páginas protegidas.
+- **`Header`** (`src/app/_shared/components/layout/Header.tsx`) usa uma barra fixa nas páginas institucionais, com links para as seções da landing e um único botão de acesso à Loja. O topo, o menu expansível e a abertura da landing não separam cliente e aluno em dois botões. O carrinho e o botão Entrar ficam no cabeçalho da Loja, do carrinho, da inscrição, do checkout e do pagamento. Loja e Minha Conta compartilham a sessão: o menu de perfil mostra os acessos disponíveis para a pessoa, e a Minha Conta oferece retorno direto à Loja. A matrícula e as regras da turma continuam controlando cotas e certificados; criar uma conta de acesso não libera esses recursos por si só.
+- **Mobile (< 720 px)**: o breakpoint `sm` do Tailwind começa em 720 px. O painel troca a sidebar por uma tab bar com até cinco itens e mantém os demais módulos no menu. Use margens de pelo menos 16 px, respeite `env(safe-area-inset-*)` e reserve espaço no conteúdo para as barras fixas. Os indicadores se organizam em duas colunas a partir de 360 px; a tabela de turmas da visão geral vira uma lista com rótulos no celular.
 - **Modais do site** (`src/app/_shared/components/site/SiteModals.tsx`, `useSiteModals().open(...)`) abrem a trajetória, os cursos, os álbuns e o assistente do WhatsApp. Na landing, o botão flutuante do WhatsApp e os controles da playlist aparecem após o hero. O player depende do consentimento para mídia de terceiros.
 - Componentes são deliberadamente **compactos e sem comentários** (muita JSX inline por linha, estilo condensado). Siga o estilo existente ao editar um arquivo em vez de expandir tudo em JSX multilinha — este projeto prioriza arquivos curtos.
 - Não há Storybook, design tokens em JSON, nem CSS Modules — tudo é Tailwind utility classes + os tokens do `tailwind.config.ts`.
@@ -139,21 +157,36 @@ Enum de status de pagamento (`PaymentStatus.paymentStatus`): `PENDENTE | PROCESS
 
 **Se você mover ou renomear** `src/app/_shared/services/account/meService.ts`, `src/app/(loja)/(vendas)/checkout/page.tsx`, `src/app/(loja)/(vendas)/_components/checkout/CheckoutStatusPage.tsx` ou `src/app/(loja)/(vendas)/checkout/cancelado/page.tsx`, atualize os paths lidos no topo de `tests/payment-contract.test.mjs` — eles são caminhos de arquivo literais (`new URL('../src/...', import.meta.url)`), não imports resolvidos pelo TypeScript/alias `@/*`.
 
+`tests/local-flows.test.mjs` exercita as regras de domínio no modo local (cota de 10 ingressos para o compromisso de 7, check-in, termos, auditoria). `tests/api/curso.test.mjs` testa o modo `server` por HTTP. `tests/api/seguranca.test.mjs` cobre rotas fechadas, middleware, CSRF, limite de tentativas e revogação de sessão. Rode contra o schema `teste` (`npm run db:teste:limpar`, depois o servidor com `DATABASE_SCHEMA=teste DB_SEED_DEMO=true MAINTENANCE_STORE=false MAINTENANCE_STUDENT=false` e `NEXT_DIST_DIR=.next-teste` para não disputar a pasta `.next` com o `next dev`), porque o teste troca a senha temporária do administrador do `.env.local`.
+
 Rode com `npm test`. Não há testes de componente/E2E neste projeto — `npm run typecheck` + `npm run lint` + `npm run build` são a rede de segurança para o resto.
 
 ## 10. Variáveis de ambiente
 
 | Variável | Uso | Default |
 |---|---|---|
-| `NEXT_PUBLIC_DATA_MODE` | `local` para demonstração no navegador ou `api` para usar o backend | `local` |
+| `NEXT_PUBLIC_DATA_MODE` | `local` (demonstração no navegador), `api` (backend externo) ou `server` (API e banco deste repositório) | `local` |
 | `NEXT_PUBLIC_API_URL` | origem pública do backend (fallback do servidor do Next) | `http://localhost:3333` |
 | `API_INTERNAL_URL` | endereço interno/balanceador do backend, usado só no servidor (cache, BFF, `generateMetadata`) | `NEXT_PUBLIC_API_URL` |
 | `REVALIDATE_SECRET` | segredo do `POST /api/revalidate` (o backend envia em `x-revalidate-secret`) | — (sem ele a rota responde 401) |
 | `BACKEND_SHARED_SECRET` | enviado como `x-bff-key` em toda chamada do servidor ao backend | — |
+| `DATABASE_URL` | modo `server`: conexão do app (no Neon, a do pooler) | — |
+| `DIRECT_URL` | conexão direta, usada só pelas migrations | `DATABASE_URL` |
+| `DATABASE_SCHEMA` | schema do Postgres (`public`; os testes usam `teste`) | `public` |
+| `DATABASE_POOL_MAX` | conexões do pool | `5` |
+| `BETTER_AUTH_SECRET` | segredo das sessões (mínimo de 32 caracteres) | — (obrigatório no modo `server`) |
+| `BETTER_AUTH_URL` | endereço público do site (cookies e callbacks) | `VERCEL_URL` ou `http://localhost:3000` |
+| `BETTER_AUTH_TRUSTED_ORIGINS` | outras origens aceitas (CSRF), separadas por vírgula | — |
+| `GOOGLE_`/`FACEBOOK_`/`MICROSOFT_`/`APPLE_` + `CLIENT_ID`/`CLIENT_SECRET` | ativam o login social do provedor | — |
+| `MAINTENANCE_STORE`, `MAINTENANCE_STUDENT` | em produção, Loja e Área do Aluno ficam em manutenção até receber `false` | ligado em produção |
+| `NEXT_DIST_DIR` | pasta do build (os testes usam `.next-teste`) | `.next` |
+| `DB_SEED_DEMO` | carrega turmas, evento e termo de exemplo num banco vazio | `false` |
+| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | administrador criado no banco vazio, com senha temporária e troca obrigatória | — |
+| `PAGAMENTO_SIMULADO` | só para testes: confirma na hora o pagamento escolhido no site | `false` |
 
 Consulte [os fluxos locais](docs/FLUXOS_LOCAIS.md) para conhecer as regras, os pontos de entrada e os limites da demonstração.
 
-Ver `.env.example`. Imagens remotas: `next.config.mjs` permite apenas `res.cloudinary.com` via `images.remotePatterns` — álbuns/fotos vêm do Cloudinary através do backend.
+Ver `.env.example` (documentado; copie para `.env.local`, que não é versionado). Imagens remotas: `next.config.mjs` permite apenas `res.cloudinary.com` via `images.remotePatterns` — álbuns/fotos vêm do Cloudinary através do backend.
 
 ## 11. Pontos de atenção / dívida técnica conhecida
 

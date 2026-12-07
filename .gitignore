@@ -7,3 +7,7 @@ out/
 *.log
 *.tsbuildinfo
 .playwright-cli/
+.data/
+# Cliente Prisma gerado (npm run db:generate)
+/src/generated/
+/.next-teste/

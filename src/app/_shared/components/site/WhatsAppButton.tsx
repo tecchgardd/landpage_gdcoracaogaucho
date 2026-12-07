@@ -19,7 +19,7 @@ export function WhatsAppButton({ visible }: { visible: boolean }) {
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: reduceMotion ? 0 : 10 }}
       transition={{ duration: reduceMotion ? 0 : .2, ease: [.23, 1, .32, 1] }}
-      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-[140] sm:right-6"
+      className="cg-whatsapp-float fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-[140] sm:right-6"
     >
       <button type="button" onClick={() => open({ type: 'whatsapp' })} aria-haspopup="dialog" aria-label="Falar com o Coração Gaúcho no WhatsApp"
         className="site-whatsapp flex size-12 items-center justify-center gap-2 rounded-full border border-white/25 shadow-[0_8px_25px_rgba(0,0,0,.24)] sm:w-auto sm:px-4">

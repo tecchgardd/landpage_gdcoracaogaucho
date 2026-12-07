@@ -1,101 +1,185 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
-import { Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
-import { listRecoveryForSupport } from '@/app/_shared/services/local/adminCatalog';
-import { attendanceCount, fileIncident, issueCertificate, issueClaim, mayGraduate, publishTerm, resolveIncident } from '@/app/_shared/services/local/workflow';
-import type { LocalData } from '@/app/_shared/services/local/types';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCertificate, faCommentDots, faFileSignature, faGear, faGraduationCap, faPenNib, faTicket, faTriangleExclamation, faUserClock } from '@fortawesome/free-solid-svg-icons';
+import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
+import { isCurrent, situationOf } from '@/app/_shared/services/local/adminPeople';
+import { signupDeadline } from '@/app/_shared/services/local/catalog';
+import { graduates, issueGroupCertificates, registerContact, registerPaperTerm, type ContactChannel } from '@/app/_shared/services/local/course';
+import { attendanceCount, currentAcceptance, fileIncident, publishTerm, resolveIncident } from '@/app/_shared/services/local/workflow';
+import type { Enrollment, Group, LocalData } from '@/app/_shared/services/local/types';
+import { AdminDialog } from './AdminDialog';
+import { card, chip, docHref, Empty, firstName, PrintLink, SendButtons, small, Stat, tones } from './CourseKit';
 
-export function PeoplePanel({ data }: { data: LocalData }) {
-  const action = useLocalAction();
-  const [claim, setClaim] = useState<{ id: string; code: string }>();
-  const [inbox, setInbox] = useState<Awaited<ReturnType<typeof listRecoveryForSupport>>>();
-  return <div className="grid gap-4">
-    <Panel title="Matrículas confirmadas">
-      {!data.enrollments.length && <p>Nenhuma matrícula registrada.</p>}
-      <ul className="divide-y divide-gaucho-ink/10">{data.enrollments.map(item => <li key={item.id} className="space-y-2 py-3 text-sm">
-        <b>{item.participant.name}</b><p>{data.groups.find(group => item.groupId === group.id)?.title} · {item.status} · {item.accountId ? 'Conta vinculada' : 'Vínculo pendente'}</p>
-        {!item.accountId && item.status === 'ATIVA' && <button className={secondary} disabled={action.busy} onClick={() => void action.run(async () => {
-          const code = await issueClaim(item.id);
-          setClaim({ id: item.id, code });
-        })}>Gerar convite de vínculo</button>}
-        {claim?.id === item.id && <p className="break-all font-bold">Convite simulado: {claim.code}</p>}
-      </li>)}</ul>
-    </Panel>
-    <Panel title="Recuperação simulada">
-      <p className="text-sm">Consulte aqui os códigos que representariam a entrega por um canal verificado.</p>
-      <button className={secondary} disabled={action.busy} onClick={() => void action.run(async () => setInbox(await listRecoveryForSupport()))}>Abrir caixa de recuperação</button>
-      {inbox && <ul className="grid gap-2">{inbox.length ? inbox.map(item => <li className="break-all text-sm" key={item.accountId}>{item.email} · {item.code}</li>) : <li>Nenhuma solicitação ativa.</li>}</ul>}
-    </Panel>
-    <Feedback {...action} />
-  </div>;
+const dateOnly = (value: string) => new Date(value).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+const groupsOf = (data: LocalData) => data.groups.filter(isCurrent).sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+const active = (data: LocalData, groupId?: number) => data.enrollments.filter(item => item.status === 'ATIVA' && (!groupId || item.groupId === groupId)).sort((a, b) => a.participant.name.localeCompare(b.participant.name, 'pt-BR'));
+// Inscrito depois do prazo (liberação da equipe) ou depois do fim do dia da aula-limite.
+const lateJoin = (data: LocalData, enrollment: Enrollment) => { const group = data.groups.find(item => item.id === enrollment.groupId); const deadline = group ? signupDeadline(group) : null; return Boolean(enrollment.lateSignup || (deadline && Date.parse(enrollment.joinedAt) > deadline.getTime())); };
+
+function GroupPicker({ groups, value, onChange, children }: { groups: Group[]; value: number; onChange: (id: number) => void; children?: React.ReactNode }) {
+  return <div className="flex flex-wrap items-end gap-3"><label className="grid min-w-0 flex-1 basis-64 gap-1.5 text-sm font-semibold">Turma<select className={inputStyle} value={value} onChange={event => onChange(Number(event.target.value))}>{groups.map(item => <option key={item.id} value={item.id}>{item.title} · {item.city}</option>)}</select></label>{children}</div>;
 }
 
 export function TermPanel({ data }: { data: LocalData }) {
   const action = useLocalAction();
+  const groups = groupsOf(data);
+  const [picked, setPicked] = useState(0);
+  const group = groups.find(item => item.id === picked) ?? groups.find(item => active(data, item.id).length) ?? groups[0];
   const current = data.terms.at(-1);
+  const missingLate = active(data).filter(item => !currentAcceptance(data, item) && lateJoin(data, item));
+  const students = group ? active(data, group.id) : [];
+  const signed = students.filter(item => currentAcceptance(data, item)).length;
+  const paper = (enrollment: Enrollment) => { if (window.confirm(`Registrar que ${enrollment.participant.name} assinou o termo (versão ${current?.version}) no papel?`)) void action.run(() => registerPaperTerm(enrollment.id), `Assinatura em papel de ${firstName(enrollment.participant.name)} registrada.`); };
   return <div className="grid gap-4">
-    <Panel title="Publicar versão do termo">
-      <form className="grid gap-3" onSubmit={event => {
-        event.preventDefault();
-        const fields = new FormData(event.currentTarget);
-        void action.run(() => publishTerm(String(fields.get('term'))), 'Nova versão publicada.');
-      }}>
-        <label className="grid gap-1.5 text-sm font-semibold">Texto integral da nova versão<textarea className={inputStyle} name="term" rows={6} required minLength={20} defaultValue={current?.text} /></label>
-        <button className={`${primary} w-fit`} disabled={action.busy}>Publicar nova versão</button>
-      </form><Feedback {...action} />
-    </Panel>
-    <Panel title="Versões e assinaturas">
-      <ul className="space-y-3">{data.terms.slice().reverse().map(term => <li key={term.version} className="border-b pb-3"><b>Versão {term.version}</b>
-        <p className="text-sm">{localDate(term.at)} · {data.enrollments.filter(item => item.terms.some(entry => entry.version === term.version)).length} aceite(s)</p></li>)}</ul>
-    </Panel>
+    {missingLate.length > 0 && <section role="alert" className={`${card} grid gap-3 border-amber-300/70 bg-amber-50/70 p-4 sm:p-5`}>
+      <p className="flex items-start gap-2 font-bold text-amber-900"><FontAwesomeIcon icon={faTriangleExclamation} className="mt-1" aria-hidden="true" />{missingLate.length === 1 ? '1 aluno inscrito fora do prazo ainda não tem termo de compromisso.' : `${missingLate.length} alunos inscritos fora do prazo ainda não têm termo de compromisso.`}</p>
+      <ul className="grid gap-2">{missingLate.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--surface)] px-3 py-2 text-sm"><span><b>{item.participant.name}</b><span className="block text-xs text-[var(--muted)]">{data.groups.find(entry => entry.id === item.groupId)?.title} · inscrito em {dateOnly(item.joinedAt)}</span></span><span className="flex flex-wrap gap-2"><PrintLink compact href={docHref('termo', { id: item.id })} label="Gerar termo" /><button type="button" className={small} disabled={action.busy || !current} onClick={() => paper(item)}><FontAwesomeIcon icon={faPenNib} aria-hidden="true" /><span className="max-sm:sr-only">Assinou no papel</span></button></span></li>)}</ul>
+    </section>}
+    <Feedback error={action.error} message={action.message} />
+    {group ? <section className={`${card} grid gap-4 p-4 sm:p-6`}>
+      <GroupPicker groups={groups} value={group.id} onChange={setPicked}><PrintLink href={docHref('termo', { turma: group.id })} label={`Gerar termos da turma (${students.length})`} /></GroupPicker>
+      <dl className="grid grid-cols-3 gap-2"><Stat label="Alunos" value={students.length} /><Stat label="Assinados" value={signed} tone="ok" /><Stat label="Pendentes" value={students.length - signed} tone={students.length - signed ? 'warn' : undefined} /></dl>
+      {!current && <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">Publique o texto do termo (abaixo) antes de gerar e registrar assinaturas.</p>}
+      {students.length ? <div className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-0"><table aria-label="Termos por aluno" className="cg-mobile-table w-full min-w-[48rem] text-sm">
+        <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Aluno</th><th className="px-3">Inscrição</th><th className="px-3">Termo</th><th className="pr-5 text-right">Ações</th></tr></thead>
+        <tbody className="divide-y divide-[var(--line)]">{students.map(item => { const acceptance = currentAcceptance(data, item); const late = lateJoin(data, item); return <tr key={item.id} className="align-middle">
+          <td data-label="Aluno" className="py-3 pl-5"><b>{item.participant.name}</b></td>
+          <td data-label="Inscrição" className="px-3 text-xs">{dateOnly(item.joinedAt)}{late && <span className={`${chip} ${tones.warn} ml-2`}><FontAwesomeIcon icon={faUserClock} aria-hidden="true" />Fora do prazo</span>}</td>
+          <td data-label="Termo" className="px-3">{acceptance ? <span className={`${chip} ${tones.ok}`}>{acceptance.channel === 'PAPEL' ? 'Papel' : 'Online'} · {dateOnly(acceptance.signedAt)}</span> : <span className={`${chip} ${late ? tones.bad : tones.warn}`}>Pendente</span>}</td>
+          <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2"><PrintLink compact href={docHref('termo', { id: item.id })} label="Gerar termo" />{!acceptance && <><button type="button" className={small} disabled={action.busy || !current} onClick={() => paper(item)}><FontAwesomeIcon icon={faPenNib} aria-hidden="true" /><span className="max-sm:sr-only">Assinou no papel</span></button><SendButtons compact phone={item.participant.phone} email={item.participant.email} title="Termo de compromisso · Coração Gaúcho" text={`Olá, ${firstName(item.participant.name)}! Falta assinar o termo de compromisso da turma. Você pode aceitar na Área do Aluno, em Minha Conta › Inscrições, ou assinar no papel na próxima aula.`} target={{ enrollmentId: item.id }} /></>}</div></td>
+        </tr>; })}</tbody>
+      </table></div> : <Empty>Nenhum aluno inscrito nesta turma.</Empty>}
+    </section> : <Empty>Nenhuma turma em andamento.</Empty>}
+    <details className={`${card} p-4 sm:p-6`}>
+      <summary className="cursor-pointer font-display text-lg font-black">Texto do termo {current ? <span className="text-sm font-normal text-[var(--muted)]">· versão {current.version} de {dateOnly(current.at)}</span> : <span className="text-sm font-normal text-red-700">· nenhum publicado</span>}</summary>
+      <form className="mt-4 grid gap-3" onSubmit={event => { event.preventDefault(); const fields = new FormData(event.currentTarget); void action.run(() => publishTerm(String(fields.get('term'))), 'Nova versão publicada. Quem assinou a anterior precisa assinar de novo.'); }}>
+        <label className="grid gap-1.5 text-sm font-semibold">Texto integral da nova versão<textarea className={inputStyle} name="term" rows={8} required minLength={20} defaultValue={current?.text} /></label>
+        <button className={`${primary} w-fit`} disabled={action.busy}><FontAwesomeIcon icon={faFileSignature} className="mr-2" aria-hidden="true" />Publicar nova versão</button>
+      </form>
+      <ul className="mt-4 divide-y divide-[var(--line)] text-sm">{data.terms.slice().reverse().map(term => <li key={term.version} className="py-2"><b>Versão {term.version}</b> · {dateOnly(term.at)} · {data.enrollments.filter(item => item.terms.some(entry => entry.version === term.version)).length} aceite(s)</li>)}</ul>
+    </details>
   </div>;
 }
 
+// Ocorrências: quem atingiu o limite de faltas, quem tem ingressos sem baixa e as ocorrências abertas pela equipe.
 export function IncidentPanel({ data }: { data: LocalData }) {
   const action = useLocalAction();
+  const [contact, setContact] = useState<{ enrollment: Enrollment; reason: string } | null>(null);
+  const [tab, setTab] = useState<'faltas' | 'ingressos' | 'registros'>('faltas');
+  const groups = new Map(data.groups.map(group => [group.id, group]));
+  const absent = active(data).map(item => { const group = groups.get(item.groupId); const limit = group?.rules.absenceAlert || 3; return { item, group, limit, count: attendanceCount(item, 'FALTA') }; }).filter(row => row.group && row.count >= row.limit).sort((a, b) => b.count - a.count);
+  const unpaid = active(data).map(item => { const open = data.tickets.filter(ticket => ticket.enrollmentId === item.id && (ticket.finance === 'ABERTO' || ticket.finance === 'RESERVADO') && ticket.kind !== 'CORTESIA'); return { item, group: groups.get(item.groupId), open, value: open.reduce((sum, ticket) => sum + ticket.price, 0) }; }).filter(row => row.open.length).sort((a, b) => b.open.length - a.open.length);
+  const openIncidents = data.incidents.filter(item => !item.decision);
+  const lastContact = (enrollment: Enrollment) => enrollment.contacts?.[0];
   return <div className="grid gap-4">
-    <Panel title="Registrar ocorrência de compromisso">
-      <form className="grid gap-3" onSubmit={event => {
-        event.preventDefault();
-        const form = event.currentTarget;
-        const values = new FormData(form);
-        void action.run(async () => { await fileIncident(String(values.get('enrollment')), String(values.get('reason'))); form.reset(); }, 'Ocorrência aberta para análise.');
-      }}>
-        <label className="grid gap-1.5 text-sm font-semibold">Matrícula<select className={inputStyle} name="enrollment" required>
-          {data.enrollments.map(item => <option key={item.id} value={item.id}>{item.participant.name}</option>)}
-        </select></label>
-        <Field name="reason" label="Descrição da ocorrência" required /><button className={`${primary} w-fit`} disabled={action.busy || !data.enrollments.length}>Registrar ocorrência</button>
-      </form><Feedback {...action} />
-    </Panel>
-    {data.incidents.map(item => <Panel key={item.id} title={item.decision ?? 'Em análise'}>
-      <p className="text-sm">{item.reason}</p>
-      {item.resolution ? <p className="text-sm">{item.resolution}</p> : <form className="grid gap-3 sm:grid-cols-2" onSubmit={event => {
-        event.preventDefault();
-        const values = new FormData(event.currentTarget);
-        void action.run(() => resolveIncident(item.id, values.get('decision') as 'ARQUIVADA' | 'ENCAMINHADA', String(values.get('resolution'))), 'Revisão registrada.');
-      }}>
-        <label className="grid gap-1.5 text-sm font-semibold">Decisão<select className={inputStyle} name="decision"><option value="ARQUIVADA">Arquivar</option><option value="ENCAMINHADA">Encaminhar para revisão financeira</option></select></label>
-        <Field name="resolution" label="Justificativa" required /><button className={`${secondary} w-fit`} disabled={action.busy}>Registrar revisão</button>
-      </form>}
-    </Panel>)}
+    <dl className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-3">
+      <button type="button" onClick={() => setTab('faltas')} className="text-left"><Stat label="Alunos com faltas" value={absent.length} tone={absent.length ? 'bad' : undefined} /></button>
+      <button type="button" onClick={() => setTab('ingressos')} className="text-left"><Stat label="Com ingressos sem baixa" value={unpaid.length} tone={unpaid.length ? 'warn' : undefined} /></button>
+      <button type="button" onClick={() => setTab('registros')} className="text-left"><Stat label="Ocorrências abertas" value={openIncidents.length} /></button>
+    </dl>
+    <div role="tablist" aria-label="Acompanhamento" className="grid grid-cols-3 rounded-lg bg-[var(--soft)] p-1 text-sm font-bold">
+      {([['faltas', 'Faltas'], ['ingressos', 'Ingressos sem baixa'], ['registros', 'Registros']] as const).map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`rounded-md px-3 py-2 ${tab === key ? 'bg-[var(--surface)] shadow-sm' : 'text-[var(--muted)]'}`}>{label}</button>)}
+    </div>
+    <Feedback error={action.error} message={action.message} />
+    {tab === 'faltas' && (absent.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Alunos com faltas" className="cg-mobile-table w-full min-w-[52rem] text-sm">
+      <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Aluno</th><th className="px-3">Turma</th><th className="px-3 text-center">Faltas</th><th className="px-3">Último contato</th><th className="pr-5 text-right">Ações</th></tr></thead>
+      <tbody className="divide-y divide-[var(--line)]">{absent.map(({ item, group, count, limit }) => { const last = lastContact(item); return <tr key={item.id} className="align-middle">
+        <td data-label="Aluno" className="py-3 pl-5"><Link href={`/admin/alunos/${item.id}`} className="font-bold text-[var(--accent)] hover:underline">{item.participant.name}</Link><span className="block text-xs text-[var(--muted)]">{situationOf(item) === 'ACOMPANHAMENTO' ? 'Em acompanhamento' : `${attendanceCount(item, 'PRESENTE')} presença(s)`}</span></td>
+        <td data-label="Turma" className="px-3">{group?.title}</td>
+        <td data-label="Faltas" className="px-3 text-center"><span className={`${chip} ${tones.bad}`}>{count} de {limit}+</span></td>
+        <td data-label="Último contato" className="px-3 text-xs">{last ? <>{localDate(last.at)} · {last.channel.toLowerCase()}<span className="block text-[var(--muted)]">{last.reason}</span></> : <span className="text-[var(--muted)]">Nenhum</span>}</td>
+        <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2"><SendButtons compact phone={item.participant.phone} email={item.participant.email} title="Sentimos sua falta · Coração Gaúcho" text={`Olá, ${firstName(item.participant.name)}! Sentimos sua falta nas últimas aulas de ${group?.title}. Aconteceu alguma coisa? Conte com a gente para ajudar a voltar ao ritmo.`} target={{ enrollmentId: item.id }} /><button type="button" className={small} onClick={() => setContact({ enrollment: item, reason: `Faltas: ${count}` })}><FontAwesomeIcon icon={faCommentDots} aria-hidden="true" /><span className="max-sm:sr-only">Registrar contato</span></button></div></td>
+      </tr>; })}</tbody>
+    </table></section> : <Empty>Nenhum aluno atingiu o limite de faltas da turma (padrão: 3).</Empty>)}
+    {tab === 'ingressos' && (unpaid.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Ingressos sem baixa" className="cg-mobile-table w-full min-w-[52rem] text-sm">
+      <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Aluno</th><th className="px-3">Turma</th><th className="px-3 text-center">Sem baixa</th><th className="px-3 text-right">Valor</th><th className="pr-5 text-right">Ações</th></tr></thead>
+      <tbody className="divide-y divide-[var(--line)]">{unpaid.map(({ item, group, open, value }) => <tr key={item.id} className="align-middle">
+        <td data-label="Aluno" className="py-3 pl-5"><b>{item.participant.name}</b></td>
+        <td data-label="Turma" className="px-3">{group?.title}</td>
+        <td data-label="Sem baixa" className="px-3 text-center"><span className={`${chip} ${tones.warn}`}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />{open.length}</span></td>
+        <td data-label="Valor" className="px-3 text-right font-bold tabular-nums">{brl(value)}</td>
+        <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2"><SendButtons compact phone={item.participant.phone} email={item.participant.email} title="Ingressos sem baixa · Coração Gaúcho" text={`Olá, ${firstName(item.participant.name)}! Você tem ${open.length} ingresso(s) da cota sem baixa (${brl(value)}). Quando vender, envie o comprovante por aqui para registrarmos.`} target={{ enrollmentId: item.id }} /><Link href="/admin/solicitacoes-baixa" className={small}><FontAwesomeIcon icon={faTicket} aria-hidden="true" /><span className="max-sm:sr-only">Cotas</span></Link><button type="button" className={small} onClick={() => setContact({ enrollment: item, reason: `Ingressos sem baixa: ${open.length}` })}><FontAwesomeIcon icon={faCommentDots} aria-hidden="true" /><span className="max-sm:sr-only">Registrar contato</span></button></div></td>
+      </tr>)}</tbody>
+    </table></section> : <Empty>Todos os ingressos entregues estão com baixa.</Empty>)}
+    {tab === 'registros' && <Records data={data} />}
+    {contact && <ContactDialog enrollment={contact.enrollment} reason={contact.reason} onClose={() => setContact(null)} />}
   </div>;
 }
 
-export function GraduationPanel({ data }: { data: LocalData }) {
+function ContactDialog({ enrollment, reason: initial, onClose }: { enrollment: Enrollment; reason: string; onClose: () => void }) {
   const action = useLocalAction();
-  return <Panel title="Emissão de certificados">
-    <p className="text-sm">A emissão depende dos critérios da turma e dos dados preenchidos pelo aluno.</p>
-    <Feedback {...action} />
-    {!data.enrollments.length && <p>Ainda não há matrículas para revisar.</p>}
-    <ul className="divide-y divide-gaucho-ink/10">{data.enrollments.map(item => {
-      const group = data.groups.find(group => item.groupId === group.id);
-      if (!group) return null;
-      const ready = mayGraduate(group, item) && item.graduation && attendanceCount(item, 'PRESENTE') >= group.rules.minimumCertificateAttendances;
-      return <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-        <div><b>{item.graduation?.certificateName ?? item.participant.name}</b><p className="text-sm">{group.title} · {item.certificate ? 'Emitido' : ready ? 'Pronto para revisão' : 'Aguardando critérios ou dados'}</p></div>
-        {!item.certificate && ready && <button className={primary} disabled={action.busy} onClick={() => void action.run(() => issueCertificate(item.id), 'Certificado emitido.')}>Autorizar emissão</button>}
-      </li>;
-    })}</ul>
-  </Panel>;
+  const [channel, setChannel] = useState<ContactChannel>('WHATSAPP');
+  const [reason, setReason] = useState(initial);
+  const [note, setNote] = useState('');
+  const formId = 'registrar-contato';
+  return <AdminDialog title="Registrar contato" subtitle={enrollment.participant.name} busy={action.busy} onClose={onClose}
+    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button form={formId} className={primary} disabled={action.busy || reason.trim().length < 3}>Registrar</button></>}>
+    <form id={formId} className="grid gap-4" onSubmit={event => { event.preventDefault(); void action.run(() => registerContact(enrollment.id, channel, reason, note)).then(ok => { if (ok) onClose(); }); }}>
+      <label className="grid gap-1.5 text-sm font-semibold">Canal<select className={inputStyle} value={channel} onChange={event => setChannel(event.target.value as ContactChannel)}><option value="WHATSAPP">WhatsApp</option><option value="TELEFONE">Telefone</option><option value="EMAIL">E-mail</option><option value="PRESENCIAL">Pessoalmente</option></select></label>
+      <Field label="Motivo" required value={reason} onChange={event => setReason(event.target.value)} />
+      <label className="grid gap-1.5 text-sm font-semibold">O que o aluno respondeu<textarea className={inputStyle} rows={3} maxLength={1000} value={note} onChange={event => setNote(event.target.value)} /></label>
+      <Feedback error={action.error} />
+    </form>
+  </AdminDialog>;
+}
+
+function Records({ data }: { data: LocalData }) {
+  const action = useLocalAction();
+  const enrollments = active(data);
+  return <div className="grid gap-4">
+    <Panel title="Registrar ocorrência">
+      <form className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-end" onSubmit={event => { event.preventDefault(); const form = event.currentTarget; const values = new FormData(form); void action.run(async () => { await fileIncident(String(values.get('enrollment')), String(values.get('reason'))); form.reset(); }, 'Ocorrência aberta.'); }}>
+        <label className="grid gap-1.5 text-sm font-semibold">Aluno<select className={inputStyle} name="enrollment" required>{enrollments.map(item => <option key={item.id} value={item.id}>{item.participant.name}</option>)}</select></label>
+        <Field name="reason" label="O que aconteceu" required />
+        <button className={primary} disabled={action.busy || !enrollments.length}>Registrar</button>
+      </form>
+      <Feedback error={action.error} message={action.message} />
+    </Panel>
+    {data.incidents.length ? data.incidents.slice().reverse().map(item => <IncidentLine key={item.id} data={data} id={item.id} />) : <Empty>Nenhuma ocorrência registrada.</Empty>}
+  </div>;
+}
+
+function IncidentLine({ data, id }: { data: LocalData; id: string }) {
+  const action = useLocalAction();
+  const item = data.incidents.find(entry => entry.id === id)!;
+  const enrollment = data.enrollments.find(entry => entry.id === item.enrollmentId);
+  return <section className={`${card} grid gap-3 p-4`}>
+    <p className="text-sm"><b>{enrollment?.participant.name ?? 'Aluno'}</b> · {localDate(item.createdAt)} · <span className={`${chip} ${item.decision ? tones.off : tones.warn}`}>{item.decision === 'ARQUIVADA' ? 'Arquivada' : item.decision === 'ENCAMINHADA' ? 'Encaminhada' : 'Em análise'}</span></p>
+    <p className="text-sm">{item.reason}</p>
+    {item.resolution ? <p className="text-sm text-[var(--muted)]">Decisão: {item.resolution}</p> : <form className="grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-end" onSubmit={event => { event.preventDefault(); const values = new FormData(event.currentTarget); void action.run(() => resolveIncident(item.id, values.get('decision') as 'ARQUIVADA' | 'ENCAMINHADA', String(values.get('resolution'))), 'Decisão registrada.'); }}>
+      <label className="grid gap-1.5 text-sm font-semibold">Decisão<select className={inputStyle} name="decision"><option value="ARQUIVADA">Arquivar</option><option value="ENCAMINHADA">Encaminhar ao financeiro</option></select></label>
+      <Field name="resolution" label="Justificativa" required /><button className={secondary} disabled={action.busy}>Registrar</button>
+    </form>}
+    <Feedback error={action.error} message={action.message} />
+  </section>;
+}
+
+// Formatura: certificados da turma inteira (um por aluno e um por casal de padrinhos), com o modelo de Configurações.
+export function GraduationPanel({ data }: { data: LocalData }) {
+  const groups = data.groups.filter(group => !group.details?.archived).sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+  return <div className="grid gap-4">
+    <section className={`${card} flex flex-wrap items-center justify-between gap-3 p-4`}><p className="text-sm text-[var(--muted)]">Arte, texto, assinatura e nome do aluno vêm do modelo do certificado.</p><Link href="/admin/configuracoes/certificado" className={secondary}><FontAwesomeIcon icon={faGear} className="mr-2" aria-hidden="true" />Modelo do certificado</Link></section>
+    {groups.length ? <ul className="grid gap-4 md:grid-cols-2">{groups.map(group => <li key={group.id} className="min-w-0"><GraduationCard data={data} group={group} /></li>)}</ul> : <Empty>Nenhuma turma cadastrada.</Empty>}
+  </div>;
+}
+
+function GraduationCard({ data, group }: { data: LocalData; group: Group }) {
+  const action = useLocalAction();
+  const people = graduates(data, group);
+  const certificates = (data.certificates ?? []).filter(item => item.groupId === group.id);
+  const students = certificates.filter(item => item.kind === 'ALUNO');
+  const sponsors = certificates.filter(item => item.kind === 'PADRINHOS');
+  const missing = people.filter(item => !students.some(entry => entry.enrollmentId === item.id)).length;
+  const [summary, setSummary] = useState('');
+  const run = () => { setSummary(''); void action.run(() => issueGroupCertificates(group.id)).then(result => { if (result) setSummary(`${result.students} certificado(s) de aluno e ${result.sponsors} de padrinhos gerados.${result.skipped.length ? ` Sem presenças mínimas: ${result.skipped.join(', ')}.` : ''}`); }); };
+  return <article className={`${card} grid h-full content-start gap-4 p-5`}>
+    <header className="flex items-start gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-gaucho-gold/30 text-gaucho-ink"><FontAwesomeIcon icon={faGraduationCap} aria-hidden="true" /></span><div className="min-w-0"><h2 className="font-display text-lg font-black leading-tight">{group.title}</h2><p className="text-xs text-[var(--muted)]">{group.city} · {group.details?.graduationDate ? `formatura em ${dateOnly(group.details.graduationDate)}` : 'data da formatura a definir'}</p></div></header>
+    <dl className="grid grid-cols-3 gap-2"><Stat label="Formandos" value={people.length} /><Stat label="Alunos" value={students.length} tone={students.length ? 'ok' : undefined} /><Stat label="Padrinhos" value={sponsors.length} tone={sponsors.length ? 'ok' : undefined} /></dl>
+    {certificates.length > 0 && <details className="rounded-xl border border-[var(--line)] p-3 text-sm"><summary className="cursor-pointer font-bold">Para quem foi gerado ({certificates.length})</summary><ul className="mt-2 grid gap-1">{certificates.map(item => <li key={item.id} className="flex items-start gap-2"><FontAwesomeIcon icon={faCertificate} className={`mt-1 ${item.kind === 'ALUNO' ? 'text-gaucho-green' : 'text-gaucho-gold'}`} aria-hidden="true" /><span>{item.names.join(' e ')}<span className="block text-xs text-[var(--muted)]">{item.kind === 'ALUNO' ? 'Aluno' : 'Padrinhos'} · {item.code}</span></span></li>)}</ul></details>}
+    <Feedback error={action.error} message={summary} />
+    <div className="mt-auto flex flex-wrap gap-2"><button type="button" className={primary} disabled={action.busy || !people.length} onClick={run}><FontAwesomeIcon icon={faCertificate} className="mr-2" aria-hidden="true" />{students.length ? (missing ? `Gerar os que faltam (${missing})` : 'Atualizar padrinhos') : `Gerar certificados (${people.length})`}</button>{certificates.length > 0 && <PrintLink href={docHref('certificados', { turma: group.id })} label="Imprimir certificados" />}</div>
+  </article>;
 }

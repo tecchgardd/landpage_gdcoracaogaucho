@@ -8,7 +8,7 @@ import { meService, type Profile } from '@/app/_shared/services/account/meServic
 import { findAddressByCep } from '@/app/_shared/services/account/cepService';
 import { isValidBirthDate, isValidCpf, isValidPhone } from '@/app/_shared/utils/validators';
 import { useAuth } from '@/app/_shared/components/providers/AuthProvider';
-import { localDataMode } from '@/app/_shared/services/local/mode';
+import { browserDataMode, localDataMode } from '@/app/_shared/services/local/mode';
 import { returnPath } from '@/app/_shared/services/local/accounts';
 
 const STATES = [
@@ -46,7 +46,7 @@ export function ProfileForm() {
 
   useEffect(() => {
     const cep = profile?.cep?.replace(/\D/g, '') ?? '';
-    if (localDataMode || cep.length !== 8) {
+    if (browserDataMode || cep.length !== 8) {
       setCepStatus({ loading: false, message: '', error: false });
       return;
     }

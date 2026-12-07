@@ -3,7 +3,8 @@ import type { CartItem } from '../../components/providers/CartProvider';
 import type { TicketHolder } from '../store/types';
 import type { CompanyProfile, SiteContent } from '../site/siteContent';
 
-export type Account = { id: string; profile: Profile; password?: { salt: string; digest: string } };
+// username e mustChangePassword: acesso criado pela equipe com senha temporária, trocada no primeiro login.
+export type Account = { id: string; profile: Profile; password?: { salt: string; digest: string }; username?: string; mustChangePassword?: boolean; createdBy?: string };
 export type Participant = Pick<Profile, 'name' | 'cpf' | 'email' | 'phone' | 'cep' | 'address' | 'number' | 'complement' | 'neighborhood' | 'city' | 'state'> & {
   partner: string;
   sponsorOne: string;
@@ -12,15 +13,17 @@ export type Participant = Pick<Profile, 'name' | 'cpf' | 'email' | 'phone' | 'ce
 export const staffRoles = ['admin', 'professor', 'financeiro', 'evento', 'suporte'] as const;
 export type Role = typeof staffRoles[number];
 // Usuários criados em Configurações entram com o perfil deles; `role` é a função que aparece no histórico.
-export type StaffSession = { role: Role; expiresAt: number; userId?: string; profileId?: string; name?: string };
-export type Capability = 'catalogo' | 'frequencia' | 'financeiro' | 'evento' | 'alunos' | 'formatura' | 'termos' | 'automacoes' | 'auditoria' | 'configuracoes';
+export type StaffSession = { role: Role; expiresAt: number; userId?: string; profileId?: string; name?: string; mustChangePassword?: boolean };
+export type Capability = 'catalogo' | 'frequencia' | 'financeiro' | 'evento' | 'alunos' | 'clientes' | 'formatura' | 'termos' | 'automacoes' | 'auditoria' | 'configuracoes';
 export type Publication = 'RASCUNHO' | 'PUBLICADO' | 'ENCERRADO';
+// Situação escolhida pela equipe. O status de publicação acompanha: preparação = RASCUNHO, inscrições/andamento = PUBLICADO, demais = ENCERRADO.
+export type GroupStage = 'PREPARACAO' | 'INSCRICOES' | 'ANDAMENTO' | 'CONCLUIDA' | 'ENCERRADA' | 'CANCELADA';
 export type Lesson = { id: string; date: string; status: 'AGENDADA' | 'ABERTA' | 'ENCERRADA'; openedAt?: string; closedAt?: string };
 // Padrões do documento mestre: entrega 10, compromisso 7 (rules.quotaSize), ingresso R$ 40, cortesia a cada 10 pagos, 2 mesas.
 export type GroupDetails = {
   teacher: string; address: string; weekday: string; time: string;
   initialTickets: number; ticketPrice: number; courtesyEvery: number; tableLimit: number;
-  graduationDate?: string; graduationPlace?: string; archived?: boolean;
+  graduationDate?: string; graduationPlace?: string; archived?: boolean; stage?: GroupStage;
 };
 export type Group = {
   id: number; slug: string; title: string; city: string; place: string; description: string;
@@ -29,9 +32,12 @@ export type Group = {
   price: number; capacity: number; status: Publication; lessons: Lesson[]; scheduleVersion: number;
   details?: GroupDetails;
   rules: {
+    studentTicketsEnabled?: boolean;
     eventId: number; quotaSize: number; quotaLesson: number; graduationLesson: number;
     requireTerm: boolean; minimumAttendances: number; absenceAlert: number;
     minimumCertificateAttendances: number; ceremony: string;
+    // Inscrições (site e painel) vão até o fim do dia desta aula. Sem valor, vale a 3ª.
+    signupUntilLesson?: number;
   };
 };
 export type LocalEvent = {
@@ -42,14 +48,21 @@ export type LocalEvent = {
   price: number; capacity: number; date: string; status: Publication;
 };
 export type OrderStatus = 'PENDENTE' | 'PAGO' | 'FALHOU' | 'EXPIRADO' | 'CANCELADO' | 'ESTORNADO';
+// Pagamento avulso registrado pela equipe (sem link de pagamento): o valor é recebido na hora.
+export const staffPayments = ['PIX', 'DEBITO', 'CREDITO', 'DINHEIRO', 'CORTESIA'] as const;
+export type StaffPayment = typeof staffPayments[number];
+export const staffPaymentLabels: Record<StaffPayment, string> = { PIX: 'Pix', DEBITO: 'Cartão de débito', CREDITO: 'Cartão de crédito', DINHEIRO: 'Dinheiro', CORTESIA: 'Cortesia' };
 export type LocalOrder = {
+  refundedAt?: string;
   id: number; accountId: string; requestKey: string; createdAt: string; expiresAt: string; paidAt?: string;
-  status: OrderStatus; method?: 'PIX' | 'CARTAO'; items: ValidatedItem[]; total: number; participants?: Participant[];
+  status: OrderStatus; method?: 'PIX' | 'CARTAO'; payment?: StaffPayment; items: ValidatedItem[]; total: number; participants?: Participant[];
   holders?: Record<string, TicketHolder[]>;
+  // Pedido aberto pela equipe (inscrição com link ou avulsa) e inscrição fora do prazo.
+  createdBy?: string; lateSignup?: boolean;
 };
 export type Attendance = { state: 'PRESENTE' | 'FALTA' | 'JUSTIFICADA'; at: string; actor: string; reason: string };
 export type Term = { version: number; text: string; at: string };
-export type Acceptance = Term & { signer: string; signedAt: string };
+export type Acceptance = Term & { signer: string; signedAt: string; channel?: 'ONLINE' | 'PAPEL'; registeredBy?: string };
 export type Graduation = { certificateName: string; partner: string; sponsorOne: string; sponsorTwo: string };
 export type Enrollment = {
   id: string; qr: string; groupId: number; orderId: number; accountId?: string; participant: Participant; joinedAt: string;
@@ -62,7 +75,18 @@ export type Enrollment = {
   notes?: Array<{ id: string; at: string; actor: Role; text: string }>;
   commitment?: number;
   commitmentHistory?: Array<{ at: string; actor: Role; before: number; after: number; reason: string }>;
+  studentId?: string;
+  // Inscrição feita depois do prazo, com liberação da equipe.
+  lateSignup?: boolean;
+  contacts?: Array<{ id: string; at: string; channel: 'WHATSAPP' | 'EMAIL' | 'TELEFONE' | 'PRESENCIAL'; reason: string; note: string; by: string }>;
 };
+// Cadastro da pessoa (aluno). A inscrição liga o aluno a uma turma; a conta de acesso é opcional.
+// clientId: cadastro do cliente (contas) de onde vêm os dados pessoais; accountId: acesso à plataforma liberado.
+export type Student = Participant & { id: string; birthDate?: string; clientId?: string; accountId?: string; createdAt: string; updatedAt: string };
+// Benefício por venda de ingressos da cota: a cada `courtesyEvery` ingressos pagos, a equipe decide cortesia ou mesa.
+export type Benefit = { id: string; enrollmentId: string; groupId: number; milestone: number; paid: number; createdAt: string; status: 'PENDENTE' | 'CORTESIA' | 'MESA' | 'RECUSADO'; decidedAt?: string; decidedBy?: string; ticketCode?: string; note?: string };
+export type Certificate = { id: string; code: string; kind: 'ALUNO' | 'PADRINHOS'; groupId: number; enrollmentId: string; names: string[]; course: string; issuedAt: string; operator: string };
+export type CertificateTemplate = { background: string; title: string; studentText: string; sponsorText: string; signatureImage: string; signerName: string; signerRole: string; accent: string };
 export const situations = ['INSCRITO', 'ATIVO', 'ACOMPANHAMENTO', 'DESISTENTE', 'TRANSFERIDO', 'FORMADO'] as const;
 export type Situation = typeof situations[number];
 export type LocalProduct = { id: string; slug: string; title: string; category: string; description: string; images: string[]; price: number; available: number; variants: Array<{ id: string; label: string; available: number }>; status?: Publication };
@@ -70,6 +94,8 @@ export type Ticket = {
   code: string; eventId: number; orderId?: number; enrollmentId?: string; accountId?: string;
   holder?: string; holderCpf?: string; price: number; finance: 'ABERTO' | 'RESERVADO' | 'PAGO' | 'CANCELADO';
   access: 'DISPONIVEL' | 'UTILIZADO' | 'INVALIDO'; usedAt?: string;
+  // kind: COTA (entregue ao aluno), EXTRA (pedido a mais), CORTESIA (benefício). Ausente = venda do site.
+  kind?: 'COTA' | 'EXTRA' | 'CORTESIA'; paidAt?: string;
 };
 export type TableReservation = { id: string; name: string; guests: number; enrollmentId?: string };
 export type EventTable = { id: string; eventId: number; number: number; seats: number; reservation?: TableReservation };
@@ -90,12 +116,13 @@ export const ledgerMethods = ['PIX', 'CARTAO', 'DINHEIRO', 'TRANSFERENCIA', 'OUT
 export type LedgerMethod = typeof ledgerMethods[number];
 // Lançamento manual do financeiro (despesa ou receita fora do site). Excluir só marca `removed`, para manter o histórico.
 export type LedgerEntry = {
+  segment?: 'INSCRICOES' | 'INGRESSOS' | 'LOJA' | 'GERAL';
   id: string; kind: 'ENTRADA' | 'SAIDA'; category: string; description: string; amount: number; date: string;
   method: LedgerMethod; groupId?: number; eventId?: number; createdAt: string; actor: Role;
   removed?: { at: string; actor: Role; reason: string };
 };
 export type AccessProfile = { id: string; label: string; description: string; grants: Capability[]; base: Role; builtIn?: boolean };
-export type StaffUser = { id: string; name: string; email: string; profileId: string; active: boolean; password: { salt: string; digest: string }; createdAt: string; lastLoginAt?: string };
+export type StaffUser = { id: string; name: string; email: string; profileId: string; active: boolean; password: { salt: string; digest: string }; createdAt: string; lastLoginAt?: string; mustChangePassword?: boolean };
 export type { CompanyProfile, SiteContent } from '../site/siteContent';
 export type InboxChannel = 'WHATSAPP' | 'INSTAGRAM' | 'SITE';
 export type InboxQueue = 'GERAL' | 'CURSO' | 'BAILES' | 'FINANCEIRO' | 'LOJA';
@@ -116,4 +143,7 @@ export type LocalData = {
   onlineAccess: OnlineAccess[]; devices: PlaybackDevice[];
   recovery: Array<{ accountId: string; code: string; until: string }>;
   product?: LocalProduct;
+  // Liberações de inscrição fora do prazo: uso único, válidas por pouco tempo.
+  signupReleases?: Array<{ token: string; groupId: number; until: string; by: string }>;
+  students?: Student[]; benefits?: Benefit[]; certificates?: Certificate[]; certificateTemplate?: Partial<CertificateTemplate>;
 };

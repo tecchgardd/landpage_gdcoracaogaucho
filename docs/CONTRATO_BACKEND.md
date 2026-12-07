@@ -162,12 +162,54 @@ Os nomes e durações aparecem na página pública `/cookies`; se mudarem no bac
 - `GET /api/me/devices` marca `current: true` no aparelho cujo id é igual ao cookie da requisição.
 - O `sessionId` é opaco para o site e pode conter `:` (o BFF aceita `[\w:%.-]`).
 
-## 9. Checklist para o backend
+## 9. Prazo de inscrição das turmas
+
+Cada turma define até qual aula aceita inscrições (`signupUntilLesson`, padrão 3). O prazo vai até o fim do dia dessa aula, no horário de Brasília. Se a primeira aula é numa segunda, dia 7, e as aulas são semanais, as inscrições vão até o dia 21. Depois do prazo:
+
+- a turma sai das listagens públicas e a inscrição online responde `409` com mensagem em PT-BR;
+- a turma aparece como "Em andamento · inscrições encerradas";
+- a equipe só inscreve um aluno depois de confirmar a própria senha. A liberação vale para um aluno, expira em 15 minutos e fica registrada na auditoria com o nome de quem liberou.
+
+Pedidos criados dentro do prazo e pagos depois continuam valendo.
+
+## 10. Ingressos e cotas no painel do aluno
+
+No modo `server`, `POST /api/painel/comandos/turmas/combinado-ingressos` recebe `{ args: [turmaId, combinado] }`, com permissão `financeiro`. Além das regras de entrega, o combinado aceita `studentTicketsEnabled` (boolean opcional). O valor fica em `groups[].rules.studentTicketsEnabled` no `GET /api/painel/estado`, persistido no banco com os dados da turma. Omissão preserva o valor anterior; configuração ausente e turmas novas ficam desabilitadas. Os exemplos novos da demonstração local vêm habilitados.
+
+- Habilitar mostra “Ingressos e cotas” no menu, resumo e matrícula somente para a conta vinculada a uma inscrição `ATIVA` na turma escolhida, inclusive enquanto a cota aguarda entrega. O comprador de inscrição para outra pessoa não recebe acesso à cota do beneficiário.
+- Desabilitar oculta a opção da turma e bloqueia novas solicitações por `POST /api/painel/comandos/cotas/solicitar-baixa` com `403`. A equipe mantém o acesso às cotas, baixas e solicitações já registradas. A habilitação de exibição não substitui as regras de entrega existentes (aula, termo, presenças e disponibilidade).
+- A conta acompanha seus ingressos pelo `enrollmentId`: `finance`, `paidAt`, `access`, solicitações e mesas reservadas para aquela inscrição. Pagos/pendentes são calculados sem cortesias nem cancelados; o compromisso usa `enrollment.commitment ?? group.rules.quotaSize`. O saldo em aberto inclui todos os ingressos de venda ainda não pagos.
+- Solicitar baixa reserva ingressos e não confirma pagamento. A confirmação do financeiro registra `paidAt` e libera QR Code apenas para ingresso `PAGO` com acesso `DISPONIVEL`. As telas consultam novamente ao receber foco e a cada 30 segundos.
+- Ingressos comprados diretamente na loja continuam acessíveis independentemente da habilitação das cotas. O modo `local` serve só para demonstração; o piloto com dados reais exige `server` e banco configurado. Esta regra usa o contrato de estado/comandos do modo `server`; não acrescenta endpoints ao backend externo do modo `api`.
+
+## 11. Configurações do painel
+
+No modo `server`, as operações abaixo usam `POST /api/painel/comandos/{nome}` com `{ args: [...] }`, exigem sessão da equipe e permissão `configuracoes`. Validações retornam `400`, falta de permissão `403`, registros ou seções inexistentes `404` e duplicidades `409`.
+
+- `usuarios/criar (nome, email, profileId, password)` recebe esses campos em um objeto e retorna o ID do usuário. A senha segue a política compartilhada do painel (8 a 64 caracteres, letra e número, sem espaços). Criação e `usuarios/redefinir-senha (id, senha)` marcam `mustChangePassword=true`; redefinir retorna `true` e, se for o próprio usuário, bloqueia também a sessão atual até a troca. A pessoa não opera o painel antes de trocar a senha temporária. E-mail já usado por cliente ou equipe não pode criar uma segunda identidade.
+- `usuarios/atualizar (id, { name, profileId, active })` não permite retirar o próprio acesso a Configurações. `perfis/salvar ({ id?, label, description, grants })` aplica a mesma proteção ao perfil da sessão. `perfis/excluir (id)` retorna `true` somente após excluir; perfis padrão e perfis em uso não podem ser excluídos.
+- `empresa/salvar (campos)` aceita os campos conhecidos como strings, preserva os campos omitidos e normaliza o WhatsApp com DDI. Links das redes sociais devem ser URLs HTTPS completas. Logo e imagens do site aceitam `/assets/`, URLs HTTPS do Cloudinary ou data URLs JPG/PNG/WebP, até 1.400.000 caracteres cada.
+- `site/salvar (secao, conteudo)` aceita apenas as oito seções de `SiteContent`, com todos os campos da seção e listas com o formato esperado. Dados antigos inválidos recebem valores padrão na leitura. `site/restaurar (secao)` remove a personalização e retorna `true`.
+- `configuracoes/certificado (modelo)` mantém as validações de título, campos `{nome}`/`{nomes}`, assinatura e cor. O upload da interface limita cada imagem a 1.400.000 caracteres e preserva a transparência de PNG/WebP; duas imagens cabem no limite de 3.000.000 caracteres da chamada.
+
+## 12. Financeiro: caixa, vendas e despesas
+
+No modo `server`, os dados vêm do `GET /api/painel/estado`, e as escritas usam os comandos existentes, sempre com permissão `financeiro`. A liberação visual é controlada por `NEXT_PUBLIC_FINANCE_ENABLED=true`; a flag não substitui a autorização da sessão.
+
+- `financeiro/lancar ({ kind, category, description, amount, date, method, groupId?, eventId?, segment? })` retorna o ID. `segment` aceita `INSCRICOES`, `INGRESSOS`, `LOJA` ou `GERAL`; omitido, infere inscrições pela turma, ingressos pelo evento ou geral. `amount` é numérico, positivo e até R$ 1.000.000; `date` deve ser uma data existente até hoje em Brasília. O vínculo pode ser com turma ou evento, nunca os dois. Categorias incluem compra de mercadorias, embalagens e frete. Erros de validação retornam `400` e vínculos inexistentes `404`.
+- `financeiro/remover-lancamento (id, motivo)` retorna `true`, inclusive em repetição após excluir. Marca `removed` com data, operador e motivo; o registro e a auditoria são preservados.
+- `pagamentos/baixa (pedidoId, ESTORNADO, motivo)` agora registra `LocalOrder.refundedAt`. Pedidos pagos/estornados mantêm a entrada em `paidAt`; o estorno gera saída em `refundedAt` ou na data da auditoria. Na ausência de ambas, usa a data original com indicação de estimativa na interface. Não há estorno parcial nesse contrato.
+- O total do pedido é rateado proporcionalmente entre os itens, preservando centavos, inclusive para pedidos mistos. Inscrições presenciais pertencem a `INSCRICOES`, eventos a `INGRESSOS`, produtos e cursos online a `LOJA`. Cotas e adicionais pagos são lidos dos ingressos, sem somar novamente a solicitação de baixa. Usam `paidAt`, a solicitação paga ou a auditoria da baixa manual; recebimentos antigos sem data são sinalizados e não entram nos períodos.
+- Cards de vendas incluem somente pagamentos confirmados de pedidos/cotas. Pendências, cancelamentos, cortesias e lançamentos avulsos não são vendas confirmadas. Receitas avulsas, despesas e estornos entram no caixa; `saldo = entradas - saídas`. “Em aberto agora” é a posição atual de pedidos pendentes não vencidos e ingressos atribuídos em aberto/reservados, sem restrição ao período selecionado.
+- Hoje, semana (segunda-feira), mês e ano são calculados em Brasília. As comparações usam o período anterior até o dia equivalente; 90 dias inclui hoje e os 89 anteriores. O período personalizado compara com a janela imediatamente anterior de igual duração. Gráficos agrupam por dia, semana ou mês; o CSV exporta as linhas efetivamente filtradas.
+
+## 13. Checklist para o backend
 
 - [ ] Instâncias stateless + balanceador; Redis para rate limit, idempotência e locks
 - [ ] Réplica de leitura para `/api/public/*` e views desnormalizadas do catálogo
 - [ ] `Idempotency-Key` em checkout e retry
 - [ ] Reserva atômica de lote/estoque/vagas com expiração
+- [ ] Prazo de inscrição por turma (seção 9), inclusive a liberação fora do prazo com senha e auditoria
 - [ ] Webhooks idempotentes processados em fila
 - [ ] Outbox + chamada a `POST /api/revalidate` do site
 - [ ] Carrinho no servidor (`/api/cart*`) com cookie `cg_cart` e mescla no login

@@ -1,4 +1,4 @@
-import { localDataMode } from '../local/mode';
+import { browserDataMode } from '../local/mode';
 
 export type CepAddress = {
   cep: string;
@@ -20,7 +20,8 @@ type ViaCepResponse = {
 export async function findAddressByCep(value: string, signal?: AbortSignal): Promise<CepAddress> {
   const cep = value.replace(/\D/g, '');
   if (cep.length !== 8) throw new Error('Informe os 8 números do CEP.');
-  if (localDataMode) return { cep, address: '', neighborhood: '', city: '', state: '' };
+  // Demonstração só no navegador: sem consulta externa. Nos modos api e server o ViaCEP responde.
+  if (browserDataMode) return { cep, address: '', neighborhood: '', city: '', state: '' };
 
   const response = await fetch(`https://viacep.com.br/ws/${cep}/json/`, { signal });
   if (!response.ok) throw new Error('Não foi possível consultar o CEP.');

@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { localChanged, localKey, readLocal } from '../../services/local/storage';
-import { localDataMode } from '../../services/local/mode';
+import { localDataMode, serverDataMode } from '../../services/local/mode';
 import type { LocalData } from '../../services/local/types';
 import { LoadingOverlay } from '../ui/LoadingOverlay';
 
 export const brl = (amount: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(amount);
 export const localDate = (value: string) => new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
-export const inputStyle = 'w-full rounded-lg border border-gaucho-ink/20 bg-white px-3 py-2.5 text-gaucho-ink focus:border-gaucho-green focus:outline-none focus:ring-2 focus:ring-gaucho-green/30';
+export const inputStyle = 'min-h-11 min-w-0 w-full max-w-full rounded-lg border border-gaucho-ink/20 bg-white px-3 py-2.5 text-base text-gaucho-ink focus:border-gaucho-green focus:outline-none focus:ring-2 focus:ring-gaucho-green/30';
 export const primary = 'inline-flex items-center justify-center rounded-lg bg-gaucho-green px-4 py-2.5 text-sm font-bold text-white hover:bg-gaucho-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gaucho-green disabled:pointer-events-none disabled:opacity-45';
 export const secondary = 'inline-flex items-center justify-center rounded-lg border border-gaucho-ink/20 bg-white px-4 py-2.5 text-sm font-bold text-gaucho-ink hover:border-gaucho-green focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gaucho-green disabled:pointer-events-none disabled:opacity-45';
 
@@ -17,7 +17,15 @@ export function useLocalData() {
   const [error, setError] = useState('');
   useEffect(() => {
     if (!localDataMode) return;
-    const refresh = () => {
+    let latest = 0;
+    // Modo servidor: os dados vêm do banco por GET /api/painel/estado (só o que esta sessão pode ver).
+    const refresh = serverDataMode ? () => {
+      const call = ++latest;
+      fetch('/api/painel/estado', { credentials: 'same-origin', cache: 'no-store' })
+        .then(async response => { const payload = await response.json(); if (!response.ok) throw new Error(payload.message || 'Não foi possível carregar os dados.'); return payload as LocalData; })
+        .then(value => { if (call === latest) { setData(value); setError(''); } })
+        .catch((caught: Error) => { if (call === latest) setError(caught.message); });
+    } : () => {
       try { setData(readLocal()); setError(''); }
       catch (caught) { setError(caught instanceof Error ? caught.message : 'Dados locais indisponíveis.'); }
     };
@@ -68,11 +76,11 @@ export function Feedback({ error = '', message = '', busy = false }: { error?: s
 }
 
 export function Field({ label, className = '', ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
-  return <label className="grid gap-1.5 text-sm font-semibold">{label}<input {...props} className={`${inputStyle} ${className}`} /></label>;
+  return <label className="grid min-w-0 gap-1.5 text-sm font-semibold">{label}<input {...props} className={`${inputStyle} ${className}`} /></label>;
 }
 
 export function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="space-y-4 rounded-xl border border-gaucho-ink/10 bg-white p-5 sm:p-6">
+  return <section className="cg-panel min-w-0 space-y-4 rounded-xl border border-gaucho-ink/10 bg-white p-4 sm:p-6">
     <h2 className="font-display text-xl font-bold text-gaucho-ink">{title}</h2>{children}
   </section>;
 }

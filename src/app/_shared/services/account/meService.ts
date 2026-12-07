@@ -2,6 +2,10 @@ import { publicApiGet, publicApiPatch, publicApiPost } from '../public/apiClient
 import { toCheckoutLines, type CartItem } from '@/app/_shared/components/providers/CartProvider';
 import type { TicketHolder } from '@/app/_shared/services/store/types';
 
+// Cota do aluno numa turma (modo servidor): só aparece quando a equipe habilita os ingressos no painel do aluno.
+export type QuotaTicket = { id: string; kind: string; price: number; finance: string; status: string; statusLabel: string; holder?: string; qrcode?: string };
+export type QuotaView = { enrollmentId: string; turma: string; aluno: string; issued: boolean; evento: { nome?: string; local?: string; cidade?: string; data?: string };
+  commitment: number; delivered: number; paid: number; pending: number; remaining: number; balance: number; tickets: QuotaTicket[] };
 export type Profile = {
   userId: string; name: string; email: string; phone: string; cpf: string;
   birthDate: string; gender: string; cep: string; address: string; number: string;
@@ -44,6 +48,6 @@ export const meService = {
   retryPayment: (orderId: number, idempotencyKey = `retry-${orderId}-${Date.now()}`) => publicApiPost<{ success: true; data: CheckoutResult }>(`/api/payments/${orderId}/retry`, {}, { idempotencyKey }).then((response) => response.data),
   orders: () => publicApiGet<{ data: CustomerOrder[] }>('/api/me/orders'),
   order: (id: number) => publicApiGet<CustomerOrder>(`/api/me/orders/${id}`),
-  tickets: () => publicApiGet<{ data: Array<Record<string, unknown>> }>('/api/me/tickets'),
+  tickets: () => publicApiGet<{ data: Array<Record<string, unknown>>; quotas?: QuotaView[] }>('/api/me/tickets'),
   enrollments: () => publicApiGet<{ data: Array<Record<string, unknown>> }>('/api/me/enrollments')
 };

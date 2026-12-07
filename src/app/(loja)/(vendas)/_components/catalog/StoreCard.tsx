@@ -29,10 +29,10 @@ export function StoreCard({ item }: { item: StoreItem }) {
 
   return <article className="group flex flex-col overflow-hidden rounded-xl border border-gaucho-ink/10 bg-white shadow-sm">
     <div className="relative aspect-[16/9] overflow-hidden bg-gaucho-ink">
-      <Image src={item.image ?? '/assets/bg-hero.png'} alt="" fill sizes="(max-width:639px) 90vw, (max-width:1023px) 45vw, 384px" className={`object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105 ${saleState !== 'open' ? 'grayscale' : ''}`} />
+      <Image src={item.image ?? '/assets/bg-hero.png'} alt="" fill sizes="(max-width:719px) 100vw, (max-width:1023px) 45vw, 384px" className={`object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105 ${saleState !== 'open' ? 'grayscale' : ''}`} />
       <span className={`absolute left-3 top-3 rounded-md px-2.5 py-1 text-xs font-bold text-white ${course ? 'bg-gaucho-green' : 'bg-gaucho-ink'}`}>{item.badge}</span>
     </div>
-    <div className="flex flex-1 flex-col p-5">
+    <div className="flex flex-1 flex-col p-4 sm:p-5">
       <h3 className="font-display text-xl font-extrabold leading-tight">{item.title}</h3>
       {item.subtitle && <p className="mt-1 text-sm text-gaucho-ink/75">{item.subtitle}</p>}
       {(date || address) && <div className="mt-3 space-y-1.5 text-sm text-gaucho-ink/80">

@@ -43,7 +43,7 @@ export function InboxApp() {
   if (error) return <div className="mx-auto max-w-xl p-8"><Feedback error={error} /></div>;
   if (!data) return <p className="p-8">Carregando atendimento…</p>;
   if (!data.staff) return <AdminLogin onSignIn={() => undefined} />;
-  return <div className="cg-adm flex h-dvh overflow-hidden bg-[var(--adm-bg)] text-[var(--ink)]" data-theme={theme}>
+  return <div className="cg-adm cg-inbox flex h-dvh overflow-hidden bg-[var(--adm-bg)] text-[var(--ink)]" data-theme={theme}>
     {allowed ? data.inbox ? <Inbox data={data} theme={theme} onTheme={toggleTheme} /> : <p className="m-auto text-sm text-[var(--muted)]">Preparando as conversas…</p>
       : <div className="m-auto max-w-md p-6 text-center"><Feedback error="Seu perfil não tem acesso ao atendimento." /><Link href="/admin" className="mt-4 inline-block font-bold text-[var(--accent)]">Voltar ao painel</Link></div>}
   </div>;
@@ -57,7 +57,8 @@ function Inbox({ data, theme, onTheme }: { data: LocalData; theme: string; onThe
   const [channel, setChannel] = useState<InboxChannel | ''>('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string>('');
-  const [details, setDetails] = useState(true);
+  const [details, setDetails] = useState(false);
+  useEffect(() => setDetails(window.matchMedia('(min-width: 1280px)').matches), []);
   const contactOf = (conversation: InboxConversation) => inbox.contacts.find(item => item.id === conversation.contactId);
   const groups: Record<Tab, InboxConversation[]> = {
     fila: inbox.conversations.filter(item => item.status === 'FILA'),
@@ -74,17 +75,17 @@ function Inbox({ data, theme, onTheme }: { data: LocalData; theme: string; onThe
   const rail: Array<[View, IconDefinition, string, number]> = [['conversas', faComments, 'Conversas', groups.fila.length], ['contatos', faAddressBook, 'Contatos', 0], ['automaticas', faRobot, 'Mensagens automáticas', data.notices.filter(item => item.status === 'AGENDADA').length]];
 
   return <>
-    <nav aria-label="Atendimento" className="flex w-16 shrink-0 flex-col items-center gap-2 bg-gaucho-night py-4 text-white">
+    <nav aria-label="Atendimento" className="cg-inbox-nav flex w-16 shrink-0 flex-col items-center gap-2 bg-gaucho-night py-4 text-white">
       <Link href="/admin" title="Voltar ao painel" aria-label="Voltar ao painel" className="mb-3 flex size-10 items-center justify-center rounded-xl bg-white/10 hover:bg-white/20"><FontAwesomeIcon icon={faArrowLeft} /></Link>
-      {rail.map(([key, icon, label, badge]) => <button key={key} type="button" onClick={() => setView(key)} title={label} aria-label={label} aria-current={view === key ? 'page' : undefined} className={`relative flex size-11 items-center justify-center rounded-xl transition ${view === key ? 'bg-[image:var(--grad)] shadow-lg' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}><FontAwesomeIcon icon={icon} className="text-lg" />{badge > 0 && <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-gaucho-red px-1 text-center text-[10px] font-black leading-5">{badge}</span>}</button>)}
-      <div className="mt-auto grid gap-2">
+      {rail.map(([key, icon, label, badge]) => <button key={key} type="button" onClick={() => setView(key)} title={label} aria-label={label} aria-current={view === key ? 'page' : undefined} className={`relative flex size-11 items-center justify-center rounded-xl transition ${view === key ? 'bg-[image:var(--grad)] shadow-lg' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}><FontAwesomeIcon icon={icon} className="text-lg" /><span className="sr-only">{label}</span><span aria-hidden="true" className="cg-inbox-nav-label hidden">{key === 'automaticas' ? 'Avisos' : label}</span>{badge > 0 && <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-gaucho-red px-1 text-center text-[10px] font-black leading-5">{badge}</span>}</button>)}
+      <div className="cg-inbox-nav-account mt-auto grid gap-2">
         <button type="button" onClick={onTheme} title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'} aria-label="Trocar tema" className="flex size-10 items-center justify-center rounded-xl text-white/70 hover:bg-white/10"><FontAwesomeIcon icon={theme === 'dark' ? faSun : faMoon} /></button>
         <span title={me} className="flex size-10 items-center justify-center rounded-full bg-gaucho-gold font-display text-sm font-black text-gaucho-ink">{initials(me)}</span>
       </div>
     </nav>
 
     {view === 'contatos' ? <Contacts data={data} onOpen={open} /> : view === 'automaticas' ? <Automations data={data} /> : <>
-      <aside className={`${current ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-r border-[var(--line)] bg-[var(--surface)] md:w-[22rem]`}>
+      <aside className={`${current ? "hidden md:flex" : "flex"} cg-inbox-list min-h-0 min-w-0 w-full shrink flex-col border-r border-[var(--line)] bg-[var(--surface)] md:w-[22rem] md:shrink-0`}>
         <div className="border-b border-[var(--line)] p-4">
           <div className="flex items-center justify-between"><h1 className="font-display text-xl font-black">Atendimentos</h1><span className="flex items-center gap-1.5 text-xs font-bold text-gaucho-green"><i className="size-2 rounded-full bg-[#1fae55]" />Online</span></div>
           <div role="tablist" aria-label="Situação" className="mt-3 grid grid-cols-4 gap-1 rounded-xl bg-[var(--soft)] p-1">{tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`rounded-lg px-1 py-1.5 text-xs font-bold transition ${tab === key ? 'bg-[var(--surface)] text-[var(--ink)] shadow-[var(--shadow-sm)]' : 'text-[var(--muted)] hover:text-[var(--ink)]'}`}>{label}{key !== 'encerrados' && <span className={`ml-1 tabular-nums ${key === 'fila' && groups.fila.length ? 'text-gaucho-red' : ''}`}>{groups[key].length}</span>}</button>)}</div>
@@ -133,7 +134,7 @@ function Chat({ data, conversation, contact, details, onDetails, onBack }: { dat
   const closed = conversation.status === 'ENCERRADA';
   const send = async () => { const value = draft; if (!value.trim()) return; setDraft(''); const ok = await action.run(() => sendMessage(conversation.id, value, note).then(() => true)); if (!ok) setDraft(value); };
   let lastDay = '';
-  return <div className="flex min-w-0 flex-1">
+  return <div className="cg-inbox-chat flex min-h-0 min-w-0 flex-1">
     <section className="flex min-w-0 flex-1 flex-col bg-[var(--adm-bg)]">
       <header className="flex flex-wrap items-center gap-3 border-b border-[var(--line)] bg-[var(--surface)] px-4 py-3">
         <button type="button" onClick={onBack} aria-label="Voltar para a lista" className="flex size-9 items-center justify-center rounded-lg hover:bg-[var(--soft)] md:hidden"><FontAwesomeIcon icon={faArrowLeft} /></button>
@@ -175,6 +176,14 @@ function Chat({ data, conversation, contact, details, onDetails, onBack }: { dat
 
 function ContactPanel({ data, contact, current, onClose }: { data: LocalData; contact: InboxContact; current: string; onClose: () => void }) {
   const action = useLocalAction();
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const panel = dialog.current; if (!panel) return;
+    const wide = window.matchMedia('(min-width: 1280px)');
+    const sync = () => { panel.close(); if (wide.matches) panel.show(); else panel.showModal(); };
+    sync(); wide.addEventListener('change', sync);
+    return () => { wide.removeEventListener('change', sync); panel.close(); };
+  }, []);
   const [notes, setNotes] = useState(contact.notes);
   const [tag, setTag] = useState('');
   const enrollment = data.enrollments.find(item => (digits(contact.phone) && digits(item.participant.phone) === digits(contact.phone)) || (contact.email && item.participant.email === contact.email));
@@ -183,7 +192,7 @@ function ContactPanel({ data, contact, current, onClose }: { data: LocalData; co
   const orders = account ? data.orders.filter(order => order.accountId === account.id) : [];
   const history = data.inbox!.conversations.filter(item => item.contactId === contact.id).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
   const save = (patch: Partial<InboxContact>) => action.run(() => saveContact({ ...contact, ...patch }));
-  return <aside className="hidden w-80 shrink-0 flex-col overflow-y-auto border-l border-[var(--line)] bg-[var(--surface)] xl:flex">
+  return <dialog ref={dialog} aria-label={`Ficha de ${contact.name}`} onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) { const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose(); } }} className="cg-contact-panel w-80 shrink-0 flex-col overflow-y-auto border border-[var(--line)] bg-[var(--surface)] p-0 text-[var(--ink)] backdrop:bg-black/50 xl:flex">
     <div className="flex justify-end p-2"><button type="button" onClick={onClose} aria-label="Fechar ficha do contato" className="flex size-8 items-center justify-center rounded-lg hover:bg-[var(--soft)]"><FontAwesomeIcon icon={faXmark} /></button></div>
     <div className="px-5 pb-5 text-center"><span className="mx-auto flex size-20 items-center justify-center rounded-full bg-[image:var(--grad)] font-display text-2xl font-black text-white">{initials(contact.name)}</span><b className="mt-3 block font-display text-lg">{contact.name}</b><span className="text-xs text-[var(--muted)]">contato desde {new Date(contact.createdAt).toLocaleDateString('pt-BR')}</span></div>
     <dl className="grid gap-2 border-t border-[var(--line)] px-5 py-4 text-sm">
@@ -207,7 +216,7 @@ function ContactPanel({ data, contact, current, onClose }: { data: LocalData; co
     <section className="border-t border-[var(--line)] px-5 py-4"><h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Atendimentos ({history.length})</h3>
       <ul className="grid gap-1.5">{history.map(item => <li key={item.id} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs ${item.id === current ? 'bg-gaucho-green/10' : ''}`}><FontAwesomeIcon icon={channels[item.channel].icon} style={{ color: channels[item.channel].color }} /><span className="flex-1">{queueLabels[item.queue]}<span className="block text-[var(--muted)]">{localDate(item.startedAt)}</span></span><Chip>{item.status === 'ENCERRADA' ? 'Encerrado' : item.status === 'FILA' ? 'Fila' : 'Aberto'}</Chip></li>)}</ul>
     </section>
-  </aside>;
+  </dialog>;
 }
 
 function Info({ icon, label, value }: { icon: IconDefinition; label: string; value: string }) {

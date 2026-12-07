@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faInstagram, faYoutube } from '@fortawesome/free-brands-svg-icons';
-import { faArrowRight, faBagShopping, faGraduationCap, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faArrowRight, faBagShopping, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { INSTAGRAM_URL, YOUTUBE_URL } from '@/app/_shared/components/site/whatsapp';
 import styles from './SiteNavigation.module.css';
 
@@ -91,12 +91,7 @@ export function SiteNavigation() {
 
         <div className={styles.end}>
           <div className={styles.headerShortcuts}>
-            <Link href="/loja" className={styles.headerShortcut}>Loja</Link>
-            <Link href="/minha-conta" aria-label="Minha conta" className={styles.headerShortcut} data-primary>
-              <FontAwesomeIcon icon={faGraduationCap} aria-hidden="true" />
-              <span className={styles.shortStudentLabel}>Aluno</span>
-              <span className={styles.fullStudentLabel}>Minha conta</span>
-            </Link>
+            <Link href="/loja" className={styles.headerShortcut} data-primary><FontAwesomeIcon icon={faBagShopping} aria-hidden="true" />Loja</Link>
           </div>
           <div className={styles.headerSocials}><SocialLinks /></div>
         </div>
@@ -137,7 +132,6 @@ export function SiteNavigation() {
 
           <div className={styles.shortcuts}>
             <Link href="/loja" onClick={closeMenu}><FontAwesomeIcon icon={faBagShopping} aria-hidden="true" />Loja</Link>
-            <Link href="/minha-conta" onClick={closeMenu}><FontAwesomeIcon icon={faGraduationCap} aria-hidden="true" />Minha conta</Link>
           </div>
 
           <div className={styles.drawerFooter}>

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { enterDemo, returnPath } from '@/app/_shared/services/local/accounts';
-import { localDataMode } from '@/app/_shared/services/local/mode';
+import { browserDataMode, localDataMode, serverDataMode } from '@/app/_shared/services/local/mode';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faApple, faFacebookF, faGoogle, faMicrosoft, type IconDefinition } from '@fortawesome/free-brands-svg-icons';
 import { Header } from '@/app/_shared/components/layout/Header';
@@ -42,18 +42,18 @@ function LoginForm({ returnTo, onSwitch }: { returnTo: string; onSwitch: () => v
       {loading && <LoadingOverlay label="Entrando na sua conta…" detail="Estamos validando seus dados de acesso." />}
       <h2 className="font-display text-3xl font-black text-gaucho-ink">Entrar</h2>
       <p className="mt-1 text-sm text-gaucho-ink/60">Seu carrinho está salvo. Entre para continuar com segurança.</p>
-      {localDataMode ? <p className="my-4 rounded-lg bg-gaucho-green/10 p-3 text-sm text-gaucho-green">Demonstração local. Use dados fictícios.</p> : <SocialLogin returnTo={returnTo} label="Entrar" onError={setError} />}
+      {serverDataMode ? <div className="my-4" /> : localDataMode ? <p className="my-4 rounded-lg bg-gaucho-green/10 p-3 text-sm text-gaucho-green">Demonstração local. Use dados fictícios.</p> : <SocialLogin returnTo={returnTo} label="Entrar" onError={setError} />}
       <label className={labelClass}>{localDataMode ? 'Usuário, e-mail ou CPF' : 'E-mail'}<input required type={localDataMode ? 'text' : 'email'} autoComplete="username" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} /></label>
       <label className={`${labelClass} mt-3`}>Senha<input required type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} /></label>
       <ErrorBox text={error} />
       <Submit loading={loading} label="Entrar" busy="Entrando…" />
       {localDataMode && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm font-bold text-gaucho-green">
-        <button type="button" disabled={loading} className="underline underline-offset-4" onClick={async () => {
+        {serverDataMode ? <span /> : <button type="button" disabled={loading} className="underline underline-offset-4" onClick={async () => {
           setLoading(true); setError('');
           try { await enterDemo(); await refresh(); router.replace(returnTo); }
           catch (caught) { setError(message(caught, 'Não foi possível abrir a demonstração.')); }
           finally { setLoading(false); }
-        }}>Usar conta de demonstração</button>
+        }}>Usar conta de demonstração</button>}
         <Link href={{ pathname: '/recuperar-senha', query: { returnTo } }}>Recuperar senha</Link>
       </div>}
       <MobileSwitch text="Ainda não possui conta?" label="Criar conta" onClick={onSwitch} />
@@ -69,9 +69,10 @@ function RegisterForm({ returnTo, onSwitch }: { returnTo: string; onSwitch: () =
   const set = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
   useEffect(() => {
     const cep = onlyDigits(form.cep);
-    if (localDataMode || cep.length !== 8) { setCepStatus({ loading: false, message: '', error: false }); return; }
+    if (browserDataMode || cep.length !== 8) { setCepStatus({ loading: false, message: '', error: false }); return; }
     const controller = new AbortController();
-    const timer = setTimeout(() => { setCepStatus({ loading: true, message: 'Verificando CEP…', error: false }); findAddressByCep(cep, controller.signal).then(() => setCepStatus({ loading: false, message: 'CEP encontrado.', error: false })).catch((caught) => { if (caught instanceof DOMException && caught.name === 'AbortError') return; setCepStatus({ loading: false, message: message(caught, 'Não foi possível verificar o CEP.'), error: true }); }); }, 350);
+    // CEP encontrado preenche o que estiver vazio; só "CEP não encontrado" impede o cadastro (ViaCEP fora do ar, não).
+    const timer = setTimeout(() => { setCepStatus({ loading: true, message: 'Buscando endereço…', error: false }); findAddressByCep(cep, controller.signal).then((found) => { setCepStatus({ loading: false, message: 'CEP encontrado: confira o endereço.', error: false }); setForm((current) => onlyDigits(current.cep) !== cep ? current : { ...current, address: current.address || found.address, neighborhood: current.neighborhood || found.neighborhood, city: current.city || found.city, state: current.state || found.state }); }).catch((caught) => { if (caught instanceof DOMException && caught.name === 'AbortError') return; setCepStatus({ loading: false, message: message(caught, 'Não foi possível verificar o CEP.'), error: caught instanceof Error && caught.message === 'CEP não encontrado.' }); }); }, 350);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [form.cep]);
   const submit = async (event: React.FormEvent) => {

@@ -1,107 +1,231 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faAward, faChair, faCheck, faGift, faPlus, faReceipt, faTicket, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
+import { commitmentOf, isCurrent } from '@/app/_shared/services/local/adminPeople';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
 import { settleOrder } from '@/app/_shared/services/local/commerce';
+import { addExtraTickets, decideBenefit, issueGroupQuotas } from '@/app/_shared/services/local/course';
 import { orderLabel } from '@/app/_shared/services/local/transport';
-import { requestExpiry, settleQuotaManually, updateQuotaRequest } from '@/app/_shared/services/local/workflow';
-import type { LocalData, LocalOrder, QuotaRequest } from '@/app/_shared/services/local/types';
+import { currentAcceptance, requestExpiry, settleQuotaManually, updateQuotaRequest } from '@/app/_shared/services/local/workflow';
+import { staffPaymentLabels, type Benefit, type Enrollment, type Group, type LocalData, type LocalOrder, type OrderStatus, type QuotaRequest, type StaffPayment } from '@/app/_shared/services/local/types';
+import { AdminDialog } from './AdminDialog';
+import { card, chip, docHref, Empty, firstName, orderCode, plain, PrintLink, Search, SendButtons, small, Stat, tones } from './CourseKit';
+import { paymentLabel } from './StudentsPanel';
+import { TicketDealPanel } from './TicketDealPanel';
+import { financeSegments, itemSegment, type FinanceFilter } from '@/app/_shared/services/local/financeReporting';
 
+const statusTone: Record<OrderStatus, keyof typeof tones> = { PAGO: 'ok', PENDENTE: 'warn', EXPIRADO: 'off', FALHOU: 'bad', CANCELADO: 'off', ESTORNADO: 'bad' };
+const buyerOf = (data: LocalData, order: LocalOrder) => { const account = data.accounts.find(item => item.id === order.accountId); const person = order.participants?.[0]; return { name: account?.profile.name ?? person?.name ?? 'Cliente', phone: account?.profile.phone || person?.phone || '', email: account?.profile.email || person?.email || '' }; };
+
+export function receiptMessage(data: LocalData, order: LocalOrder) {
+  const buyer = buyerOf(data, order);
+  return `Olá, ${firstName(buyer.name)}! Confirmamos o pagamento do pedido ${orderCode(order.id)}.\n\n${order.items.map(item => `${item.quantity} × ${item.name} · ${brl(item.total)}`).join('\n')}\nTotal: ${brl(order.total)} · ${paymentLabel(order)}\nPago em ${order.paidAt ? localDate(order.paidAt) : '—'}\n\nObrigado! Equipe Coração Gaúcho.`;
+}
+
+// Pedidos e pagamentos: a baixa de inscrições com link, pedidos do site e o recibo do que já foi pago.
 export function FinancePanel({ data }: { data: LocalData }) {
+  const [query, setQuery] = useState('');
+  const [segment, setSegment] = useState<FinanceFilter['segment']>('');
+  const [filter, setFilter] = useState<'PENDENTE' | 'PAGO' | 'todos'>('PENDENTE');
+  const [settling, setSettling] = useState<number | null>(null);
+  useEffect(() => { const id = Number(new URLSearchParams(window.location.search).get('pedido')); if (id) { setSettling(id); setFilter('todos'); } }, []);
+  const [notice, setNotice] = useState('');
+  const term = plain(query);
+  const matching = data.orders.filter(order => (!segment || order.items.some(item => itemSegment(item) === segment)) && (!term || plain(`${orderCode(order.id)} ${buyerOf(data, order).name} ${order.participants?.map(item => item.name).join(' ') ?? ''} ${order.items.map(item => item.name).join(' ')}`).includes(term)));
+  const counts = { PENDENTE: matching.filter(item => orderStatus(item) === 'PENDENTE').length, PAGO: matching.filter(item => orderStatus(item) === 'PAGO').length, todos: matching.length };
+  const orders = matching.filter(order => filter === 'todos' || orderStatus(order) === filter)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const target = data.orders.find(item => item.id === settling);
   return <div className="grid gap-4">
-    {!data.orders.length && <Panel title="Nenhum pedido recebido"><p>Pedidos de eventos, loja e turmas aparecem aqui após a reserva.</p></Panel>}
-    {data.orders.slice().reverse().map(order => <OrderLine key={order.id} order={order} data={data} />)}
+    <section className={`${card} flex flex-wrap items-center gap-3 p-3 sm:p-4`}>
+      <div role="tablist" aria-label="Situação" className="grid grid-cols-3 rounded-lg bg-[var(--soft)] p-1 text-sm font-bold max-sm:w-full">
+        {([['PENDENTE', 'A receber'], ['PAGO', 'Pagos'], ['todos', 'Todos']] as const).map(([key, label]) => <button key={key} role="tab" aria-selected={filter === key} onClick={() => setFilter(key)} className={`rounded-md px-3 py-2 ${filter === key ? 'bg-[var(--surface)] shadow-sm' : 'text-[var(--muted)]'}`}>{label} <span className="tabular-nums opacity-60">{counts[key]}</span></button>)}
+      </div>
+      <Search value={query} onChange={setQuery} label="Buscar pedido" placeholder="Código, nome ou item" />
+      <label className="grid min-w-0 gap-1 text-xs font-semibold">Atividade do pedido<select className={inputStyle} value={segment} onChange={event => setSegment(event.target.value as FinanceFilter['segment'])}><option value="">Todas as atividades</option>{Object.entries(financeSegments).filter(([key]) => key !== 'GERAL').map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+    </section>
+    {notice && <Feedback message={notice} />}
+    {orders.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Pedidos" className="cg-mobile-table w-full min-w-[60rem] text-sm">
+      <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Pedido</th><th className="px-3">Cliente</th><th className="px-3">Itens</th><th className="px-3">Pagamento</th><th className="px-3">Situação</th><th className="px-3 text-right">Total</th><th className="pr-5 text-right">Ações</th></tr></thead>
+      <tbody className="divide-y divide-[var(--line)]">{orders.map(order => { const status = orderStatus(order); const buyer = buyerOf(data, order); return <tr key={order.id} className="align-middle">
+        <td data-label="Pedido" className="py-3 pl-5"><b className="font-mono">{orderCode(order.id)}</b><span className="block text-xs text-[var(--muted)]">{localDate(order.createdAt)}</span></td>
+        <td data-label="Cliente" className="px-3">{buyer.name}{order.participants && order.participants.length > 1 && <span className="block text-xs text-[var(--muted)]">+{order.participants.length - 1} participante(s)</span>}</td>
+        <td data-label="Itens" className="px-3 text-xs">{order.items.map(item => <span key={item.key ?? item.name} className="block">{item.quantity} × {item.name}</span>)}</td>
+        <td data-label="Pagamento" className="px-3 text-xs font-semibold">{status === 'PENDENTE' ? (order.method ? `${order.method === 'PIX' ? 'Pix' : 'Cartão'} escolhido no site` : 'A definir') : paymentLabel(order)}</td>
+        <td data-label="Situação" className="px-3"><span className={`${chip} ${tones[statusTone[status]]}`}>{orderLabel(order)}</span></td>
+        <td data-label="Total" className="px-3 text-right font-bold tabular-nums">{brl(order.total)}</td>
+        <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2">
+          {(status === 'PENDENTE' || status === 'PAGO') && <button type="button" className={status === 'PENDENTE' ? `${small} border-gaucho-green text-gaucho-green` : small} onClick={() => { setNotice(''); setSettling(order.id); }}><FontAwesomeIcon icon={status === 'PENDENTE' ? faCheck : faReceipt} aria-hidden="true" /><span className="max-sm:sr-only">{status === 'PENDENTE' ? 'Dar baixa' : 'Estorno'}</span></button>}
+          {status === 'PAGO' && <><PrintLink compact href={docHref('recibo', { id: order.id })} label="Recibo" /><SendButtons compact phone={buyer.phone} email={buyer.email} title={`Recibo ${orderCode(order.id)} · Coração Gaúcho`} text={receiptMessage(data, order)} target={{ orderId: order.id }} /></>}
+        </div></td>
+      </tr>; })}</tbody>
+    </table></section> : <Empty>{term ? 'Nenhum pedido nessa busca.' : filter === 'PENDENTE' ? 'Nenhum pagamento aguardando baixa.' : 'Nenhum pedido ainda.'}</Empty>}
+    {target && <SettleDialog data={data} order={target} onClose={() => setSettling(null)} onDone={message => { setSettling(null); setNotice(message); }} />}
   </div>;
 }
 
-function OrderLine({ order, data }: { order: LocalOrder; data: LocalData }) {
+function SettleDialog({ data, order, onClose, onDone }: { data: LocalData; order: LocalOrder; onClose: () => void; onDone: (message: string) => void }) {
   const action = useLocalAction();
   const status = orderStatus(order);
-  const buyer = data.accounts.find(account => account.id === order.accountId);
-  return <Panel title={`Pedido CG-${String(order.id).padStart(4, '0')} · ${orderLabel(order)}`}>
-    <p className="text-sm">{buyer?.profile.name} · {brl(order.total)} · {order.method ?? 'Forma de pagamento a definir'} · {localDate(order.createdAt)}</p>
-    <ul className="list-inside list-disc text-sm">{order.items.map(item => <li key={item.key ?? item.name}>{item.quantity} × {item.name}</li>)}</ul>
-    {order.participants?.length ? <p className="text-sm">Participantes: {order.participants.map(p => p.name).join(', ')}</p> : null}
-    {(status === 'PENDENTE' || status === 'PAGO') && <form key={status} className="grid gap-3 sm:grid-cols-[1fr_auto]" onSubmit={event => {
-      event.preventDefault();
-      const values = new FormData(event.currentTarget);
-      const target = values.get('target') as 'PAGO' | 'FALHOU' | 'CANCELADO' | 'ESTORNADO';
-      void action.run(() => settleOrder(order.id, target, String(values.get('reason'))), 'Situação do pedido atualizada.');
-    }}>
-      <Field label={`Referência ou motivo do pedido ${order.id}`} name="reason" placeholder="Ex.: comprovante de teste 01" required />
-      <label className="grid gap-1.5 text-sm font-semibold">Operação
-        <select name="target" className={inputStyle} defaultValue={status === 'PAGO' ? 'ESTORNADO' : 'PAGO'}>
-          {status === 'PENDENTE' ? <><option value="PAGO">Confirmar pagamento simulado</option><option value="FALHOU">Registrar falha</option><option value="CANCELADO">Cancelar reserva</option></>
-            : <option value="ESTORNADO">Simular estorno</option>}
-        </select>
-      </label>
-      <button className={`${primary} w-fit`} disabled={action.busy}>Registrar operação</button>
-    </form>}
-    <Feedback {...action} />
-  </Panel>;
+  const [operation, setOperation] = useState<'PAGO' | 'CANCELADO' | 'FALHOU' | 'ESTORNADO'>(status === 'PAGO' ? 'ESTORNADO' : 'PAGO');
+  const [payment, setPayment] = useState<StaffPayment | ''>(order.method === 'PIX' ? 'PIX' : order.method === 'CARTAO' ? 'CREDITO' : '');
+  const [reason, setReason] = useState('');
+  const formId = 'baixa-pedido';
+  const labels = { PAGO: 'Confirmar pagamento (baixa)', CANCELADO: 'Cancelar a reserva', FALHOU: 'Registrar falha no pagamento', ESTORNADO: 'Estornar pagamento' };
+  return <AdminDialog title={`Pedido ${orderCode(order.id)}`} subtitle={`${buyerOf(data, order).name} · ${brl(order.total)}`} busy={action.busy} onClose={onClose}
+    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Voltar</button><button form={formId} className={operation === 'PAGO' ? primary : `${primary} !bg-gaucho-red`} disabled={action.busy || !reason.trim() || (operation === 'PAGO' && order.total > 0 && !payment)}>{labels[operation]}</button></>}>
+    <form id={formId} className="grid gap-4" onSubmit={event => { event.preventDefault(); void action.run(async () => { await settleOrder(order.id, operation, reason, operation === 'PAGO' && payment ? payment : undefined); return true; }).then(ok => { if (ok) onDone(operation === 'PAGO' ? `Pagamento do pedido ${orderCode(order.id)} confirmado.${order.participants ? ' A inscrição está confirmada e a ficha já pode ser enviada.' : ''}` : `Pedido ${orderCode(order.id)} atualizado.`); }); }}>
+      <ul className="rounded-xl bg-[var(--soft)] px-4 py-3 text-sm">{order.items.map(item => <li key={item.key ?? item.name} className="flex justify-between gap-3"><span>{item.quantity} × {item.name}</span><b className="tabular-nums">{brl(item.total)}</b></li>)}{order.participants && <li className="mt-1 text-xs text-[var(--muted)]">Participantes: {order.participants.map(item => item.name).join(', ')}</li>}</ul>
+      <label className="grid gap-1.5 text-sm font-semibold">Operação<select className={inputStyle} value={operation} onChange={event => setOperation(event.target.value as typeof operation)}>
+        {status === 'PENDENTE' ? (['PAGO', 'CANCELADO', 'FALHOU'] as const).map(key => <option key={key} value={key}>{labels[key]}</option>) : <option value="ESTORNADO">{labels.ESTORNADO}</option>}
+      </select></label>
+      {operation === 'PAGO' && order.total > 0 && <label className="grid gap-1.5 text-sm font-semibold">Como foi pago<select className={inputStyle} value={payment} required onChange={event => setPayment(event.target.value as StaffPayment)}><option value="" disabled>Selecione</option>{(Object.keys(staffPaymentLabels) as StaffPayment[]).filter(key => key !== 'CORTESIA').map(key => <option key={key} value={key}>{staffPaymentLabels[key]}</option>)}</select></label>}
+      <Field label={operation === 'PAGO' ? 'Referência do comprovante' : 'Motivo'} required value={reason} onChange={event => setReason(event.target.value)} placeholder={operation === 'PAGO' ? 'Ex.: Pix 06/12 · final 4821' : 'Descreva o motivo'} />
+      {operation === 'ESTORNADO' && <p className="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-900">O estorno cancela a inscrição e invalida os ingressos que ainda não foram pagos.</p>}
+      <Feedback error={action.error} />
+    </form>
+  </AdminDialog>;
 }
 
+// Ingressos e cotas: combinado da turma, cotas por aluno (cada pessoa do par conta separado), baixas e benefícios.
 export function QuotaPanel({ data }: { data: LocalData }) {
-  const open = data.enrollments.filter(item => item.quotaIssued);
+  const groups = data.groups.filter(isCurrent).sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+  const [picked, setPicked] = useState(0);
+  const group = groups.find(item => item.id === picked) ?? groups.find(item => data.enrollments.some(entry => entry.groupId === item.id && entry.status === 'ATIVA')) ?? groups[0];
+  const pendingBenefits = (data.benefits ?? []).filter(item => item.status === 'PENDENTE');
+  const requests = data.quotaRequests.filter(item => !['PAGA', 'REJEITADA', 'EXPIRADA'].includes(item.status) && !requestExpiry(item));
+  const [benefitOpen, setBenefitOpen] = useState(true);
   return <div className="grid gap-4">
-    {data.quotaRequests.length ? data.quotaRequests.slice().reverse().map(item => <RequestLine key={item.id} request={item} data={data} />)
-      : <Panel title="Fila de solicitações"><p>Quando o aluno solicitar baixa de ingressos, a solicitação aparece aqui.</p></Panel>}
-    {open.length > 0 && <ManualQuota data={data} />}
+    {pendingBenefits.length > 0 && <section role="alert" className={`${card} flex flex-wrap items-center justify-between gap-3 border-gaucho-gold bg-gaucho-gold/15 p-4`}><p className="flex items-start gap-2 text-sm font-bold"><FontAwesomeIcon icon={faAward} className="mt-0.5 text-gaucho-ink" aria-hidden="true" />{pendingBenefits.length === 1 ? '1 aluno bateu a meta de vendas e tem benefício para liberar.' : `${pendingBenefits.length} alunos bateram a meta de vendas e têm benefício para liberar.`}</p><button type="button" className={primary} onClick={() => setBenefitOpen(true)}>Ver benefícios</button></section>}
+    {group ? <QuotaGroup key={group.id} data={data} group={group} groups={groups} onPick={setPicked} /> : <Empty>Nenhuma turma em andamento.</Empty>}
+    {requests.length > 0 && <Panel title="Pedidos de baixa feitos pelos alunos">{requests.map(item => <RequestLine key={item.id} request={item} data={data} />)}</Panel>}
+    <TicketDealPanel data={data} />
+    {benefitOpen && pendingBenefits.length > 0 && <BenefitDialog data={data} benefits={pendingBenefits} onClose={() => setBenefitOpen(false)} />}
   </div>;
+}
+
+function quotaOf(data: LocalData, group: Group, enrollment: Enrollment) {
+  const tickets = data.tickets.filter(item => item.enrollmentId === enrollment.id && item.kind !== 'CORTESIA');
+  const paid = tickets.filter(item => item.finance === 'PAGO').length;
+  return { tickets, delivered: tickets.length, paid, open: tickets.filter(item => item.finance === 'ABERTO').length, reserved: tickets.filter(item => item.finance === 'RESERVADO').length, commitment: commitmentOf(group, enrollment), courtesies: data.tickets.filter(item => item.enrollmentId === enrollment.id && item.kind === 'CORTESIA').length };
+}
+
+function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: Group; groups: Group[]; onPick: (id: number) => void }) {
+  const action = useLocalAction();
+  const [settling, setSettling] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
+  const students = data.enrollments.filter(item => item.groupId === group.id && item.status === 'ATIVA').sort((a, b) => a.participant.name.localeCompare(b.participant.name, 'pt-BR'));
+  const rows = students.map(enrollment => ({ enrollment, ...quotaOf(data, group, enrollment) }));
+  const event = data.events.find(item => item.id === group.rules.eventId);
+  const waiting = students.filter(item => !item.quotaIssued);
+  const missing = waiting.filter(item => !group.rules.requireTerm || currentAcceptance(data, item)).length;
+  const withoutTerm = waiting.length - missing;
+  const totals = rows.reduce((sum, row) => ({ delivered: sum.delivered + row.delivered, paid: sum.paid + row.paid, open: sum.open + row.open }), { delivered: 0, paid: 0, open: 0 });
+  const initial = group.details?.initialTickets ?? 10;
+  const [summary, setSummary] = useState('');
+  const run = () => { setSummary(''); void action.run(() => issueGroupQuotas(group.id)).then(result => { if (result) setSummary(`${result.issued} cota(s) entregue(s) com ${initial} ingressos cada.${result.skipped.length ? ` Sem termo assinado, ficaram de fora: ${result.skipped.join(', ')}.` : ''}`); }); };
+  return <section className={`${card} grid gap-4 p-4 sm:p-6`}>
+    <div className="flex flex-wrap items-end gap-3">
+      <label className="grid min-w-0 flex-1 basis-64 gap-1.5 text-sm font-semibold">Turma<select className={inputStyle} value={group.id} onChange={event => onPick(Number(event.target.value))}>{groups.map(item => <option key={item.id} value={item.id}>{item.title} · {item.city}</option>)}</select></label>
+      <button type="button" className={primary} disabled={action.busy || !missing || !event} onClick={run}><FontAwesomeIcon icon={faTicket} className="mr-2" aria-hidden="true" />{missing ? `Gerar cotas (${missing} aluno${missing > 1 ? 's' : ''})` : withoutTerm ? 'Aguardando termos' : students.length ? 'Cotas geradas' : 'Gerar cotas'}</button>
+    </div>
+    <p className="text-sm text-[var(--muted)]">{event ? <>Baile das cotas: <b className="text-[var(--ink)]">{event.title}</b> · cada aluno recebe <b className="text-[var(--ink)]">{initial} ingressos</b> para o compromisso de <b className="text-[var(--ink)]">{group.rules.quotaSize}</b>. Cada pessoa do par tem a própria cota. A cada {group.details?.courtesyEvery ?? 10} pagos, a equipe libera um benefício.</> : 'Escolha o baile das cotas no combinado da turma, abaixo.'}</p>
+    {withoutTerm > 0 && <p role="status" className="text-xs font-bold text-amber-900">{withoutTerm} aluno{withoutTerm > 1 ? 's' : ''} sem termo assinado: a cota sai depois que o termo for registrado em Termos.</p>}
+    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4"><Stat label="Alunos" value={students.length} /><Stat label="Entregues" value={totals.delivered} /><Stat label="Pagos" value={totals.paid} tone="ok" /><Stat label="Sem baixa" value={totals.open} tone={totals.open ? 'warn' : undefined} /></dl>
+    <Feedback error={action.error} message={summary} />
+    {rows.length ? <div className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-0"><table aria-label="Cotas por aluno" className="cg-mobile-table w-full min-w-[52rem] text-sm">
+      <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Aluno</th><th className="px-3">Termo</th><th className="px-3 text-center">Entregues</th><th className="px-3 text-center">Pagos / compromisso</th><th className="px-3 text-center">Sem baixa</th><th className="pr-5 text-right">Ações</th></tr></thead>
+      <tbody className="divide-y divide-[var(--line)]">{rows.map(row => { const signed = Boolean(currentAcceptance(data, row.enrollment)); const met = row.paid >= row.commitment; return <tr key={row.enrollment.id} className="align-middle">
+        <td data-label="Aluno" className="py-3 pl-5"><b>{row.enrollment.participant.name}</b>{row.courtesies > 0 && <span className={`${chip} ${tones.ok} ml-2`}><FontAwesomeIcon icon={faGift} aria-hidden="true" />{row.courtesies} cortesia(s)</span>}</td>
+        <td data-label="Termo" className="px-3">{signed ? <span className={`${chip} ${tones.ok}`}>Assinado</span> : <span className={`${chip} ${tones.warn}`}>Pendente</span>}</td>
+        <td data-label="Entregues" className="px-3 text-center tabular-nums">{row.enrollment.quotaIssued ? row.delivered : '—'}</td>
+        <td data-label="Pagos / compromisso" className="px-3 text-center tabular-nums"><b className={met ? 'text-gaucho-green' : ''}>{row.paid}</b> / {row.commitment}</td>
+        <td data-label="Sem baixa" className="px-3 text-center tabular-nums">{row.open + row.reserved}</td>
+        <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className={small} disabled={!row.open} onClick={() => setSettling(row.enrollment.id)}><FontAwesomeIcon icon={faCheck} aria-hidden="true" /><span className="max-sm:sr-only">Dar baixa</span></button>
+          <button type="button" className={small} disabled={!row.enrollment.quotaIssued || !event} onClick={() => setAdding(row.enrollment.id)}><FontAwesomeIcon icon={faPlus} aria-hidden="true" /><span className="max-sm:sr-only">Mais ingressos</span></button>
+          <SendButtons compact phone={row.enrollment.participant.phone} email={row.enrollment.participant.email} title="Seus ingressos da cota · Coração Gaúcho" text={`Olá, ${firstName(row.enrollment.participant.name)}! Dos seus ${row.delivered} ingressos da cota, ${row.paid} já têm baixa e ${row.open + row.reserved} ainda estão em aberto (compromisso: ${row.commitment}). Quando vender, envie o comprovante por aqui para darmos baixa.`} target={{ enrollmentId: row.enrollment.id }} />
+        </div></td>
+      </tr>; })}</tbody>
+    </table></div> : <Empty>Nenhum aluno inscrito nesta turma.</Empty>}
+    {settling && <QuotaSettleDialog data={data} enrollment={data.enrollments.find(item => item.id === settling)!} onClose={() => setSettling(null)} />}
+    {adding && <ExtraDialog enrollment={data.enrollments.find(item => item.id === adding)!} onClose={() => setAdding(null)} />}
+  </section>;
+}
+
+function QuotaSettleDialog({ data, enrollment, onClose }: { data: LocalData; enrollment: Enrollment; onClose: () => void }) {
+  const action = useLocalAction();
+  const open = data.tickets.filter(item => item.enrollmentId === enrollment.id && item.finance === 'ABERTO');
+  const [codes, setCodes] = useState<string[]>([]);
+  const [evidence, setEvidence] = useState('');
+  const formId = 'baixa-cota';
+  const toggle = (code: string) => setCodes(current => current.includes(code) ? current.filter(item => item !== code) : [...current, code]);
+  return <AdminDialog title="Baixa de ingressos da cota" subtitle={enrollment.participant.name} busy={action.busy} onClose={onClose}
+    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button form={formId} className={primary} disabled={action.busy || !codes.length || !evidence.trim()}>Dar baixa em {codes.length} ingresso(s) · {brl(open.filter(item => codes.includes(item.code)).reduce((sum, item) => sum + item.price, 0))}</button></>}>
+    <form id={formId} className="grid gap-4" onSubmit={event => { event.preventDefault(); void action.run(() => settleQuotaManually(enrollment.id, codes, evidence)).then(count => { if (count) onClose(); }); }}>
+      <div className="flex items-center justify-between gap-3"><b className="text-sm">{open.length} ingresso(s) em aberto</b><button type="button" className={small} onClick={() => setCodes(codes.length === open.length ? [] : open.map(item => item.code))}>{codes.length === open.length ? 'Limpar' : 'Marcar todos'}</button></div>
+      <ul className="grid max-h-64 gap-1.5 overflow-y-auto sm:grid-cols-2">{open.map(item => <li key={item.code}><label className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--line)] px-3 text-sm has-[:checked]:border-gaucho-green has-[:checked]:bg-green-50"><input type="checkbox" className="size-4 accent-[#005b25]" checked={codes.includes(item.code)} onChange={() => toggle(item.code)} /><span className="font-mono text-xs">{item.code}</span><span className="ml-auto tabular-nums">{brl(item.price)}</span></label></li>)}</ul>
+      <Field label="Forma de pagamento e referência do comprovante" required value={evidence} onChange={event => setEvidence(event.target.value)} placeholder="Ex.: Pix · comprovante de 06/12" />
+      <Feedback error={action.error} />
+    </form>
+  </AdminDialog>;
+}
+
+function ExtraDialog({ enrollment, onClose }: { enrollment: Enrollment; onClose: () => void }) {
+  const action = useLocalAction();
+  const [quantity, setQuantity] = useState(5);
+  const [reason, setReason] = useState('');
+  const formId = 'ingressos-extras';
+  return <AdminDialog title="Entregar mais ingressos" subtitle={enrollment.participant.name} busy={action.busy} onClose={onClose}
+    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button form={formId} className={primary} disabled={action.busy || quantity < 1}>Entregar {quantity} ingresso(s)</button></>}>
+    <form id={formId} className="grid gap-4" onSubmit={event => { event.preventDefault(); void action.run(() => addExtraTickets(enrollment.id, quantity, reason)).then(count => { if (count) onClose(); }); }}>
+      <p className="text-sm text-[var(--muted)]">Para quando o aluno pede mais ingressos na aula ou pelo WhatsApp. Eles entram em aberto, para baixa.</p>
+      <Field label="Quantidade" type="number" min={1} max={30} required value={quantity} onChange={event => setQuantity(Number(event.target.value))} />
+      <Field label="Como foi pedido (opcional)" value={reason} onChange={event => setReason(event.target.value)} placeholder="Ex.: pediu na aula de 06/12" />
+      <Feedback error={action.error} />
+    </form>
+  </AdminDialog>;
+}
+
+// Pop-up do benefício: o aluno vendeu 10 ingressos (ou o múltiplo configurado) e a equipe decide cortesia, mesa ou recusa.
+function BenefitDialog({ data, benefits, onClose }: { data: LocalData; benefits: Benefit[]; onClose: () => void }) {
+  const action = useLocalAction();
+  const [note, setNote] = useState('');
+  const benefit = benefits[0];
+  const enrollment = data.enrollments.find(item => item.id === benefit.enrollmentId);
+  const group = data.groups.find(item => item.id === benefit.groupId);
+  const decide = (decision: 'CORTESIA' | 'MESA' | 'RECUSADO') => void action.run(() => decideBenefit(benefit.id, decision, note), decision === 'CORTESIA' ? 'Cortesia liberada.' : decision === 'MESA' ? 'Mesa liberada.' : 'Benefício recusado.').then(() => setNote(''));
+  return <AdminDialog title="Benefício por vendas" subtitle={benefits.length > 1 ? `1 de ${benefits.length} pendentes` : 'Meta de vendas atingida'} busy={action.busy} onClose={onClose}
+    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={() => decide('RECUSADO')}><FontAwesomeIcon icon={faXmark} className="mr-2" aria-hidden="true" />Recusar</button><button type="button" className={secondary} disabled={action.busy} onClick={() => decide('MESA')}><FontAwesomeIcon icon={faChair} className="mr-2" aria-hidden="true" />Liberar mesa</button><button type="button" className={primary} disabled={action.busy} onClick={() => decide('CORTESIA')}><FontAwesomeIcon icon={faGift} className="mr-2" aria-hidden="true" />Liberar cortesia</button></>}>
+    <div className="grid gap-4">
+      <div className="flex items-center gap-4 rounded-2xl bg-gaucho-gold/20 p-4"><span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-gaucho-gold text-2xl text-gaucho-ink"><FontAwesomeIcon icon={faAward} aria-hidden="true" /></span><p><b className="block font-display text-xl">{enrollment?.participant.name}</b><span className="text-sm">vendeu <b>{benefit.milestone} ingressos</b> com baixa em {group?.title}. Libere o benefício combinado.</span></p></div>
+      <Field label="Observação (obrigatória para recusar)" value={note} onChange={event => setNote(event.target.value)} />
+      <Feedback error={action.error} message={action.message} />
+    </div>
+  </AdminDialog>;
 }
 
 function RequestLine({ request, data }: { request: QuotaRequest; data: LocalData }) {
   const action = useLocalAction();
-  const terminal = requestExpiry(request) || ['PAGA', 'REJEITADA', 'EXPIRADA'].includes(request.status);
   const owner = data.enrollments.find(item => item.id === request.enrollmentId);
-  return <Panel title={`Baixa de cota · ${owner?.participant.name ?? 'Matrícula'}`}>
-    <p className="text-sm">{request.codes.length} ingresso(s) · {brl(request.total)} · {requestExpiry(request) ? 'EXPIRADA' : request.status}</p>
-    {request.evidence && <p className="text-sm">Referência: {request.evidence}</p>}
-    <details><summary className="cursor-pointer text-sm font-bold">Códigos da cobrança</summary><ul className="break-all pt-2 text-xs">{request.codes.map(code => <li key={code}>{code}</li>)}</ul></details>
-    {!terminal && <form className="grid gap-3 sm:grid-cols-[1fr_auto]" onSubmit={event => {
+  return <div className="grid gap-3 rounded-xl border border-[var(--line)] p-4">
+    <p className="text-sm"><b>{owner?.participant.name ?? 'Matrícula'}</b> · {request.codes.length} ingresso(s) · {brl(request.total)} · {request.status.replace('_', ' ').toLowerCase()} · {localDate(request.createdAt)}</p>
+    <form className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end" onSubmit={event => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       void action.run(() => updateQuotaRequest(request.id, fields.get('status') as 'EM_ANALISE' | 'LINK_ENVIADO' | 'PAGA' | 'REJEITADA', String(fields.get('evidence'))), 'Solicitação atualizada.');
     }}>
       <Field name="evidence" label="Referência ou justificativa" required={request.status === 'LINK_ENVIADO'} />
-      <label className="grid gap-1.5 text-sm font-semibold">Operação
-        <select className={inputStyle} name="status" defaultValue={request.status === 'LINK_ENVIADO' ? 'PAGA' : 'LINK_ENVIADO'}>
-          {request.status === 'NOVA' && <option value="EM_ANALISE">Colocar em análise</option>}
-          {request.status === 'LINK_ENVIADO' ? <option value="PAGA">Simular confirmação</option> : <option value="LINK_ENVIADO">Aprovar cobrança simulada</option>}
-          <option value="REJEITADA">Devolver solicitação</option>
-        </select>
-      </label>
-      <button className={`${secondary} w-fit`} disabled={action.busy}>Atualizar solicitação</button>
-    </form>}
-    <Feedback {...action} />
-  </Panel>;
-}
-
-function ManualQuota({ data }: { data: LocalData }) {
-  const action = useLocalAction();
-  const [picked, select] = useState('');
-  const eligible = data.enrollments.filter(item => item.quotaIssued && item.status === 'ATIVA');
-  const id = picked || eligible[0]?.id || '';
-  const open = data.tickets.filter(item => item.enrollmentId === id && (item.finance === 'ABERTO' ||
-    (item.finance === 'RESERVADO' && data.quotaRequests.some(request => requestExpiry(request) && request.codes.includes(item.code)))));
-  return <Panel title="Baixa manual com comprovante">
-    <form key={id} className="grid gap-4" onSubmit={event => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
-      void action.run(() => settleQuotaManually(id, fields.getAll('codes').map(String), String(fields.get('evidence'))), 'Baixa manual registrada.');
-    }}>
-      <label className="grid gap-1.5 text-sm font-semibold">Matrícula<select className={inputStyle} value={id} onChange={event => select(event.target.value)}>
-        {eligible.map(item => <option key={item.id} value={item.id}>{item.participant.name}</option>)}
+      <label className="grid gap-1.5 text-sm font-semibold">Operação<select className={inputStyle} name="status" defaultValue={request.status === 'LINK_ENVIADO' ? 'PAGA' : 'LINK_ENVIADO'}>
+        {request.status === 'NOVA' && <option value="EM_ANALISE">Colocar em análise</option>}
+        {request.status === 'LINK_ENVIADO' ? <option value="PAGA">Confirmar pagamento</option> : <option value="LINK_ENVIADO">Aprovar cobrança</option>}
+        <option value="REJEITADA">Devolver solicitação</option>
       </select></label>
-      {open.length ? <fieldset className="grid gap-2"><legend className="mb-2 font-bold">Ingressos em aberto</legend>
-        {open.map(item => <label key={item.code} className="flex items-center gap-2 break-all text-sm">
-          <input type="checkbox" name="codes" value={item.code} />{item.code} · {brl(item.price)}
-        </label>)}
-      </fieldset> : <p>Sem ingressos em aberto.</p>}
-      <Field name="evidence" label="Forma de pagamento e referência do comprovante" required />
-      <button className={`${primary} w-fit`} disabled={!open.length || action.busy}>Registrar baixa manual</button>
+      <button className={`${secondary} w-fit`} disabled={action.busy}>Atualizar</button>
     </form>
-    <Feedback {...action} />
-  </Panel>;
+    <Feedback error={action.error} message={action.message} />
+  </div>;
 }

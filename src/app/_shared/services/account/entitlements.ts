@@ -1,6 +1,7 @@
 import { courseAccessService } from '../courses/courseAccessService';
 import { meService } from './meService';
 import type { SessionUser } from './authService';
+export { accountEntitlementsFromState } from '../local/studentTickets';
 
 export type AccountEntitlements = {
   tickets: boolean;

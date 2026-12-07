@@ -6,13 +6,15 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowLeft, faCartShopping, faChevronDown, faClipboardList, faGraduationCap, faHouse, faIdCard, faMinus, faPlus, faTicket, faTrash, faUsers } from '@fortawesome/free-solid-svg-icons';
+import { faArrowLeft, faBagShopping, faCartShopping, faChevronDown, faClipboardList, faGraduationCap, faHouse, faIdCard, faMinus, faPlus, faTicket, faTrash, faUsers } from '@fortawesome/free-solid-svg-icons';
 import { useAuth } from '../providers/AuthProvider';
 import { useCart } from '../providers/CartProvider';
 import type { SessionUser } from '@/app/_shared/services/account/authService';
 import { singleUnit, type CartItem } from '../providers/CartProvider';
 import { SiteNavigation } from './SiteNavigation';
-import { emptyAccountEntitlements, loadAccountEntitlements, type AccountEntitlements } from '@/app/_shared/services/account/entitlements';
+import { accountEntitlementsFromState, emptyAccountEntitlements, loadAccountEntitlements, type AccountEntitlements } from '@/app/_shared/services/account/entitlements';
+import { useLocalData } from '../local/LocalUi';
+import { localDataMode } from '@/app/_shared/services/local/mode';
 
 export type HeaderVariant = 'institutional' | 'ticketing';
 
@@ -28,7 +30,7 @@ export function Header(_props: { active?: string; variant?: HeaderVariant }) {
 function AccountStoreHeader({ section, pathname }: { section: Section; pathname: string }) {
   const { user, signOut } = useAuth();
   return (
-    <header role="banner" className="fixed inset-x-0 top-0 z-[100] px-3 pt-3 sm:px-5 sm:pt-4">
+    <header role="banner" className="cg-commerce-header fixed inset-x-0 top-0 z-[100] px-4 pt-4 sm:px-5">
       <div className="relative mx-auto max-w-7xl rounded-[34px] border border-white/10 bg-gaucho-ink/95 text-white shadow-lg backdrop-blur-xl">
         <div className="mx-auto flex h-16 items-center justify-between gap-2 px-2">
           <Link href="/" aria-label="Coração Gaúcho — início" className="flex min-w-0 shrink items-center gap-2.5 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-gaucho-gold">
@@ -39,7 +41,7 @@ function AccountStoreHeader({ section, pathname }: { section: Section; pathname:
             </span>
           </Link>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <Link href="/" className="group flex h-12 items-center gap-2.5 rounded-full border border-white/15 bg-white/5 px-4 text-sm font-bold text-white/85 transition hover:border-white/40 hover:bg-white/10 hover:text-white sm:px-5"><FontAwesomeIcon icon={faArrowLeft} className="transition group-hover:-translate-x-0.5" /><span className="sm:hidden">Site</span><span className="hidden sm:inline">Voltar para o site</span></Link>
+            <Link href={section === 'aluno' ? '/loja' : '/'} className="group flex h-12 items-center gap-2.5 rounded-full border border-white/15 bg-white/5 px-4 text-sm font-bold text-white/85 transition hover:border-white/40 hover:bg-white/10 hover:text-white sm:px-5"><FontAwesomeIcon icon={faArrowLeft} className="transition group-hover:-translate-x-0.5" /><span className="sm:hidden">{section === 'aluno' ? 'Loja' : 'Site'}</span><span className="hidden sm:inline">{section === 'aluno' ? 'Voltar para a loja' : 'Voltar para o site'}</span></Link>
             {section === 'loja' && <CartMenu user={user} />}
             {user && <ProfileMenu user={user} signOut={signOut} />}
             {section === 'loja' && !user && <Link href={`/login?returnTo=${encodeURIComponent(pathname)}`} className="flex h-12 items-center rounded-full border border-white/20 px-4 text-sm font-bold hover:border-white">Entrar</Link>}
@@ -91,7 +93,7 @@ function CartMenu({ user }: { user: SessionUser | null }) {
 function CartRow({ item, setQuantity, remove }: { item: CartItem; setQuantity: (key: string, quantity: number) => void; remove: (key: string) => void }) {
   const unit = Number(item.snapshot.startingPrice ?? 0);
   const date = item.snapshot.date ? new Date(item.snapshot.date) : null;
-  return <div role="menuitem" tabIndex={0} className="grid grid-cols-[64px_1fr_auto] gap-3 rounded-xl p-2 hover:bg-white/5"><div className="relative h-16 overflow-hidden rounded-lg bg-white/10">{item.snapshot.image && <Image src={item.snapshot.image} alt="" fill sizes="64px" className="object-cover" />}</div><div className="min-w-0"><b className="block truncate text-sm">{item.snapshot.title}</b><p className="truncate text-[11px] text-white/55">{cartItemDetail(item, date)}</p><div className="mt-2 flex items-center gap-2"><button aria-label="Diminuir quantidade" onClick={() => setQuantity(item.key, item.quantity - 1)} className="flex h-7 w-7 items-center justify-center rounded border border-white/20"><FontAwesomeIcon icon={faMinus} /></button><b className="text-xs">{item.quantity}</b><button aria-label="Aumentar quantidade" disabled={singleUnit(item)} onClick={() => setQuantity(item.key, item.quantity + 1)} className="flex h-7 w-7 items-center justify-center rounded border border-white/20 disabled:opacity-30"><FontAwesomeIcon icon={faPlus} /></button></div></div><div className="text-right"><button aria-label={`Remover ${item.snapshot.title}`} onClick={() => remove(item.key)} className="p-2 text-white/50 hover:text-red-400"><FontAwesomeIcon icon={faTrash} /></button><p className="mt-1 text-[11px] text-white/50">{money(unit)} un.</p><b className="text-xs text-gaucho-gold">{money(unit * item.quantity)}</b></div></div>;
+  return <div role="menuitem" tabIndex={0} className="cg-cart-menu-row grid grid-cols-[64px_1fr_auto] gap-3 rounded-xl p-2 hover:bg-white/5"><div className="relative h-16 overflow-hidden rounded-lg bg-white/10">{item.snapshot.image && <Image src={item.snapshot.image} alt="" fill sizes="64px" className="object-cover" />}</div><div className="min-w-0"><b className="block truncate text-sm">{item.snapshot.title}</b><p className="truncate text-[11px] text-white/55">{cartItemDetail(item, date)}</p><div className="mt-2 flex items-center gap-2"><button aria-label="Diminuir quantidade" onClick={() => setQuantity(item.key, item.quantity - 1)} className="flex h-7 w-7 items-center justify-center rounded border border-white/20"><FontAwesomeIcon icon={faMinus} /></button><b className="text-xs">{item.quantity}</b><button aria-label="Aumentar quantidade" disabled={singleUnit(item)} onClick={() => setQuantity(item.key, item.quantity + 1)} className="flex h-7 w-7 items-center justify-center rounded border border-white/20 disabled:opacity-30"><FontAwesomeIcon icon={faPlus} /></button></div></div><div className="text-right"><button aria-label={`Remover ${item.snapshot.title}`} onClick={() => remove(item.key)} className="p-2 text-white/50 hover:text-red-400"><FontAwesomeIcon icon={faTrash} /></button><p className="mt-1 text-[11px] text-white/50">{money(unit)} un.</p><b className="text-xs text-gaucho-gold">{money(unit * item.quantity)}</b></div></div>;
 }
 
 export function cartItemDetail(item: CartItem, date = item.snapshot.date ? new Date(item.snapshot.date) : null) {
@@ -103,9 +105,10 @@ export function cartItemDetail(item: CartItem, date = item.snapshot.date ? new D
 function money(value: number) { return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value); }
 
 const accountLinks = [
+  { label: 'Loja', href: '/loja', icon: faBagShopping },
   { label: 'Visão geral', href: '/minha-conta', icon: faHouse },
   { label: 'Meus cursos online', href: '/minha-conta/cursos', icon: faGraduationCap, access: 'onlineCourses' as const },
-  { label: 'Meus ingressos', href: '/minha-conta/ingressos', icon: faTicket, access: 'tickets' as const },
+  { label: 'Ingressos e cotas', href: '/minha-conta/ingressos', icon: faTicket, access: 'tickets' as const },
   { label: 'Inscrições em turmas', href: '/minha-conta/inscricoes', icon: faUsers, access: 'enrollments' as const },
   { label: 'Meus pedidos', href: '/minha-conta/pedidos', icon: faClipboardList },
   { label: 'Meus dados', href: '/minha-conta/perfil', icon: faIdCard }
@@ -116,9 +119,16 @@ function ProfileMenu({ user, signOut }: { user: SessionUser; signOut: () => Prom
   const router = useRouter();
   const pathname = usePathname() ?? '';
   const [entitlements, setEntitlements] = useState<AccountEntitlements>(emptyAccountEntitlements);
-  useEffect(() => { void loadAccountEntitlements(user).then(setEntitlements); }, [user]);
+  const local = useLocalData();
+  useEffect(() => {
+    if (localDataMode) return;
+    let active = true;
+    void loadAccountEntitlements(user).then(value => { if (active) setEntitlements(value); });
+    return () => { active = false; };
+  }, [user]);
+  const access = localDataMode ? (local.data ? accountEntitlementsFromState(local.data, user.id) : emptyAccountEntitlements) : entitlements;
   const initials = user.name.split(' ').filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
-  const visibleLinks = accountLinks.filter(link => !('access' in link) || Boolean(entitlements[link.access as keyof AccountEntitlements]));
+  const visibleLinks = accountLinks.filter(link => !('access' in link) || Boolean(access[link.access as keyof AccountEntitlements]));
   const logout = async () => { menu.close(); await signOut(); router.push('/'); };
   const itemClass = "flex items-center gap-3 rounded-lg px-3 py-3 text-sm hover:bg-white/10 focus:bg-white/10 focus:outline-none";
   return <div ref={menu.containerRef} {...menu.hover} className="relative"><button onClick={menu.toggle} aria-haspopup="menu" aria-expanded={menu.open} aria-label="Abrir menu da conta" className="flex h-12 items-center gap-1 rounded-full p-1 pr-2 text-white transition-colors hover:bg-white/10"><span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-gaucho-gold text-xs font-black text-black">{user.image ? <Image src={user.image} alt="Foto do perfil" width={32} height={32} className="h-full w-full object-cover" /> : initials}</span><FontAwesomeIcon icon={faChevronDown} className={`text-[10px] transition-transform ${menu.open ? 'rotate-180' : ''}`} /></button><AnimatePresence>{menu.open && <motion.div {...popoverMotion} role="menu" aria-label="Menu da conta" className="fixed inset-x-3 top-[84px] z-[160] origin-top-right overflow-hidden rounded-xl border border-white/10 bg-[#07130d]/98 p-3 text-white shadow-2xl backdrop-blur-md md:absolute md:inset-x-auto md:right-0 md:top-14 md:w-72"><div className="flex items-center gap-3 border-b border-white/10 px-2 pb-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gaucho-gold text-sm font-black text-black">{user.image ? <Image src={user.image} alt="Foto do perfil" width={44} height={44} className="h-full w-full object-cover" /> : initials}</span><div className="min-w-0"><b className="block truncate">{user.name}</b><span className="block truncate text-xs text-white/60">{user.email}</span></div></div><div className="mt-2 grid gap-0.5">{visibleLinks.map(({ label, href, icon }) => { const active = href === '/minha-conta' ? pathname === href : pathname.startsWith(href) || (href === '/minha-conta/cursos' && pathname.startsWith('/aulas')); return <Link key={href} role="menuitem" href={href} onClick={menu.close} aria-current={active ? 'page' : undefined} className={`${itemClass} ${active ? 'bg-gaucho-gold/15 font-bold text-gaucho-gold' : ''}`}><FontAwesomeIcon icon={icon} className="w-4 text-gaucho-gold" />{label}</Link>; })}</div><button role="menuitem" onClick={logout} className={`mt-1 w-full border-t border-white/10 text-left text-white/70 ${itemClass}`}><FontAwesomeIcon icon={faArrowLeft} className="w-4" />Sair</button></motion.div>}</AnimatePresence></div>;

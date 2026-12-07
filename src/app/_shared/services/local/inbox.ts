@@ -4,6 +4,7 @@ import { LocalError } from './mode';
 import { updateLocal } from './storage';
 import type { InboxChannel, InboxContact, InboxConversation, InboxMessage, InboxQueue, LocalData } from './types';
 import { profileOf, requireStaff } from './workflow';
+import { command } from './command';
 
 export const queueLabels: Record<InboxQueue, string> = { GERAL: 'Geral', CURSO: 'Curso e turmas', BAILES: 'Bailes e ingressos', FINANCEIRO: 'Financeiro', LOJA: 'Loja' };
 export const channelLabels: Record<InboxChannel, string> = { WHATSAPP: 'WhatsApp', INSTAGRAM: 'Instagram', SITE: 'Chat do site' };
@@ -32,7 +33,7 @@ function seed(data: LocalData) {
   data.inbox = { contacts, conversations };
 }
 
-export const openInbox = () => updateLocal(data => { requireStaff(data, 'automacoes'); if (!data.inbox) seed(data); });
+export const openInbox = command('mensagens/abrir', () => updateLocal(data => { requireStaff(data, 'automacoes'); if (!data.inbox) seed(data); }));
 
 function find(data: LocalData, id: string) {
   requireStaff(data, 'automacoes');
@@ -42,7 +43,7 @@ function find(data: LocalData, id: string) {
 }
 const system = (conversation: InboxConversation, message: string) => conversation.messages.push({ id: uid(), at: new Date().toISOString(), from: 'SISTEMA', text: message });
 
-export const sendMessage = (id: string, body: string, note = false) => updateLocal(data => {
+export const sendMessage = command('mensagens/enviar', (id: string, body: string, note = false) => updateLocal(data => {
   const conversation = find(data, id);
   const message = text(body);
   if (!message) throw new LocalError('Escreva a mensagem.');
@@ -51,50 +52,50 @@ export const sendMessage = (id: string, body: string, note = false) => updateLoc
   if (conversation.status === 'FILA' && !note) { conversation.status = 'ATENDIMENTO'; conversation.assignee = agent(data); system(conversation, `Atendimento assumido por ${conversation.assignee}.`); }
   conversation.messages.push({ id: uid(), at: new Date().toISOString(), from: note ? 'NOTA' : 'EQUIPE', text: message, author: agent(data) });
   conversation.unread = 0;
-});
+}));
 
-export const assumeConversation = (id: string) => updateLocal(data => {
+export const assumeConversation = command('mensagens/assumir', (id: string) => updateLocal(data => {
   const conversation = find(data, id);
   if (conversation.status === 'ENCERRADA') throw new LocalError('Esta conversa já foi encerrada.');
   conversation.status = 'ATENDIMENTO'; conversation.assignee = agent(data); conversation.unread = 0;
   system(conversation, `Atendimento assumido por ${conversation.assignee}.`);
   audit(data, data.staff!.role, 'Atendimento assumido', conversation.protocol);
-});
+}));
 
-export const transferConversation = (id: string, queue: InboxQueue) => updateLocal(data => {
+export const transferConversation = command('mensagens/transferir', (id: string, queue: InboxQueue) => updateLocal(data => {
   const conversation = find(data, id);
   if (conversation.queue === queue) return;
   const before = queueLabels[conversation.queue];
   conversation.queue = queue; conversation.status = conversation.status === 'ENCERRADA' ? 'ENCERRADA' : 'FILA'; conversation.assignee = undefined;
   system(conversation, `Transferido de ${before} para ${queueLabels[queue]} por ${agent(data)}.`);
   audit(data, data.staff!.role, 'Atendimento transferido', conversation.protocol, { before, after: queueLabels[queue] });
-});
+}));
 
-export const closeConversation = (id: string) => updateLocal(data => {
+export const closeConversation = command('mensagens/encerrar', (id: string) => updateLocal(data => {
   const conversation = find(data, id);
   if (conversation.status === 'ENCERRADA') return;
   conversation.status = 'ENCERRADA'; conversation.closedAt = new Date().toISOString(); conversation.unread = 0;
   system(conversation, `Atendimento encerrado por ${agent(data)}.`);
   audit(data, data.staff!.role, 'Atendimento encerrado', conversation.protocol);
-});
+}));
 
-export const reopenConversation = (id: string) => updateLocal(data => {
+export const reopenConversation = command('mensagens/reabrir', (id: string) => updateLocal(data => {
   const conversation = find(data, id);
   conversation.status = 'ATENDIMENTO'; conversation.closedAt = undefined; conversation.assignee = agent(data);
   system(conversation, `Conversa reaberta por ${conversation.assignee}.`);
-});
+}));
 
-export const markRead = (id: string) => updateLocal(data => { const conversation = find(data, id); conversation.unread = 0; });
+export const markRead = command('mensagens/marcar-lida', (id: string) => updateLocal(data => { const conversation = find(data, id); conversation.unread = 0; }));
 
 // Só na demonstração: simula o contato respondendo, para testar fila, não lidas e avisos.
-export const simulateIncoming = (id: string, body: string) => updateLocal(data => {
+export const simulateIncoming = command('mensagens/simular-recebida', (id: string, body: string) => updateLocal(data => {
   const conversation = find(data, id);
   if (conversation.status === 'ENCERRADA') { conversation.status = 'FILA'; conversation.assignee = undefined; conversation.closedAt = undefined; system(conversation, 'O contato voltou a escrever. Conversa de volta para a fila.'); }
   conversation.messages.push({ id: uid(), at: new Date().toISOString(), from: 'CONTATO', text: text(body) || 'Oi, ainda estou aqui 🙂' });
   conversation.unread += 1;
-});
+}));
 
-export const saveContact = (input: { id?: string; name: string; phone?: string; email?: string; instagram?: string; tags?: string[]; notes?: string }) => updateLocal(data => {
+export const saveContact = command('mensagens/salvar-contato', (input: { id?: string; name: string; phone?: string; email?: string; instagram?: string; tags?: string[]; notes?: string }) => updateLocal(data => {
   requireStaff(data, 'automacoes');
   data.inbox ??= { contacts: [], conversations: [] };
   const name = text(input.name);
@@ -111,9 +112,9 @@ export const saveContact = (input: { id?: string; name: string; phone?: string; 
   if (existing) Object.assign(existing, fields); else data.inbox.contacts.push({ id: uid(), createdAt: new Date().toISOString(), ...fields });
   audit(data, data.staff!.role, 'Contato salvo', name);
   return existing?.id ?? data.inbox.contacts.at(-1)!.id;
-});
+}));
 
-export const startConversation = (contactId: string, channel: InboxChannel, queue: InboxQueue) => updateLocal(data => {
+export const startConversation = command('mensagens/iniciar', (contactId: string, channel: InboxChannel, queue: InboxQueue) => updateLocal(data => {
   requireStaff(data, 'automacoes');
   const contact = data.inbox?.contacts.find(item => item.id === contactId);
   if (!contact) throw new LocalError('Contato não encontrado.', 404);
@@ -124,4 +125,4 @@ export const startConversation = (contactId: string, channel: InboxChannel, queu
   system(conversation, `Conversa iniciada por ${conversation.assignee}.`);
   data.inbox!.conversations.push(conversation);
   return conversation.id;
-});
+}));

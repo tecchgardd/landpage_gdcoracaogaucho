@@ -16,7 +16,9 @@ require.extensions['.ts'] = (module, filename) => {
 process.env.NEXT_PUBLIC_DATA_MODE = 'local';
 const { enterDemo, normalizeParticipant, register, signIn, signOutLocal, uid } = require('../src/app/_shared/services/local/accounts.ts');
 const { createEnrollmentOrder, createCartOrder, selectPayment, settleOrder, simulatePayment } = require('../src/app/_shared/services/local/commerce.ts');
-const { saveEvent } = require('../src/app/_shared/services/local/adminCatalog.ts');
+const { saveEvent, saveTicketDeal } = require('../src/app/_shared/services/local/adminCatalog.ts');
+const { issueGroupQuotas } = require('../src/app/_shared/services/local/course.ts');
+const { accountEntitlementsFromState, quotaSummary, studentQuotaEnrollments } = require('../src/app/_shared/services/local/studentTickets.ts');
 const { cancelEventTableReservation, reserveEventTable, saveEventTable } = require('../src/app/_shared/services/local/eventTables.ts');
 const { trialCourse } = require('../src/app/_shared/services/local/seed.ts');
 const { localKey, readLocal } = require('../src/app/_shared/services/local/storage.ts');
@@ -39,6 +41,82 @@ Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { lo
 } } });
 
 const setStaff = role => signInStaff(staffDemoEmails[role], staffDemoPassword);
+
+test('admin habilita cotas só para a turma selecionada; desabilitar bloqueia solicitação e preserva baixas', async () => {
+  values.clear();
+  await enterDemo();
+  await setStaff('admin');
+  const person = normalizeParticipant(readLocal().accounts[0].profile);
+  for (const groupId of [201, 202]) {
+    const order = await createEnrollmentOrder(groupId, [person], 30, uid());
+    await selectPayment(order, 'PIX', {});
+    await settleOrder(order, 'PAGO', 'Piloto de teste');
+  }
+  const deal = { eventId: 100, quotaSize: 7, initialTickets: 10, courtesyEvery: 10, tableLimit: 2, quotaLesson: 4, minimumAttendances: 0, requireTerm: false, studentTicketsEnabled: false };
+  await saveTicketDeal(201, deal);
+  await saveTicketDeal(202, deal);
+  assert.equal(studentQuotaEnrollments(readLocal()).length, 0);
+  assert.equal(accountEntitlementsFromState(readLocal(), readLocal().session).tickets, false);
+  await saveTicketDeal(201, { ...deal, studentTicketsEnabled: true });
+  assert.deepEqual(studentQuotaEnrollments(readLocal()).map(item => item.groupId), [201], 'mostra antes da entrega');
+  assert.equal(accountEntitlementsFromState(readLocal(), readLocal().session).tickets, true);
+  assert.deepEqual(studentQuotaEnrollments(readLocal(), 'outra-conta'), []);
+  assert.equal(accountEntitlementsFromState(readLocal(), 'outra-conta').tickets, false);
+  await assert.rejects(saveTicketDeal(201, { ...deal, studentTicketsEnabled: 'false' }), /habilitados/);
+  await setStaff('professor');
+  await assert.rejects(saveTicketDeal(201, deal), /não tem acesso/);
+  await setStaff('admin');
+  await issueGroupQuotas(201);
+  const enrollment = readLocal().enrollments.find(item => item.groupId === 201);
+  const codes = readLocal().tickets.filter(item => item.enrollmentId === enrollment.id).slice(0, 2).map(item => item.code);
+  await requestQuota(enrollment.id, codes);
+  const request = readLocal().quotaRequests.at(-1);
+  await updateQuotaRequest(request.id, 'LINK_ENVIADO');
+  await updateQuotaRequest(request.id, 'PAGA', 'Pix fictício do piloto');
+  await saveTicketDeal(201, deal);
+  const before = readLocal();
+  const open = before.tickets.find(item => item.enrollmentId === enrollment.id && item.finance === 'ABERTO');
+  await assert.rejects(requestQuota(enrollment.id, [open.code]), /não estão habilitados/);
+  assert.deepEqual(readLocal().tickets, before.tickets, 'não perde ingressos nem baixas');
+  assert.equal(accountEntitlementsFromState(readLocal(), readLocal().session).tickets, false);
+  await saveTicketDeal(201, { ...deal, studentTicketsEnabled: true });
+  const data = readLocal();
+  const summary = quotaSummary(data, enrollment, data.groups.find(item => item.id === 201));
+  assert.equal(summary.paid.length, 2);
+  assert.equal(summary.pending.length, 8);
+  assert.equal(summary.balance, 240);
+  assert.equal(summary.remaining, 5);
+  assert.deepEqual(studentQuotaEnrollments({ ...data, enrollments: data.enrollments.map(item => ({ ...item, status: 'CANCELADA' })) }), []);
+  assert.deepEqual(studentQuotaEnrollments({ ...data, session: null }), []);
+  const legacy = structuredClone(data);
+  delete legacy.groups.find(item => item.id === 201).rules.studentTicketsEnabled;
+  assert.deepEqual(studentQuotaEnrollments(legacy), [], 'turmas antigas exigem habilitação explícita');
+  const purchase = await createCartOrder([{ eventId: 100, quantity: 1 }], uid());
+  await selectPayment(purchase.id, 'PIX', { '100': [{ name: person.name, cpf: person.cpf }] });
+  await settleOrder(purchase.id, 'PAGO', 'Compra independente da cota');
+  await saveTicketDeal(201, deal);
+  assert.equal(accountEntitlementsFromState(readLocal(), readLocal().session).tickets, true, 'compras mantêm o atalho');
+});
+
+test('resumo da cota separa cortesias e cancelados, considera compromisso individual e ingressos reservados', () => {
+  values.clear();
+  const data = readLocal();
+  const group = data.groups[0];
+  const enrollment = { id: 'inscricao-teste', commitment: 3 };
+  data.tickets = [
+    { enrollmentId: enrollment.id, finance: 'PAGO', kind: 'COTA', price: 40 },
+    { enrollmentId: enrollment.id, finance: 'PAGO', kind: 'EXTRA', price: 40 },
+    { enrollmentId: enrollment.id, finance: 'PAGO', kind: 'CORTESIA', price: 0 },
+    { enrollmentId: enrollment.id, finance: 'CANCELADO', kind: 'COTA', price: 40 },
+    { enrollmentId: enrollment.id, finance: 'RESERVADO', kind: 'COTA', price: 40 },
+    { enrollmentId: 'outra-inscricao', finance: 'PAGO', kind: 'COTA', price: 40 }
+  ];
+  const summary = quotaSummary(data, enrollment, group);
+  assert.equal(summary.paid.length, 2);
+  assert.equal(summary.pending.length, 1);
+  assert.equal(summary.balance, 40);
+  assert.equal(summary.remaining, 1);
+});
 
 test('eventos locais preservam os bailes antigos e publicam o tipo cadastrado', async () => {
   values.clear();
@@ -184,7 +262,8 @@ test('pedido com duas pessoas emite duas matrículas únicas e protege vínculo,
   }
   await signTerm(mine.id, 1);
   const tickets = readLocal().tickets;
-  assert.equal(tickets.length, group.rules.quotaSize);
+  assert.equal(tickets.length, group.details?.initialTickets ?? 10, 'entrega 10 ingressos para o compromisso de 7');
+  assert.equal(readLocal().enrollments.find(item => item.id === mine.id).commitment ?? group.rules.quotaSize, group.rules.quotaSize);
   const codes = tickets.slice(0, 2).map(ticket => ticket.code);
   const outcomes = await Promise.allSettled([requestQuota(mine.id, codes), requestQuota(mine.id, codes)]);
   assert.equal(outcomes.filter(outcome => outcome.status === 'fulfilled').length, 1);
