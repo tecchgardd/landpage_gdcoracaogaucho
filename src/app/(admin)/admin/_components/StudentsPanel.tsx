@@ -60,10 +60,10 @@ export function StudentsPanel({ data }: { data: LocalData }) {
 
 // Modal do aluno: o aluno é um cliente (dados pessoais e acesso vêm de Clientes) + par e padrinhos. O checkbox libera a
 // plataforma de cursos (Área do Aluno) com o usuário e a senha do cliente.
-export function StudentDialog({ data, student, onClose, onSaved }: { data: LocalData; student?: Student; onClose: () => void; onSaved: (message: string, id: string) => void }) {
+export function StudentDialog({ data, student, clientId: preset, onClose, onSaved }: { data: LocalData; student?: Student; clientId?: string; onClose: () => void; onSaved: (message: string, id: string) => void }) {
   const action = useLocalAction();
   const linked = student ? data.accounts.find(item => item.id === student.clientId) ?? data.accounts.find(item => item.profile.cpf === student.cpf && !(data.students ?? []).some(other => other.clientId === item.id && other.id !== student.id)) : undefined;
-  const [clientId, setClientId] = useState(linked?.id ?? '');
+  const [clientId, setClientId] = useState(linked?.id ?? preset ?? '');
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState<'novo' | 'editar' | null>(null);
   const [form, setForm] = useState({ partner: student?.partner ?? '', sponsorOne: student?.sponsorOne ?? '', sponsorTwo: student?.sponsorTwo ?? '' });

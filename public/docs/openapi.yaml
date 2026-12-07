@@ -803,6 +803,21 @@ paths:
 
         - equipe/trocar-senha e conta/trocar-senha `(senhaAtual, novaSenha)`
 
+        Financeiro (permissão financeiro):
+
+        - financeiro/lancar `({ kind, category, description, amount, date, method, groupId?, eventId?, segment? })`
+          → id. segment aceita INSCRICOES, INGRESSOS, LOJA ou GERAL; omitido infere pela turma/evento.
+          amount é positivo, até 1000000; date é uma data existente até hoje em Brasília. O vínculo é com
+          turma ou evento, nunca ambos. Categorias de saída incluem Compra de mercadorias, Embalagens e Frete.
+
+        - financeiro/remover-lancamento `(id, motivo)` → true; exclusão lógica preserva histórico e auditoria.
+
+        - pagamentos/baixa `(pedidoId, ESTORNADO, motivo)` registra refundedAt. GET /api/painel/estado devolve
+          esse campo opcional em orders e segment opcional em ledger. Relatórios mantêm a entrada em paidAt
+          e a saída no estorno, rateiam pedidos mistos em centavos e não duplicam cotas por solicitação.
+          Cards contam pedidos/cotas pagos; receitas avulsas entram só no caixa. Períodos e comparações
+          usam Brasília (semana inicia segunda-feira); os últimos 90 dias incluem hoje.
+
         Configurações (todas exigem permissão configuracoes):
 
         - usuarios/criar `({ name, email, profileId, password })` → id. A senha segue a política

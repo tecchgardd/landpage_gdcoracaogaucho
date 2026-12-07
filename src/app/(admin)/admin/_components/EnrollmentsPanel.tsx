@@ -102,7 +102,7 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
   const [payment, setPayment] = useState<StaffEnrollmentPayment | ''>('');
   const [release, setRelease] = useState<{ groupId: number; token: string } | null>(null);
   const [asking, setAsking] = useState(false);
-  const [newStudent, setNewStudent] = useState(false);
+  const [newStudent, setNewStudent] = useState<string | false>(false);
   const [note, setNote] = useState('');
   const group = groups.find(item => item.id === groupId);
   const student = data.students?.find(item => item.id === studentId);
@@ -110,7 +110,14 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
   const token = late && release?.groupId === group?.id ? release?.token : undefined;
   const enrolledHere = (id: string) => data.enrollments.some(item => item.studentId === id && item.groupId === groupId && item.status === 'ATIVA');
   const term = plain(query);
-  const options = (data.students ?? []).filter(item => !term || plain(item.name).includes(term) || (onlyDigits(query).length >= 3 && item.cpf.includes(onlyDigits(query)))).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).slice(0, 8);
+  // Busca alunos e também clientes que ainda não são alunos (o cadastro da pessoa começa em Clientes).
+  const digits = onlyDigits(query);
+  const matches = (name: string, email: string, cpf: string) => !term || plain(`${name} ${email}`).includes(term) || (digits.length >= 3 && cpf.includes(digits));
+  const students = data.students ?? [];
+  const options = [
+    ...students.filter(item => matches(item.name, item.email, item.cpf)).map(item => ({ key: item.id, name: item.name, cpf: item.cpf, student: item.id, client: '' })),
+    ...data.accounts.filter(item => !students.some(other => other.clientId === item.id || (item.profile.cpf && other.cpf === item.profile.cpf)) && matches(item.profile.name, item.profile.email, item.profile.cpf)).map(item => ({ key: item.id, name: item.profile.name || 'Sem nome', cpf: item.profile.cpf, student: '', client: item.id }))
+  ].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).slice(0, 8);
   const total = !group || payment === 'CORTESIA' ? 0 : group.price;
   const formId = 'nova-inscricao';
   const submit = (event: React.FormEvent) => {
@@ -137,9 +144,9 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
           <button type="button" className={small} onClick={() => setStudentId('')}>Trocar aluno</button>
           {enrolledHere(student.id) && <p className="w-full font-bold text-red-700">Este aluno já está inscrito nesta turma.</p>}
         </div> : <>
-          <div className="flex flex-wrap gap-3"><Search value={query} onChange={setQuery} label="Buscar aluno" placeholder="Buscar pelo nome ou CPF" /><button type="button" className={secondary} onClick={() => setNewStudent(true)}><FontAwesomeIcon icon={faUserPlus} className="mr-2" aria-hidden="true" />Cadastrar novo aluno</button></div>
-          {options.length ? <ul role="listbox" aria-label="Alunos" className="divide-y divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)]">{options.map(item => <li key={item.id}><button type="button" role="option" aria-selected={false} onClick={() => setStudentId(item.id)} className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-sm hover:bg-[var(--soft)]"><span><b>{item.name}</b><span className="block text-xs text-[var(--muted)]">CPF {maskCpf(item.cpf)}</span></span>{groupId > 0 && enrolledHere(item.id) && <span className={`${chip} ${tones.off}`}>Já inscrito</span>}</button></li>)}</ul>
-            : <Empty>{(data.students ?? []).length ? 'Nenhum aluno com esse nome ou CPF.' : 'Nenhum aluno cadastrado ainda.'} Use “Cadastrar novo aluno”.</Empty>}
+          <div className="flex flex-wrap gap-3"><Search value={query} onChange={setQuery} label="Buscar aluno" placeholder="Nome, CPF ou e-mail do aluno ou cliente" /><button type="button" className={secondary} onClick={() => setNewStudent('')}><FontAwesomeIcon icon={faUserPlus} className="mr-2" aria-hidden="true" />Cadastrar novo aluno</button></div>
+          {options.length ? <ul role="listbox" aria-label="Alunos" className="divide-y divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)]">{options.map(item => <li key={item.key}><button type="button" role="option" aria-selected={false} onClick={() => item.student ? setStudentId(item.student) : setNewStudent(item.client)} className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-sm hover:bg-[var(--soft)]"><span><b>{item.name}</b><span className="block text-xs text-[var(--muted)]">CPF {maskCpf(item.cpf)}</span></span>{item.client ? <span className={`${chip} ${tones.warn}`}>Cliente · cadastrar como aluno</span> : groupId > 0 && enrolledHere(item.student) && <span className={`${chip} ${tones.off}`}>Já inscrito</span>}</button></li>)}</ul>
+            : <Empty>{students.length || data.accounts.length ? 'Nenhum aluno ou cliente com esse nome, CPF ou e-mail.' : 'Nenhum aluno cadastrado ainda.'} Use “Cadastrar novo aluno”.</Empty>}
         </>}
       </fieldset>
 
@@ -158,6 +165,6 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
     </form>
   </AdminDialog>
   {asking && group && <ReleaseDialog group={group} onClose={() => setAsking(false)} onReleased={value => { setRelease({ groupId: group.id, token: value }); setAsking(false); }} />}
-  {newStudent && <StudentDialog data={data} onClose={() => setNewStudent(false)} onSaved={(message, id) => { setNewStudent(false); setStudentId(id); setNote(message); }} />}
+  {newStudent !== false && <StudentDialog data={data} clientId={newStudent || undefined} onClose={() => setNewStudent(false)} onSaved={(message, id) => { setNewStudent(false); setStudentId(id); setNote(message); }} />}
   </>;
 }

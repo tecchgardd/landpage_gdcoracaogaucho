@@ -1,9 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faKey, faPen, faPlus, faRotate, faUserGraduate, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, Field, inputStyle, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
+import { findAddressByCep } from '@/app/_shared/services/account/cepService';
+import { browserDataMode } from '@/app/_shared/services/local/mode';
 import { clientHasAccess, resetClientPassword, saveClient, studentOfClient, type ClientInput } from '@/app/_shared/services/local/clients';
 import { passwordProblem, passwordRules, temporaryPassword } from '@/app/_shared/services/local/password';
 import type { Account, LocalData } from '@/app/_shared/services/local/types';
@@ -80,6 +82,30 @@ export function ClientDialog({ data, client, initial, onClose, onSaved }: { data
   const resetProblem = passwordProblem(reset.password);
   const keep = (state: PasswordState) => state.mustChange ? 'Ele troca a senha no primeiro acesso.' : 'A senha vale como definitiva.';
   const set = (key: keyof ClientInput) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { const value = masks[key as string]?.(event.target.value) ?? event.target.value; setForm(current => ({ ...current, [key]: value })); };
+  // CEP completo e diferente do já consultado: busca no ViaCEP e preenche rua, bairro, cidade e UF (número e complemento ficam com a equipe).
+  const cepDigits = onlyDigits(form.cep ?? '');
+  const looked = useRef(onlyDigits(start.cep ?? ''));
+  const filled = useRef({ address: '', neighborhood: '' });
+  const [cepStatus, setCepStatus] = useState<{ text: string; error?: boolean } | null>(null);
+  useEffect(() => {
+    if (browserDataMode || cepDigits.length !== 8 || cepDigits === looked.current) { if (cepDigits.length < 8) setCepStatus(null); return; }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setCepStatus({ text: 'Buscando endereço…' });
+      findAddressByCep(cepDigits, controller.signal).then(found => {
+        looked.current = cepDigits;
+        if (!found.city) { setCepStatus({ text: 'CEP sem endereço cadastrado. Preencha os campos abaixo.', error: true }); return; }
+        // Rua e bairro vindos do CEP anterior são trocados; o que a equipe digitou à mão fica.
+        const previous = filled.current;
+        const own = (value: string | undefined, auto: string) => Boolean(value) && value !== auto;
+        setForm(current => onlyDigits(current.cep ?? '') !== cepDigits ? current : { ...current, address: own(current.address, previous.address) && !found.address ? current.address : found.address, neighborhood: own(current.neighborhood, previous.neighborhood) && !found.neighborhood ? current.neighborhood : found.neighborhood, city: found.city, state: found.state });
+        filled.current = { address: found.address, neighborhood: found.neighborhood };
+        setCepStatus({ text: found.address ? 'Endereço preenchido pelo CEP. Confira e informe o número.' : 'Cidade preenchida pelo CEP (CEP geral da cidade): informe rua e bairro.' });
+        document.getElementById('cliente-numero')?.focus();
+      }).catch(caught => { if (!controller.signal.aborted) { looked.current = cepDigits; setCepStatus({ text: `${(caught as Error).message} Preencha o endereço manualmente.`, error: true }); } });
+    }, 350);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [cepDigits]);
   const setName = (event: React.ChangeEvent<HTMLInputElement>) => { const name = event.target.value; setForm(current => ({ ...current, name })); setAccess(current => current.username && current.username !== suggestUser(form.name ?? '') ? current : { ...current, username: suggestUser(name) }); };
   const problem = withAccess && !hasAccess ? passwordProblem(access.password) : null;
   const student = client ? studentOfClient(data, client.id) : undefined;
@@ -104,9 +130,9 @@ export function ClientDialog({ data, client, initial, onClose, onSaved }: { data
         <div className="sm:col-span-6"><Field label="E-mail" type="email" autoComplete="off" maxLength={120} value={form.email} onChange={set('email')} placeholder="Opcional: sem e-mail, o cliente entra pelo usuário ou CPF" /></div>
       </fieldset>
       <fieldset className="grid gap-3 sm:grid-cols-6"><legend className="mb-2 font-display text-lg font-black">Endereço</legend>
-        <div className="sm:col-span-2"><Field label="CEP" inputMode="numeric" autoComplete="off" placeholder="00000-000" value={form.cep} onChange={set('cep')} /></div>
+        <div className="sm:col-span-2"><Field label="CEP" inputMode="numeric" autoComplete="off" placeholder="00000-000" value={form.cep} onChange={set('cep')} aria-describedby="cliente-cep-status" aria-invalid={cepStatus?.error || undefined} /><p id="cliente-cep-status" role="status" className={`mt-1 min-h-4 text-xs font-semibold ${cepStatus?.error ? 'text-red-700' : 'text-[var(--muted)]'}`}>{cepStatus?.text ?? (browserDataMode ? '' : 'Digite o CEP para preencher o endereço.')}</p></div>
         <div className="sm:col-span-4"><Field label="Rua" autoComplete="off" maxLength={120} value={form.address} onChange={set('address')} /></div>
-        <div className="sm:col-span-2"><Field label="Número" autoComplete="off" maxLength={10} value={form.number} onChange={set('number')} /></div>
+        <div className="sm:col-span-2"><Field id="cliente-numero" label="Número" autoComplete="off" maxLength={10} value={form.number} onChange={set('number')} /></div>
         <div className="sm:col-span-4"><Field label="Complemento" autoComplete="off" maxLength={60} value={form.complement} onChange={set('complement')} /></div>
         <div className="sm:col-span-3"><Field label="Bairro" autoComplete="off" maxLength={60} value={form.neighborhood} onChange={set('neighborhood')} /></div>
         <div className="sm:col-span-2"><Field label="Cidade" autoComplete="off" maxLength={60} value={form.city} onChange={set('city')} /></div>

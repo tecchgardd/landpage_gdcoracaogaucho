@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { enterDemo, returnPath } from '@/app/_shared/services/local/accounts';
-import { localDataMode, serverDataMode } from '@/app/_shared/services/local/mode';
+import { browserDataMode, localDataMode, serverDataMode } from '@/app/_shared/services/local/mode';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faApple, faFacebookF, faGoogle, faMicrosoft, type IconDefinition } from '@fortawesome/free-brands-svg-icons';
 import { Header } from '@/app/_shared/components/layout/Header';
@@ -69,9 +69,10 @@ function RegisterForm({ returnTo, onSwitch }: { returnTo: string; onSwitch: () =
   const set = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
   useEffect(() => {
     const cep = onlyDigits(form.cep);
-    if (localDataMode || cep.length !== 8) { setCepStatus({ loading: false, message: '', error: false }); return; }
+    if (browserDataMode || cep.length !== 8) { setCepStatus({ loading: false, message: '', error: false }); return; }
     const controller = new AbortController();
-    const timer = setTimeout(() => { setCepStatus({ loading: true, message: 'Verificando CEP…', error: false }); findAddressByCep(cep, controller.signal).then(() => setCepStatus({ loading: false, message: 'CEP encontrado.', error: false })).catch((caught) => { if (caught instanceof DOMException && caught.name === 'AbortError') return; setCepStatus({ loading: false, message: message(caught, 'Não foi possível verificar o CEP.'), error: true }); }); }, 350);
+    // CEP encontrado preenche o que estiver vazio; só "CEP não encontrado" impede o cadastro (ViaCEP fora do ar, não).
+    const timer = setTimeout(() => { setCepStatus({ loading: true, message: 'Buscando endereço…', error: false }); findAddressByCep(cep, controller.signal).then((found) => { setCepStatus({ loading: false, message: 'CEP encontrado: confira o endereço.', error: false }); setForm((current) => onlyDigits(current.cep) !== cep ? current : { ...current, address: current.address || found.address, neighborhood: current.neighborhood || found.neighborhood, city: current.city || found.city, state: current.state || found.state }); }).catch((caught) => { if (caught instanceof DOMException && caught.name === 'AbortError') return; setCepStatus({ loading: false, message: message(caught, 'Não foi possível verificar o CEP.'), error: caught instanceof Error && caught.message === 'CEP não encontrado.' }); }); }, 350);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [form.cep]);
   const submit = async (event: React.FormEvent) => {

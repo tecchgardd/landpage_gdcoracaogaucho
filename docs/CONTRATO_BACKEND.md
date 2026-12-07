@@ -192,7 +192,18 @@ No modo `server`, as operações abaixo usam `POST /api/painel/comandos/{nome}` 
 - `site/salvar (secao, conteudo)` aceita apenas as oito seções de `SiteContent`, com todos os campos da seção e listas com o formato esperado. Dados antigos inválidos recebem valores padrão na leitura. `site/restaurar (secao)` remove a personalização e retorna `true`.
 - `configuracoes/certificado (modelo)` mantém as validações de título, campos `{nome}`/`{nomes}`, assinatura e cor. O upload da interface limita cada imagem a 1.400.000 caracteres e preserva a transparência de PNG/WebP; duas imagens cabem no limite de 3.000.000 caracteres da chamada.
 
-## 12. Checklist para o backend
+## 12. Financeiro: caixa, vendas e despesas
+
+No modo `server`, os dados vêm do `GET /api/painel/estado`, e as escritas usam os comandos existentes, sempre com permissão `financeiro`. A liberação visual é controlada por `NEXT_PUBLIC_FINANCE_ENABLED=true`; a flag não substitui a autorização da sessão.
+
+- `financeiro/lancar ({ kind, category, description, amount, date, method, groupId?, eventId?, segment? })` retorna o ID. `segment` aceita `INSCRICOES`, `INGRESSOS`, `LOJA` ou `GERAL`; omitido, infere inscrições pela turma, ingressos pelo evento ou geral. `amount` é numérico, positivo e até R$ 1.000.000; `date` deve ser uma data existente até hoje em Brasília. O vínculo pode ser com turma ou evento, nunca os dois. Categorias incluem compra de mercadorias, embalagens e frete. Erros de validação retornam `400` e vínculos inexistentes `404`.
+- `financeiro/remover-lancamento (id, motivo)` retorna `true`, inclusive em repetição após excluir. Marca `removed` com data, operador e motivo; o registro e a auditoria são preservados.
+- `pagamentos/baixa (pedidoId, ESTORNADO, motivo)` agora registra `LocalOrder.refundedAt`. Pedidos pagos/estornados mantêm a entrada em `paidAt`; o estorno gera saída em `refundedAt` ou na data da auditoria. Na ausência de ambas, usa a data original com indicação de estimativa na interface. Não há estorno parcial nesse contrato.
+- O total do pedido é rateado proporcionalmente entre os itens, preservando centavos, inclusive para pedidos mistos. Inscrições presenciais pertencem a `INSCRICOES`, eventos a `INGRESSOS`, produtos e cursos online a `LOJA`. Cotas e adicionais pagos são lidos dos ingressos, sem somar novamente a solicitação de baixa. Usam `paidAt`, a solicitação paga ou a auditoria da baixa manual; recebimentos antigos sem data são sinalizados e não entram nos períodos.
+- Cards de vendas incluem somente pagamentos confirmados de pedidos/cotas. Pendências, cancelamentos, cortesias e lançamentos avulsos não são vendas confirmadas. Receitas avulsas, despesas e estornos entram no caixa; `saldo = entradas - saídas`. “Em aberto agora” é a posição atual de pedidos pendentes não vencidos e ingressos atribuídos em aberto/reservados, sem restrição ao período selecionado.
+- Hoje, semana (segunda-feira), mês e ano são calculados em Brasília. As comparações usam o período anterior até o dia equivalente; 90 dias inclui hoje e os 89 anteriores. O período personalizado compara com a janela imediatamente anterior de igual duração. Gráficos agrupam por dia, semana ou mês; o CSV exporta as linhas efetivamente filtradas.
+
+## 13. Checklist para o backend
 
 - [ ] Instâncias stateless + balanceador; Redis para rate limit, idempotência e locks
 - [ ] Réplica de leitura para `/api/public/*` e views desnormalizadas do catálogo
