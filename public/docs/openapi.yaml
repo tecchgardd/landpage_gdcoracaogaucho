@@ -40,6 +40,10 @@ tags:
     description: Registro de consentimento de cookies.
   - name: Site (Next.js)
     description: Rotas implementadas no próprio frontend, chamadas pelo backend.
+  - name: Painel e banco (Next.js)
+    description: >
+      Rotas do modo servidor (NEXT_PUBLIC_DATA_MODE=server), implementadas neste repositório sobre
+      Postgres/PGlite. Ficam desligadas (404) nos modos local e api.
 
 paths:
   /api/public/events:
@@ -185,7 +189,12 @@ paths:
   /api/auth/sign-in/email:
     post:
       tags: [Autenticação]
-      summary: Login com e-mail e senha
+      summary: Login com e-mail, CPF ou usuário e senha
+      description: >
+        No modo server, src/app/_shared/services/server/authGateway.ts valida o corpo (até 8 KB), exige a mesma
+        origem e bloqueia por 15 minutos após 5 erros do mesmo IP + identificação (429). A sessão do BetterAuth
+        fica no cookie httpOnly cg-admin.session_token. Com scope "equipe" entra no painel (exige usuário ativo
+        da equipe); sem scope, entra no site (exige cadastro de cliente).
       requestBody:
         required: true
         content:
@@ -194,8 +203,9 @@ paths:
               type: object
               required: [email, password]
               properties:
-                email: { type: string, format: email }
+                email: { type: string, description: "E-mail, CPF (11 números) ou nome de usuário" }
                 password: { type: string, format: password }
+                scope: { type: string, enum: [equipe], description: "Só para o login do painel" }
       responses:
         "200":
           description: Sessão criada
@@ -700,6 +710,135 @@ paths:
       responses:
         "200": { description: "{ revalidated: string[], at }" }
         "401": { description: Segredo inválido }
+
+  /api/painel/estado:
+    get:
+      tags: [Painel e banco (Next.js)]
+      summary: Estado das telas, recortado pela sessão
+      description: >
+        Implementado em src/app/api/painel/estado/route.ts. Lê o banco numa transação somente leitura e
+        devolve o estado recortado por scopeState: completo para a equipe (sem hashes de senha, sem
+        pedidos de recuperação nem liberações de inscrição) e só os dados próprios para aluno ou
+        visitante. Cria o cookie httpOnly cg_visitante quando ainda não existe.
+        groups[].rules.studentTicketsEnabled (boolean, ausente = false) controla a exibição de
+        ingressos e cotas para as inscrições ATIVAS da conta na turma. Não altera ingressos comprados.
+        O aluno acompanha tickets por enrollmentId (finance, paidAt, access) e quotaRequests próprios;
+        somente PAGO libera o QR Code. As telas atualizam ao receber foco e a cada 30 segundos.
+      responses:
+        "200": { description: "Estado do painel/site (LocalData recortado). Nunca contém hashes de senha." }
+        "404": { description: Modo servidor desligado }
+  /api/painel/comandos/{nome}:
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Executa uma operação de escrita numa transação do banco
+      description: >
+        Implementado em src/app/api/painel/comandos/[...nome]/route.ts. Cada função de domínio de
+        src/app/_shared/services/local/* registrada com command('dominio/acao', ...) vira uma operação.
+        A transação usa trava consultiva (7141) e grava só as linhas alteradas. Exige a mesma origem
+        (CSRF), corpo JSON com args (até 8 itens) e a sessão do BetterAuth (cookie cg-admin.session_token).
+        Cada operação tem um nível fixo em src/app/_shared/services/server/access.ts: publico (carrinho e
+        recuperação de senha), conta (cliente logado), equipe (todo o resto) ou bloqueado (404: login,
+        cadastro e atalhos de demonstração, que passam por /api/auth e /api/customer-auth). Sem sessão
+        responde 401; sessão sem permissão, 403. Bloqueia com 403 enquanto a senha temporária não for
+        trocada (exceto equipe/trocar-senha e conta/trocar-senha).
+
+
+        Política de senha criada no painel e na troca: mínimo de 8 caracteres (máximo 64), pelo menos uma
+        letra e um número, sem espaços.
+
+
+        Operações do módulo Clientes (cadastro único da pessoa; permissão clientes ou alunos):
+
+        - clientes/salvar `(cliente, acesso?)` → `{ id, access: CRIADO|null }`. Cliente: nome completo, CPF
+          válido e único, WhatsApp, e-mail opcional e único, nascimento, gênero e endereço. Acesso:
+          `{ username, password, mustChange? }`; usuário de 3 a 30 caracteres (a-z, 0-9, ponto, hífen,
+          sublinhado), único. mustChange (padrão true) exige a troca no primeiro acesso. Sem e-mail, o
+          cliente entra pelo usuário ou CPF. Editar o cliente atualiza o aluno ligado a ele.
+
+        - clientes/redefinir-senha `(clienteId, novaSenha, mustChange = true)` → true. Encerra as outras sessões.
+
+
+        Operações do módulo Curso:
+
+        - turmas/combinado-ingressos `(turmaId, combinado)` exige permissão financeiro. O combinado
+          contém eventId, quotaSize, initialTickets, courtesyEvery, tableLimit, quotaLesson,
+          minimumAttendances, requireTerm e studentTicketsEnabled (boolean opcional). Quando omitido,
+          mantém a configuração anterior (false se ainda não existe). Desabilitar esconde os atalhos e
+          impede novas solicitações do aluno, preservando ingressos, baixas e análise pela equipe.
+          Turmas novas têm studentTicketsEnabled=false; os exemplos novos de demonstração têm true.
+
+        - cotas/solicitar-baixa `(inscricaoId, codigos[])` exige a conta vinculada à inscrição ATIVA,
+          cota entregue e studentTicketsEnabled=true na turma; desabilitado responde 403. Reserva
+          apenas ingressos ABERTO da inscrição. Solicitar não confirma pagamento; a equipe confirma
+          por cotas/atualizar-solicitacao ou cotas/baixa-manual, com referência obrigatória.
+
+        - alunos/salvar `({ id?, clientId, partner?, sponsorOne?, sponsorTwo? }, liberarPlataforma)` →
+          `{ id, access: LIBERADO|null }`. Os dados pessoais vêm do cliente (que precisa ter CPF, WhatsApp e
+          nome completo); um cliente vira no máximo um aluno (409). liberarPlataforma=true exige que o
+          cliente tenha usuário e senha e liga as inscrições do aluno à conta dele; false retira a ligação,
+          exceto das inscrições que o próprio cliente comprou no site.
+
+        - inscricoes/cadastrar-equipe `(turmaId, aluno|cpf, LINK|PIX|DEBITO|CREDITO|DINHEIRO|CORTESIA, liberacao?)` →
+          `{ orderId, enrollmentId|null }`. LINK deixa o pedido PENDENTE por 7 dias e a matrícula sai na baixa.
+
+        - inscricoes/liberar-fora-do-prazo `(turmaId, senhaDaEquipe)` → token de uso único (15 min)
+
+        - pagamentos/baixa `(pedidoId, PAGO|FALHOU|CANCELADO|ESTORNADO, motivo, forma?)`: a baixa de um pedido de inscrição cria a matrícula
+
+        - termos/assinatura-papel `(inscricaoId)` → true ou false (já assinado)
+
+        - cotas/gerar-turma `(turmaId)` → `{ issued, skipped }`. Gera 10 ingressos (`initialTickets`) para o
+          compromisso de 7 (`quotaSize`), ao preço do evento, e pula quem está sem termo.
+
+        - cotas/adicionar `(inscricaoId, quantidade 1..30, motivo)`; cotas/baixa-manual `(inscricaoId, codigos[], comprovante)`
+
+        - cotas/beneficio `(beneficioId, CORTESIA|MESA|RECUSADO, nota)`: um benefício a cada 10 ingressos pagos
+
+        - inscricoes/contato `(inscricaoId, canal, motivo, nota)`; mensagens/registrar-envio `(alvo, WHATSAPP|EMAIL, titulo, texto)`
+
+        - formatura/emitir-turma `(turmaId)` → `{ students, sponsors, skipped }`: um certificado por aluno e
+          um por casal de padrinhos
+
+        - configuracoes/certificado `(modelo)`
+
+        - equipe/trocar-senha e conta/trocar-senha `(senhaAtual, novaSenha)`
+
+        Configurações (todas exigem permissão configuracoes):
+
+        - usuarios/criar `({ name, email, profileId, password })` → id. A senha segue a política
+          compartilhada (8..64 caracteres, letra e número, sem espaços). Marca mustChangePassword=true.
+          E-mail já usado por cliente ou equipe responde 409.
+
+        - usuarios/redefinir-senha `(id, senha)` → true. Marca mustChangePassword=true; se for o próprio
+          usuário, bloqueia também a sessão atual até a troca. usuarios/atualizar
+          `(id, { name, profileId, active })` impede remover o próprio acesso a Configurações.
+
+        - perfis/salvar `({ id?, label, description, grants })` → id. Não permite retirar a permissão
+          configuracoes do perfil da própria sessão. perfis/excluir `(id)` → true; perfis padrão ou
+          em uso não podem ser excluídos.
+
+        - empresa/salvar `(campos)` preserva os campos omitidos, aceita somente strings para campos
+          conhecidos e normaliza o WhatsApp. Links sociais exigem HTTPS completo. Logo e imagens do
+          site aceitam /assets/, HTTPS do Cloudinary ou data URLs JPG/PNG/WebP, até 1.400.000 caracteres.
+
+        - site/salvar `(secao, conteudo)` exige seção conhecida e os campos/listas no formato de
+          SiteContent. site/restaurar `(secao)` → true. Seção desconhecida responde 404. Valores
+          antigos malformados recebem os padrões na leitura para preservar a renderização do site.
+      parameters:
+        - { name: nome, in: path, required: true, schema: { type: string, example: alunos/salvar }, description: "dominio/acao (contém uma barra)" }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { args: { type: array, maxItems: 8, description: Parâmetros posicionais da operação } }
+      responses:
+        "200": { description: "{ data: <retorno da operação> | null }" }
+        "400": { description: "{ message } — validação (texto em português)" }
+        "401": { description: Sem sessão }
+        "403": { description: "Outra origem, perfil sem permissão ou senha temporária pendente (code TROCA_SENHA)" }
+        "404": { description: Operação desconhecida ou modo servidor desligado }
+        "409": { description: "Conflito: CPF, e-mail ou usuário já cadastrado; pedido pendente duplicado; sem ingressos livres" }
 
 components:
   parameters:

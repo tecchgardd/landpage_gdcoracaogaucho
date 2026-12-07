@@ -87,7 +87,7 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
       </nav>
     </div>
 
-    <dl className={`grid gap-3 sm:grid-cols-2 ${kpis.length >= 5 ? 'lg:grid-cols-3 2xl:grid-cols-5' : 'xl:grid-cols-4'}`}>{kpis.map(item => <motion.div key={item.label} whileHover={still ? undefined : { y: -4 }} transition={{ type: 'spring', stiffness: 320, damping: 24 }} className="group relative flex min-h-[11.5rem] flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] transition-shadow hover:shadow-[var(--shadow)]">
+    <dl className={`cg-dashboard-metrics grid gap-3 sm:grid-cols-2 ${kpis.length >= 5 ? 'lg:grid-cols-3 2xl:grid-cols-5' : 'xl:grid-cols-4'}`}>{kpis.map(item => <motion.div key={item.label} whileHover={still ? undefined : { y: -4 }} transition={{ type: 'spring', stiffness: 320, damping: 24 }} className="group relative flex min-h-[11.5rem] flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] transition-shadow hover:shadow-[var(--shadow)]">
       <div className="flex items-center gap-3"><span aria-hidden="true" className={`flex size-10 shrink-0 items-center justify-center rounded-xl shadow-[0_8px_18px_-8px_rgba(0,0,0,.5)] ${item.dark ? 'text-gaucho-ink' : 'text-white'}`} style={{ background: item.tile }}><FontAwesomeIcon icon={item.icon} /></span><dt className="text-sm font-semibold text-[var(--ink-2)]">{item.label}</dt></div>
       <dd className="mt-4 font-display text-[1.85rem] font-black leading-none tabular-nums">{item.value}</dd>
       <dd className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-[var(--muted)]">{item.delta && <Delta now={item.delta[0]} before={item.delta[1]} vs={vs} />}<span>{item.detail}</span></dd>
@@ -113,15 +113,15 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
     <div className="grid gap-4 xl:grid-cols-3">
       {can('catalogo') && <section className={`${card} flex min-w-0 flex-col xl:h-[24rem] ${can('financeiro') ? 'xl:col-span-2' : 'xl:col-span-3'}`}>
         <Head title="Turmas em andamento" href="/admin/turmas" link="Gerenciar turmas" />
-        {current.length ? <div className="-mx-5 min-h-0 flex-1 overflow-auto sm:-mx-6"><table className="w-full min-w-[46rem] text-sm">
+        {current.length ? <div className="-mx-5 min-h-0 flex-1 overflow-auto sm:-mx-6"><table aria-label="Turmas em andamento" className="cg-mobile-table w-full min-w-[46rem] text-sm">
           <thead className="sticky top-0 z-[1] bg-[var(--surface)] text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-2.5 pl-5 sm:pl-6">Turma</th><th className="px-3">Alunos</th><th className="px-3">Presença</th><th className="px-3">Aulas</th><th className="px-3">Termos</th><th className="pr-5 sm:pr-6">Próxima aula</th></tr></thead>
           <tbody className="divide-y divide-[var(--line)]">{current.map((group, index) => { const list = activeIn(group); const rate = rates[index]; const signed = list.filter(item => currentAcceptance(data, item)).length; const next = group.lessons.filter(lesson => lesson.status !== 'ENCERRADA').sort((a, b) => Date.parse(a.date) - Date.parse(b.date))[0]; const done = lessonsDone(group); return <tr key={group.id} className="align-middle">
-            <td className="py-3.5 pl-5 sm:pl-6"><Link href="/admin/turmas" className="font-bold hover:underline">{group.title}</Link><span className="block text-xs text-[var(--muted)]">{group.city}{group.details?.teacher ? ` · ${group.details.teacher}` : ''}</span></td>
-            <td className="w-36 px-3"><Cell value={`${list.length}/${group.capacity}`} part={list.length} whole={group.capacity} /></td>
-            <td className="w-36 px-3">{rate.marked ? <Cell value={`${percent(rate.present, rate.marked)}%`} part={rate.present} whole={rate.marked} /> : <span className="text-xs text-[var(--muted)]">Sem chamadas</span>}</td>
-            <td className="w-32 px-3"><Cell value={`${done}/${group.lessons.length}`} part={done} whole={group.lessons.length} /></td>
-            <td className="px-3 tabular-nums">{list.length ? <span className={signed === list.length ? 'font-bold text-gaucho-green' : 'font-bold'}>{signed}/{list.length}</span> : <span className="text-xs text-[var(--muted)]">—</span>}</td>
-            <td className="pr-5 text-xs sm:pr-6">{next ? <><b className="block text-sm capitalize">{weekday(next.date)}</b><span className="text-[var(--muted)]">{next.status === 'ABERTA' ? 'Chamada aberta' : `Aula ${group.lessons.indexOf(next) + 1}`}</span></> : <span className="text-[var(--muted)]">Todas encerradas</span>}</td>
+            <td data-label="Turma" className="py-3.5 pl-5 sm:pl-6"><Link href="/admin/turmas" className="font-bold hover:underline">{group.title}</Link><span className="block text-xs text-[var(--muted)]">{group.city}{group.details?.teacher ? ` · ${group.details.teacher}` : ''}</span></td>
+            <td data-label="Alunos" className="w-36 px-3"><Cell value={`${list.length}/${group.capacity}`} part={list.length} whole={group.capacity} /></td>
+            <td data-label="Presença" className="w-36 px-3">{rate.marked ? <Cell value={`${percent(rate.present, rate.marked)}%`} part={rate.present} whole={rate.marked} /> : <span className="text-xs text-[var(--muted)]">Sem chamadas</span>}</td>
+            <td data-label="Aulas" className="w-32 px-3"><Cell value={`${done}/${group.lessons.length}`} part={done} whole={group.lessons.length} /></td>
+            <td data-label="Termos" className="px-3 tabular-nums">{list.length ? <span className={signed === list.length ? 'font-bold text-gaucho-green' : 'font-bold'}>{signed}/{list.length}</span> : <span className="text-xs text-[var(--muted)]">—</span>}</td>
+            <td data-label="Próxima aula" className="pr-5 text-xs sm:pr-6">{next ? <><b className="block text-sm capitalize">{weekday(next.date)}</b><span className="text-[var(--muted)]">{next.status === 'ABERTA' ? 'Chamada aberta' : `Aula ${group.lessons.indexOf(next) + 1}`}</span></> : <span className="text-[var(--muted)]">Todas encerradas</span>}</td>
           </tr>; })}</tbody>
         </table></div> : <Empty text="Nenhuma turma acontecendo agora." />}
       </section>}

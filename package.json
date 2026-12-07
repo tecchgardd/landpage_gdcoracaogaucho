@@ -4,19 +4,32 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "db:migrate": "prisma migrate deploy",
+    "db:status": "prisma migrate status",
+    "test:api": "node --test --test-concurrency=1 tests/api/*.test.mjs",
+    "db:contagem": "node --env-file-if-exists=.env.local scripts/db-contagem.mjs",
+    "postinstall": "prisma generate",
+    "db:generate": "prisma generate",
+    "db:nova-migration": "prisma migrate dev --create-only",
+    "db:teste:migrate": "node --env-file-if-exists=.env.local scripts/schema-teste.mjs migrate",
+    "db:teste:limpar": "node --env-file-if-exists=.env.local scripts/schema-teste.mjs limpar"
   },
   "dependencies": {
     "@fortawesome/free-brands-svg-icons": "^6.7.2",
     "@fortawesome/free-solid-svg-icons": "^6.7.2",
     "@fortawesome/react-fontawesome": "^0.2.2",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "better-auth": "1.7.30",
     "framer-motion": "^12.42.2",
     "jsqr": "^1.4.0",
     "next": "^14.2.0",
+    "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-day-picker": "^9.14.0",
@@ -24,6 +37,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.17.10",
+    "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.17",
     "@types/react-dom": "^18.3.5",
@@ -31,6 +45,7 @@
     "eslint": "^8.57.1",
     "eslint-config-next": "^14.2.0",
     "postcss": "^8.4.49",
+    "prisma": "7.10.1",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.2"
   }

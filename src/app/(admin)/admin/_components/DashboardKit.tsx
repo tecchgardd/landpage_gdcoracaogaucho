@@ -22,7 +22,7 @@ export const nice = (max: number) => { if (max <= 0) return 100; const step = 10
 export const tickLabel = (value: number) => value >= 1000 ? `${(value / 1000).toLocaleString('pt-BR')} mil` : brl(value).replace(',00', '');
 export const sum = (list: number[]) => list.reduce((total, value) => total + value, 0);
 export const running = (list: number[]) => { let acc = 0; return list.map(value => (acc += value)); };
-export const card = 'rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:p-6';
+export const card = 'cg-dashboard-card min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:p-6';
 export const series = [{ key: 'signup', label: 'Inscrições', color: 'var(--c1)' }, { key: 'ticket', label: 'Ingressos', color: 'var(--c2)' }, { key: 'other', label: 'Loja e cursos', color: 'var(--c3)' }] as const;
 
 // Vendas do mês: pedidos pagos do site + cotas de ingressos quitadas pelos alunos, dia a dia.
@@ -50,7 +50,7 @@ export function summarize(data: LocalData, scope: Scope, month: string, groupIds
 
 
 export function Head({ title, href, link }: { title: string; href: string; link: string }) {
-  return <div className="mb-2 flex items-center justify-between gap-3"><h2 className="font-display text-lg font-black">{title}</h2><Link href={href} className="text-sm font-bold text-[var(--accent)] hover:underline">{link} →</Link></div>;
+  return <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1"><h2 className="font-display text-lg font-black">{title}</h2><Link href={href} className="inline-flex min-h-11 items-center text-sm font-bold text-[var(--accent)] hover:underline">{link} →</Link></div>;
 }
 
 export function Legend({ items }: { items: { label: string; color: string; value?: string }[] }) {
@@ -116,7 +116,7 @@ export function RevenueChart({ now, before, month, cutoff }: { now: Summary; bef
         ? <Legend items={series.map(item => ({ label: item.label, color: item.color, value: brl(item.key === 'signup' ? now.signupValue : item.key === 'ticket' ? now.ticketValue : now.other) }))} />
         : <ul className="mb-1 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-[var(--ink-2)]"><li className="flex items-center gap-1.5"><i aria-hidden="true" className="h-0.5 w-4 rounded-full" style={{ background: 'var(--c1)' }} /><span className="capitalize">{month1}</span><b className="tabular-nums text-[var(--ink)]">{brl(now.revenue)}</b></li><li className="flex items-center gap-1.5"><i aria-hidden="true" className="w-4 border-t-2 border-dashed border-[var(--muted)]" /><span className="capitalize">{month0}</span><b className="tabular-nums text-[var(--ink)]">{brl(before.revenue)}</b></li></ul>}
       <div className="relative mt-4">
-        <div className="relative ml-14 h-60" onMouseLeave={() => setHover(null)}>
+        <div className="cg-chart relative ml-14 h-60" onMouseLeave={() => setHover(null)}>
           {[0, top / 2, top].map(tick => <div key={tick} className="absolute inset-x-0 border-t border-[var(--line)]" style={{ bottom: `${(tick / top) * 100}%` }}><span className="absolute -left-14 w-12 -translate-y-1/2 text-right text-[11px] tabular-nums text-[var(--muted)]">{tickLabel(tick)}</span></div>)}
           {mode === 'running' && <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" aria-hidden="true">
             <path d={path(lastRun.slice(0, n))} fill="none" stroke="var(--muted)" strokeWidth={2} strokeDasharray="5 5" vectorEffect="non-scaling-stroke" opacity={0.7} />

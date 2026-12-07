@@ -1,0 +1,436 @@
+// Banco do Coração Gaúcho (modo server). Migrations: `npm run db:migrate` (prisma migrate deploy).
+// Domínio: cada tabela tem as colunas de busca e relacionamento e o registro completo em `dados` (jsonb),
+// lido e gravado por src/app/_shared/services/server/db/state.ts. `seq` preserva a ordem das listas.
+// Autenticação: as tabelas auth_* são do BetterAuth (src/app/_shared/services/server/auth.ts).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Conta {
+  id String @id
+  email         String?  @unique
+  cpf           String?
+  usuario       String?  @unique
+  troca_senha   Boolean  @default(false)
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  alunos        Aluno[]
+  
+  @@index([cpf])
+
+  @@map("contas")
+}
+
+model Aluno {
+  id String @id
+  cpf           String   @unique
+  nome          String
+  email         String?
+  telefone      String?
+  conta_id      String?
+  conta         Conta?   @relation(fields: [conta_id], references: [id])
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  inscricoes    Inscricao[]
+  
+  @@index([nome])
+
+  @@map("alunos")
+}
+
+model Turma {
+  id Int @id
+  slug          String   @unique
+  titulo        String
+  cidade        String?
+  status        String
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  inscricoes    Inscricao[]
+  certificados  Certificado[]
+
+  @@map("turmas")
+}
+
+model Evento {
+  id Int @id
+  slug          String
+  titulo        String
+  status        String
+  data          DateTime? @db.Timestamptz(6)
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  ingressos     Ingresso[]
+
+  @@map("eventos")
+}
+
+model Pedido {
+  id Int @id
+  conta_id      String?
+  status        String
+  total         Decimal  @default(0) @db.Decimal(12, 2)
+  turma_id      Int?
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  inscricoes    Inscricao[]
+  
+  @@index([conta_id])
+  @@index([status])
+
+  @@map("pedidos")
+}
+
+model Inscricao {
+  id String @id
+  turma_id      Int
+  turma         Turma    @relation(fields: [turma_id], references: [id])
+  aluno_id      String?
+  aluno         Aluno?   @relation(fields: [aluno_id], references: [id])
+  pedido_id     Int?
+  pedido        Pedido?  @relation(fields: [pedido_id], references: [id])
+  conta_id      String?
+  status        String
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  ingressos     Ingresso[]
+  beneficios    Beneficio[]
+  certificados  Certificado[]
+  
+  @@index([turma_id])
+  @@index([aluno_id])
+  @@index([conta_id])
+
+  @@map("inscricoes")
+}
+
+model Ingresso {
+  id String @id
+  evento_id     Int
+  evento        Evento   @relation(fields: [evento_id], references: [id])
+  inscricao_id  String?
+  inscricao     Inscricao? @relation(fields: [inscricao_id], references: [id])
+  pedido_id     Int?
+  financeiro    String
+  acesso        String
+  tipo          String?
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  
+  @@index([inscricao_id])
+  @@index([evento_id])
+  @@index([pedido_id])
+
+  @@map("ingressos")
+}
+
+model Mesa {
+  id String @id
+  evento_id     Int
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("mesas")
+}
+
+model Lancamento {
+  id String @id
+  tipo          String
+  valor         Decimal  @db.Decimal(12, 2)
+  data          DateTime? @db.Date
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("lancamentos")
+}
+
+model PerfilAcesso {
+  id String @id
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("perfis_acesso")
+}
+
+model UsuarioEquipe {
+  id String @id
+  email         String   @unique
+  ativo         Boolean  @default(true)
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("usuarios_equipe")
+}
+
+model Termo {
+  id Int @id
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("termos")
+}
+
+model SolicitacaoBaixa {
+  id String @id
+  inscricao_id  String
+  status        String
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("solicitacoes_baixa")
+}
+
+model Aviso {
+  id String @id
+  inscricao_id  String?
+  status        String
+  agendado_para DateTime? @db.Timestamptz(6)
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("avisos")
+}
+
+model Auditoria {
+  id String @id
+  acao          String
+  alvo          String?
+  ator          String?
+  em            DateTime @db.Timestamptz(6)
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  
+  @@index([em(sort: Desc)])
+
+  @@map("auditoria")
+}
+
+model Ocorrencia {
+  id String @id
+  inscricao_id  String?
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("ocorrencias")
+}
+
+model AcessoOnline {
+  id String @id
+  conta_id      String?
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("acessos_online")
+}
+
+model Aparelho {
+  id String @id
+  conta_id      String?
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("aparelhos")
+}
+
+model RecuperacaoSenha {
+  id String @id
+  conta_id      String
+  expira_em     DateTime @db.Timestamptz(6)
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("recuperacoes_senha")
+}
+
+model LiberacaoInscricao {
+  id String @id
+  turma_id      Int
+  expira_em     DateTime @db.Timestamptz(6)
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("liberacoes_inscricao")
+}
+
+model Beneficio {
+  id String @id
+  inscricao_id  String
+  inscricao     Inscricao @relation(fields: [inscricao_id], references: [id])
+  status        String
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("beneficios")
+}
+
+model Certificado {
+  id String @id
+  codigo        String?  @unique
+  turma_id      Int
+  turma         Turma    @relation(fields: [turma_id], references: [id])
+  inscricao_id  String?
+  inscricao     Inscricao? @relation(fields: [inscricao_id], references: [id])
+  tipo          String
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("certificados")
+}
+
+model Contato {
+  id String @id
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("contatos")
+}
+
+model Conversa {
+  id String @id
+  contato_id    String?
+  status        String?
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("conversas")
+}
+
+model Carrinho {
+  id String @id
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("carrinhos")
+}
+
+model Configuracao {
+  chave String @id
+  dados         Json
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("configuracoes")
+}
+
+// ---------- BetterAuth ----------
+// Um usuário por pessoa que entra no site ou no painel. O id é o mesmo da conta (contas) ou do usuário da
+// equipe (usuarios_equipe). Senha: hash scrypt do BetterAuth em auth_contas.password (provider "credential").
+model AuthUser {
+  id              String        @id
+  name            String
+  email           String        @unique
+  emailVerified   Boolean       @default(false) @map("email_verificado")
+  image           String?       @map("imagem")
+  username        String?       @unique @map("usuario")
+  displayUsername String?       @map("usuario_exibicao")
+  createdAt       DateTime      @default(now()) @map("criado_em") @db.Timestamptz(6)
+  updatedAt       DateTime      @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  sessions        AuthSession[]
+  accounts        AuthAccount[]
+
+  @@map("auth_usuarios")
+}
+
+model AuthSession {
+  id        String   @id
+  token     String   @unique
+  userId    String   @map("usuario_id")
+  user      AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expira_em") @db.Timestamptz(6)
+  ipAddress String?  @map("ip")
+  userAgent String?  @map("navegador")
+  createdAt DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("auth_sessoes")
+}
+
+model AuthAccount {
+  id                    String    @id
+  accountId             String    @map("conta_provedor_id")
+  providerId            String    @map("provedor")
+  userId                String    @map("usuario_id")
+  user                  AuthUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expira_em") @db.Timestamptz(6)
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expira_em") @db.Timestamptz(6)
+  scope                 String?
+  password              String?   @map("senha_hash")
+  createdAt             DateTime  @default(now()) @map("criado_em") @db.Timestamptz(6)
+  updatedAt             DateTime  @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+
+  @@index([userId])
+  @@map("auth_contas")
+}
+
+model AuthVerification {
+  id         String   @id
+  identifier String   @map("identificador")
+  value      String   @map("valor")
+  expiresAt  DateTime @map("expira_em") @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+
+  @@index([identifier])
+  @@map("auth_verificacoes")
+}

@@ -5,6 +5,7 @@ const config: Config = {
   content: { relative: true, files: ['./src/app/**/*.{js,ts,jsx,tsx}'] },
   theme: {
     extend: {
+      screens: { sm: '720px' },
       colors: {
         gaucho: {
           green: '#005b25',

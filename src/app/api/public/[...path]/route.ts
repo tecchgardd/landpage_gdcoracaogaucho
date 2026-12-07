@@ -1,5 +1,6 @@
 import { unstable_cache } from 'next/cache';
-import { localDataMode } from '@/app/_shared/services/local/mode';
+import { localDataMode, serverDataMode } from '@/app/_shared/services/local/mode';
+import { serveSiteApi } from '@/app/_shared/services/server/db/routes';
 import { NextResponse, type NextRequest } from 'next/server';
 import { BACKEND_URL, CATALOG_REVALIDATE_SECONDS, backendHeaders, catalogTags } from '@/app/_shared/services/server/backend';
 
@@ -28,6 +29,7 @@ async function fetchBackend(path: string): Promise<Cached> {
 }
 
 export async function GET(request: NextRequest, { params }: { params: { path: string[] } }) {
+  if (serverDataMode) return serveSiteApi(request, ['public', ...params.path]);
   if (localDataMode) return NextResponse.json({ message: 'API externa desativada no modo local.' }, { status: 404 });
   const path = `${params.path.map(encodeURIComponent).join('/')}${request.nextUrl.search}`;
   try {

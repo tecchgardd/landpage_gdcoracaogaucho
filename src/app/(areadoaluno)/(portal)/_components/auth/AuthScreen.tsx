@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { enterDemo, returnPath } from '@/app/_shared/services/local/accounts';
-import { localDataMode } from '@/app/_shared/services/local/mode';
+import { localDataMode, serverDataMode } from '@/app/_shared/services/local/mode';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faApple, faFacebookF, faGoogle, faMicrosoft, type IconDefinition } from '@fortawesome/free-brands-svg-icons';
 import { Header } from '@/app/_shared/components/layout/Header';
@@ -42,18 +42,18 @@ function LoginForm({ returnTo, onSwitch }: { returnTo: string; onSwitch: () => v
       {loading && <LoadingOverlay label="Entrando na sua conta…" detail="Estamos validando seus dados de acesso." />}
       <h2 className="font-display text-3xl font-black text-gaucho-ink">Entrar</h2>
       <p className="mt-1 text-sm text-gaucho-ink/60">Seu carrinho está salvo. Entre para continuar com segurança.</p>
-      {localDataMode ? <p className="my-4 rounded-lg bg-gaucho-green/10 p-3 text-sm text-gaucho-green">Demonstração local. Use dados fictícios.</p> : <SocialLogin returnTo={returnTo} label="Entrar" onError={setError} />}
+      {serverDataMode ? <div className="my-4" /> : localDataMode ? <p className="my-4 rounded-lg bg-gaucho-green/10 p-3 text-sm text-gaucho-green">Demonstração local. Use dados fictícios.</p> : <SocialLogin returnTo={returnTo} label="Entrar" onError={setError} />}
       <label className={labelClass}>{localDataMode ? 'Usuário, e-mail ou CPF' : 'E-mail'}<input required type={localDataMode ? 'text' : 'email'} autoComplete="username" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} /></label>
       <label className={`${labelClass} mt-3`}>Senha<input required type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} /></label>
       <ErrorBox text={error} />
       <Submit loading={loading} label="Entrar" busy="Entrando…" />
       {localDataMode && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm font-bold text-gaucho-green">
-        <button type="button" disabled={loading} className="underline underline-offset-4" onClick={async () => {
+        {serverDataMode ? <span /> : <button type="button" disabled={loading} className="underline underline-offset-4" onClick={async () => {
           setLoading(true); setError('');
           try { await enterDemo(); await refresh(); router.replace(returnTo); }
           catch (caught) { setError(message(caught, 'Não foi possível abrir a demonstração.')); }
           finally { setLoading(false); }
-        }}>Usar conta de demonstração</button>
+        }}>Usar conta de demonstração</button>}
         <Link href={{ pathname: '/recuperar-senha', query: { returnTo } }}>Recuperar senha</Link>
       </div>}
       <MobileSwitch text="Ainda não possui conta?" label="Criar conta" onClick={onSwitch} />

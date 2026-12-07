@@ -59,7 +59,7 @@ export function seedLocalData(): LocalData {
     return date.toISOString();
   };
   const rules = {
-    eventId: 100, quotaSize: 7, quotaLesson: 4, graduationLesson: 4, requireTerm: true,
+    studentTicketsEnabled: true, eventId: 100, quotaSize: 7, quotaLesson: 4, graduationLesson: 4, requireTerm: true,
     minimumAttendances: 0, absenceAlert: 3, minimumCertificateAttendances: 0, ceremony: 'Cerimônia de demonstração. Local a confirmar.'
   };
   const groups: Group[] = [

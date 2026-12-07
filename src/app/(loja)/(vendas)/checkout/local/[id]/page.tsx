@@ -12,7 +12,7 @@ import { useAuth } from '@/app/_shared/components/providers/AuthProvider';
 import { brl, Feedback, useLocalData } from '@/app/_shared/components/local/LocalUi';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
 import { simulatePayment } from '@/app/_shared/services/local/commerce';
-import { localDataMode } from '@/app/_shared/services/local/mode';
+import { localDataMode, serverDataMode } from '@/app/_shared/services/local/mode';
 import type { LocalOrder } from '@/app/_shared/services/local/types';
 import type { TicketHolder } from '@/app/_shared/services/store/types';
 import { CheckoutShell } from '@/app/(loja)/(vendas)/_components/checkout/CheckoutLayout';
@@ -45,12 +45,17 @@ export default function LocalPayment({ params }: { params: { id: string } }) {
       : !user ? <Link className="mt-8 inline-block rounded-xl bg-gaucho-green px-6 py-3 font-black text-white" href={`/login?returnTo=${encodeURIComponent(`/checkout/local/${params.id}`)}`}>Entrar para consultar o pedido</Link>
       : !order ? <div className="mt-8"><Feedback error="Pedido não encontrado nesta conta." /></div>
       : paid ? <Paid order={order} />
+      : serverDataMode ? <AwaitingStaff order={order} />
       : <PaymentForm key={order.id} order={order} buyer={user.name ?? ''} onCelebrate={setCelebrating} />}
   </CheckoutShell>;
 }
 
 function Paid({ order }: { order: LocalOrder }) {
-  return <section className="mt-8 rounded-3xl bg-white p-7 shadow-[0_18px_50px_rgba(40,30,15,.1)] sm:p-10"><span className="flex size-14 items-center justify-center rounded-full bg-gaucho-green text-2xl text-white"><FontAwesomeIcon icon={faCheck} aria-hidden="true" /></span><h2 className="mt-6 font-display text-3xl font-black">Tudo certo com o pedido {code(order)}</h2><p className="mt-3 max-w-xl text-black/60">{order.method === 'PIX' ? 'Pix recebido.' : 'Pagamento com cartão aprovado.'} Os itens já estão liberados na sua conta. Pagamento simulado no ambiente de demonstração.</p><div className="mt-7 flex flex-wrap gap-3"><Link href={order.participants ? '/minha-conta/inscricoes' : '/minha-conta/ingressos'} className="rounded-xl bg-gaucho-green px-6 py-3 font-black text-white">{order.participants ? 'Ver minhas inscrições' : 'Ver meus ingressos'}</Link>{order.items.some(item => item.courseId) && <Link href="/minha-conta/cursos" className="rounded-xl border border-gaucho-green px-6 py-3 font-black text-gaucho-green">Abrir meus cursos</Link>}<Link href={`/minha-conta/pedidos/${order.id}`} className="rounded-xl border border-black/15 px-6 py-3 font-black">Ver pedido</Link></div></section>;
+  return <section className="mt-8 rounded-3xl bg-white p-7 shadow-[0_18px_50px_rgba(40,30,15,.1)] sm:p-10"><span className="flex size-14 items-center justify-center rounded-full bg-gaucho-green text-2xl text-white"><FontAwesomeIcon icon={faCheck} aria-hidden="true" /></span><h2 className="mt-6 font-display text-3xl font-black">Tudo certo com o pedido {code(order)}</h2><p className="mt-3 max-w-xl text-black/60">{order.method === 'PIX' ? 'Pix recebido.' : 'Pagamento com cartão aprovado.'} Os itens já estão liberados na sua conta.{serverDataMode ? '' : ' Pagamento simulado no ambiente de demonstração.'}</p><div className="mt-7 flex flex-wrap gap-3"><Link href={order.participants ? '/minha-conta/inscricoes' : '/minha-conta/ingressos'} className="rounded-xl bg-gaucho-green px-6 py-3 font-black text-white">{order.participants ? 'Ver minhas inscrições' : 'Ver meus ingressos'}</Link>{order.items.some(item => item.courseId) && <Link href="/minha-conta/cursos" className="rounded-xl border border-gaucho-green px-6 py-3 font-black text-gaucho-green">Abrir meus cursos</Link>}<Link href={`/minha-conta/pedidos/${order.id}`} className="rounded-xl border border-black/15 px-6 py-3 font-black">Ver pedido</Link></div></section>;
+}
+
+function AwaitingStaff({ order }: { order: LocalOrder }) {
+  return <section className="mt-8 rounded-3xl bg-white p-7 shadow-[0_18px_50px_rgba(40,30,15,.1)] sm:p-10"><span className="flex size-14 items-center justify-center rounded-full bg-gaucho-gold text-2xl text-gaucho-ink"><FontAwesomeIcon icon={faLock} aria-hidden="true" /></span><h2 className="mt-6 font-display text-3xl font-black">Pedido {code(order)} reservado</h2><p className="mt-3 max-w-xl text-black/65">Total de <b>{brl(order.total)}</b>. Pague por Pix, cartão ou dinheiro com a equipe do Coração Gaúcho. Assim que o pagamento for confirmado, {order.participants ? 'a inscrição é liberada' : 'os itens são liberados'} na sua conta e você recebe o comprovante.</p><div className="mt-7 flex flex-wrap gap-3"><Link href={`/minha-conta/pedidos/${order.id}`} className="rounded-xl bg-gaucho-green px-6 py-3 font-black text-white">Acompanhar pedido</Link><Link href="/minha-conta/pedidos" className="rounded-xl border border-black/15 px-6 py-3 font-black">Meus pedidos</Link></div></section>;
 }
 
 function PaymentForm({ order, buyer, onCelebrate }: { order: LocalOrder; buyer: string; onCelebrate: (value: boolean) => void }) {

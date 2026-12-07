@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
-import { faArrowRight, faGraduationCap } from '@fortawesome/free-solid-svg-icons';
+import { faArrowRight } from '@fortawesome/free-solid-svg-icons';
 import { BrushStroke } from '@/app/_shared/components/brand/BrushStroke';
 import { useSiteModals } from '@/app/_shared/components/site/SiteModals';
 import { useSiteContent } from '@/app/_shared/services/site/useSiteContent';
@@ -49,8 +49,7 @@ export function HomeHero() {
     <div className="relative mx-auto mt-16 grid w-full max-w-[1400px] items-end gap-8 px-4 md:mt-14 md:grid-cols-[1fr_auto] md:px-8">
       <motion.p initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: delay + 1.2 }} className="max-w-md text-lg leading-8 text-gaucho-ink/80">{hero.text} <b className="text-gaucho-ink">{hero.highlight}</b></motion.p>
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: delay + 1.35 }} className="flex flex-wrap gap-3">
-        <Link href="/loja" className="btn-premium group inline-flex h-14 items-center gap-3 rounded-full bg-gaucho-ink pl-6 pr-2 font-bold text-white">Bailes, cursos e loja<span className="flex h-10 w-10 items-center justify-center rounded-full bg-gaucho-brushred transition group-hover:rotate-[-45deg]"><FontAwesomeIcon icon={faArrowRight} /></span></Link>
-        <Link href="/minha-conta/cursos" className="inline-flex h-14 items-center gap-2 rounded-full border-2 border-gaucho-ink px-6 font-bold transition hover:bg-gaucho-ink hover:text-white"><FontAwesomeIcon icon={faGraduationCap} />Área do aluno</Link>
+        <Link href="/loja" className="btn-premium group inline-flex h-14 items-center gap-3 rounded-full bg-gaucho-ink pl-6 pr-2 font-bold text-white">Ir para a loja<span className="flex h-10 w-10 items-center justify-center rounded-full bg-gaucho-brushred transition group-hover:rotate-[-45deg]"><FontAwesomeIcon icon={faArrowRight} /></span></Link>
         <button type="button" aria-haspopup="dialog" aria-label="Tirar dúvidas no WhatsApp" onClick={() => open({ type: 'whatsapp' })} className="site-whatsapp inline-flex h-14 items-center gap-2.5 rounded-full px-6 font-bold"><FontAwesomeIcon icon={faWhatsapp} className="text-xl" />WhatsApp</button>
       </motion.div>
     </div>

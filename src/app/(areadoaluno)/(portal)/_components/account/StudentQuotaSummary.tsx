@@ -1,0 +1,14 @@
+import Link from 'next/link';
+import { brl, Panel, primary } from '@/app/_shared/components/local/LocalUi';
+import { quotaSummary } from '@/app/_shared/services/local/studentTickets';
+import type { Enrollment, Group, LocalData } from '@/app/_shared/services/local/types';
+
+export function StudentQuotaSummary({ data, group, enrollment }: { data: LocalData; group: Group; enrollment: Enrollment }) {
+  const summary = quotaSummary(data, enrollment, group);
+  const event = data.events.find(item => item.id === group.rules.eventId);
+  return <Panel title="Ingressos e cotas">
+    <div><h3 className="font-bold">{group.title}</h3><p className="text-sm text-gaucho-ink/70">Aluno: {enrollment.participant.name}{event ? ` · ${event.title}` : ''}</p></div>
+    {enrollment.quotaIssued ? <><dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">{[[summary.tickets.filter(ticket => ticket.finance !== 'CANCELADO').length, 'Atribuídos'], [summary.paid.length, 'Pagos'], [summary.pending.length, 'Pendentes'], [brl(summary.balance), 'Saldo em aberto']].map(([value, label]) => <div key={label}><dt className="text-gaucho-ink/70">{label}</dt><dd className="text-lg font-bold tabular-nums">{value}</dd></div>)}</dl><p className="text-sm">Compromisso: <b>{summary.commitment} ingresso(s)</b> · Faltam <b>{summary.remaining}</b> pagamento(s) para cumprir.</p></> : <p className="text-sm">Cota aguardando liberação pela equipe. A entrega segue as regras da turma.</p>}
+    <Link href={`/minha-conta/inscricoes/${enrollment.id}/cota`} className={primary}>Acompanhar cota e baixas</Link>
+  </Panel>;
+}

@@ -4,6 +4,7 @@ import { LocalError } from './mode';
 import { updateLocal } from './storage';
 import type { EventTable, LocalData, TableReservation } from './types';
 import { requireStaff } from './workflow';
+import { command } from './command';
 
 const tableReference = (table: EventTable) => `Evento ${table.eventId} · Mesa ${table.number}`;
 
@@ -19,7 +20,7 @@ function findTable(data: LocalData, eventId: number, tableId: string) {
   return table;
 }
 
-export const saveEventTable = (eventId: number, input: Pick<EventTable, 'number' | 'seats'> & { id?: string }) => updateLocal(data => {
+export const saveEventTable = command('mesas/salvar', (eventId: number, input: Pick<EventTable, 'number' | 'seats'> & { id?: string }) => updateLocal(data => {
   const actor = requireStaff(data, 'catalogo');
   findEvent(data, eventId);
   const { number, seats } = input;
@@ -41,9 +42,9 @@ export const saveEventTable = (eventId: number, input: Pick<EventTable, 'number'
     before: previous && `Mesa ${previous.number} · ${previous.seats} lugares`, after: `${seats} lugares`
   });
   return table.id;
-});
+}));
 
-export const reserveEventTable = (eventId: number, tableId: string, input: Omit<TableReservation, 'id'>) => updateLocal(data => {
+export const reserveEventTable = command('mesas/reservar', (eventId: number, tableId: string, input: Omit<TableReservation, 'id'>) => updateLocal(data => {
   const actor = requireStaff(data, 'catalogo');
   const event = findEvent(data, eventId);
   const table = findTable(data, eventId, tableId);
@@ -64,9 +65,9 @@ export const reserveEventTable = (eventId: number, tableId: string, input: Omit<
   if (!name) throw new LocalError('Informe o nome do responsável pela reserva.');
   table.reservation = { id: uid(), name: name.slice(0, 120), guests: input.guests, enrollmentId: input.enrollmentId };
   audit(data, actor, 'Mesa reservada', tableReference(table), { before: 'Livre', after: 'Reservada' });
-});
+}));
 
-export const cancelEventTableReservation = (eventId: number, tableId: string, reservationId: string) => updateLocal(data => {
+export const cancelEventTableReservation = command('mesas/cancelar-reserva', (eventId: number, tableId: string, reservationId: string) => updateLocal(data => {
   const actor = requireStaff(data, 'catalogo');
   const table = findTable(data, eventId, tableId);
   if (!table.reservation || table.reservation.id !== reservationId) {
@@ -74,4 +75,4 @@ export const cancelEventTableReservation = (eventId: number, tableId: string, re
   }
   delete table.reservation;
   audit(data, actor, 'Reserva de mesa cancelada', tableReference(table), { before: 'Reservada', after: 'Livre' });
-});
+}));

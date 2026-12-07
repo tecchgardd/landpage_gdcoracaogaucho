@@ -96,19 +96,14 @@
 .headerShortcut[data-primary]:hover { background: #ffe091; }
 .header[data-light='true'] .headerShortcut[data-primary] { background: #194731; color: #fdfaf3; }
 .header[data-light='true'] .headerShortcut[data-primary]:hover { background: #245c41; }
-.headerShortcut svg, .fullStudentLabel, .headerSocials { display: none; }
+.headerShortcut svg, .headerSocials { display: none; }
 
 .header :is(a, button):focus-visible {
   outline: 2px solid var(--nav-accent);
   outline-offset: 3px;
 }
 
-@media (min-width: 390px) {
-  .shortStudentLabel { display: none; }
-  .fullStudentLabel { display: inline; }
-}
-
-@media (min-width: 640px) {
+@media (min-width: 720px) {
   .wordmark { display: grid; gap: .15rem; }
   .wordmark span {
     color: var(--nav-accent);
@@ -117,6 +112,16 @@
     text-transform: uppercase;
   }
   .wordmark strong { font: 800 1.2rem/1 var(--font-display), serif; }
+}
+
+@media (width < 720px) {
+  .header { inset: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) auto max(1rem, env(safe-area-inset-left)); border: 1px solid var(--nav-line); border-radius: 1rem; }
+  .header[data-light='true'] { background-color: #fdfaf3; border-color: var(--nav-line); }
+  .bar, .header[data-light='true'] .bar { min-height: 64px; padding-inline: .75rem; }
+  .trigger { gap: .375rem; font-size: .75rem; letter-spacing: .06em; }
+  .menuGlyph { width: 20px; }
+  .headerShortcuts { gap: .25rem; }
+  .headerShortcut { padding-inline: .375rem; font-size: .75rem; letter-spacing: .02em; }
 }
 
 @media (min-width: 760px) {

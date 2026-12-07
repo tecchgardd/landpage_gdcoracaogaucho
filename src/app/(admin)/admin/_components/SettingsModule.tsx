@@ -1,48 +1,21 @@
 'use client';
 
-import Image from 'next/image';
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowUpRightFromSquare, faCheck, faImage, faKey, faPen, faPlus, faRotateLeft, faShieldHalved, faTrashCan, faUserPlus } from '@fortawesome/free-solid-svg-icons';
+import { faArrowUpRightFromSquare, faCheck, faKey, faPen, faPlus, faRotateLeft, faShieldHalved, faTrashCan, faUserPlus } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, Field, inputStyle, localDate, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { capabilities, capabilityInfo, createStaffUser, deleteAccessProfile, resetStaffPassword, resetSiteContent, saveAccessProfile, saveCompany, saveSiteContent, updateStaffUser } from '@/app/_shared/services/local/settings';
 import { staffDemoEmails } from '@/app/_shared/services/local/staffSession';
 import { accessProfiles, roles } from '@/app/_shared/services/local/workflow';
 import { staffRoles, type AccessProfile, type Capability, type LocalData, type StaffUser } from '@/app/_shared/services/local/types';
-import { formatWhatsapp, isDataImage, mergeCompany, mergeSiteContent, type CompanyProfile, type SiteContent } from '@/app/_shared/services/site/siteContent';
+import { ImageField } from './ImageField';
+import { formatWhatsapp, mergeCompany, mergeSiteContent, type CompanyProfile, type SiteContent } from '@/app/_shared/services/site/siteContent';
+import { serverDataMode } from '@/app/_shared/services/local/mode';
+import { passwordProblem, passwordRules, temporaryPassword } from '@/app/_shared/services/local/password';
 
 const card = 'rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:p-6';
 const area = `${inputStyle} min-h-24 resize-y`;
-const randomPassword = () => { const chars = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'; return Array.from(crypto.getRandomValues(new Uint32Array(10)), value => chars[value % chars.length]).join(''); };
 
-// Fotos ficam no navegador (modo local): reduzimos antes de salvar para não estourar o armazenamento.
-async function imageToDataUrl(file: File, max: number) {
-  if (!file.type.startsWith('image/')) throw new Error('Escolha um arquivo de imagem.');
-  const url = URL.createObjectURL(file);
-  try {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => { const element = new window.Image(); element.onload = () => resolve(element); element.onerror = () => reject(new Error('Não foi possível abrir a imagem.')); element.src = url; });
-    const scale = Math.min(1, max / Math.max(image.width, image.height));
-    const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(image.width * scale), height: Math.round(image.height * scale) });
-    canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const result = file.type === 'image/png' ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.82);
-    if (result.length > 1_600_000) throw new Error('A imagem ficou grande demais. Use uma foto menor.');
-    return result;
-  } finally { URL.revokeObjectURL(url); }
-}
-
-function ImageField({ label, value, onChange, max = 1600, hint }: { label: string; value: string; onChange: (value: string) => void; max?: number; hint?: string }) {
-  const [error, setError] = useState('');
-  return <div className="grid gap-1.5 text-sm font-semibold">{label}
-    <div className="flex flex-wrap items-center gap-4 rounded-xl border border-dashed border-[var(--line)] bg-[var(--soft)] p-3">
-      <span className="relative flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--surface)] ring-1 ring-[var(--line)]">{value ? <Image src={value} alt="" fill sizes="96px" unoptimized={isDataImage(value)} className="object-cover" /> : <FontAwesomeIcon icon={faImage} className="text-2xl text-[var(--muted)]" />}</span>
-      <div className="grid gap-2">
-        <label className={`${secondary} cursor-pointer`}><FontAwesomeIcon icon={faImage} className="mr-2" />Trocar imagem<input type="file" accept="image/*" className="sr-only" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (!file) return; setError(''); imageToDataUrl(file, max).then(onChange).catch((caught: Error) => setError(caught.message)); }} /></label>
-        {hint && <span className="text-xs font-normal text-[var(--muted)]">{hint}</span>}
-        {error && <span role="alert" className="text-xs font-bold text-gaucho-red">{error}</span>}
-      </div>
-    </div>
-  </div>;
-}
 
 function Area({ label, value, onChange, rows = 3 }: { label: string; value: string; onChange: (value: string) => void; rows?: number }) {
   return <label className="grid gap-1.5 text-sm font-semibold">{label}<textarea className={area} rows={rows} value={value} onChange={event => onChange(event.target.value)} /></label>;
@@ -61,11 +34,11 @@ export function UsersPanel({ data }: { data: LocalData }) {
         {users.length ? <ul className="divide-y divide-[var(--line)]">{users.map(user => <UserRow key={user.id} user={user} profiles={profiles} self={data.staff?.userId === user.id} />)}</ul>
           : <p className="rounded-xl border border-dashed border-[var(--line)] bg-[var(--soft)] px-4 py-6 text-center text-sm text-[var(--muted)]">Nenhum usuário criado ainda. Cadastre cada pessoa da equipe com o próprio e-mail e senha.</p>}
       </section>
-      <section className={card}>
+      {!serverDataMode && <section className={card}>
         <h2 className="font-display text-lg font-black">Acessos de demonstração</h2>
         <p className="mb-3 text-sm text-[var(--muted)]">Logins fixos da demonstração, um por perfil padrão. Use os usuários acima para a equipe real.</p>
         <ul className="grid gap-2 sm:grid-cols-2">{staffRoles.map(role => <li key={role} className="rounded-lg bg-[var(--soft)] px-3 py-2 text-sm"><b className="block">{profiles.find(item => item.id === role)?.label ?? roles[role].label}</b><span className="font-mono text-xs text-[var(--muted)]">{staffDemoEmails[role]}</span></li>)}</ul>
-      </section>
+      </section>}
     </div>
   </div>;
 }
@@ -74,6 +47,7 @@ function NewUser({ profiles }: { profiles: AccessProfile[] }) {
   const action = useLocalAction();
   const [form, setForm] = useState({ name: '', email: '', profileId: profiles[0]?.id ?? 'admin', password: '' });
   const [shown, setShown] = useState('');
+  const problem = form.password ? passwordProblem(form.password) : null;
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const id = await action.run(() => createStaffUser(form), `${form.name.trim()} já pode entrar no painel.`);
@@ -81,13 +55,14 @@ function NewUser({ profiles }: { profiles: AccessProfile[] }) {
   };
   return <section className={card}>
     <h2 className="font-display text-lg font-black">Novo usuário</h2>
-    <p className="mb-4 text-sm text-[var(--muted)]">A pessoa entra em /admin com este e-mail e a senha inicial.</p>
+    <p className="mb-4 text-sm text-[var(--muted)]">A pessoa entra em /admin com este e-mail e troca a senha temporária no primeiro acesso.</p>
     <form onSubmit={event => void submit(event)} className="grid gap-3">
       <Field label="Nome completo" required autoComplete="off" value={form.name} onChange={event => setForm(value => ({ ...value, name: event.target.value }))} />
       <Field label="E-mail" type="email" required autoComplete="off" value={form.email} onChange={event => setForm(value => ({ ...value, email: event.target.value }))} />
       <label className="grid gap-1.5 text-sm font-semibold">Perfil de acesso<select className={inputStyle} value={form.profileId} onChange={event => setForm(value => ({ ...value, profileId: event.target.value }))}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.label}</option>)}</select></label>
-      <div className="flex items-end gap-2"><div className="flex-1"><Field label="Senha inicial" required minLength={8} autoComplete="new-password" value={form.password} onChange={event => setForm(value => ({ ...value, password: event.target.value }))} /></div><button type="button" onClick={() => setForm(value => ({ ...value, password: randomPassword() }))} className={secondary}>Gerar</button></div>
-      <button className={primary} disabled={action.busy}><FontAwesomeIcon icon={faUserPlus} className="mr-2" />Criar usuário</button>
+      <div className="flex items-end gap-2"><div className="min-w-0 flex-1"><Field label="Senha inicial" required minLength={8} maxLength={64} autoComplete="new-password" value={form.password} onChange={event => setForm(value => ({ ...value, password: event.target.value }))} aria-invalid={Boolean(problem)} /></div><button type="button" onClick={() => setForm(value => ({ ...value, password: temporaryPassword() }))} className={secondary}>Gerar</button></div>
+      <p className="text-xs text-[var(--muted)]">{passwordRules.join(' · ')}</p>{problem && <p role="alert" className="text-sm font-semibold text-gaucho-red">{problem}</p>}
+      <button className={primary} disabled={action.busy || Boolean(problem)}><FontAwesomeIcon icon={faUserPlus} className="mr-2" />Criar usuário</button>
       <Feedback {...action} />
       {shown && !action.error && <p className="rounded-lg bg-[var(--soft)] p-3 font-mono text-xs">{shown}<span className="mt-1 block font-sans text-[var(--muted)]">Anote e entregue para a pessoa. A senha não aparece de novo.</span></p>}
     </form>
@@ -99,6 +74,7 @@ function UserRow({ user, profiles, self }: { user: StaffUser; profiles: AccessPr
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: user.name, profileId: user.profileId, active: user.active });
   const [password, setPassword] = useState('');
+  const problem = password ? passwordProblem(password) : null;
   const profile = profiles.find(item => item.id === user.profileId);
   return <li className="py-3">
     <div className="flex flex-wrap items-center gap-3">
@@ -106,17 +82,18 @@ function UserRow({ user, profiles, self }: { user: StaffUser; profiles: AccessPr
       <span className="min-w-0 flex-1"><b className="block truncate">{user.name}{self && <span className="ml-2 text-xs font-bold text-[var(--muted)]">(você)</span>}</b><span className="block truncate text-xs text-[var(--muted)]">{user.email} · {user.lastLoginAt ? `último acesso ${localDate(user.lastLoginAt)}` : 'nunca entrou'}</span></span>
       <span className="rounded-full bg-[var(--soft)] px-2.5 py-0.5 text-xs font-bold ring-1 ring-[var(--line)]">{profile?.label ?? 'Perfil excluído'}</span>
       <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${user.active ? 'bg-gaucho-green/10 text-gaucho-green' : 'bg-gaucho-red/10 text-gaucho-red'}`}>{user.active ? 'Ativo' : 'Desativado'}</span>
-      <button type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-label={`Editar ${user.name}`} className="flex size-9 items-center justify-center rounded-lg hover:bg-[var(--soft)]"><FontAwesomeIcon icon={faPen} /></button>
+      <button type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-label={`Editar ${user.name}`} className="flex size-11 items-center justify-center rounded-lg hover:bg-[var(--soft)]"><FontAwesomeIcon icon={faPen} /></button>
     </div>
     {open && <div className="mt-3 grid gap-3 rounded-xl bg-[var(--soft)] p-4 sm:grid-cols-2">
       <Field label="Nome" value={form.name} onChange={event => setForm(value => ({ ...value, name: event.target.value }))} />
       <label className="grid gap-1.5 text-sm font-semibold">Perfil<select className={inputStyle} value={form.profileId} onChange={event => setForm(value => ({ ...value, profileId: event.target.value }))}>{profiles.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
       <label className="flex items-center gap-2 text-sm font-semibold sm:col-span-2"><input type="checkbox" checked={form.active} onChange={event => setForm(value => ({ ...value, active: event.target.checked }))} className="size-4 accent-gaucho-green" />Pode entrar no painel</label>
       <div className="flex flex-wrap gap-2 sm:col-span-2"><button type="button" className={primary} disabled={action.busy} onClick={() => void action.run(() => updateStaffUser(user.id, form), 'Usuário atualizado.')}>Salvar</button></div>
-      <form className="flex items-end gap-2 border-t border-[var(--line)] pt-3 sm:col-span-2" onSubmit={event => { event.preventDefault(); void action.run(() => resetStaffPassword(user.id, password), 'Senha redefinida.').then(() => setPassword('')); }}>
-        <div className="flex-1"><Field label="Nova senha" minLength={8} required autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} /></div>
-        <button type="button" onClick={() => setPassword(randomPassword())} className={secondary}>Gerar</button>
-        <button className={secondary} disabled={action.busy}><FontAwesomeIcon icon={faKey} className="mr-2" />Redefinir</button>
+      <form className="flex flex-wrap items-end gap-2 border-t border-[var(--line)] pt-3 sm:col-span-2" onSubmit={event => { event.preventDefault(); void action.run(() => resetStaffPassword(user.id, password), 'Senha temporária redefinida. A troca será exigida no próximo acesso.').then(saved => { if (saved) setPassword(''); }); }}>
+        <div className="min-w-0 flex-1 basis-40"><Field label="Nova senha" minLength={8} maxLength={64} required autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} aria-invalid={Boolean(problem)} /></div>
+        <button type="button" onClick={() => setPassword(temporaryPassword())} className={secondary}>Gerar</button>
+        <button className={secondary} disabled={action.busy || Boolean(problem)}><FontAwesomeIcon icon={faKey} className="mr-2" />Redefinir</button>
+        {problem && <p role="alert" className="w-full text-sm font-semibold text-gaucho-red">{problem}</p>}
       </form>
       <div className="sm:col-span-2"><Feedback {...action} /></div>
     </div>}
@@ -152,7 +129,7 @@ function ProfileEditor({ profile, users, onSaved }: { profile?: AccessProfile; u
   return <section className={card}>
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div><h2 className="font-display text-lg font-black">{profile ? `Editar ${profile.label}` : 'Novo perfil'}</h2><p className="text-sm text-[var(--muted)]">{profile?.builtIn ? 'Perfil padrão: dá para renomear e ajustar as permissões, mas não excluir.' : 'Escolha exatamente o que este perfil pode ver e fazer.'}</p></div>
-      {profile && !profile.builtIn && <button type="button" disabled={action.busy} onClick={() => void action.run(() => deleteAccessProfile(profile.id), 'Perfil excluído.').then(() => onSaved('admin'))} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-bold text-gaucho-red hover:bg-gaucho-red/10"><FontAwesomeIcon icon={faTrashCan} />Excluir</button>}
+      {profile && !profile.builtIn && <button type="button" disabled={action.busy} onClick={() => void action.run(() => deleteAccessProfile(profile.id), 'Perfil excluído.').then(deleted => { if (deleted) onSaved('admin'); })} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-bold text-gaucho-red hover:bg-gaucho-red/10"><FontAwesomeIcon icon={faTrashCan} />Excluir</button>}
     </div>
     <form className="grid gap-4" onSubmit={event => { event.preventDefault(); void action.run(() => saveAccessProfile({ id: profile?.id, label, description, grants }), 'Perfil salvo. Vale na hora para quem já está no painel.').then(id => { if (id) onSaved(id); }); }}>
       <div className="grid gap-3 sm:grid-cols-2"><Field label="Nome do perfil" required value={label} onChange={event => setLabel(event.target.value)} placeholder="Ex.: Coordenação de eventos" /><Field label="Descrição" value={description} onChange={event => setDescription(event.target.value)} placeholder="Para que serve este perfil" /></div>
@@ -202,7 +179,7 @@ export function CompanyPanel({ data }: { data: LocalData }) {
         <div className="sm:col-span-2"><Field label="Chave Pix" value={form.pixKey} onChange={set('pixKey')} placeholder="CNPJ, e-mail, telefone ou chave aleatória" /></div>
       </>)}
     </div>
-    <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3 shadow-[var(--shadow)]"><button className={primary} disabled={action.busy}><FontAwesomeIcon icon={faCheck} className="mr-2" />Salvar dados da empresa</button><div className="flex-1"><Feedback {...action} /></div></div>
+    <div className="z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3 shadow-[var(--shadow)] sm:sticky sm:bottom-4"><button className={primary} disabled={action.busy}><FontAwesomeIcon icon={faCheck} className="mr-2" />Salvar dados da empresa</button><div className="min-w-0 basis-full sm:flex-1 sm:basis-0"><Feedback {...action} /></div></div>
   </form>;
 }
 
@@ -220,7 +197,7 @@ export function SiteContentPanel({ data }: { data: LocalData }) {
   const saved = Boolean(data.siteContent?.[tab]);
   return <div className="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
     <nav aria-label="Seções do site" className={`${card} !p-3`}><ul className="grid gap-1">{sectionsInfo.map(item => <li key={item.key}><button type="button" onClick={() => setTab(item.key)} aria-current={tab === item.key} className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-bold transition ${tab === item.key ? 'bg-gaucho-green text-white' : 'hover:bg-[var(--soft)]'}`}>{item.label}{data.siteContent?.[item.key] && <span className={`size-2 rounded-full ${tab === item.key ? 'bg-white' : 'bg-gaucho-gold'}`} aria-label="editado" />}</button></li>)}</ul></nav>
-    <SectionEditor key={`${tab}:${saved ? 1 : 0}`} section={tab} label={info.label} anchor={info.anchor} initial={mergeSiteContent(data.siteContent)[tab]} edited={saved} />
+    <SectionEditor key={tab} section={tab} label={info.label} anchor={info.anchor} initial={mergeSiteContent(data.siteContent)[tab]} edited={saved} />
   </div>;
 }
 
@@ -233,19 +210,19 @@ function SectionEditor({ section, label, anchor, initial, edited }: { section: k
   const long = (key: string, title: string, rows = 3) => <Area label={title} value={get(key)} onChange={set(key)} rows={rows} />;
   const list = <T,>(key: string) => draft[key] as T[];
   const setItem = (key: string, index: number, patch: object) => setDraft(current => ({ ...current, [key]: (current[key] as object[]).map((item, at) => at === index ? (typeof item === 'string' ? (patch as { value: string }).value : { ...item, ...patch }) : item) }));
-  const fields: Record<keyof SiteContent, React.ReactNode> = {
-    hero: <>{text('eyebrow', 'Frase acima do título')}{text('title', 'Título grande')}{text('script', 'Frase manuscrita')}{long('text', 'Texto de apresentação')}{long('highlight', 'Frase em destaque')}<ImageField label="Imagem de capa do vídeo" value={get('poster')} onChange={set('poster')} hint="Aparece enquanto o vídeo carrega." />{text('video', 'Endereço do vídeo (MP4)')}</>,
-    experiences: <>{text('script', 'Frase manuscrita')}{text('title', 'Título')}{long('dance', 'Texto da aba “Dançar”')}{long('learn', 'Texto da aba “Aprender”')}{long('wear', 'Texto da aba “Vestir”')}</>,
-    journey: <>{text('script', 'Frase manuscrita')}{long('title', 'Título (Enter quebra a linha)', 2)}
+  const fields: Record<keyof SiteContent, () => React.ReactNode> = {
+    hero: () => <>{text('eyebrow', 'Frase acima do título')}{text('title', 'Título grande')}{text('script', 'Frase manuscrita')}{long('text', 'Texto de apresentação')}{long('highlight', 'Frase em destaque')}<ImageField label="Imagem de capa do vídeo" value={get('poster')} onChange={set('poster')} hint="Aparece enquanto o vídeo carrega." />{text('video', 'Endereço do vídeo (MP4)')}</>,
+    experiences: () => <>{text('script', 'Frase manuscrita')}{text('title', 'Título')}{long('dance', 'Texto da aba “Dançar”')}{long('learn', 'Texto da aba “Aprender”')}{long('wear', 'Texto da aba “Vestir”')}</>,
+    journey: () => <>{text('script', 'Frase manuscrita')}{long('title', 'Título (Enter quebra a linha)', 2)}
       <fieldset className="grid gap-3"><legend className="mb-1 text-sm font-semibold">As quatro etapas</legend>{list<{ title: string; text: string }>('steps').map((step, index) => <div key={index} className="grid gap-2 rounded-xl bg-[var(--soft)] p-3 sm:grid-cols-[12rem_minmax(0,1fr)]"><Field label={`Etapa ${index + 1}`} value={step.title} onChange={event => setItem('steps', index, { title: event.target.value })} /><Field label="Descrição" value={step.text} onChange={event => setItem('steps', index, { text: event.target.value })} /></div>)}</fieldset>
       {text('note', 'Chamada para as aulas online')}</>,
-    founders: <>{text('eyebrow', 'Frase acima do título')}<div className="grid gap-3 sm:grid-cols-2">{text('title', 'Título')}{text('highlight', 'Palavra em destaque')}</div>{long('text', 'Texto sobre os professores', 4)}<ImageField label="Foto" value={get('photo')} onChange={set('photo')} />{text('photoAlt', 'Descrição da foto (para leitores de tela)')}{text('signature', 'Assinatura sobre a foto')}
+    founders: () => <>{text('eyebrow', 'Frase acima do título')}<div className="grid gap-3 sm:grid-cols-2">{text('title', 'Título')}{text('highlight', 'Palavra em destaque')}</div>{long('text', 'Texto sobre os professores', 4)}<ImageField label="Foto" value={get('photo')} onChange={set('photo')} />{text('photoAlt', 'Descrição da foto (para leitores de tela)')}{text('signature', 'Assinatura sobre a foto')}
       <fieldset className="grid gap-3"><legend className="mb-1 text-sm font-semibold">Números</legend><div className="grid gap-2 sm:grid-cols-2">{list<{ value: number; suffix: string; label: string }>('stats').map((stat, index) => <div key={index} className="grid grid-cols-[5rem_3.5rem_minmax(0,1fr)] gap-2 rounded-xl bg-[var(--soft)] p-3"><Field label="Número" inputMode="numeric" value={String(stat.value)} onChange={event => setItem('stats', index, { value: Number(event.target.value.replace(/\D/g, '')) || 0 })} /><Field label="Sufixo" value={stat.suffix} onChange={event => setItem('stats', index, { suffix: event.target.value })} /><Field label="Legenda" value={stat.label} onChange={event => setItem('stats', index, { label: event.target.value })} /></div>)}</div></fieldset></>,
-    graduations: <>{text('script', 'Frase manuscrita')}{long('title', 'Título (Enter quebra a linha)', 2)}<p className="text-xs text-[var(--muted)]">As fotos das formaturas vêm dos álbuns publicados.</p></>,
-    contact: <>{text('script', 'Frase manuscrita')}{text('title', 'Título')}{long('text', 'Texto')}
+    graduations: () => <>{text('script', 'Frase manuscrita')}{long('title', 'Título (Enter quebra a linha)', 2)}<p className="text-xs text-[var(--muted)]">As fotos das formaturas vêm dos álbuns publicados.</p></>,
+    contact: () => <>{text('script', 'Frase manuscrita')}{text('title', 'Título')}{long('text', 'Texto')}
       <fieldset className="grid gap-2"><legend className="mb-1 text-sm font-semibold">Conversa de exemplo</legend>{list<string>('chat').map((message, index) => <Area key={index} label={index % 2 ? 'Mensagem do visitante' : 'Resposta do grupo'} value={message} rows={2} onChange={value => setItem('chat', index, { value })} />)}</fieldset></>,
-    social: <>{text('script', 'Frase manuscrita')}{text('instagramText', 'Texto do Instagram')}{text('youtubeText', 'Texto do YouTube')}<p className="text-xs text-[var(--muted)]">Os links e os nomes dos perfis ficam em Configurações › Perfil da empresa.</p></>,
-    footer: <>{long('about', 'Frase do rodapé')}<p className="text-xs text-[var(--muted)]">Telefone, e-mail e horário vêm do Perfil da empresa.</p></>
+    social: () => <>{text('script', 'Frase manuscrita')}{text('instagramText', 'Texto do Instagram')}{text('youtubeText', 'Texto do YouTube')}<p className="text-xs text-[var(--muted)]">Os links e os nomes dos perfis ficam em Configurações › Perfil da empresa.</p></>,
+    footer: () => <>{long('about', 'Frase do rodapé')}<p className="text-xs text-[var(--muted)]">Telefone, e-mail e horário vêm do Perfil da empresa.</p></>
   };
   return <section className={card}>
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
@@ -253,10 +230,10 @@ function SectionEditor({ section, label, anchor, initial, edited }: { section: k
       <a href={`/${anchor}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-1.5 text-sm font-bold hover:bg-[var(--soft)]"><FontAwesomeIcon icon={faArrowUpRightFromSquare} className="text-xs" />Ver no site</a>
     </div>
     <form className="grid gap-3" onSubmit={event => { event.preventDefault(); void action.run(() => saveSiteContent(section, draft as never), 'Seção salva. Atualize o site para ver.'); }}>
-      {fields[section]}
+      {fields[section]()}
       <div className="flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-4">
         <button className={primary} disabled={action.busy}><FontAwesomeIcon icon={faCheck} className="mr-2" />Salvar seção</button>
-        {edited && <button type="button" disabled={action.busy} onClick={() => void action.run(() => resetSiteContent(section), 'Texto original restaurado.')} className={secondary}><FontAwesomeIcon icon={faRotateLeft} className="mr-2" />Voltar ao original</button>}
+        {edited && <button type="button" disabled={action.busy} onClick={() => void action.run(() => resetSiteContent(section), 'Texto original restaurado.').then(restored => { if (restored) setDraft(mergeSiteContent()[section] as Record<string, unknown>); })} className={secondary}><FontAwesomeIcon icon={faRotateLeft} className="mr-2" />Voltar ao original</button>}
       </div>
       <Feedback {...action} />
     </form>

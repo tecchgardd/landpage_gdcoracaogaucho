@@ -8,9 +8,9 @@ import { useAuth } from '@/app/_shared/components/providers/AuthProvider';
 import { SiteDialog } from '@/app/_shared/components/ui/SiteDialog';
 import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction, useLocalData } from '@/app/_shared/components/local/LocalUi';
 import { currentAccount, normalizeParticipant, uid, validateParticipant } from '@/app/_shared/services/local/accounts';
-import { groupAvailability } from '@/app/_shared/services/local/catalog';
+import { deadlineLabel, groupAvailability, signupExpired, signupLesson, signupOpen } from '@/app/_shared/services/local/catalog';
 import { createEnrollmentOrder } from '@/app/_shared/services/local/commerce';
-import { localDataMode, LocalError } from '@/app/_shared/services/local/mode';
+import { localDataMode, LocalError, serverDataMode } from '@/app/_shared/services/local/mode';
 import type { Participant } from '@/app/_shared/services/local/types';
 import { rememberCheckoutOrder } from '../_services/checkoutRecovery';
 
@@ -48,9 +48,11 @@ function EnrollmentForm({ initialGroupId }: { initialGroupId?: number }) {
   const [accept, setAccept] = useState(false);
   if (error) return <Feedback error={error} />;
   if (!data || loading) return <p>Carregando inscrição…</p>;
-  const groups = data.groups.filter(item => item.status === 'PUBLICADO');
+  const groups = data.groups.filter(signupOpen);
+  const late = groupId === undefined ? undefined : data.groups.find(item => item.id === groupId && item.status === 'PUBLICADO' && signupExpired(item));
   const group = groupId === undefined ? groups.find(item => groupAvailability(data, item) > 0) ?? groups[0] : groups.find(item => item.id === groupId);
   const account = currentAccount(data);
+  if (!group && late) return <Panel title="Inscrições encerradas"><p>As inscrições de {late.title} foram até a {signupLesson(late)}ª aula, em {deadlineLabel(late)}. Para entrar fora do prazo, fale com a equipe do grupo.</p><Link href="/loja?categoria=cursos-presenciais" className={primary}>Ver outras turmas</Link></Panel>;
   if (!group) return <Panel title="Turma indisponível"><p>Confira outras turmas com inscrições abertas na Loja.</p><Link href="/loja?categoria=cursos-presenciais" className={primary}>Ver turmas</Link></Panel>;
   const available = groupAvailability(data, group);
   const edit = () => { setReview(null); setAccept(false); key.current = ''; };
@@ -150,7 +152,7 @@ function EnrollmentForm({ initialGroupId }: { initialGroupId?: number }) {
         <div className="flex justify-between gap-4"><dt>Participantes</dt><dd className="font-bold">{participants.length}</dd></div>
         <div className="flex justify-between gap-4 border-t pt-3 text-lg font-bold"><dt>Total</dt><dd>{brl(group.price * participants.length)}</dd></div>
       </dl>
-      <p className="text-sm text-gaucho-ink/65">Preços e condições de demonstração. Use dados fictícios.</p>
+      {!serverDataMode && <p className="text-sm text-gaucho-ink/65">Preços e condições de demonstração. Use dados fictícios.</p>}
     </Panel>
   </div>;
 }

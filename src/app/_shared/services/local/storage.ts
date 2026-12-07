@@ -6,7 +6,13 @@ export const localKey = 'cg-fluxos-funcionais-v1';
 export const localChanged = 'cg-local-changed';
 let initial: LocalData | undefined;
 
+// No modo servidor, src/app/_shared/services/server/db/state.ts instala um driver que lê e grava o estado da requisição no banco.
+export type StorageDriver = { read(): LocalData; update<T>(action: (data: LocalData) => T): Promise<T> };
+let driver: StorageDriver | undefined;
+export const setStorageDriver = (value: StorageDriver) => { driver = value; };
+
 export function readLocal(): LocalData {
+  if (driver) return driver.read();
   if (!localDataMode || typeof window === 'undefined') throw new LocalError('A demonstração está disponível apenas no navegador.', 404);
   const value = localStorage.getItem(localKey);
   if (value) {
@@ -29,6 +35,7 @@ export function readLocal(): LocalData {
 
 // Uma gravação para todo o fluxo. Web Locks serializa abas do mesmo navegador.
 export async function updateLocal<T>(action: (data: LocalData) => T): Promise<T> {
+  if (driver) return driver.update(action);
   const commit = () => {
     const data = readLocal();
     const result = action(data);

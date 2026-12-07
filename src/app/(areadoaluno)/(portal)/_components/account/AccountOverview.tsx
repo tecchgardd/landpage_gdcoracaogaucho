@@ -13,6 +13,8 @@ import { trialCourse } from '@/app/_shared/services/local/seed';
 import type { Enrollment, Group, LocalData, Ticket } from '@/app/_shared/services/local/types';
 import { courseAccessService, type CourseAccess } from '@/app/_shared/services/courses/courseAccessService';
 import { meService, type CustomerOrder } from '@/app/_shared/services/account/meService';
+import { studentTicketsEnabled } from '@/app/_shared/services/local/studentTickets';
+import { StudentQuotaSummary } from './StudentQuotaSummary';
 
 type RemoteSnapshot = { orders: CustomerOrder[]; tickets: Array<Record<string, unknown>>; enrollments: Array<Record<string, unknown>>; courses: CourseAccess[] };
 type LoadState = { data: RemoteSnapshot | null; error: string };
@@ -45,7 +47,7 @@ export function AccountOverview() {
 
 function LocalDashboard({ data, accountId, name }: { data: LocalData; accountId: string; name: string }) {
   const enrollments = data.enrollments.filter(item => item.accountId === accountId);
-  const tickets = data.tickets.filter(item => item.accountId === accountId && item.finance === 'PAGO');
+  const tickets = data.tickets.filter(item => !item.enrollmentId && item.accountId === accountId && item.finance === 'PAGO');
   const courses = data.onlineAccess.filter(item => item.accountId === accountId);
   const orders = data.orders.filter(item => item.accountId === accountId).slice().reverse();
   const notices = data.notices.filter(item => enrollments.some(enrollment => enrollment.id === item.enrollmentId) && item.status === 'REGISTRADA').slice(0, 4);
@@ -86,7 +88,7 @@ function EnrollmentDashboard({ data, enrollment }: { data: LocalData; enrollment
     <Panel title="Termo de compromisso">
       {!term ? <p className="rounded-xl bg-black/5 p-4 text-sm font-semibold">Aguardando disponibilização do termo pela turma.</p> : acceptance ? <div className="space-y-3"><p className="rounded-xl bg-gaucho-green/10 p-4 text-sm font-bold text-gaucho-green">Termo assinado em {localDate(acceptance.signedAt)}.</p><p className="text-sm text-black/60">A assinatura está registrada e autoriza a análise da entrega dos ingressos a partir da quarta aula.</p><Link href={`/minha-conta/inscricoes/${enrollment.id}/termo`} className={secondary}>Consultar termo assinado</Link></div> : <div className="space-y-3"><p className="rounded-xl bg-gaucho-gold/20 p-4 text-sm font-semibold">Aguardando assinatura. O termo fica disponível após o encerramento da primeira aula e é obrigatório para a entrega dos ingressos físicos.</p>{closed > 0 && term && <Link href={`/minha-conta/inscricoes/${enrollment.id}/termo`} className={primary}>Ler e assinar termo</Link>}</div>}
     </Panel>
-    {enrollment.quotaIssued && tickets.length > 0 && <QuotaDashboard group={group} tickets={tickets} eventTitle={event?.title} />}
+    {enrollment.status === 'ATIVA' && studentTicketsEnabled(group) && <StudentQuotaSummary {...{ data, group, enrollment }} />}
     {closed >= group.rules.graduationLesson && <GraduationDashboard group={group} enrollment={enrollment} event={event} />}
     {closed >= 9 && <CocktailCard group={group} event={event} pending={pending.length > 0} />}
   </div>;
@@ -98,13 +100,6 @@ function JourneyPanel({ group, enrollment }: { group: Group; enrollment: Enrollm
   const presence = attendanceCount(enrollment, 'PRESENTE');
   const absences = attendanceCount(enrollment, 'FALTA');
   return <Panel title="Minha caminhada"><div className="grid gap-4 sm:grid-cols-4"><Metric value={`${Math.round(closed / Math.max(group.lessons.length, 1) * 100)}%`} label="Progresso" /><Metric value={String(presence)} label="Presenças" /><Metric value={String(absences)} label="Faltas" /><Metric value={String(closed)} label="Aulas realizadas" /></div><div className="mt-4 h-2 overflow-hidden rounded-full bg-black/10"><div className="h-full bg-gaucho-green transition-all" style={{ width: `${Math.round(closed / Math.max(group.lessons.length, 1) * 100)}%` }} /></div><p className="mt-3 text-sm font-semibold">{next ? `Próxima aula: ${localDate(next.date)}` : 'Todas as aulas foram encerradas.'}</p><ol className="mt-4 grid gap-2 sm:grid-cols-2">{group.lessons.map((lesson, index) => { const state = enrollment.attendance[lesson.id]?.state; const label = lesson.status !== 'ENCERRADA' ? 'Aguardando' : state === 'PRESENTE' ? 'Presente' : state === 'JUSTIFICADA' ? 'Falta justificada' : state === 'FALTA' ? 'Ausente' : 'Sem registro'; return <li key={lesson.id} className="flex items-center justify-between rounded-lg border border-black/10 px-3 py-2 text-sm"><span>Aula {index + 1} · {localDate(lesson.date)}</span><b className={state === 'PRESENTE' ? 'text-gaucho-green' : state === 'FALTA' ? 'text-gaucho-red' : ''}>{label}</b></li>; })}</ol></Panel>;
-}
-
-function QuotaDashboard({ group, tickets, eventTitle }: { group: Group; tickets: Ticket[]; eventTitle?: string }) {
-  const paid = tickets.filter(item => item.finance === 'PAGO');
-  const pending = tickets.filter(item => !['PAGO', 'CANCELADO'].includes(item.finance));
-  const dueLesson = group.lessons[9];
-  return <Panel title="Ingressos para comercialização"><p className="text-sm text-black/60">{eventTitle ?? 'Evento da formatura'} · liberados após a etapa configurada da turma.</p><div className="grid gap-3 sm:grid-cols-4"><Metric value={String(tickets.length)} label="Recebidos" /><Metric value={String(paid.length)} label="Liquidados" /><Metric value={String(pending.length)} label="Pendentes" /><Metric value={brl(pending.reduce((sum, ticket) => sum + ticket.price, 0))} label="Saldo devedor" /></div><p className="text-sm">Prazo final de acerto: <b>{dueLesson ? localDate(dueLesson.date) : 'A confirmar'}</b></p><div className="flex flex-wrap gap-2"><Link href={`/minha-conta/inscricoes/${tickets[0].enrollmentId}/cota`} className={primary}>Consultar ingressos</Link>{pending.length > 0 && <Link href={`/minha-conta/inscricoes/${tickets[0].enrollmentId}/cota`} className={secondary}>Solicitar quitação integral</Link>}</div></Panel>;
 }
 
 function GraduationDashboard({ group, enrollment, event }: { group: Group; enrollment: Enrollment; event?: LocalData['events'][number] }) {

@@ -3,14 +3,16 @@ import { audit } from './audit';
 import { eventAvailability, moneyTotal } from './catalog';
 import { LocalError } from './mode';
 import { updateLocal } from './storage';
-import { staffRoles, type AccessProfile, type Capability, type Enrollment, type Graduation, type Group, type LocalData, type Notice, type QuotaRequest, type Role, type Ticket } from './types';
+import { staffRoles, type AccessProfile, type Audit, type Capability, type Enrollment, type Graduation, type Group, type LocalData, type Notice, type QuotaRequest, type Role, type Ticket } from './types';
+import { command } from './command';
+import { studentTicketsEnabled } from './studentTickets';
 
 export const roles: Record<Role, { label: string; grants: Capability[] }> = {
-  admin: { label: 'Administração', grants: ['catalogo', 'frequencia', 'financeiro', 'evento', 'alunos', 'formatura', 'termos', 'automacoes', 'auditoria', 'configuracoes'] },
+  admin: { label: 'Administração', grants: ['catalogo', 'frequencia', 'financeiro', 'evento', 'alunos', 'clientes', 'formatura', 'termos', 'automacoes', 'auditoria', 'configuracoes'] },
   professor: { label: 'Professor', grants: ['frequencia'] },
   financeiro: { label: 'Financeiro', grants: ['financeiro'] },
   evento: { label: 'Portaria', grants: ['evento'] },
-  suporte: { label: 'Suporte', grants: ['alunos'] }
+  suporte: { label: 'Suporte', grants: ['alunos', 'clientes'] }
 };
 const roleDescriptions: Record<Role, string> = {
   admin: 'Acesso total ao painel, inclusive configurações.', professor: 'Chamada das aulas e check-in.', financeiro: 'Pedidos, pagamentos, cotas e caixa.',
@@ -23,7 +25,7 @@ export function accessProfiles(data: LocalData): AccessProfile[] {
   const builtIn = staffRoles.map(role => {
     const override = saved.find(item => item.id === role);
     const grants = override?.grants ?? roles[role].grants;
-    return { id: role, label: override?.label ?? roles[role].label, description: override?.description ?? roleDescriptions[role], base: role, builtIn: true, grants: role === 'admin' ? Array.from(new Set([...grants, 'configuracoes' as Capability])) : grants };
+    return { id: role, label: override?.label ?? roles[role].label, description: override?.description ?? roleDescriptions[role], base: role, builtIn: true, grants: role === 'admin' ? Array.from(new Set([...grants, 'clientes' as Capability, 'configuracoes' as Capability])) : grants };
   });
   return [...builtIn, ...saved.filter(item => !staffRoles.includes(item.id as Role))];
 }
@@ -41,6 +43,7 @@ export const grantsOf = (data: LocalData): Capability[] => profileOf(data)?.gran
 export function requireStaff(data: LocalData, capability: Capability) {
   const role = data.staff?.role;
   if (!role || !grantsOf(data).includes(capability)) throw new LocalError('Seu perfil não tem acesso a esta operação.', 403);
+  if (data.staff?.mustChangePassword) throw new LocalError('Troque a senha temporária antes de continuar.', 403);
   return role;
 }
 
@@ -86,20 +89,65 @@ export const quotaReady = (data: LocalData, group: Group, enrollment: Enrollment
   (!group.rules.requireTerm || Boolean(currentAcceptance(data, enrollment))) &&
   attendanceCount(enrollment, 'PRESENTE') >= group.rules.minimumAttendances;
 
+// Entrega da cota: `initialTickets` ingressos (padrão 10) para o compromisso de `quotaSize` (padrão 7).
+export function issueQuota(data: LocalData, group: Group, enrollment: Enrollment, event: LocalData['events'][number], actor: Audit['actor'] = 'sistema') {
+  const count = group.details?.initialTickets ?? 10;
+  enrollment.quotaIssued = true;
+  for (let index = 0; index < count; index += 1) {
+    data.tickets.push({ code: codeFor('COTA'), eventId: event.id, enrollmentId: enrollment.id, price: event.price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'COTA' });
+  }
+  audit(data, actor, 'Cota atribuída', enrollment.id, { after: `${count} ingressos · compromisso ${enrollment.commitment ?? group.rules.quotaSize}` });
+  enqueue(data, { key: `cota:${enrollment.id}`, enrollmentId: enrollment.id, title: 'Sua cota está disponível', text: 'Consulte os ingressos atribuídos na central da sua matrícula.' });
+}
+
+// Cada inscrição aponta para o cadastro do aluno (um por CPF). Inscrições do site criam o cadastro na hora.
+export function linkStudents(data: LocalData) {
+  data.students ??= [];
+  for (const enrollment of data.enrollments) {
+    if (enrollment.studentId && data.students.some(item => item.id === enrollment.studentId)) continue;
+    let student = data.students.find(item => item.cpf === enrollment.participant.cpf);
+    if (!student) {
+      const at = nowIso();
+      student = { ...enrollment.participant, id: uid(), accountId: enrollment.accountId, createdAt: at, updatedAt: at };
+      data.students.push(student);
+    }
+    enrollment.studentId = student.id;
+    if (!student.accountId && enrollment.accountId) student.accountId = enrollment.accountId;
+  }
+  // Aluno sem cliente vinculado: liga ao cliente da própria conta ou ao cliente com o mesmo CPF.
+  for (const student of data.students.filter(item => !item.clientId)) {
+    const client = data.accounts.find(item => item.id === student.accountId) ?? data.accounts.find(item => item.profile.cpf === student.cpf);
+    if (client && !data.students.some(item => item.clientId === client.id)) student.clientId = client.id;
+  }
+}
+
+// A cada `courtesyEvery` ingressos pagos (padrão 10), nasce um benefício pendente para a equipe decidir: cortesia ou mesa.
+export function detectBenefits(data: LocalData) {
+  data.benefits ??= [];
+  for (const enrollment of data.enrollments.filter(item => item.status === 'ATIVA')) {
+    const group = data.groups.find(item => item.id === enrollment.groupId);
+    const every = group?.details?.courtesyEvery ?? 10;
+    if (!group || every < 1) continue;
+    const paid = data.tickets.filter(item => item.enrollmentId === enrollment.id && item.finance === 'PAGO' && item.kind !== 'CORTESIA').length;
+    for (let milestone = every; milestone <= paid; milestone += every) {
+      if (data.benefits.some(item => item.enrollmentId === enrollment.id && item.milestone === milestone)) continue;
+      data.benefits.push({ id: uid(), enrollmentId: enrollment.id, groupId: group.id, milestone, paid, createdAt: nowIso(), status: 'PENDENTE' });
+      audit(data, 'sistema', 'Benefício liberado', enrollment.id, { after: `${milestone} ingressos pagos` });
+    }
+  }
+}
+
 export function reconcileQuotas(data: LocalData) {
+  linkStudents(data);
   for (const enrollment of data.enrollments) {
     if (enrollment.quotaIssued) continue;
     const group = findGroup(data, enrollment.groupId);
     const event = data.events.find(item => item.id === group.rules.eventId && item.status === 'PUBLICADO');
-    if (!event || !group.rules.quotaSize || !quotaReady(data, group, enrollment) || eventAvailability(data, event) < group.rules.quotaSize) continue;
-    enrollment.quotaIssued = true;
-    for (let index = 0; index < group.rules.quotaSize; index += 1) {
-      data.tickets.push({ code: codeFor('COTA'), eventId: event.id, enrollmentId: enrollment.id,
-        price: event.price, finance: 'ABERTO', access: 'DISPONIVEL' });
-    }
-    audit(data, 'sistema', 'Cota atribuída', enrollment.id, { after: String(group.rules.quotaSize) });
-    enqueue(data, { key: `cota:${enrollment.id}`, enrollmentId: enrollment.id, title: 'Sua cota está disponível', text: 'Consulte os ingressos atribuídos na central da sua matrícula.' });
+    const count = group.details?.initialTickets ?? 10;
+    if (!event || !group.rules.quotaSize || !quotaReady(data, group, enrollment) || eventAvailability(data, event) < count) continue;
+    issueQuota(data, group, enrollment, event);
   }
+  detectBenefits(data);
 }
 
 function updateAbsenceNotice(data: LocalData, group: Group, enrollment: Enrollment) {
@@ -109,7 +157,7 @@ function updateAbsenceNotice(data: LocalData, group: Group, enrollment: Enrollme
   }
 }
 
-export function changeLesson(groupId: number, lessonId: string, transition: 'abrir' | 'encerrar') {
+function changeLessonImpl(groupId: number, lessonId: string, transition: 'abrir' | 'encerrar') {
   return updateLocal(data => {
     const actor = requireStaff(data, 'frequencia');
     const group = findGroup(data, groupId);
@@ -141,8 +189,9 @@ export function changeLesson(groupId: number, lessonId: string, transition: 'abr
     audit(data, actor, transition === 'abrir' ? 'Aula aberta' : 'Aula encerrada', lesson.id, { before, after: lesson.status });
   });
 }
+export const changeLesson = command('aulas/alterar', changeLessonImpl);
 
-export function registerAttendance(groupId: number, lessonId: string, identifier: string, state: 'PRESENTE' | 'FALTA' | 'JUSTIFICADA', reason = '') {
+function registerAttendanceImpl(groupId: number, lessonId: string, identifier: string, state: 'PRESENTE' | 'FALTA' | 'JUSTIFICADA', reason = '') {
   return updateLocal(data => {
     const actor = requireStaff(data, 'frequencia');
     const group = findGroup(data, groupId);
@@ -163,8 +212,9 @@ export function registerAttendance(groupId: number, lessonId: string, identifier
     return true;
   });
 }
+export const registerAttendance = command('aulas/presenca', registerAttendanceImpl);
 
-export const signTerm = (id: string, version: number) => updateLocal(data => {
+export const signTerm = command('termos/aceitar', (id: string, version: number) => updateLocal(data => {
   const enrollment = ownEnrollment(data, id);
   if (!maySign(findGroup(data, enrollment.groupId), enrollment)) throw new LocalError('O termo será liberado após o encerramento da primeira aula.');
   const term = data.terms.at(-1);
@@ -174,15 +224,15 @@ export const signTerm = (id: string, version: number) => updateLocal(data => {
     audit(data, 'aluno', 'Termo aceito', id, { after: String(version) });
   }
   reconcileQuotas(data);
-});
+}));
 
-export const publishTerm = (value: string) => updateLocal(data => {
+export const publishTerm = command('termos/publicar', (value: string) => updateLocal(data => {
   const actor = requireStaff(data, 'termos');
   if (value.trim().length < 20) throw new LocalError('Informe o texto completo do termo.');
   const version = (data.terms.at(-1)?.version ?? 0) + 1;
   data.terms.push({ version, text: value.trim(), at: nowIso() });
   audit(data, actor, 'Termo publicado', String(version));
-});
+}));
 
 export const requestExpiry = (request: QuotaRequest) => !['PAGA', 'REJEITADA', 'EXPIRADA'].includes(request.status) && Date.parse(request.expiresAt) <= Date.now();
 function expireQuotaRequests(data: LocalData) {
@@ -199,8 +249,9 @@ function quotaSelection(data: LocalData, enrollmentId: string, codes: string[]) 
   return tickets as Ticket[];
 }
 
-export const requestQuota = (id: string, codes: string[]) => updateLocal(data => {
+export const requestQuota = command('cotas/solicitar-baixa', (id: string, codes: string[]) => updateLocal(data => {
   const enrollment = ownEnrollment(data, id);
+  if (!studentTicketsEnabled(findGroup(data, enrollment.groupId))) throw new LocalError('Ingressos e cotas não estão habilitados para esta turma.', 403);
   if (enrollment.status !== 'ATIVA' || !enrollment.quotaIssued) throw new LocalError('A cota ainda não está disponível.');
   expireQuotaRequests(data);
   const tickets = quotaSelection(data, id, codes);
@@ -211,9 +262,9 @@ export const requestQuota = (id: string, codes: string[]) => updateLocal(data =>
   for (const ticket of tickets) ticket.finance = 'RESERVADO';
   data.quotaRequests.push(request);
   audit(data, 'aluno', 'Baixa solicitada', request.id, { after: request.status });
-});
+}));
 
-export const updateQuotaRequest = (id: string, status: 'EM_ANALISE' | 'LINK_ENVIADO' | 'PAGA' | 'REJEITADA', evidence = '') => updateLocal(data => {
+export const updateQuotaRequest = command('cotas/atualizar-solicitacao', (id: string, status: 'EM_ANALISE' | 'LINK_ENVIADO' | 'PAGA' | 'REJEITADA', evidence: string = '') => updateLocal(data => {
   const actor = requireStaff(data, 'financeiro');
   expireQuotaRequests(data);
   const request = data.quotaRequests.find(item => item.id === id);
@@ -234,24 +285,28 @@ export const updateQuotaRequest = (id: string, status: 'EM_ANALISE' | 'LINK_ENVI
   if (status === 'PAGA') {
     request.paidAt = nowIso();
     request.evidence = evidence.trim();
-    for (const ticket of tickets) ticket.finance = 'PAGO';
+    for (const ticket of tickets) { ticket.finance = 'PAGO'; ticket.paidAt = request.paidAt; }
     enqueue(data, { key: `cota-paga:${id}`, enrollmentId: request.enrollmentId, title: 'Baixa confirmada', text: `${tickets.length} ingresso(s) da sua cota foram liquidados.` });
   }
   audit(data, actor, 'Solicitação de baixa atualizada', id, { before, after: status, reason: evidence.trim() });
-});
+  detectBenefits(data);
+}));
 
-export const settleQuotaManually = (id: string, codes: string[], evidence: string) => updateLocal(data => {
+export const settleQuotaManually = command('cotas/baixa-manual', (id: string, codes: string[], evidence: string) => updateLocal(data => {
   const actor = requireStaff(data, 'financeiro');
   if (!evidence.trim()) throw new LocalError('Informe a forma de pagamento e a referência do comprovante.');
   expireQuotaRequests(data);
   const tickets = quotaSelection(data, id, codes);
   for (const ticket of tickets) {
     ticket.finance = 'PAGO';
+    ticket.paidAt = nowIso();
     audit(data, actor, 'Baixa manual', ticket.code, { before: 'ABERTO', after: 'PAGO', reason: evidence.trim() });
   }
-});
+  detectBenefits(data);
+  return tickets.length;
+}));
 
-export const checkIn = (eventId: number, code: string) => updateLocal(data => {
+export const checkIn = command('ingressos/check-in', (eventId: number, code: string) => updateLocal(data => {
   const actor = requireStaff(data, 'evento');
   const ticket = data.tickets.find(item => item.code === code.trim().toUpperCase() && item.eventId === eventId);
   if (!ticket || ticket.finance !== 'PAGO' || ticket.access === 'INVALIDO') throw new LocalError('Ingresso inválido ou sem pagamento para este evento.');
@@ -260,16 +315,16 @@ export const checkIn = (eventId: number, code: string) => updateLocal(data => {
   ticket.usedAt = nowIso();
   audit(data, actor, 'Entrada registrada', ticket.code, { before: 'DISPONIVEL', after: 'UTILIZADO' });
   return ticket.holder;
-});
+}));
 
-export const saveGraduation = (id: string, values: Graduation) => updateLocal(data => {
+export const saveGraduation = command('formatura/dados', (id: string, values: Graduation) => updateLocal(data => {
   const enrollment = ownEnrollment(data, id);
   if (enrollment.certificate || !mayGraduate(findGroup(data, enrollment.groupId), enrollment)) throw new LocalError('Os dados da formatura não estão abertos para edição.');
   if (text(values.certificateName).split(/\s+/).length < 2) throw new LocalError('Informe o nome completo para o certificado.');
   enrollment.graduation = { certificateName: text(values.certificateName), partner: text(values.partner), sponsorOne: text(values.sponsorOne), sponsorTwo: text(values.sponsorTwo) };
-});
+}));
 
-export const issueCertificate = (id: string) => updateLocal(data => {
+export const issueCertificate = command('formatura/emitir', (id: string) => updateLocal(data => {
   const actor = requireStaff(data, 'formatura');
   const enrollment = data.enrollments.find(item => item.id === id);
   if (!enrollment) throw new LocalError('Matrícula não encontrada.', 404);
@@ -280,18 +335,18 @@ export const issueCertificate = (id: string) => updateLocal(data => {
   }
   enrollment.certificate = { ...enrollment.graduation, code: codeFor('CERT'), issuedAt: nowIso(), operator: actor, course: group.title, ceremony: group.rules.ceremony };
   audit(data, actor, 'Certificado emitido', id, { after: enrollment.certificate.code });
-});
+}));
 
-export const issueClaim = (id: string) => updateLocal(data => {
+export const issueClaim = command('inscricoes/convite-vinculo', (id: string) => updateLocal(data => {
   const actor = requireStaff(data, 'alunos');
   const enrollment = data.enrollments.find(item => item.id === id && !item.accountId && item.status === 'ATIVA');
   if (!enrollment) throw new LocalError('Esta matrícula já está vinculada ou indisponível.');
   enrollment.claim = { code: codeFor('VINC'), until: new Date(Date.now() + 86_400_000).toISOString() };
   audit(data, actor, 'Convite de vínculo gerado', id);
   return enrollment.claim.code;
-});
+}));
 
-export const claimEnrollment = (token: string) => updateLocal(data => {
+export const claimEnrollment = command('inscricoes/vincular', (token: string) => updateLocal(data => {
   const account = requireAccount(data);
   const enrollment = data.enrollments.find(item => item.claim?.code === token.trim().toUpperCase());
   if (!enrollment?.claim || Date.parse(enrollment.claim.until) <= Date.now() || enrollment.accountId || enrollment.status !== 'ATIVA' || enrollment.participant.cpf !== account.profile.cpf) {
@@ -301,29 +356,29 @@ export const claimEnrollment = (token: string) => updateLocal(data => {
   delete enrollment.claim;
   audit(data, 'aluno', 'Matrícula vinculada', enrollment.id);
   return enrollment.id;
-});
+}));
 
-export const processNotices = () => updateLocal(data => {
+export const processNotices = command('avisos/processar', () => updateLocal(data => {
   const actor = requireStaff(data, 'automacoes');
   const pending = data.notices.filter(item => item.status === 'AGENDADA' && Date.parse(item.at) <= Date.now());
   for (const item of pending) item.status = 'REGISTRADA';
   if (pending.length) audit(data, actor, 'Fila local processada', String(pending.length));
   return pending.length;
-});
+}));
 
-export const fileIncident = (id: string, reason: string) => updateLocal(data => {
+export const fileIncident = command('ocorrencias/abrir', (id: string, reason: string) => updateLocal(data => {
   const actor = requireStaff(data, 'termos');
   if (!data.enrollments.some(item => item.id === id) || !reason.trim()) throw new LocalError('Informe a matrícula e descreva a ocorrência.');
   const issue = { id: uid(), enrollmentId: id, reason: reason.trim(), createdAt: nowIso() };
   data.incidents.push(issue);
   audit(data, actor, 'Ocorrência aberta', issue.id);
-});
+}));
 
-export const resolveIncident = (id: string, decision: 'ARQUIVADA' | 'ENCAMINHADA', resolution: string) => updateLocal(data => {
+export const resolveIncident = command('ocorrencias/resolver', (id: string, decision: 'ARQUIVADA' | 'ENCAMINHADA', resolution: string) => updateLocal(data => {
   const actor = requireStaff(data, 'termos');
   const issue = data.incidents.find(item => item.id === id && !item.decision);
   if (!issue || !resolution.trim()) throw new LocalError('Informe a justificativa da decisão.');
   issue.decision = decision;
   issue.resolution = resolution.trim();
   audit(data, actor, 'Ocorrência revisada', issue.id, { after: decision, reason: issue.resolution });
-});
+}));

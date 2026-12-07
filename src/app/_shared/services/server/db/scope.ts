@@ -1,0 +1,29 @@
+import { grantsOf } from '../../local/workflow';
+import type { LocalData } from '../../local/types';
+
+// O que cada um recebe em GET /api/painel/estado. Senhas, tokens e códigos de recuperação nunca saem do servidor.
+// Quem não é da equipe vê só os próprios dados; os dos outros vão anonimizados, só para o cálculo de vagas.
+export function scopeState(data: LocalData): LocalData {
+  const accounts = data.accounts.map(({ password, ...account }) => ({ ...account, hasPassword: Boolean(password) }));
+  const staffUsers = (data.staffUsers ?? []).map(({ password, ...user }) => ({ ...user, password: { salt: '', digest: '' } }));
+  const staffUser = data.staff?.userId ? data.staffUsers?.find(item => item.id === data.staff?.userId) : undefined;
+  if (grantsOf(data).length) {
+    return { ...data, accounts, staffUsers, recovery: [], signupReleases: [], staff: data.staff && { ...data.staff, mustChangePassword: Boolean(staffUser?.mustChangePassword) } } as LocalData;
+  }
+  const me = data.session;
+  const mine = new Set(data.enrollments.filter(item => item.accountId === me).map(item => item.id));
+  const ownOrders = new Set(data.orders.filter(item => item.accountId === me).map(item => item.id));
+  return {
+    ...data, staff: null, staffUsers: [], accessProfiles: [], audit: [], incidents: [], ledger: [], recovery: [], signupReleases: [], students: [], benefits: [],
+    accounts: accounts.filter(item => item.id === me) as LocalData['accounts'],
+    carts: Object.fromEntries(Object.entries(data.carts).filter(([key]) => key === me || key === 'visitante')),
+    orders: data.orders.map(order => ownOrders.has(order.id) ? order : { ...order, accountId: '', requestKey: '', participants: order.participants?.map(() => ({}) as never), holders: {} }),
+    enrollments: data.enrollments.map(item => mine.has(item.id) ? item : { ...item, qr: '', accountId: undefined, participant: { name: '' } as never, attendance: {}, terms: [], notes: [], contacts: [], graduation: undefined, certificate: undefined, claim: undefined }),
+    tickets: data.tickets.map((item, index) => item.accountId === me || (item.enrollmentId && mine.has(item.enrollmentId)) ? item : { ...item, code: `oculto-${index}`, holder: undefined, holderCpf: undefined, accountId: undefined }),
+    quotaRequests: data.quotaRequests.filter(item => mine.has(item.enrollmentId)),
+    notices: data.notices.filter(item => (item.enrollmentId && mine.has(item.enrollmentId)) || (item.orderId && ownOrders.has(item.orderId))),
+    onlineAccess: data.onlineAccess.filter(item => item.accountId === me), devices: data.devices.filter(item => item.accountId === me),
+    certificates: (data.certificates ?? []).filter(item => mine.has(item.enrollmentId)), inbox: undefined,
+    eventTables: (data.eventTables ?? []).map(table => table.reservation && !(table.reservation.enrollmentId && mine.has(table.reservation.enrollmentId)) ? { ...table, reservation: { id: '', name: '', guests: table.reservation.guests } } : table)
+  } as LocalData;
+}

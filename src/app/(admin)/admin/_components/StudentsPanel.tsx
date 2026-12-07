@@ -3,71 +3,119 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import QRCode from 'qrcode';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCheck, faIdCard, faPen, faPlus, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
 import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
-import { listRecoveryForSupport } from '@/app/_shared/services/local/adminCatalog';
 import { addNote, adjustCommitment, commitmentOf, lessonsDone, setSituation, situationLabels, situationOf } from '@/app/_shared/services/local/adminPeople';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
+import { saveStudent } from '@/app/_shared/services/local/course';
+import { clientHasAccess } from '@/app/_shared/services/local/clients';
 import { attendanceCount, currentAcceptance, issueClaim } from '@/app/_shared/services/local/workflow';
-import { situations, type Enrollment, type LocalData, type Situation } from '@/app/_shared/services/local/types';
-import { useAdminScope } from './AdminScope';
+import { situations, staffPaymentLabels, type Enrollment, type LocalData, type LocalOrder, type Situation, type Student } from '@/app/_shared/services/local/types';
+import { formatCpf, onlyDigits } from '@/app/_shared/utils/validators';
+import { AdminDialog } from './AdminDialog';
+import { AccessChip, accessLabel, ClientDialog } from './ClientsPanel';
+import { card, chip, docHref, Empty, formatPhone, maskCpf, plain, PrintLink, Search, SendButtons, small, tones } from './CourseKit';
 
 const tone: Record<Situation, string> = { INSCRITO: 'bg-gaucho-cream text-gaucho-leather ring-1 ring-gaucho-leather/25', ATIVO: 'bg-gaucho-green text-white', ACOMPANHAMENTO: 'bg-gaucho-red/10 text-gaucho-red ring-1 ring-gaucho-red/25', DESISTENTE: 'bg-gaucho-ink/10 text-gaucho-ink/70', TRANSFERIDO: 'bg-gaucho-leather/15 text-gaucho-leather', FORMADO: 'bg-gaucho-gold text-gaucho-ink' };
 const digits = (value: string) => value.replace(/\D/g, '');
-const maskCpf = (cpf: string) => { const d = digits(cpf); return d.length === 11 ? `***.${d.slice(3, 6)}.***-${d.slice(9)}` : '—'; };
-const formatCpf = (cpf: string) => digits(cpf).replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
-const formatPhone = (value: string) => { const d = digits(value); return d.length === 11 ? d.replace(/^(\d{2})(\d{5})(\d{4})$/, '($1) $2-$3') : d.replace(/^(\d{2})(\d{4})(\d{4})$/, '($1) $2-$3'); };
 
 export function Badge({ situation }: { situation: Situation }) { return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${tone[situation]}`}>{situationLabels[situation]}</span>; }
 
 export function StudentsPanel({ data }: { data: LocalData }) {
-  const scope = useAdminScope();
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Situation | ''>('');
-  const groups = new Map(data.groups.map(group => [group.id, group]));
-  const scoped = data.enrollments.filter(item => scope.inScope(groups.get(item.groupId)));
-  const term = query.trim().toLowerCase();
-  const found = scoped.filter(item => (!filter || situationOf(item) === filter) && (!term || item.participant.name.toLowerCase().includes(term) || (digits(term) && (digits(item.participant.cpf).includes(digits(term)) || digits(item.participant.phone).includes(digits(term))))))
-    .sort((a, b) => a.participant.name.localeCompare(b.participant.name, 'pt-BR'));
-  const counts = Object.fromEntries(situations.map(item => [item, scoped.filter(entry => situationOf(entry) === item).length]));
+  const [editing, setEditing] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const term = plain(query);
+  const students = (data.students ?? []).filter(item => !term || plain(`${item.name} ${item.email}`).includes(term) || (onlyDigits(query).length >= 3 && item.cpf.includes(onlyDigits(query))))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  const enrollmentsOf = (student: Student) => data.enrollments.filter(item => item.studentId === student.id);
+  const accountOf = (student: Student) => student.accountId ? data.accounts.find(item => item.id === student.accountId) : undefined;
   return <div className="grid gap-4">
-    <Panel title={`Alunos (${scoped.length})`}>
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <Field label="Buscar" type="search" placeholder="Nome, CPF ou WhatsApp" value={query} onChange={event => setQuery(event.target.value)} />
-        <Link href="/admin/inscricoes#nova" className={`${primary} self-end`}>+ Cadastrar aluno</Link>
-      </div>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por situação">
-        <button className={`rounded-full border px-3 py-1.5 text-sm font-bold ${!filter ? 'border-gaucho-green bg-gaucho-green text-white' : 'border-gaucho-ink/15'}`} onClick={() => setFilter('')}>Todos · {scoped.length}</button>
-        {situations.map(item => <button key={item} aria-pressed={filter === item} className={`rounded-full border px-3 py-1.5 text-sm font-bold ${filter === item ? 'border-gaucho-green bg-gaucho-green text-white' : 'border-gaucho-ink/15'}`} onClick={() => setFilter(item)}>{situationLabels[item]} · {counts[item]}</button>)}
-      </div>
-      {!found.length ? <p className="text-sm text-gaucho-ink/60">{scoped.length ? 'Nenhum aluno com esses filtros.' : 'Nenhum aluno inscrito neste recorte. As inscrições confirmadas pelo site aparecem aqui.'}</p> : <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] text-left text-sm">
-          <thead className="border-b border-gaucho-ink/10 text-xs uppercase tracking-wider text-gaucho-ink/50"><tr><th className="py-2 pr-3">Aluno</th><th className="pr-3">Turma</th><th className="pr-3">Situação</th><th className="pr-3">Presenças</th><th className="pr-3">Termo</th><th className="pr-3">Compromisso</th></tr></thead>
-          <tbody className="divide-y divide-gaucho-ink/10">{found.map(item => { const group = groups.get(item.groupId); return <tr key={item.id} className="hover:bg-gaucho-paper/60">
-            <td className="py-3 pr-3"><Link href={`/admin/alunos/${item.id}`} className="font-bold text-gaucho-green hover:underline">{item.participant.name}</Link>{item.participant.partner && <span className="block text-xs text-gaucho-ink/60">Par: {item.participant.partner}</span>}</td>
-            <td className="pr-3">{group?.title ?? '—'}<span className="block text-xs text-gaucho-ink/60">{group?.city}</span></td>
-            <td className="pr-3"><Badge situation={situationOf(item)} /></td>
-            <td className="pr-3">{attendanceCount(item, 'PRESENTE')}/{group ? lessonsDone(group) : 0}</td>
-            <td className="pr-3">{currentAcceptance(data, item) ? <span className="font-bold text-gaucho-green">Assinado</span> : <span className="font-bold text-amber-800">Pendente</span>}</td>
-            <td className="pr-3">{commitmentOf(group, item)}{item.commitment !== undefined && <span className="ml-1 text-xs text-gaucho-ink/50">(ajustado)</span>}</td>
-          </tr>; })}</tbody>
-        </table>
-      </div>}
-    </Panel>
-    <RecoveryInbox />
+    <section className={`${card} flex flex-wrap items-center gap-3 p-3 sm:p-4`}>
+      <Search value={query} onChange={setQuery} label="Buscar aluno" placeholder="Nome, CPF ou e-mail" />
+      <span className="text-sm text-[var(--muted)]"><FontAwesomeIcon icon={faUsers} className="mr-1.5" aria-hidden="true" />{(data.students ?? []).length} aluno(s)</span>
+      <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setEditing(''); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar aluno</button>
+    </section>
+    {notice && <Feedback message={notice} />}
+    {students.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Alunos" className="cg-mobile-table w-full min-w-[56rem] text-sm">
+      <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Aluno</th><th className="px-3">Contato</th><th className="px-3">Turmas</th><th className="px-3">Par e padrinhos</th><th className="px-3">Plataforma</th><th className="pr-5 text-right">Ações</th></tr></thead>
+      <tbody className="divide-y divide-[var(--line)]">{students.map(student => { const enrollments = enrollmentsOf(student); const account = accountOf(student); const latest = enrollments.at(-1); return <tr key={student.id} className="align-middle">
+        <td data-label="Aluno" className="py-3 pl-5"><b className="block leading-tight">{student.name}</b><span className="block text-xs text-[var(--muted)]">CPF {maskCpf(student.cpf)}{student.birthDate ? ` · nasc. ${student.birthDate.split('-').reverse().join('/')}` : ''}</span></td>
+        <td data-label="Contato" className="px-3 text-xs">{student.phone ? formatPhone(student.phone) : '—'}<span className="block max-w-[13rem] truncate text-[var(--muted)]" title={student.email}>{student.email || 'Sem e-mail'}</span></td>
+        <td data-label="Turmas" className="px-3 text-xs">{enrollments.length ? enrollments.map(item => <span key={item.id} className="block">{data.groups.find(group => group.id === item.groupId)?.title ?? 'Turma removida'}{item.status === 'CANCELADA' ? ' · cancelada' : ''}</span>) : <span className="text-[var(--muted)]">Sem inscrição</span>}</td>
+        <td data-label="Par e padrinhos" className="px-3 text-xs">{student.partner || <span className="text-[var(--muted)]">Sem par</span>}<span className="block text-[var(--muted)]">{[student.sponsorOne, student.sponsorTwo].filter(Boolean).join(' e ') || 'Sem padrinhos'}</span></td>
+        <td data-label="Plataforma" className="px-3">{account ? <AccessChip account={account} /> : <span className={`${chip} ${tones.off}`}>Não liberada</span>}{!student.clientId && <span className="mt-1 block text-xs font-bold text-amber-700">Sem cliente vinculado</span>}</td>
+        <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2 sm:flex-nowrap">
+          <button type="button" className={small} onClick={() => { setNotice(''); setEditing(student.id); }}><FontAwesomeIcon icon={faPen} aria-hidden="true" /><span className="max-sm:sr-only">Editar</span></button>
+          {latest && <Link href={`/admin/alunos/${latest.id}`} className={small}><FontAwesomeIcon icon={faIdCard} aria-hidden="true" /><span className="max-sm:sr-only">Ficha</span></Link>}
+          <SendButtons compact phone={student.phone} email={student.email} title="Coração Gaúcho" text={`Olá, ${student.name.split(' ')[0]}! Aqui é a equipe do Coração Gaúcho.`} target={latest ? { enrollmentId: latest.id } : {}} />
+        </div></td>
+      </tr>; })}</tbody>
+    </table></section> : <Empty>{term ? 'Nenhum aluno encontrado nessa busca.' : 'Nenhum aluno cadastrado ainda. Cadastre aqui ou inscreva pelo site: a inscrição cria o cadastro do aluno.'}</Empty>}
+    {editing !== null && <StudentDialog data={data} student={(data.students ?? []).find(item => item.id === editing)} onClose={() => setEditing(null)} onSaved={message => { setEditing(null); setNotice(message); }} />}
   </div>;
 }
 
-function RecoveryInbox() {
+// Modal do aluno: o aluno é um cliente (dados pessoais e acesso vêm de Clientes) + par e padrinhos. O checkbox libera a
+// plataforma de cursos (Área do Aluno) com o usuário e a senha do cliente.
+export function StudentDialog({ data, student, onClose, onSaved }: { data: LocalData; student?: Student; onClose: () => void; onSaved: (message: string, id: string) => void }) {
   const action = useLocalAction();
-  const [inbox, setInbox] = useState<Awaited<ReturnType<typeof listRecoveryForSupport>>>();
-  return <Panel title="Recuperação de acesso (simulada)">
-    <p className="text-sm">Códigos que, na operação real, seriam entregues por um canal verificado.</p>
-    <button className={`${secondary} w-fit`} disabled={action.busy} onClick={() => void action.run(async () => setInbox(await listRecoveryForSupport()))}>Abrir caixa de recuperação</button>
-    {inbox && <ul className="grid gap-2">{inbox.length ? inbox.map(item => <li className="break-all text-sm" key={item.accountId}>{item.email} · {item.code}</li>) : <li>Nenhuma solicitação ativa.</li>}</ul>}
-    <Feedback {...action} />
-  </Panel>;
+  const linked = student ? data.accounts.find(item => item.id === student.clientId) ?? data.accounts.find(item => item.profile.cpf === student.cpf && !(data.students ?? []).some(other => other.clientId === item.id && other.id !== student.id)) : undefined;
+  const [clientId, setClientId] = useState(linked?.id ?? '');
+  const [query, setQuery] = useState('');
+  const [creating, setCreating] = useState<'novo' | 'editar' | null>(null);
+  const [form, setForm] = useState({ partner: student?.partner ?? '', sponsorOne: student?.sponsorOne ?? '', sponsorTwo: student?.sponsorTwo ?? '' });
+  const [platform, setPlatform] = useState(Boolean(student?.accountId));
+  const client = data.accounts.find(item => item.id === clientId);
+  const hasAccess = clientHasAccess(client);
+  const taken = new Set((data.students ?? []).filter(item => item.id !== student?.id && item.clientId).map(item => item.clientId));
+  const term = plain(query);
+  const options = term.length >= 2 || onlyDigits(query).length >= 3 ? data.accounts.filter(item => !taken.has(item.id) && (plain(`${item.profile.name} ${item.profile.email} ${item.username ?? ''}`).includes(term) || (onlyDigits(query).length >= 3 && item.profile.cpf.includes(onlyDigits(query))))).slice(0, 8) : [];
+  const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement>) => setForm(current => ({ ...current, [key]: event.target.value }));
+  const choose = (id: string) => { setClientId(id); setQuery(''); setPlatform(current => current && clientHasAccess(data.accounts.find(item => item.id === id))); };
+  const profile = client?.profile;
+  const formId = 'cadastro-aluno';
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    void action.run(() => saveStudent({ ...form, id: student?.id, clientId }, platform && hasAccess)).then(result => {
+      if (!result || !client) return;
+      const access = result.access === 'LIBERADO' ? ` Plataforma de cursos liberada: entra com o usuário ${accessLabel(client) || 'do cliente'} e a senha dele.` : '';
+      onSaved(`${client.profile.name} ${student ? 'atualizado' : 'cadastrado como aluno'}.${access}`, result.id);
+    });
+  };
+  return <AdminDialog wide title={student ? 'Editar aluno' : 'Cadastrar aluno'} subtitle={student ? student.name : 'Escolha o cliente e informe par e padrinhos. A inscrição na turma é feita em Inscrições.'} busy={action.busy} onClose={onClose}
+    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button form={formId} className={primary} disabled={action.busy || !client}><FontAwesomeIcon icon={faUserPlus} className="mr-2" aria-hidden="true" />{student ? 'Salvar alterações' : 'Cadastrar aluno'}</button></>}>
+    <form id={formId} onSubmit={submit} className="grid gap-5">
+      <fieldset className="grid gap-3"><legend className="mb-2 font-display text-lg font-black">Cliente</legend>
+        {client && profile ? <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--soft)] p-4">
+          <div className="min-w-0 text-sm"><b className="block text-base">{profile.name}</b><span className="block text-[var(--muted)]">CPF {maskCpf(profile.cpf)}{profile.birthDate ? ` · nasc. ${profile.birthDate.split('-').reverse().join('/')}` : ''} · {profile.phone ? formatPhone(profile.phone) : 'sem WhatsApp'}</span><span className="block text-[var(--muted)]">{[profile.address && `${profile.address}${profile.number ? `, ${profile.number}` : ''}`, profile.city && `${profile.city}/${profile.state}`].filter(Boolean).join(' · ') || 'Sem endereço'}</span><span className="mt-2 block"><AccessChip account={client} /></span></div>
+          <div className="flex flex-wrap gap-2"><button type="button" className={small} onClick={() => setCreating('editar')}><FontAwesomeIcon icon={faPen} aria-hidden="true" />Editar dados do cliente</button>{!student && <button type="button" className={small} onClick={() => setClientId('')}>Trocar cliente</button>}</div>
+        </div> : <div className="grid gap-2">
+          {student && <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">Este aluno ainda não está ligado a um cliente. Escolha o cliente dele ou cadastre um com os dados do aluno.</p>}
+          <div className="flex flex-wrap gap-3"><Search value={query} onChange={setQuery} label="Buscar cliente" placeholder="Nome, CPF, e-mail ou usuário do cliente" /><button type="button" className={`${secondary} whitespace-nowrap`} onClick={() => setCreating('novo')}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar novo cliente</button></div>
+          {options.length ? <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">{options.map(item => <li key={item.id}><button type="button" className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-left text-sm hover:bg-[var(--soft)]" onClick={() => choose(item.id)}><span><b>{item.profile.name || 'Sem nome'}</b><span className="block text-xs text-[var(--muted)]">CPF {maskCpf(item.profile.cpf)} · {item.profile.phone ? formatPhone(item.profile.phone) : 'sem WhatsApp'}</span></span><AccessChip account={item} /></button></li>)}</ul>
+            : query && <p className="text-sm text-[var(--muted)]">{term.length < 2 && onlyDigits(query).length < 3 ? 'Digite ao menos 2 letras ou 3 números.' : 'Nenhum cliente disponível com essa busca. Quem já é aluno não aparece.'}</p>}
+        </div>}
+      </fieldset>
+      <fieldset className="grid gap-3 sm:grid-cols-3"><legend className="mb-2 font-display text-lg font-black">Par e padrinhos <span className="text-sm font-normal text-[var(--muted)]">(opcional)</span></legend>
+        <Field label="Nome do par" autoComplete="off" maxLength={100} value={form.partner} onChange={set('partner')} />
+        <Field label="Padrinho ou madrinha 1" autoComplete="off" maxLength={100} value={form.sponsorOne} onChange={set('sponsorOne')} />
+        <Field label="Padrinho ou madrinha 2" autoComplete="off" maxLength={100} value={form.sponsorTwo} onChange={set('sponsorTwo')} />
+      </fieldset>
+      <fieldset className="grid gap-2 rounded-xl border border-[var(--line)] p-4"><legend className="px-1 font-display text-lg font-black">Plataforma de cursos</legend>
+        <label className={`flex items-center gap-3 text-sm font-semibold ${client && !hasAccess ? 'opacity-60' : ''}`}><input type="checkbox" className="size-5 accent-[#005b25]" disabled={!client || !hasAccess} checked={platform && hasAccess} onChange={event => setPlatform(event.target.checked)} />Liberar acesso à plataforma (Área do Aluno: turmas, ingressos da cota, termos e certificados)</label>
+        <p className="text-xs text-[var(--muted)]">{!client ? 'Escolha o cliente primeiro.' : hasAccess ? `Usa o mesmo usuário e senha do cliente${accessLabel(client) ? ` (${accessLabel(client)})` : ''}. Ele continua podendo comprar ingressos e outros cursos na loja.` : 'Este cliente ainda não tem usuário e senha. Crie o acesso em "Editar dados do cliente" e depois marque esta opção.'}</p>
+      </fieldset>
+      <Feedback error={action.error} message={action.message} />
+    </form>
+    {creating && <ClientDialog data={data} client={creating === 'editar' ? client : undefined} initial={creating === 'novo' && student ? { name: student.name, cpf: student.cpf, birthDate: student.birthDate, phone: student.phone, email: student.email, cep: student.cep, address: student.address, number: student.number, complement: student.complement, neighborhood: student.neighborhood, city: student.city, state: student.state } : creating === 'novo' && onlyDigits(query).length === 11 ? { cpf: onlyDigits(query) } : creating === 'novo' && query ? { name: query } : undefined}
+      onClose={() => setCreating(null)} onSaved={(_message, id) => { setCreating(null); choose(id); }} />}
+  </AdminDialog>;
 }
+
+export const paymentLabel = (order?: LocalOrder) => !order ? '—' : order.payment ? staffPaymentLabels[order.payment] : order.total === 0 ? 'Gratuita' : order.method === 'PIX' ? 'Pix (site)' : order.method === 'CARTAO' ? 'Cartão (site)' : 'A definir';
 
 export function StudentFile({ data, id }: { data: LocalData; id: string }) {
   const enrollment = data.enrollments.find(item => item.id === id);
@@ -94,7 +142,7 @@ export function StudentFile({ data, id }: { data: LocalData; id: string }) {
       <Panel title="Termo de compromisso">{acceptance ? <p className="text-sm"><b className="text-gaucho-green">Assinado</b> · versão {acceptance.version} · {localDate(acceptance.signedAt)} por {acceptance.signer}</p> : <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">Pendente. Sem o termo assinado nenhum ingresso pode ser entregue.</p>}
         {enrollment.terms.length > 1 && <p className="text-xs text-gaucho-ink/60">{enrollment.terms.length} aceites registrados no histórico.</p>}</Panel>
       <Commitment data={data} enrollment={enrollment} ticketsCount={tickets.length} paid={tickets.filter(item => item.finance === 'PAGO').length} />
-      <Panel title="Pagamentos">{order ? <p className="text-sm">Inscrição · pedido CG-{String(order.id).padStart(4, '0')} · {brl(order.total)} · <b>{orderStatus(order)}</b>{order.method ? ` · ${order.method === 'PIX' ? 'Pix' : 'Cartão'}` : ''}</p> : <p className="text-sm">Nenhum pagamento vinculado.</p>}
+      <Panel title="Pagamentos">{order ? <p className="text-sm">Inscrição · pedido CG-{String(order.id).padStart(4, '0')} · {brl(order.total)} · <b>{orderStatus(order)}</b> · {paymentLabel(order)}</p> : <p className="text-sm">Nenhum pagamento vinculado.</p>}
         <p className="text-xs text-gaucho-ink/60">Ingressos e mesas entram aqui quando os módulos de ingressos e mesas forem ativados.</p></Panel>
       <Panel title="Formatura">{enrollment.graduation ? <dl className="grid gap-2 text-sm"><div><dt className="text-xs text-gaucho-ink/60">Nome no certificado</dt><dd className="font-bold">{enrollment.graduation.certificateName}</dd></div><div><dt className="text-xs text-gaucho-ink/60">Par ou convidado</dt><dd>{enrollment.graduation.partner || '—'}</dd></div><div><dt className="text-xs text-gaucho-ink/60">Padrinhos</dt><dd>{[enrollment.graduation.sponsorOne, enrollment.graduation.sponsorTwo].filter(Boolean).join(' e ') || '—'}</dd></div></dl> : <p className="text-sm">Dados da formatura ainda não enviados.</p>}
         {enrollment.certificate && <p className="text-sm font-bold text-gaucho-green">Certificado emitido em {localDate(enrollment.certificate.issuedAt)}.</p>}</Panel>

@@ -3,13 +3,14 @@ import type { CartValidation, ValidatedItem } from '../account/meService';
 import { codeFor, normalizeParticipant, nowIso, requireAccount, text, uid, validateParticipant } from './accounts';
 import { isValidCpf, onlyDigits } from '../../utils/validators';
 import { audit } from './audit';
-import { eventAvailability, groupAvailability, localProduct, moneyTotal, orderStatus } from './catalog';
-import { LocalError } from './mode';
+import { deadlineLabel, eventAvailability, groupAvailability, localProduct, moneyTotal, orderStatus, signupExpired } from './catalog';
+import { LocalError, serverDataMode } from './mode';
 import { poster, trialCourse } from './seed';
 import { updateLocal } from './storage';
-import type { Audit, Enrollment, LocalData, LocalOrder, Participant } from './types';
+import { staffPaymentLabels, staffPayments, type Audit, type Enrollment, type LocalData, type LocalOrder, type Participant, type StaffPayment } from './types';
 import type { TicketHolder } from '../store/types';
 import { enqueue, findGroup, reconcileQuotas, requireStaff, scheduleReminders } from './workflow';
+import { command } from './command';
 
 type InputLine = { eventId?: number; productId?: string; variantId?: string; courseId?: string; quantity: number; holders?: TicketHolder[] };
 type Quote = { item: ValidatedItem; cartItem: CartItem };
@@ -55,16 +56,16 @@ function quote(data: LocalData, line: InputLine): Quote {
 
 export const cartItems = (data: LocalData) => data.carts[data.session ?? 'visitante'] ?? [];
 
-export const upsertCart = (line: InputLine) => updateLocal(data => {
+export const upsertCart = command('carrinho/adicionar', (line: InputLine) => updateLocal(data => {
   const { cartItem } = quote(data, line);
   const cart = cartItems(data);
   const previous = cart.findIndex(item => item.key === cartItem.key);
   if (previous === -1) cart.push(cartItem);
   else cart[previous] = cartItem;
   return { items: (data.carts[data.session ?? 'visitante'] = cart) };
-});
+}));
 
-export const editCart = (key?: string, quantity?: number, holders?: TicketHolder[]) => updateLocal(data => {
+export const editCart = command('carrinho/editar', (key?: string, quantity?: number, holders?: TicketHolder[]) => updateLocal(data => {
   const cart = cartItems(data);
   const found = cart.find(item => item.key === key);
   if (found && quantity !== undefined) {
@@ -74,7 +75,7 @@ export const editCart = (key?: string, quantity?: number, holders?: TicketHolder
   }
   if (found && holders && found.kind === 'EVENT') found.holders = quote(data, { eventId: Number(found.refId), quantity: found.quantity, holders }).cartItem.holders;
   return { items: (data.carts[data.session ?? 'visitante'] = !key ? [] : quantity === undefined && holders === undefined ? cart.filter(item => item.key !== key) : cart) };
-});
+}));
 
 export function validateCart(data: LocalData, lines: InputLine[]): CartValidation {
   const result: CartValidation = { validItems: [], invalidItems: [], subtotal: 0, fee: 0, total: 0, changed: false };
@@ -103,7 +104,7 @@ function makeOrder(data: LocalData, accountId: string, requestKey: string, items
   return order;
 }
 
-export const createCartOrder = (lines: InputLine[], requestKey: string) => updateLocal(data => {
+export const createCartOrder = command('pedidos/criar', (lines: InputLine[], requestKey: string) => updateLocal(data => {
   const account = requireAccount(data);
   const previous = data.orders.find(item => item.accountId === account.id && item.requestKey === requestKey);
   if (previous) return previous;
@@ -113,9 +114,9 @@ export const createCartOrder = (lines: InputLine[], requestKey: string) => updat
   const order = makeOrder(data, account.id, requestKey, validated.validItems);
   data.carts[account.id] = [];
   return order;
-});
+}));
 
-export const createEnrollmentOrder = (groupId: number, entries: Participant[], expectedPrice: number, requestKey: string) => updateLocal(data => {
+export const createEnrollmentOrder = command('inscricoes/reservar', (groupId: number, entries: Participant[], expectedPrice: number, requestKey: string) => updateLocal(data => {
   const account = requireAccount(data);
   const previous = data.orders.find(item => item.accountId === account.id && item.requestKey === requestKey);
   if (previous) return previous.id;
@@ -123,6 +124,7 @@ export const createEnrollmentOrder = (groupId: number, entries: Participant[], e
   if (!entries.length || entries.length > 20 || group.status !== 'PUBLICADO' || groupAvailability(data, group) < entries.length) {
     throw new LocalError('A turma não tem vagas suficientes para esta inscrição.', 409);
   }
+  if (signupExpired(group)) throw new LocalError(`As inscrições desta turma encerraram em ${deadlineLabel(group)}.`, 409);
   if (group.price !== expectedPrice) throw new LocalError('O valor da turma mudou. Confira o total e revise novamente.', 409);
   const participants = entries.map(normalizeParticipant);
   for (const person of participants) validateParticipant(person);
@@ -135,38 +137,69 @@ export const createEnrollmentOrder = (groupId: number, entries: Participant[], e
     requestedQuantity: quantity, quantity, quantityAdjusted: false, unitPrice: group.price, total: moneyTotal(group.price * quantity),
     available: groupAvailability(data, group), free: group.price === 0 };
   return makeOrder(data, account.id, requestKey, [item], participants).id;
-});
+}));
 
-export type StaffPayment = 'PIX' | 'CARTAO' | 'DINHEIRO' | 'CORTESIA';
+export type { StaffPayment };
 
-// Inscrição feita pela equipe (na aula ou na secretaria): já entra paga e gera a matrícula na hora.
-// O endereço fica para o aluno completar depois; aqui bastam nome, CPF e WhatsApp.
-export const enrollByStaff = (groupId: number, input: Partial<Participant>, payment: StaffPayment, reference: string) => updateLocal(data => {
+// Inscrição feita pela equipe a partir do cadastro do aluno (id) ou dos dados digitados.
+// Avulso: o pagamento é recebido na hora e a matrícula nasce confirmada. LINK: o pedido fica aguardando pagamento e a
+// matrícula só é criada na baixa (Financeiro › Pedidos e pagamentos). Fora do prazo, só com liberação (releaseLateSignup).
+export type StaffEnrollmentPayment = StaffPayment | 'LINK';
+const linkDays = 7;
+export const enrollByStaff = command('inscricoes/cadastrar-equipe', (groupId: number, input: string | Partial<Participant>, payment: StaffEnrollmentPayment, release?: string) => updateLocal(data => {
   const actor = requireStaff(data, 'alunos');
   const group = findGroup(data, groupId);
   if (group.status === 'ENCERRADO' || group.details?.archived) throw new LocalError('Esta turma já foi encerrada.', 409);
+  const late = signupExpired(group);
+  if (late && !data.signupReleases?.some(item => item.token === release && item.groupId === groupId && Date.parse(item.until) > Date.now())) {
+    throw new LocalError(`As inscrições desta turma encerraram em ${deadlineLabel(group)}. Libere a inscrição fora do prazo com sua senha.`, 409);
+  }
   if (groupAvailability(data, group) < 1) throw new LocalError('A turma não tem vagas livres.', 409);
-  const person = normalizeParticipant(input);
+  if (payment !== 'LINK' && !staffPayments.includes(payment)) throw new LocalError('Escolha a forma de pagamento.');
+  const student = typeof input === 'string' ? data.students?.find(item => item.id === input) : undefined;
+  if (typeof input === 'string' && !student) throw new LocalError('Aluno não encontrado. Atualize a lista e tente de novo.', 404);
+  const person = normalizeParticipant(student ?? (input as Partial<Participant>));
   if (person.name.split(/\s+/).length < 2) throw new LocalError('Informe o nome completo do aluno.');
   if (!isValidCpf(person.cpf)) throw new LocalError('Informe um CPF válido.');
   if (person.phone.length < 10 || person.phone.length > 11) throw new LocalError('Informe o WhatsApp com DDD.');
-  if (person.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(person.email)) throw new LocalError('Confira o e-mail informado.');
+  if (person.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(person.email)) throw new LocalError('Informe um e-mail válido.');
+  if (person.cep && person.cep.length !== 8) throw new LocalError('O CEP precisa ter 8 números.');
+  if (person.state && !/^[A-Z]{2}$/.test(person.state)) throw new LocalError('Informe a UF com duas letras.');
   if (data.enrollments.some(item => item.groupId === groupId && item.status === 'ATIVA' && item.participant.cpf === person.cpf)) throw new LocalError('Este CPF já está inscrito nesta turma.', 409);
-  if (!reference.trim() && payment !== 'CORTESIA') throw new LocalError('Registre como o pagamento foi recebido.');
+  if (data.orders.some(order => orderStatus(order) === 'PENDENTE' && order.items[0]?.eventId === groupId && order.items[0]?.itemType === 'DANCE' && order.participants?.some(entry => entry.cpf === person.cpf))) {
+    throw new LocalError('Já existe uma inscrição aguardando pagamento para este CPF nesta turma.', 409);
+  }
   const free = payment === 'CORTESIA' || group.price === 0;
   const item: ValidatedItem = { eventId: group.id, itemType: 'DANCE', name: group.title, type: 'TURMA PRESENCIAL',
     requestedQuantity: 1, quantity: 1, quantityAdjusted: false, unitPrice: free ? 0 : group.price, total: free ? 0 : moneyTotal(group.price),
     available: groupAvailability(data, group), free };
-  const order = makeOrder(data, `equipe:${actor}`, uid(), [item], [person]);
+  // Aluno cadastrado: o pedido vai para a conta só se a plataforma estiver liberada (checkbox do aluno).
+  const owner = student ? student.accountId : data.accounts.find(account => account.profile.cpf === person.cpf)?.id;
+  const value = `R$ ${item.total.toFixed(2).replace('.', ',')}`;
+  if (late) data.signupReleases = data.signupReleases?.filter(entry => entry.token !== release);
+  if (payment === 'LINK' && !free) {
+    const order = makeOrder(data, owner ?? `equipe:${actor}`, uid(), [item], [person]);
+    order.expiresAt = new Date(Date.now() + linkDays * 86_400_000).toISOString();
+    order.createdBy = data.staff?.name ?? actor;
+    if (late) order.lateSignup = true;
+    enqueue(data, { key: `link-inscricao:${order.id}`, orderId: order.id, title: 'Inscrição reservada', text: `Pague ${value} para confirmar a inscrição em ${group.title}. A reserva vale ${linkDays} dias.` });
+    audit(data, actor, 'Inscrição reservada pela equipe', String(order.id), { after: `${person.name} · ${group.title}`, reason: `Link de pagamento · ${value}${late ? ' · fora do prazo' : ''}` });
+    return { orderId: order.id, enrollmentId: null as string | null };
+  }
+  const method = payment === 'LINK' ? 'CORTESIA' : payment;
+  const order = makeOrder(data, owner ?? `equipe:${actor}`, uid(), [item], [person]);
   order.status = 'PAGO';
   order.paidAt = nowIso();
-  if (payment === 'PIX' || payment === 'CARTAO') order.method = payment;
+  order.payment = method;
+  order.createdBy = data.staff?.name ?? actor;
+  if (late) order.lateSignup = true;
+  if (method === 'PIX') order.method = 'PIX';
+  if (method === 'DEBITO' || method === 'CREDITO') order.method = 'CARTAO';
   fulfillPaidOrder(data, order, actor);
-  const labels: Record<StaffPayment, string> = { PIX: 'Pix', CARTAO: 'Cartão', DINHEIRO: 'Dinheiro', CORTESIA: 'Cortesia' };
-  audit(data, actor, 'Inscrição feita pela equipe', String(order.id), { after: `${person.name} · ${group.title}`, reason: [labels[payment], reference.trim()].filter(Boolean).join(' · ') });
+  audit(data, actor, 'Aluno cadastrado pela equipe', String(order.id), { after: `${person.name} · ${group.title}`, reason: `${staffPaymentLabels[method]} · ${value}${late ? ' · fora do prazo' : ''}` });
   reconcileQuotas(data);
-  return data.enrollments.filter(entry => entry.orderId === order.id).at(-1)!.id;
-});
+  return { orderId: order.id, enrollmentId: data.enrollments.filter(entry => entry.orderId === order.id).at(-1)!.id as string | null };
+}));
 
 export function ownOrder(data: LocalData, id: number) {
   const account = requireAccount(data);
@@ -175,7 +208,7 @@ export function ownOrder(data: LocalData, id: number) {
   return order;
 }
 
-export const selectPayment = (id: number, method: LocalOrder['method'], holders: Record<string, Array<TicketHolder | string>>) => updateLocal(data => {
+export const selectPayment = command('pagamentos/escolher-forma', (id: number, method: LocalOrder['method'], holders: Record<string, Array<TicketHolder | string>>) => updateLocal(data => {
   const order = ownOrder(data, id);
   if (orderStatus(order) !== 'PENDENTE') throw new LocalError('Este pedido não está aguardando pagamento.');
   if (method !== 'PIX' && method !== 'CARTAO') throw new LocalError('Selecione uma forma de pagamento.');
@@ -189,11 +222,13 @@ export const selectPayment = (id: number, method: LocalOrder['method'], holders:
     }
     return [String(item.eventId), normalized];
   }));
-});
+}));
 
 /** Confirmação exclusivamente local para homologar o fluxo sem gateway real. */
-export async function simulatePayment(id: number, method: LocalOrder['method'], holders: Record<string, Array<TicketHolder | string>>) {
+async function simulatePaymentImpl(id: number, method: LocalOrder['method'], holders: Record<string, Array<TicketHolder | string>>) {
   await selectPayment(id, method, holders);
+  // Com banco de dados, o pedido fica aguardando a baixa da equipe no Financeiro (a menos que a simulação esteja ligada).
+  if (serverDataMode && process.env.PAGAMENTO_SIMULADO !== 'true') return updateLocal(data => ownOrder(data, id));
   // Mantém a simulação visível tempo suficiente para o usuário acompanhar o processamento.
   await new Promise(resolve => setTimeout(resolve, 1400));
   return updateLocal(data => {
@@ -208,6 +243,7 @@ export async function simulatePayment(id: number, method: LocalOrder['method'], 
     return order;
   });
 }
+export const simulatePayment = command('pagamentos/simular', simulatePaymentImpl);
 
 function fulfillPaidOrder(data: LocalData, order: LocalOrder, actor: Audit['actor']) {
   if (order.participants) emitEnrollments(data, order, actor);
@@ -236,7 +272,7 @@ function emitEnrollments(data: LocalData, order: LocalOrder, actor: Audit['actor
     const enrollment: Enrollment = {
       id: uid(), qr: codeFor('MAT'), groupId: group.id, orderId: order.id, participant: person,
       accountId: person.cpf === payer?.profile.cpf ? payer.id : undefined,
-      joinedAt: nowIso(), attendance: {}, status: 'ATIVA', terms: [], quotaIssued: false
+      joinedAt: nowIso(), attendance: {}, status: 'ATIVA', terms: [], quotaIssued: false, ...(order.lateSignup ? { lateSignup: true } : {})
     };
     data.enrollments.push(enrollment);
     audit(data, actor, 'Matrícula criada', enrollment.id, { after: enrollment.status });
@@ -245,7 +281,7 @@ function emitEnrollments(data: LocalData, order: LocalOrder, actor: Audit['actor
   }
 }
 
-export const settleOrder = (id: number, target: 'PAGO' | 'FALHOU' | 'CANCELADO' | 'ESTORNADO', reason: string) => updateLocal(data => {
+export const settleOrder = command('pagamentos/baixa', (id: number, target: 'PAGO' | 'FALHOU' | 'CANCELADO' | 'ESTORNADO', reason: string, payment?: StaffPayment) => updateLocal(data => {
   const actor = requireStaff(data, 'financeiro');
   const order = data.orders.find(item => item.id === id);
   if (!order) throw new LocalError('Pedido não encontrado.', 404);
@@ -255,7 +291,13 @@ export const settleOrder = (id: number, target: 'PAGO' | 'FALHOU' | 'CANCELADO' 
   if (target === 'ESTORNADO' ? before !== 'PAGO' : before !== 'PENDENTE') {
     throw new LocalError('O pedido mudou de estado. Confirmação tardia requer revisão.');
   }
-  if (target === 'PAGO' && !order.method && order.total > 0) throw new LocalError('O comprador ainda não selecionou Pix ou cartão.');
+  if (target === 'PAGO' && payment) {
+    if (!staffPayments.includes(payment)) throw new LocalError('Forma de pagamento inválida.');
+    order.payment = payment;
+    if (payment === 'PIX') order.method = 'PIX';
+    if (payment === 'DEBITO' || payment === 'CREDITO') order.method = 'CARTAO';
+  }
+  if (target === 'PAGO' && !order.method && !order.payment && order.total > 0) throw new LocalError('Informe como o pagamento foi recebido (Pix, cartão ou dinheiro).');
   order.status = target;
   if (target === 'PAGO') {
     order.paidAt = nowIso();
@@ -263,6 +305,7 @@ export const settleOrder = (id: number, target: 'PAGO' | 'FALHOU' | 'CANCELADO' 
     enqueue(data, { key: `pedido:${id}`, orderId: id, title: 'Pedido confirmado', text: 'Consulte a confirmação e os itens liberados na sua conta.' });
   }
   if (target === 'ESTORNADO') {
+    order.refundedAt = nowIso();
     const enrollments = data.enrollments.filter(item => item.orderId === id);
     for (const enrollment of enrollments) {
       enrollment.status = 'CANCELADA';
@@ -279,9 +322,9 @@ export const settleOrder = (id: number, target: 'PAGO' | 'FALHOU' | 'CANCELADO' 
   }
   audit(data, actor, 'Pedido atualizado', String(id), { before, after: target, reason: reason.trim() });
   reconcileQuotas(data);
-});
+}));
 
-export const retryOrder = (id: number) => updateLocal(data => {
+export const retryOrder = command('pagamentos/reabrir', (id: number) => updateLocal(data => {
   const order = ownOrder(data, id);
   const status = orderStatus(order);
   if (status === 'PENDENTE') return order;
@@ -301,4 +344,4 @@ export const retryOrder = (id: number) => updateLocal(data => {
   order.expiresAt = new Date(Date.now() + reservationMillis).toISOString();
   audit(data, 'aluno', 'Reserva reaberta', String(id), { before: status, after: order.status });
   return order;
-});
+}));

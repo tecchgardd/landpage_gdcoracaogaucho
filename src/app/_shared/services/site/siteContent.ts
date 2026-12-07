@@ -66,7 +66,14 @@ const filled = <T extends Record<string, unknown>>(base: T, saved?: Partial<T>):
   const result = { ...base };
   for (const key of Object.keys(base) as Array<keyof T>) {
     const value = saved?.[key];
-    if (typeof value === 'string' ? value.trim() : typeof value === 'number' ? Number.isFinite(value) : Array.isArray(value) && value.length === (base[key] as unknown[]).length) result[key] = value as T[keyof T];
+    const original = base[key];
+    if (typeof original === 'string' && typeof value === 'string' && value.trim()) result[key] = value as T[keyof T];
+    else if (typeof original === 'number' && typeof value === 'number' && Number.isFinite(value)) result[key] = value as T[keyof T];
+    else if (Array.isArray(original) && Array.isArray(value) && value.length === original.length) result[key] = original.map((item, index) => {
+      const savedItem = value[index];
+      if (item && typeof item === 'object') return filled(item as Record<string, unknown>, savedItem && typeof savedItem === 'object' && !Array.isArray(savedItem) ? savedItem : undefined);
+      return typeof savedItem === typeof item && (typeof savedItem !== 'string' || savedItem.trim()) ? savedItem : item;
+    }) as T[keyof T];
   }
   return result;
 };

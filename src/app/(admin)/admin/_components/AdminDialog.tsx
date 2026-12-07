@@ -1,0 +1,30 @@
+'use client';
+
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faXmark } from '@fortawesome/free-solid-svg-icons';
+
+// Modal do painel: segue o tema (claro/escuro) e vira folha inferior no celular. Monte só quando for abrir.
+export function AdminDialog({ title, subtitle, onClose, busy = false, wide = false, children, footer }: { title: string; subtitle?: string; onClose: () => void; busy?: boolean; wide?: boolean; children: ReactNode; footer?: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const element = dialog.current;
+    const previous = document.activeElement as HTMLElement | null;
+    if (!element) return;
+    if (!element.open) element.showModal();
+    heading.current?.focus({ preventScroll: true });
+    return () => { if (element.open) element.close(); previous?.focus?.({ preventScroll: true }); };
+  }, []);
+  return <dialog ref={dialog} aria-labelledby={titleId} className={`cg-adm-dialog ${wide ? 'cg-adm-dialog--wide' : ''}`}
+    onCancel={event => { if (event.target !== event.currentTarget) return; event.preventDefault(); if (!busy) onClose(); }}
+    onClick={event => { if (busy || event.target !== event.currentTarget) return; const box = event.currentTarget.getBoundingClientRect(); if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) onClose(); }}>
+    <header className="flex items-start gap-3 border-b border-[var(--line)] px-5 py-4 sm:px-6">
+      <div className="min-w-0 flex-1"><h2 id={titleId} ref={heading} tabIndex={-1} className="font-display text-xl font-black leading-tight outline-none sm:text-2xl">{title}</h2>{subtitle && <p className="mt-0.5 text-sm text-[var(--muted)]">{subtitle}</p>}</div>
+      <button type="button" onClick={onClose} disabled={busy} aria-label="Fechar" className="flex size-11 shrink-0 items-center justify-center rounded-full border border-[var(--line)] hover:bg-[var(--soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-gaucho-green disabled:opacity-45"><FontAwesomeIcon icon={faXmark} aria-hidden="true" /></button>
+    </header>
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">{children}</div>
+    {footer && <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--line)] bg-[var(--soft)] px-5 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">{footer}</footer>}
+  </dialog>;
+}
