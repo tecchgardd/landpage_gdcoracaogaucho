@@ -12,6 +12,7 @@ import type { TicketHolder } from '../store/types';
 import { enqueue, findGroup, reconcileQuotas, requireStaff, scheduleReminders } from './workflow';
 import { command } from './command';
 import { renderMessage } from './messages';
+import { queueEnrollmentWelcome } from './welcome';
 
 type InputLine = { eventId?: number; productId?: string; variantId?: string; courseId?: string; quantity: number; holders?: TicketHolder[] };
 type Quote = { item: ValidatedItem; cartItem: CartItem };
@@ -147,8 +148,11 @@ export type { StaffPayment };
 // matrícula só é criada na baixa (Financeiro › Pedidos e pagamentos). Fora do prazo, só com liberação (releaseLateSignup).
 export type StaffEnrollmentPayment = StaffPayment | 'LINK';
 const linkDays = 7;
-export const enrollByStaff = command('inscricoes/cadastrar-equipe', (groupId: number, input: string | Partial<Participant>, payment: StaffEnrollmentPayment, release?: string) => updateLocal(data => {
-  const actor = requireStaff(data, 'alunos');
+export const enrollByStaff = command('inscricoes/cadastrar-equipe', (groupId: number, input: string | Partial<Participant>, payment: StaffEnrollmentPayment, release?: string) => updateLocal(data =>
+  enrollByStaffIn(data, requireStaff(data, 'alunos'), groupId, input, payment, release)));
+
+// A mesma regra, dentro de uma gravação já aberta (usada também pela importação por planilha).
+export function enrollByStaffIn(data: LocalData, actor: Audit['actor'], groupId: number, input: string | Partial<Participant>, payment: StaffEnrollmentPayment, release?: string) {
   const group = findGroup(data, groupId);
   if (group.status === 'ENCERRADO' || group.details?.archived) throw new LocalError('Esta turma já foi encerrada.', 409);
   const late = signupExpired(group);
@@ -200,7 +204,7 @@ export const enrollByStaff = command('inscricoes/cadastrar-equipe', (groupId: nu
   audit(data, actor, 'Aluno cadastrado pela equipe', String(order.id), { after: `${person.name} · ${group.title}`, reason: `${staffPaymentLabels[method]} · ${value}${late ? ' · fora do prazo' : ''}` });
   reconcileQuotas(data);
   return { orderId: order.id, enrollmentId: data.enrollments.filter(entry => entry.orderId === order.id).at(-1)!.id as string | null };
-}));
+}
 
 export function ownOrder(data: LocalData, id: number) {
   const account = requireAccount(data);
@@ -278,6 +282,7 @@ function emitEnrollments(data: LocalData, order: LocalOrder, actor: Audit['actor
     data.enrollments.push(enrollment);
     audit(data, actor, 'Matrícula criada', enrollment.id, { after: enrollment.status });
     enqueue(data, { key: `inscricao:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, 'inscricao-confirmada', { turma: group.title }) });
+    queueEnrollmentWelcome(data, enrollment);
     scheduleReminders(data, enrollment, group);
   }
 }

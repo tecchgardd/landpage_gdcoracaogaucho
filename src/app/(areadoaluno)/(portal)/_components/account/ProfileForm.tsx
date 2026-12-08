@@ -1,5 +1,6 @@
 'use client';
 
+import { SOCIAL_PROVIDER_NAMES, type SocialProvider } from '@/app/_shared/services/account/authService';
 import { useEffect, useState } from 'react';
 import { DatePicker } from '@/app/_shared/components/ui/DatePicker';
 import Link from 'next/link';
@@ -31,6 +32,8 @@ export function ProfileForm() {
   const params = useSearchParams();
   const requestedReturn = params?.get('returnTo');
   const returnTo = returnPath(requestedReturn ?? null, '');
+  // Primeiro acesso pelo Google/Microsoft: a conta já existe, faltam os dados pedidos no cadastro.
+  const social = SOCIAL_PROVIDER_NAMES[params?.get('social') as SocialProvider];
   const [profile, setProfile] = useState<Profile | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -101,6 +104,7 @@ export function ProfileForm() {
 
   return (
     <form onSubmit={save} className="overflow-hidden rounded-2xl bg-white shadow-lg">
+      {social && !profile.complete && <div role="status" className="border-b border-gaucho-green/20 bg-gaucho-green/10 px-6 py-4 text-sm text-gaucho-green"><b className="block text-base">Conta criada com {social}! Bem-vindo(a) ao Coração Gaúcho.</b>Complete seu CPF, telefone e endereço para comprar ingressos e se inscrever nas turmas.</div>}
       {!profile.complete && <div className="border-b border-amber-200 bg-amber-50 px-6 py-4 text-sm font-bold text-amber-900">Complete todos os campos obrigatórios para poder finalizar pedidos no checkout.</div>}
       <div className="p-6 md:p-8">
         <Step number="1" title="Dados pessoais">
@@ -133,7 +137,7 @@ export function ProfileForm() {
 
         {error && <p className="mt-6 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         {message && <p className="mt-6 rounded-lg bg-green-50 p-3 text-sm font-bold text-gaucho-green">{message}</p>}
-        <div className="mt-7 flex flex-wrap items-center gap-4"><button disabled={saving} className="w-full rounded-lg bg-gaucho-green px-6 py-4 font-black text-white disabled:opacity-50 md:max-w-sm">{saving ? 'Salvando…' : 'Salvar dados'}</button>{profile.complete && returnTo && <Link href={returnTo} className="font-bold text-gaucho-green">Voltar ao checkout →</Link>}</div>
+        <div className="mt-7 flex flex-wrap items-center gap-4"><button disabled={saving} className="w-full rounded-lg bg-gaucho-green px-6 py-4 font-black text-white disabled:opacity-50 md:max-w-sm">{saving ? 'Salvando…' : 'Salvar dados'}</button>{profile.complete && returnTo && <Link href={returnTo} className="font-bold text-gaucho-green">{returnTo.startsWith('/checkout') ? 'Voltar ao checkout →' : 'Continuar →'}</Link>}</div>
       </div>
     </form>
   );

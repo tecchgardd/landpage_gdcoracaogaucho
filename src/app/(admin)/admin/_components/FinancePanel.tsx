@@ -7,7 +7,7 @@ import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary,
 import { commitmentOf, isCurrent } from '@/app/_shared/services/local/adminPeople';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
 import { settleOrder } from '@/app/_shared/services/local/commerce';
-import { addExtraTickets, decideBenefit } from '@/app/_shared/services/local/course';
+import { addExtraTickets, decideBenefit, orderMessageEmail } from '@/app/_shared/services/local/course';
 import { renderMessage } from '@/app/_shared/services/local/messages';
 import { orderLabel } from '@/app/_shared/services/local/transport';
 import { currentAcceptance, requestExpiry, settleQuotaManually, updateQuotaRequest } from '@/app/_shared/services/local/workflow';
@@ -62,7 +62,7 @@ export function FinancePanel({ data }: { data: LocalData }) {
         <td data-label="Total" className="px-3 text-right font-bold tabular-nums">{brl(order.total)}</td>
         <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2">
           {(status === 'PENDENTE' || status === 'PAGO') && <button type="button" className={status === 'PENDENTE' ? `${small} border-gaucho-green text-gaucho-green` : small} onClick={() => { setNotice(''); setSettling(order.id); }}><FontAwesomeIcon icon={status === 'PENDENTE' ? faCheck : faReceipt} aria-hidden="true" /><span className="max-sm:sr-only">{status === 'PENDENTE' ? 'Dar baixa' : 'Estorno'}</span></button>}
-          {status === 'PAGO' && <><PrintLink compact href={docHref('recibo', { id: order.id })} label="Recibo" /><SendButtons compact phone={buyer.phone} email={buyer.email} {...receiptMessage(data, order)} target={{ orderId: order.id }} /></>}
+          {status === 'PAGO' && <><PrintLink compact href={docHref('recibo', { id: order.id })} label="Recibo" /><SendButtons compact phone={buyer.phone} email={orderMessageEmail(data, order)} {...receiptMessage(data, order)} target={{ orderId: order.id }} /></>}
         </div></td>
       </tr>; })}</tbody>
     </table></section> : <Empty>{term ? 'Nenhum pedido nessa busca.' : filter === 'PENDENTE' ? 'Nenhum pagamento aguardando baixa.' : 'Nenhum pedido ainda.'}</Empty>}

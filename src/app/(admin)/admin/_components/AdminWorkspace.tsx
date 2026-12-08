@@ -1,11 +1,11 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { Feedback, localDate, Panel, primary, useLocalAction, useLocalData } from '@/app/_shared/components/local/LocalUi';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
 import { signOutStaff } from '@/app/_shared/services/local/staffSession';
 import { grantsOf, processNotices, profileOf, roles } from '@/app/_shared/services/local/workflow';
-import type { Capability, LocalData } from '@/app/_shared/services/local/types';
+import type { LocalData } from '@/app/_shared/services/local/types';
+import { adminMenuLabels, adminSections, canAccessAdminSection, type AdminMenu, type AdminSectionKey } from '@/app/_shared/services/local/adminSections';
 import { EventsPanel } from './EventsPanel';
 import { AuditPanel } from './AuditPanel';
 import { GraduationPanel, TermPanel, TermTextEditor, IncidentPanel } from './OperationsPanels';
@@ -30,51 +30,41 @@ import { StaffPasswordChange } from './StaffPasswordChange';
 import { pendingAdminModule } from './moduleAvailability';
 import { ModuleComingSoon } from './ModuleComingSoon';
 
-type Menu = 'curso' | 'eventos' | 'financas' | 'site' | 'config';
-const sections: Array<{ key: string; title: string; subtitle: string; icon: IconDefinition; menu?: Menu; grant?: Capability | Capability[] }> = [
-  { key: '', icon: faHouse, title: 'Visão geral', subtitle: 'Como estão as turmas, os alunos e as pendências da equipe.' },
-  { key: 'clientes', icon: faAddressBook, title: 'Clientes', subtitle: 'Cadastro único da pessoa: dados pessoais, endereço e o usuário e senha do site. Daqui ela vira aluno, compra ingressos e cursos.', grant: ['clientes', 'alunos'] },
-  { key: 'turmas', icon: faPeopleGroup, title: 'Cadastro de turmas', subtitle: 'Flyer, local, calendário, vagas e valor da inscrição de cada turma.', menu: 'curso', grant: 'catalogo' },
-  { key: 'inscricoes', icon: faClipboardList, title: 'Inscrições', subtitle: 'Inscreva alunos nas turmas, com pagamento avulso ou link, e envie a ficha de inscrição.', menu: 'curso', grant: 'alunos' },
-  { key: 'alunos', icon: faUserGraduate, title: 'Alunos', subtitle: 'Clientes que fazem curso: par, padrinhos e a liberação da plataforma de cursos.', menu: 'curso', grant: 'alunos' },
-  { key: 'termos', icon: faFileSignature, title: 'Termos', subtitle: 'Gere o termo por aluno ou por turma e registre quem assinou. Sem termo, nenhuma cota é entregue.', menu: 'curso', grant: 'termos' },
-  { key: 'solicitacoes-baixa', icon: faTicket, title: 'Ingressos e cotas', subtitle: 'Cotas de cada turma (10 ingressos para o compromisso de 7), baixas e benefícios por vendas.', menu: 'curso', grant: 'financeiro' },
-  { key: 'ocorrencias', icon: faTriangleExclamation, title: 'Ocorrências', subtitle: 'Alunos com faltas, ingressos sem baixa e registros que pedem decisão da equipe.', menu: 'curso', grant: 'termos' },
-  { key: 'formaturas', icon: faGraduationCap, title: 'Formaturas', subtitle: 'Certificados da turma inteira: um por aluno e um por casal de padrinhos.', menu: 'curso', grant: 'formatura' },
-  { key: 'check-in', icon: faQrcode, title: 'Check-in', subtitle: 'Valide ingressos de eventos e registre a presença nas aulas.', grant: ['evento', 'frequencia'] },
-  { key: 'eventos', icon: faCalendarDays, title: 'Cadastro de eventos', subtitle: 'Cadastre bailes e eventos e configure a disponibilidade de ingressos.', menu: 'eventos', grant: 'catalogo' },
-  { key: 'eventos/ingressos', icon: faTicket, title: 'Ingressos', subtitle: 'Consulte, imprima e valide os ingressos de cada evento.', menu: 'eventos', grant: ['evento', 'financeiro'] },
-  { key: 'eventos/mesas', icon: faChair, title: 'Mesas e reservas', subtitle: 'Organize as mesas do evento e acompanhe as reservas.', menu: 'eventos', grant: 'catalogo' },
-  { key: 'financeiro/resumo', icon: faChartPie, title: 'Resumo financeiro', subtitle: 'Vendas por atividade, crescimento, entradas, despesas e saldo por período.', menu: 'financas', grant: 'financeiro' },
-  { key: 'financeiro/lancamentos', icon: faArrowRightArrowLeft, title: 'Entradas e saídas', subtitle: 'Extrato, despesas e receitas por atividade, turma ou evento.', menu: 'financas', grant: 'financeiro' },
-  { key: 'financeiro', icon: faReceipt, title: 'Pedidos e pagamentos', subtitle: 'Pedidos do site e confirmação de pagamentos.', menu: 'financas', grant: 'financeiro' },
-  { key: 'loja', icon: faBagShopping, title: 'Loja', subtitle: 'Produto, preço, fotos e estoque por variação.', menu: 'site', grant: 'catalogo' },
-  { key: 'automacoes', icon: faComments, title: 'Mensagens', subtitle: 'Central de atendimento: WhatsApp, Instagram e chat do site.', grant: 'automacoes' },
-  { key: 'acessos', icon: faShieldHalved, title: 'Histórico e acessos', subtitle: 'Consulte as operações por categoria, responsável e período.', grant: 'auditoria' },
-  { key: 'configuracoes/usuarios', icon: faUsersGear, title: 'Usuários', subtitle: 'Quem pode entrar no painel, com qual perfil e senha.', menu: 'config', grant: 'configuracoes' },
-  { key: 'configuracoes/perfis', icon: faUserShield, title: 'Perfis de acesso', subtitle: 'O que cada perfil pode ver e fazer no painel.', menu: 'config', grant: 'configuracoes' },
-  { key: 'configuracoes/empresa', icon: faBuilding, title: 'Perfil da empresa', subtitle: 'Dados do grupo, contatos, redes sociais e logo.', menu: 'config', grant: 'configuracoes' },
-  { key: 'configuracoes/mensagens', icon: faEnvelopeOpenText, title: 'Modelos de mensagem', subtitle: 'Textos dos avisos automáticos e das mensagens de WhatsApp e e-mail para alunos e clientes.', menu: 'config', grant: 'configuracoes' },
-  { key: 'configuracoes/termo', icon: faFileSignature, title: 'Termo de compromisso', subtitle: 'Texto do termo que os alunos aceitam. Publicar cria uma nova versão.', menu: 'config', grant: ['configuracoes', 'termos'] },
-  { key: 'configuracoes/certificado', icon: faCertificate, title: 'Modelo do certificado', subtitle: 'Arte, texto, assinatura e nome do aluno nos certificados de formatura.', menu: 'config', grant: 'configuracoes' },
-  { key: 'configuracoes/site', icon: faGlobe, title: 'Configuração do site', subtitle: 'Textos e fotos da página inicial do site.', menu: 'config', grant: 'configuracoes' }
-];
-const menus: Record<Menu, { title: string; icon: IconDefinition }> = {
-  config: { title: 'Configurações', icon: faGear },
-  curso: { title: 'Curso', icon: faSchool },
-  eventos: { title: 'Eventos', icon: faCalendarDays },
-  financas: { title: 'Financeiro', icon: faWallet },
-  site: { title: 'Site e loja', icon: faStore }
+const sectionIcons: Record<AdminSectionKey, IconDefinition> = {
+  '': faHouse,
+  'clientes': faAddressBook,
+  'turmas': faPeopleGroup,
+  'inscricoes': faClipboardList,
+  'alunos': faUserGraduate,
+  'termos': faFileSignature,
+  'solicitacoes-baixa': faTicket,
+  'ocorrencias': faTriangleExclamation,
+  'formaturas': faGraduationCap,
+  'check-in': faQrcode,
+  'eventos': faCalendarDays,
+  'eventos/ingressos': faTicket,
+  'eventos/mesas': faChair,
+  'financeiro/resumo': faChartPie,
+  'financeiro/lancamentos': faArrowRightArrowLeft,
+  'financeiro': faReceipt,
+  'loja': faBagShopping,
+  'automacoes': faComments,
+  'acessos': faShieldHalved,
+  'configuracoes/usuarios': faUsersGear,
+  'configuracoes/perfis': faUserShield,
+  'configuracoes/empresa': faBuilding,
+  'configuracoes/mensagens': faEnvelopeOpenText,
+  'configuracoes/termo': faFileSignature,
+  'configuracoes/certificado': faCertificate,
+  'configuracoes/site': faGlobe,
 };
+const menuIcons: Record<AdminMenu, IconDefinition> = { config: faGear, curso: faSchool, eventos: faCalendarDays, financas: faWallet, site: faStore };
+const sections = adminSections.map((section: { key: AdminSectionKey; title: string; subtitle: string; menu?: AdminMenu }) => ({ ...section, icon: sectionIcons[section.key] }));
 const soon: NavEntry[] = [
   { soon: 'relatorios', title: 'Relatórios', icon: faChartColumn, text: 'Exportação em Excel, PDF e CSV por cidade e turma: alunos, presenças, termos, ingressos, pagamentos e formatura.' }
 ];
 const aliases: Record<string, string> = { cursos: 'turmas', 'eventos/check-in': 'check-in', frequencia: 'check-in', atendimento: 'automacoes', mensagens: 'automacoes' };
 const themeKey = 'cg-admin-tema';
-
-function canOpenSection(grants: Capability[], grant?: Capability | Capability[]) {
-  return !grant || (Array.isArray(grant) ? grant.some(item => grants.includes(item)) : grants.includes(grant));
-}
 
 function useTheme() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
@@ -86,7 +76,6 @@ function useTheme() {
 export function AdminWorkspace({ section }: { section: string }) {
   const { data, error } = useLocalData();
   const action = useLocalAction();
-  const router = useRouter();
   const [theme, toggleTheme] = useTheme();
   if (!data || error) return <div className="mx-auto max-w-2xl p-8">{error ? <Feedback error={error} /> : <p>Carregando painel…</p>}</div>;
   const route = aliases[section] ?? section;
@@ -94,14 +83,11 @@ export function AdminWorkspace({ section }: { section: string }) {
   const studentId = route.startsWith('alunos/') ? decodeURIComponent(route.slice(7)) : '';
   const target = sections.find(item => item.key === (studentId ? 'alunos' : route)) ?? (pending ? sections.find(item => item.key === pending.key) : undefined);
   const attendanceEntry = section === 'frequencia';
-  const grant = attendanceEntry ? 'frequencia' : target?.grant;
-  if (!data.staff) return <AdminLogin onSignIn={role => {
-    if (!canOpenSection(roles[role].grants, grant)) router.replace('/admin');
-  }} />;
+  if (!data.staff) return <AdminLogin />;
   if (data.staff.mustChangePassword) return <StaffPasswordChange name={data.staff.name} />;
   const profile = profileOf(data);
-  const info = { label: data.staff.name ? `${data.staff.name} · ${profile?.label ?? 'Sem acesso'}` : profile?.label ?? roles[data.staff.role].label, grants: grantsOf(data) };
-  const allowed = target && canOpenSection(info.grants, grant);
+  const info = { label: data.staff.name ? `${data.staff.name} · ${profile?.label ?? 'Sem acesso'}` : profile?.label ?? roles[data.staff.role].label };
+  const allowed = target && canAccessAdminSection(profile, target.key, attendanceEntry ? 'frequencia' : undefined);
   const badges: Record<string, number> = {
     termos: data.enrollments.filter(item => item.status === 'ATIVA' && !currentAcceptance(data, item)).length,
     'solicitacoes-baixa': data.quotaRequests.filter(item => ['NOVA', 'EM_ANALISE'].includes(item.status) && !requestExpiry(item)).length + (data.benefits ?? []).filter(item => item.status === 'PENDENTE').length,
@@ -110,7 +96,7 @@ export function AdminWorkspace({ section }: { section: string }) {
     inscricoes: data.orders.filter(item => item.items[0]?.itemType === 'DANCE' && orderStatus(item) === 'PENDENTE').length,
     financeiro: data.orders.filter(item => orderStatus(item) === 'PENDENTE').length
   };
-  const visible = sections.filter(item => canOpenSection(info.grants, item.grant));
+  const visible = sections.filter(item => canAccessAdminSection(profile, item.key));
   const leaf = (item: typeof sections[number]): NavLeaf => {
     const comingSoon = Boolean(pendingAdminModule(item.key));
     return { key: item.key, title: item.title, icon: item.icon, comingSoon, badge: comingSoon ? undefined : badges[item.key] || undefined, external: item.key === 'automacoes' && !comingSoon ? '/admin/atendimento' : undefined };
@@ -120,14 +106,16 @@ export function AdminWorkspace({ section }: { section: string }) {
     if (!item.menu) { entries.push(leaf(item)); continue; }
     if (entries.some(entry => 'group' in entry && entry.group === item.menu)) continue;
     const children = visible.filter(other => other.menu === item.menu).map(leaf);
-    entries.push(children.length === 1 && item.menu !== 'eventos' ? children[0] : { group: item.menu, title: menus[item.menu].title, icon: menus[item.menu].icon, children });
+    entries.push(children.length === 1 && item.menu !== 'eventos' && profile?.sections === undefined ? children[0] : { group: item.menu, title: adminMenuLabels[item.menu], icon: menuIcons[item.menu], children });
   }
   const last = entries.findIndex(entry => 'key' in entry && entry.key === 'acessos');
-  entries.splice(last < 0 ? entries.length : last, 0, ...soon);
-  const can = (grant: Capability) => info.grants.includes(grant);
+  if (profile?.sections === undefined) entries.splice(last < 0 ? entries.length : last, 0, ...soon);
+  const can = (key: AdminSectionKey) => canAccessAdminSection(profile, key);
   const quick: QuickAction[] = [
-    ...(can('catalogo') ? [{ href: '/admin/turmas', title: 'Turma', icon: faPeopleGroup }, { href: '/admin/eventos', title: 'Evento', icon: faCalendarDays }, ...(!pendingAdminModule('loja') ? [{ href: '/admin/loja', title: 'Produto', icon: faBagShopping }] : [])] : []),
-    ...(can('evento') || can('frequencia') ? [{ href: '/admin/check-in', title: 'Check-in', icon: faQrcode }] : [])
+    ...(can('turmas') ? [{ href: '/admin/turmas', title: 'Turma', icon: faPeopleGroup }] : []),
+    ...(can('eventos') ? [{ href: '/admin/eventos', title: 'Evento', icon: faCalendarDays }] : []),
+    ...(can('loja') && !pendingAdminModule('loja') ? [{ href: '/admin/loja', title: 'Produto', icon: faBagShopping }] : []),
+    ...(can('check-in') ? [{ href: '/admin/check-in', title: 'Check-in', icon: faQrcode }] : [])
   ];
   return <div className="cg-adm cg-admin-workspace min-h-dvh bg-[var(--adm-bg)] text-[var(--ink)] sm:flex" data-theme={theme}>
     <AdminSidebar entries={entries} active={target?.key} roleLabel={info.label} theme={theme} onTheme={toggleTheme} busy={action.busy} onSignOut={() => void action.run(signOutStaff)} quick={quick} tabs={['', 'alunos', 'check-in']} />

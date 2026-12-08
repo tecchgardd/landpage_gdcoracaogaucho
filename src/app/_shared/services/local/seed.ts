@@ -1,4 +1,5 @@
 import type { Group, LocalData } from './types';
+import { defaultTermText } from './termText';
 
 export const poster = '/assets/bg-hero.png';
 const danceProgram = 'Você começa pelos passos básicos e aprende a acompanhar o compasso do seu par. Ao longo dos encontros, pratica vanera, xote, chamamé, bugio, marchinha, milonga e valsa. As aulas acolhem quem está começando. Venha com roupa confortável para dançar.';
@@ -81,6 +82,6 @@ export function seedLocalData(): LocalData {
       price: 30, capacity: 120, date: eventDate.toISOString(), status: 'PUBLICADO' }],
     orders: [], enrollments: [], tickets: [], quotaRequests: [], notices: [], audit: [], incidents: [], devices: [], recovery: [],
     onlineAccess: [{ id: 'acesso-demo', accountId: DEMO_ID, courseId: trialCourse.id, code: 'CURSODEMO', completed: [] }],
-    terms: [{ version: 1, at: now.toISOString(), text: 'Termo de demonstração. A turma prevê aulas presenciais e colaboração na distribuição de ingressos da formatura. Nesta simulação, vagas, preços, cotas e condições podem ser configurados. O aceite local serve apenas para testar o fluxo e não gera obrigação financeira.' }]
+    terms: [{ version: 1, at: now.toISOString(), text: defaultTermText }]
   };
 }

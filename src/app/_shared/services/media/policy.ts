@@ -2,7 +2,7 @@ export const mediaLimits = { files: 1000, bytes: 5 * 1024 * 1024 } as const;
 export const imageTypes = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export const videoTypes = ['video/mp4', 'video/webm'] as const;
 export type MediaKind = 'image' | 'video';
-export type MediaPurpose = 'site' | 'catalogo' | 'certificado';
+export type MediaPurpose = 'site' | 'catalogo' | 'certificado' | 'equipe';
 export type MediaUsage = { used: number; pending: number; limit: number; maxBytes: number; configured: boolean };
 export type MediaAsset = { id: string; url: string; kind: MediaKind; bytes: number; name: string };
 // Envio direto ao Neon Storage: PUT na URL assinada com os cabeçalhos indicados (o Content-Type faz parte da assinatura).
@@ -23,6 +23,8 @@ export function mediaProblem(file: { size: number; type: string }, kind: MediaKi
 // Arquivos enviados pelo painel: /api/media/public/<pasta>/<destino>/<uuid>.<extensão> (servidos do Neon Storage).
 export const MEDIA_ROUTE = '/api/media/';
 export const mediaUrlFor = (key: string) => MEDIA_ROUTE + key;
+export const isStaffPhotoKey = (key: string) => /^privado\/(?:[a-z0-9_-]+\/)+equipe\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|jpeg|png|webp)$/i.test(key);
+export const storedStaffPhotoUrl = (value: string) => value.startsWith(MEDIA_ROUTE) && isStaffPhotoKey(value.slice(MEDIA_ROUTE.length));
 export function storedMediaUrl(value: string, kind?: MediaKind) {
   const match = /^\/api\/media\/public\/(?:[a-z0-9_-]+\/)+[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.([a-z0-9]+)$/i.exec(value);
   return Boolean(match && (kind ? formatsFor(kind) : [...formatsFor('image'), ...formatsFor('video')]).includes(match[1].toLowerCase()));

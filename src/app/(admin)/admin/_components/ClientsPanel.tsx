@@ -2,38 +2,24 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCheck, faKey, faPen, faPlus, faRotate, faUserGraduate, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
+import { faCheck, faFileCsv, faKey, faPen, faPlus, faUserGraduate, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, Field, inputStyle, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { findAddressByCep } from '@/app/_shared/services/account/cepService';
-import { renderMessage } from '@/app/_shared/services/local/messages';
+import { accountWelcome } from '@/app/_shared/services/local/welcome';
 import { browserDataMode } from '@/app/_shared/services/local/mode';
 import { clientHasAccess, resetClientPassword, saveClient, studentOfClient, type ClientInput } from '@/app/_shared/services/local/clients';
-import { passwordProblem, passwordRules, temporaryPassword } from '@/app/_shared/services/local/password';
+import { passwordProblem, temporaryPassword } from '@/app/_shared/services/local/password';
 import type { Account, LocalData } from '@/app/_shared/services/local/types';
 import { formatCpf, onlyDigits } from '@/app/_shared/utils/validators';
 import { AdminDialog } from './AdminDialog';
+import { BulkImportDialog } from './BulkImportDialog';
+import { PasswordChoice, type PasswordState } from './PasswordChoice';
 import { card, chip, Empty, formatCep, formatPhone, masks, maskCpf, plain, Search, SendButtons, small, tones } from './CourseKit';
 
 const blank: ClientInput = { name: '', cpf: '', birthDate: '', gender: '', phone: '', email: '', cep: '', address: '', number: '', complement: '', neighborhood: '', city: '', state: '' };
 const genders = [['MASCULINO', 'Masculino'], ['FEMININO', 'Feminino'], ['OUTRO', 'Outro'], ['NAO_INFORMADO', 'Prefiro não informar']];
 export const suggestUser = (name: string) => { const parts = plain(name).replace(/[^a-z\s]/g, '').split(/\s+/).filter(Boolean); return parts.length > 1 ? `${parts[0]}.${parts.at(-1)}` : parts[0] ?? ''; };
 export const accessLabel = (account: Account) => account.username ?? (account.profile.email.endsWith('.invalid') ? '' : account.profile.email);
-
-type PasswordMode = 'GERADA' | 'MANUAL';
-type PasswordState = { mode: PasswordMode; password: string; mustChange: boolean };
-
-// Senha do acesso: gerada pelo sistema ou digitada pela equipe, com ou sem troca obrigatória no primeiro acesso.
-export function PasswordChoice({ state, onChange, required = false }: { state: PasswordState; onChange: (next: PasswordState) => void; required?: boolean }) {
-  const problem = state.password ? passwordProblem(state.password) : null;
-  const mode = (value: PasswordMode) => onChange({ ...state, mode: value, password: value === 'GERADA' ? temporaryPassword() : '' });
-  return <div className="grid gap-3">
-    <div role="radiogroup" aria-label="Como definir a senha" className="flex flex-wrap gap-2">{([['GERADA', 'Gerar senha temporária'], ['MANUAL', 'Digitar a senha']] as const).map(([value, label]) => <label key={value} className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold ${state.mode === value ? 'border-gaucho-green bg-gaucho-green/10 text-gaucho-green' : 'border-[var(--line)]'}`}><input type="radio" className="accent-[#005b25]" checked={state.mode === value} onChange={() => mode(value)} />{label}</label>)}</div>
-    <span className="flex flex-wrap items-end gap-3"><span className="min-w-0 flex-1 basis-56"><Field label={state.mode === 'GERADA' ? 'Senha gerada' : 'Senha'} required={required} autoComplete="off" spellCheck={false} maxLength={64} placeholder={state.mode === 'MANUAL' ? 'Mínimo de 8 caracteres, com letra e número' : undefined} value={state.password} onChange={event => onChange({ ...state, password: event.target.value })} aria-invalid={Boolean(problem)} /></span>{state.mode === 'GERADA' && <button type="button" className={secondary} onClick={() => onChange({ ...state, password: temporaryPassword() })}><FontAwesomeIcon icon={faRotate} className="mr-2" aria-hidden="true" />Gerar outra</button>}</span>
-    <label className="flex items-center gap-3 text-sm font-semibold"><input type="checkbox" className="size-5 accent-[#005b25]" checked={state.mustChange} onChange={event => onChange({ ...state, mustChange: event.target.checked })} />Exigir a troca da senha no primeiro acesso</label>
-    <div><ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted)]">{passwordRules.map(rule => <li key={rule}>• {rule}</li>)}</ul>
-      {problem ? <p className="mt-1 text-xs font-bold text-red-700">{problem}</p> : state.password && <p className="mt-1 text-xs font-bold text-gaucho-green">Senha dentro da política.{state.mustChange ? ' No primeiro acesso o cliente cria a própria senha.' : ''}</p>}</div>
-  </div>;
-}
 
 export function AccessChip({ account }: { account?: Account }) {
   if (!account || !clientHasAccess(account)) return <span className={`${chip} ${tones.off}`}>Sem acesso</span>;
@@ -44,6 +30,7 @@ export function ClientsPanel({ data }: { data: LocalData }) {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [importing, setImporting] = useState(false);
   const term = plain(query);
   const clients = data.accounts.filter(item => !term || plain(`${item.profile.name} ${item.profile.email} ${item.username ?? ''}`).includes(term) || (onlyDigits(query).length >= 3 && item.profile.cpf.includes(onlyDigits(query))))
     .sort((a, b) => (a.profile.name || '').localeCompare(b.profile.name || '', 'pt-BR'));
@@ -51,9 +38,11 @@ export function ClientsPanel({ data }: { data: LocalData }) {
     <section className={`${card} flex flex-wrap items-center gap-3 p-3 sm:p-4`}>
       <Search value={query} onChange={setQuery} label="Buscar cliente" placeholder="Nome, CPF, e-mail ou usuário" />
       <span className="text-sm text-[var(--muted)]"><FontAwesomeIcon icon={faUsers} className="mr-1.5" aria-hidden="true" />{data.accounts.length} cliente(s)</span>
+      <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setImporting(true); }}><FontAwesomeIcon icon={faFileCsv} className="mr-2" aria-hidden="true" />Importar CSV</button>
       <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setEditing(''); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar cliente</button>
     </section>
     {notice && <Feedback message={notice} />}
+    {importing && <BulkImportDialog data={data} kind="clientes" onClose={() => setImporting(false)} onDone={message => { setImporting(false); setNotice(message); }} />}
     {clients.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Clientes" className="cg-mobile-table w-full min-w-[54rem] text-sm">
       <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Cliente</th><th className="px-3">Contato</th><th className="px-3">Acesso ao site</th><th className="px-3">Vínculos</th><th className="pr-5 text-right">Ações</th></tr></thead>
       <tbody className="divide-y divide-[var(--line)]">{clients.map(client => { const profile = client.profile; const student = studentOfClient(data, client.id); const orders = data.orders.filter(item => item.accountId === client.id).length; return <tr key={client.id} className="align-middle">
@@ -63,7 +52,7 @@ export function ClientsPanel({ data }: { data: LocalData }) {
         <td data-label="Vínculos" className="px-3 text-xs">{student ? <span className="block font-semibold"><FontAwesomeIcon icon={faUserGraduate} className="mr-1" aria-hidden="true" />Aluno{student.accountId ? ' · plataforma liberada' : ''}</span> : <span className="block text-[var(--muted)]">Não é aluno</span>}<span className="block text-[var(--muted)]">{orders ? `${orders} pedido(s)` : 'Sem pedidos'}</span></td>
         <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2 sm:flex-nowrap">
           <button type="button" className={small} onClick={() => { setNotice(''); setEditing(client.id); }}><FontAwesomeIcon icon={faPen} aria-hidden="true" /><span className="max-sm:sr-only">Editar</span></button>
-          <SendButtons compact phone={profile.phone} email={profile.email.endsWith('.invalid') ? '' : profile.email} {...renderMessage(data, 'saudacao', { nome: (profile.name || '').split(' ')[0] })} target={{}} />
+          <SendButtons compact phone={profile.phone} email={profile.email.endsWith('.invalid') ? '' : profile.email} {...accountWelcome(data, client)} target={{ clientId: client.id }} />
         </div></td>
       </tr>; })}</tbody>
     </table></section> : <Empty>{term ? 'Nenhum cliente encontrado nessa busca.' : 'Nenhum cliente cadastrado ainda. Cadastre aqui ou pelo site: quem cria a conta no site já aparece nesta lista.'}</Empty>}
@@ -78,7 +67,7 @@ export function ClientDialog({ data, client, initial, onClose, onSaved }: { data
   const [form, setForm] = useState<ClientInput>(() => ({ ...blank, ...start, cpf: formatCpf(start.cpf ?? ''), phone: formatPhone(start.phone ?? ''), cep: formatCep(start.cep ?? '') }));
   const hasAccess = clientHasAccess(client);
   const [withAccess, setWithAccess] = useState(!client);
-  const [access, setAccess] = useState(() => ({ username: suggestUser(start.name ?? ''), password: temporaryPassword(), mode: 'GERADA' as PasswordMode, mustChange: true }));
+  const [access, setAccess] = useState<PasswordState & { username: string }>(() => ({ username: suggestUser(start.name ?? ''), password: temporaryPassword(), mode: 'GERADA', mustChange: true }));
   const [reset, setReset] = useState<PasswordState>({ mode: 'GERADA', password: temporaryPassword(), mustChange: true });
   const resetProblem = passwordProblem(reset.password);
   const keep = (state: PasswordState) => state.mustChange ? 'Ele troca a senha no primeiro acesso.' : 'A senha vale como definitiva.';

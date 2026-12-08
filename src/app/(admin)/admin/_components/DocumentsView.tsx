@@ -1,27 +1,25 @@
 'use client';
 
-/* eslint-disable @next/next/no-img-element */
 import Link from 'next/link';
-import QRCode from 'qrcode';
 import { useEffect, useState, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowLeft, faPrint } from '@fortawesome/free-solid-svg-icons';
-import { brl, Feedback, primary, secondary, useLocalData } from '@/app/_shared/components/local/LocalUi';
-import { groupDetails } from '@/app/_shared/services/local/adminPeople';
+import { faArrowLeft, faFilePdf, faPrint } from '@fortawesome/free-solid-svg-icons';
+import { Feedback, primary, secondary, useLocalAction, useLocalData } from '@/app/_shared/components/local/LocalUi';
+import { DocumentSheet } from '@/app/_shared/components/documents/DocumentSheet';
+import { downloadAcceptance, downloadDocument, signatureSource } from '@/app/_shared/components/documents/documentFiles';
+import type { OfficialDocument } from '@/app/_shared/services/documents/layout';
+import { currentSignedAcceptance, enrollmentForm, enrollmentLabel, orderLabel, purchaseReceipt, signedTermDocument, termPreview } from '@/app/_shared/services/local/documents';
 import { certificateTemplateOf, certificateText } from '@/app/_shared/services/local/course';
-import { currentAcceptance } from '@/app/_shared/services/local/workflow';
-import { mergeCompany } from '@/app/_shared/services/site/siteContent';
-import type { Enrollment, LocalData } from '@/app/_shared/services/local/types';
-import { formatCpf } from '@/app/_shared/utils/validators';
+import { profileOf } from '@/app/_shared/services/local/workflow';
+import { canAccessAdminSection } from '@/app/_shared/services/local/adminSections';
+import type { Acceptance, LocalData } from '@/app/_shared/services/local/types';
 import { CertificateSheet } from './CertificateSheet';
-import { formatCep, formatPhone, orderCode } from './CourseKit';
-import { paymentLabel } from './StudentsPanel';
 
-const day = (value?: string) => value ? new Date(value).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—';
 const dayTime = (value?: string) => value ? new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' }) : '—';
-const titles: Record<string, string> = { ficha: 'Ficha de inscrição', recibo: 'Recibo', termo: 'Termo de compromisso', certificados: 'Certificados' };
+const titles: Record<string, string> = { ficha: 'Ficha de inscrição', recibo: 'Recibo', termo: 'Termo de compromisso', certificados: 'Certificados', validar: 'Validar documento' };
 
-// Documentos para imprimir ou salvar em PDF: ficha de inscrição, recibo, termo (por aluno ou turma) e certificados.
+// Documentos oficiais (arte de public/docs/modelos): ficha de inscrição, comprovante, termo (por aluno ou turma),
+// certificados e a validação de um código ou QR impresso.
 export function DocumentsView() {
   const { data, error } = useLocalData();
   const [params, setParams] = useState<URLSearchParams | null>(null);
@@ -33,8 +31,15 @@ export function DocumentsView() {
   if (!data.staff) return <Shell><Feedback error="Entre no painel para abrir este documento." /><Link href="/admin" className={`${primary} mt-4`}>Entrar no painel</Link></Shell>;
   const id = params.get('id') ?? '';
   const groupId = Number(params.get('turma'));
-  const pages = kind === 'ficha' ? fichaPages(data, id) : kind === 'recibo' ? receiptPages(data, Number(id)) : kind === 'termo' ? termPages(data, id, groupId) : kind === 'certificados' ? certificatePages(data, id, groupId) : null;
-  return <Shell title={titles[kind]} printable={Boolean(pages?.length)}>{pages === null ? <Feedback error="Documento desconhecido." /> : pages.length ? pages : <Feedback error="Nada para gerar: confira se o registro existe e se você tem acesso." />}</Shell>;
+  const profile = profileOf(data);
+  if (data.staff.mustChangePassword || !profile || (profile.sections !== undefined && (
+    (kind === 'ficha' && !canAccessAdminSection(profile, 'inscricoes')) ||
+    (kind === 'termo' && !canAccessAdminSection(profile, 'termos')) ||
+    (kind === 'certificados' && !canAccessAdminSection(profile, 'formaturas')) ||
+    (kind === 'recibo' && !canAccessAdminSection(profile, 'financeiro') && !(canAccessAdminSection(profile, 'inscricoes') && data.orders.some(order => order.id === Number(id) && order.items[0]?.itemType === 'DANCE')))
+  ))) return <Shell><Feedback error="Este perfil não tem acesso a este documento." /></Shell>;
+  const pages = kind === 'ficha' ? fichaPages(data, id) : kind === 'recibo' ? receiptPages(data, Number(id)) : kind === 'termo' ? termPages(data, id, groupId) : kind === 'certificados' ? certificatePages(data, id, groupId) : kind === 'validar' ? [<Validation key="v" data={data} initial={params.get('codigo') ?? ''} />] : null;
+  return <Shell title={titles[kind]} printable={Boolean(pages?.length) && kind !== 'validar'}>{pages === null ? <Feedback error="Documento desconhecido." /> : pages.length ? pages : <Feedback error="Nada para gerar: confira se o registro existe e se você tem acesso." />}</Shell>;
 }
 
 function Shell({ children, title, printable = false }: { children: ReactNode; title?: string; printable?: boolean }) {
@@ -48,87 +53,76 @@ function Shell({ children, title, printable = false }: { children: ReactNode; ti
   </div>;
 }
 
-function Sheet({ children }: { children: ReactNode }) {
-  return <section className="cg-sheet mx-auto w-full max-w-[210mm] bg-white p-[12mm] shadow-[0_12px_40px_rgba(0,0,0,.15)] print:max-w-none print:p-[10mm] print:shadow-none">{children}</section>;
-}
-
-function Letterhead({ data, title, subtitle }: { data: LocalData; title: string; subtitle?: string }) {
-  const company = mergeCompany(data.company);
-  return <header className="mb-6 flex items-center gap-4 border-b-2 border-gaucho-green pb-4">
-    {company.logo && <img src={company.logo} alt="" className="size-16 rounded-full object-cover" />}
-    <div className="min-w-0 flex-1"><p className="font-display text-xl font-black leading-tight">{company.name}</p><p className="text-xs text-black/60">{[company.cnpj && `CNPJ ${company.cnpj}`, company.whatsapp, company.email].filter(Boolean).join(' · ')}</p></div>
-    <div className="text-right"><h1 className="font-display text-2xl font-black text-gaucho-green">{title}</h1>{subtitle && <p className="text-xs font-bold text-black/60">{subtitle}</p>}</div>
-  </header>;
-}
-
-function Facts({ items }: { items: Array<[string, ReactNode]> }) {
-  return <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">{items.map(([label, value]) => <div key={label} className="min-w-0 border-b border-black/10 pb-1.5"><dt className="text-[11px] font-bold uppercase tracking-wider text-black/50">{label}</dt><dd className="break-words">{value || '—'}</dd></div>)}</dl>;
-}
-
-function Qr({ value }: { value: string }) {
-  const [src, setSrc] = useState('');
-  useEffect(() => { QRCode.toDataURL(value, { width: 220, margin: 1 }).then(setSrc).catch(() => setSrc('')); }, [value]);
-  return src ? <img src={src} alt={`QR da matrícula ${value}`} className="size-28" /> : <span className="block size-28 bg-black/5" />;
-}
-
-const Signatures = ({ left, right }: { left: string; right: string }) => <div className="mt-14 grid grid-cols-2 gap-10 text-center text-xs">{[left, right].map(label => <div key={label}><span className="block border-t border-black/60 pt-1.5">{label}</span></div>)}</div>;
-
-function personFacts(data: LocalData, enrollment: Enrollment): Array<[string, ReactNode]> {
-  const person = enrollment.participant;
-  const student = data.students?.find(item => item.id === enrollment.studentId);
-  const address = [[person.address, person.number].filter(Boolean).join(', '), person.complement, person.neighborhood, [person.city, person.state].filter(Boolean).join('/'), person.cep && `CEP ${formatCep(person.cep)}`].filter(Boolean).join(' · ');
-  return [['Nome', <b key="n">{person.name}</b>], ['CPF', formatCpf(person.cpf)], ['Nascimento', student?.birthDate ? student.birthDate.split('-').reverse().join('/') : ''], ['WhatsApp', person.phone ? formatPhone(person.phone) : ''], ['E-mail', person.email], ['Endereço', address], ['Par', person.partner], ['Padrinhos', [person.sponsorOne, person.sponsorTwo].filter(Boolean).join(' e ')]];
+function Official({ doc, signature, acceptance, note }: { doc: OfficialDocument | null; signature?: string; acceptance?: Acceptance; note?: string }) {
+  const action = useLocalAction();
+  if (!doc) return null;
+  return <section className="cg-sheet mx-auto grid w-full max-w-[210mm] gap-2 print:max-w-none">
+    <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+      <span className="text-sm font-semibold text-black/70">{note ?? doc.title}{doc.code ? ` · ${doc.code}` : ''}</span>
+      <button type="button" className={secondary} disabled={action.busy} onClick={() => void action.run(() => acceptance ? downloadAcceptance(acceptance, doc) : downloadDocument(doc, signature))}><FontAwesomeIcon icon={faFilePdf} className="mr-2" aria-hidden="true" />Baixar PDF</button>
+    </div>
+    <Feedback error={action.error} />
+    <DocumentSheet doc={doc} signature={signature} />
+  </section>;
 }
 
 function fichaPages(data: LocalData, id: string) {
   const enrollment = data.enrollments.find(item => item.id === id);
   if (!enrollment) return [];
-  const group = data.groups.find(item => item.id === enrollment.groupId);
-  const order = data.orders.find(item => item.id === enrollment.orderId);
-  const details = group ? groupDetails(group) : undefined;
-  return [<Sheet key={id}>
-    <Letterhead data={data} title="Ficha de inscrição" subtitle={`Matrícula ${enrollment.qr}`} />
-    <div className="flex items-start gap-6"><div className="min-w-0 flex-1"><h2 className="mb-3 font-display text-lg font-black">Aluno</h2><Facts items={personFacts(data, enrollment)} /></div><div className="grid justify-items-center gap-1 text-center"><Qr value={enrollment.qr} /><span className="font-mono text-[10px]">{enrollment.qr}</span><span className="text-[10px] text-black/60">Apresente na chamada</span></div></div>
-    <h2 className="mb-3 mt-6 font-display text-lg font-black">Turma</h2>
-    <Facts items={[['Curso', <b key="t">{group?.title}</b>], ['Cidade', group?.city], ['Local', [group?.place, details?.address].filter(Boolean).join(' · ')], ['Dia e horário', [details?.weekday, details?.time].filter(Boolean).join(' às ')], ['Primeira aula', dayTime(group?.lessons[0]?.date)], ['Aulas', String(group?.lessons.length ?? '')], ['Professor(a)', details?.teacher], ['Inscrição em', `${day(enrollment.joinedAt)}${enrollment.lateSignup ? ' · fora do prazo, liberada pela equipe' : ''}`]]} />
-    <h2 className="mb-3 mt-6 font-display text-lg font-black">Pagamento</h2>
-    <Facts items={[['Pedido', order ? orderCode(order.id) : ''], ['Valor', order ? brl(order.total / (order.participants?.length || 1)) : ''], ['Forma', paymentLabel(order)], ['Pago em', day(order?.paidAt)]]} />
-    <p className="mt-6 text-xs leading-relaxed text-black/70">Declaro que as informações acima são verdadeiras e que conheço as regras da turma, inclusive o termo de compromisso de ingressos e frequência.</p>
-    <Signatures left={enrollment.participant.name} right="Coração Gaúcho" />
-  </Sheet>];
+  const acceptance = currentSignedAcceptance(data, enrollment);
+  return [<Official key={id} doc={enrollmentForm(data, enrollment)} signature={signatureSource(acceptance)} />];
 }
 
 function receiptPages(data: LocalData, id: number) {
   const order = data.orders.find(item => item.id === id);
   if (!order || order.status !== 'PAGO') return [];
-  const company = mergeCompany(data.company);
-  const account = data.accounts.find(item => item.id === order.accountId);
-  const payer = account?.profile.name ?? order.participants?.[0]?.name ?? 'Cliente';
-  const cpf = account?.profile.cpf ?? order.participants?.[0]?.cpf ?? '';
-  return [<Sheet key={id}>
-    <Letterhead data={data} title="Recibo" subtitle={orderCode(order.id)} />
-    <p className="text-base leading-relaxed">Recebemos de <b>{payer}</b>{cpf ? <>, CPF {formatCpf(cpf)},</> : ''} a importância de <b>{brl(order.total)}</b>, referente a:</p>
-    <table className="mt-5 w-full text-sm"><thead className="border-b-2 border-black/70 text-left text-[11px] uppercase tracking-wider"><tr><th className="py-2">Item</th><th className="py-2 text-center">Qtd.</th><th className="py-2 text-right">Valor</th></tr></thead>
-      <tbody className="divide-y divide-black/10">{order.items.map(item => <tr key={item.key ?? item.name}><td className="py-2">{item.name}{order.participants && <span className="block text-xs text-black/60">{order.participants.map(person => person.name).join(', ')}</span>}</td><td className="py-2 text-center">{item.quantity}</td><td className="py-2 text-right tabular-nums">{brl(item.total)}</td></tr>)}</tbody>
-      <tfoot><tr className="border-t-2 border-black/70 font-bold"><td className="py-2" colSpan={2}>Total</td><td className="py-2 text-right tabular-nums">{brl(order.total)}</td></tr></tfoot></table>
-    <div className="mt-6"><Facts items={[['Forma de pagamento', paymentLabel(order)], ['Data do pagamento', dayTime(order.paidAt)], ['Emitido por', order.createdBy ?? company.name], ['Código', orderCode(order.id)]]} /></div>
-    <p className="mt-8 text-sm">{company.city || 'Florianópolis'}, {new Date(order.paidAt ?? order.createdAt).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Sao_Paulo' })}.</p>
-    <Signatures left={company.legalName || company.name} right="Recebido por" />
-  </Sheet>];
+  return [<Official key={id} doc={purchaseReceipt(data, order, window.location.origin)} />];
 }
 
+// Termo por aluno ou da turma inteira: o assinado sai do registro (imutável); o pendente sai em branco para assinar em papel.
 function termPages(data: LocalData, id: string, groupId: number) {
   const term = data.terms.at(-1);
   if (!term) return [];
   const enrollments = id ? data.enrollments.filter(item => item.id === id) : data.enrollments.filter(item => item.groupId === groupId && item.status === 'ATIVA').sort((a, b) => a.participant.name.localeCompare(b.participant.name, 'pt-BR'));
-  return enrollments.map(enrollment => { const group = data.groups.find(item => item.id === enrollment.groupId); const acceptance = currentAcceptance(data, enrollment); return <Sheet key={enrollment.id}>
-    <Letterhead data={data} title="Termo de compromisso" subtitle={`Versão ${term.version} · ${group?.title ?? ''}`} />
-    <Facts items={[['Aluno', <b key="n">{enrollment.participant.name}</b>], ['CPF', formatCpf(enrollment.participant.cpf)], ['Turma', group ? `${group.title} · ${group.city}` : ''], ['Matrícula', enrollment.qr]]} />
-    <div className="mt-6 whitespace-pre-line text-sm leading-relaxed">{term.text}</div>
-    {acceptance && <p className="mt-6 rounded-lg bg-green-50 p-3 text-xs font-bold text-gaucho-green">Aceite registrado em {dayTime(acceptance.signedAt)} ({acceptance.channel === 'PAPEL' ? 'assinatura em papel' : 'aceite online'}).</p>}
-    <p className="mt-8 text-sm">Local e data: ______________________________, ____/____/________</p>
-    <Signatures left={enrollment.participant.name} right="Coração Gaúcho" />
-  </Sheet>; });
+  return enrollments.map(enrollment => {
+    const acceptance = currentSignedAcceptance(data, enrollment), signed = acceptance && signedTermDocument(acceptance);
+    if (signed && acceptance) return <Official key={enrollment.id} doc={signed} acceptance={acceptance} signature={signatureSource(acceptance)} note={`${enrollment.participant.name} · assinado em ${dayTime(acceptance.signedAt)}`} />;
+    return <Official key={enrollment.id} doc={termPreview(data, enrollment)?.document ?? null} note={`${enrollment.participant.name} · ${acceptance ? 'aceite em papel registrado' : 'assinatura pendente'}`} />;
+  });
+}
+
+// Validação do código impresso no documento (ou lido pelo QR): termo (TC-...), comprovante (CG-0000) ou inscrição.
+function findDocument(data: LocalData, raw: string) {
+  const code = raw.trim().toUpperCase();
+  if (!code) return null;
+  for (const enrollment of data.enrollments) {
+    const acceptance = enrollment.terms.find(item => item.document?.code === code);
+    if (acceptance) return { type: 'Termo de Compromisso', name: enrollment.participant.name, status: acceptance.version === data.terms.at(-1)?.version ? `Assinado · versão ${acceptance.version} (vigente)` : `Assinado · versão ${acceptance.version} (substituída por nova versão)`, at: acceptance.signedAt, hash: acceptance.document?.pdfHash, href: `?tipo=termo&id=${enrollment.id}` };
+  }
+  const order = data.orders.find(item => orderLabel(item.id) === code);
+  if (order) return { type: 'Comprovante de Compra', name: order.participants?.map(person => person.name).join(' e ') || data.accounts.find(item => item.id === order.accountId)?.profile.name || 'Cliente', status: order.status === 'PAGO' ? 'Pagamento confirmado' : `Pedido ${order.status.toLowerCase()}`, at: order.paidAt ?? order.createdAt, href: order.status === 'PAGO' ? `?tipo=recibo&id=${order.id}` : '' };
+  const enrollment = data.enrollments.find(item => item.qr.toUpperCase() === code || enrollmentLabel(item.qr).toUpperCase() === code);
+  if (enrollment) return { type: 'Ficha de Inscrição', name: enrollment.participant.name, status: enrollment.status === 'ATIVA' ? 'Inscrição confirmada' : 'Inscrição cancelada', at: enrollment.joinedAt, href: `?tipo=ficha&id=${enrollment.id}` };
+  return undefined;
+}
+
+function Validation({ data, initial }: { data: LocalData; initial: string }) {
+  const [value, setValue] = useState(initial);
+  const [code, setCode] = useState(initial);
+  const found = findDocument(data, code);
+  return <section className="mx-auto grid w-full max-w-xl gap-4 rounded-xl bg-white p-5 shadow">
+    <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); setCode(value); }}>
+      <label className="grid min-w-0 flex-1 gap-1 text-sm font-semibold">Código do documento<input className="rounded-lg border border-black/20 px-3 py-2 font-mono uppercase" value={value} onChange={event => setValue(event.target.value)} placeholder="TC-0000-0000-0000, CG-0001 ou matrícula" /></label>
+      <button className={`${primary} self-end`}>Validar</button>
+    </form>
+    {found === undefined && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-900">Nenhum documento encontrado com este código.</p>}
+    {found && <div role="status" className="grid gap-1 rounded-lg border border-gaucho-green/30 bg-green-50 p-4 text-sm">
+      <b className="text-base text-gaucho-green">Documento válido · {found.type}</b>
+      <span>{found.name}</span><span>{found.status} · {dayTime(found.at)}</span>
+      {'hash' in found && found.hash && <span className="break-all font-mono text-[11px] text-black/60">SHA-256 do PDF: {found.hash}</span>}
+      {found.href && <a className="mt-2 font-bold text-gaucho-green underline" href={`/admin/documentos${found.href}`}>Abrir documento</a>}
+    </div>}
+  </section>;
 }
 
 function certificatePages(data: LocalData, id: string, groupId: number) {

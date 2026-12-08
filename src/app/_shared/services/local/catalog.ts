@@ -42,9 +42,12 @@ export function localProduct(data: LocalData) {
   return { ...base, variants, available: variants.reduce((sum, variant) => sum + variant.available, 0) };
 }
 
+// Vitrine do site e da loja: eventos à venda que ainda não passaram e turmas com inscrição aberta, por data.
 export function publicLocalEvents(data: LocalData) {
+  const recent = Date.now() - 6 * 3_600_000;
+  const when = (item: { date?: string; startsAt?: string }) => Date.parse(item.startsAt ?? item.date ?? '') || Infinity;
   return [
-    ...data.events.filter(item => item.status === 'PUBLICADO').map(item => {
+    ...data.events.filter(item => item.status === 'PUBLICADO' && Date.parse(item.date) > recent).map(item => {
       const available = eventAvailability(data, item);
       return { ...item, status: 'ATIVO', type: item.type ?? 'BAILE', image: item.image ?? poster, available, soldOut: available === 0, ticketAvailable: available > 0 };
     }),
@@ -53,5 +56,5 @@ export function publicLocalEvents(data: LocalData) {
       return { ...item, status: 'ATIVO', type: 'CURSO', image: item.image ?? poster, startsAt: item.lessons[0]?.date, lessons: item.lessons.length,
         signupHref: `/inscricao?turma=${item.id}`, ticketAvailable: available > 0, available, soldOut: available === 0 };
     })
-  ];
+  ].sort((a, b) => when(a) - when(b));
 }

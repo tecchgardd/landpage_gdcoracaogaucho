@@ -21,6 +21,8 @@ const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
   // Banco e autenticação rodam como pacotes do Node, fora do bundle (Prisma + driver pg, BetterAuth).
   serverExternalPackages: ['pg', '@prisma/adapter-pg', '@prisma/client', 'better-auth'],
+  // A rota de assinatura lê as artes do termo do disco para montar o PDF.
+  outputFileTracingIncludes: { '/api/termos/assinar': ['./public/docs/modelos/**'] },
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: 'res.cloudinary.com' },

@@ -6,6 +6,7 @@ import { brl, localDate, primary } from '@/app/_shared/components/local/LocalUi'
 import { meService, type CustomerOrder } from '@/app/_shared/services/account/meService';
 import { localDataMode } from '@/app/_shared/services/local/mode';
 import { localChanged, localKey } from '@/app/_shared/services/local/storage';
+import { OrderReceipt } from './OrderReceipt';
 
 export function OrderDetails({ id }: { id: number }) {
   const [order, setOrder] = useState<CustomerOrder | null>(null);
@@ -56,5 +57,6 @@ export function OrderDetails({ id }: { id: number }) {
       })}
       <p className="mt-5 flex justify-between border-t pt-4 text-xl"><span>Total</span><b>{brl(order.total)}</b></p>
     </section>
+    {localDataMode && order.paymentStatus === 'PAGO' && <OrderReceipt id={order.id} />}
   </div>;
 }

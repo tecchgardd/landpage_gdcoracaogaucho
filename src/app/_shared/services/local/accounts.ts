@@ -8,6 +8,7 @@ import { readLocal, updateLocal } from './storage';
 import type { Account, LocalData, Participant } from './types';
 import { command } from './command';
 import { checkCredential, makeCredential } from './credential';
+import { queueAccountWelcome } from './welcome';
 
 export { passwordDigest } from './credential';
 
@@ -85,6 +86,7 @@ async function registerImpl(input: Partial<Participant> & { password?: string })
     const account = { id, profile, password };
     data.accounts.push(account);
     audit(data, 'aluno', 'Conta cadastrada', id);
+    queueAccountWelcome(data, account);
     return beginSession(data, account);
   });
 }
@@ -132,7 +134,10 @@ function saveProfileImpl(input: Partial<Profile>) {
       throw new LocalError('Confira a data de nascimento e a opção de sexo.');
     }
     const { partner, sponsorOne, sponsorTwo, ...details } = contact;
+    const firstCompletion = !account.profile.complete;
     account.profile = { ...details, userId: account.id, birthDate: text(input.birthDate), gender: text(input.gender), complete: true };
+    // Conta criada pelo Google/Microsoft: o telefone chega ao completar o perfil, e as boas-vindas saem nessa hora.
+    if (firstCompletion) queueAccountWelcome(data, account);
     return account.profile;
   });
 }

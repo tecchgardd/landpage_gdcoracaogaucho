@@ -10,7 +10,7 @@ import { publicClassService } from '@/app/_shared/services/public/publicClassSer
 import { eventSaleState, eventTimeZone } from '@/app/_shared/services/public/eventSales';
 import { ticketService } from '@/app/_shared/services/public/ticketService';
 import { storeService } from '@/app/_shared/services/store/storeService';
-import { localDataMode } from '@/app/_shared/services/local/mode';
+import { browserDataMode, localDataMode } from '@/app/_shared/services/local/mode';
 import type { PublicClass, PublicEvent } from '@/app/_shared/services/public/types';
 import { cartKey, useCart } from '@/app/_shared/components/providers/CartProvider';
 import { MAX_CART_QUANTITY } from '@/app/_shared/services/store/types';
@@ -57,7 +57,7 @@ export function CourseCatalog({ initialOnline = false, storeInMaintenance, onSel
   onClose: () => void;
 }) {
   const [online, setOnline] = useState(initialOnline);
-  const hideDemo = storeInMaintenance && localDataMode;
+  const hideDemo = storeInMaintenance && browserDataMode;
 
   return <div className="space-y-5">
     <div role="group" aria-label="Modalidade" className="inline-flex flex-wrap gap-1 rounded-xl border border-gaucho-ink/15 bg-white p-1">
@@ -111,7 +111,7 @@ function OnlineCourses({ storeInMaintenance, onClose }: { storeInMaintenance: bo
 }
 
 export function CourseDetails({ slug, storeInMaintenance, onClose }: { slug: string; storeInMaintenance: boolean; onClose: () => void }) {
-  if (storeInMaintenance && localDataMode) return <ContactNotice title="Inscrições online em manutenção" text="Fale com o grupo para consultar as próximas turmas." />;
+  if (storeInMaintenance && browserDataMode) return <ContactNotice title="Inscrições online em manutenção" text="Fale com o grupo para consultar as próximas turmas." />;
   return <ClassBySlug key={slug} slug={slug} storeInMaintenance={storeInMaintenance} onClose={onClose} />;
 }
 
@@ -144,7 +144,7 @@ function ClassDetails({ item, storeInMaintenance, onClose }: { item: PublicClass
 }
 
 export function EventPreview({ slug, storeInMaintenance, onClose }: { slug: string; storeInMaintenance: boolean; onClose: () => void }) {
-  if (storeInMaintenance && localDataMode) return <ContactNotice title="Venda online em manutenção" text="Fale com o grupo para consultar os próximos bailes." message="Olá! Gostaria de informações sobre os próximos bailes do Coração Gaúcho." />;
+  if (storeInMaintenance && browserDataMode) return <ContactNotice title="Venda online em manutenção" text="Fale com o grupo para consultar os próximos bailes." message="Olá! Gostaria de informações sobre os próximos bailes do Coração Gaúcho." />;
   return <EventBySlug key={slug} slug={slug} storeInMaintenance={storeInMaintenance} onClose={onClose} />;
 }
 

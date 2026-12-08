@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import type { Group, LocalData } from '@/app/_shared/services/local/types';
-import { changeLesson, registerAttendance } from '@/app/_shared/services/local/workflow';
+import { changeLesson, currentAcceptance, registerAttendance } from '@/app/_shared/services/local/workflow';
 import { CheckInReader } from './CheckInReader';
 
 const selectStyle = `${inputStyle} text-base sm:text-sm`;
@@ -64,7 +64,7 @@ function ClassAttendance({ group, data, groupPicker }: { group: Group; data: Loc
       {students.length > 0 ? <ul className="divide-y divide-[var(--line)]">{students.map(item => {
         const state = item.attendance[lesson.id]?.state;
         return <li key={item.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
-          <span>{item.participant.name}</span><b>{state ? attendanceStatus[state] : 'Sem registro'}</b>
+          <span className="min-w-0">{item.participant.name}{group.rules.requireTerm && <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-bold ${currentAcceptance(data, item) ? 'bg-green-50 text-gaucho-green' : 'bg-amber-50 text-amber-900'}`}>{currentAcceptance(data, item) ? 'Termo assinado' : item.terms.length ? 'Termo desatualizado' : 'Termo pendente'}</span>}</span><b>{state ? attendanceStatus[state] : 'Sem registro'}</b>
         </li>;
       })}</ul> : <p className="text-sm text-[var(--muted)]">Nenhuma matrícula ativa nesta turma.</p>}
       {canCorrect && <details key={lesson.id} className="border-t border-[var(--line)] pt-3">

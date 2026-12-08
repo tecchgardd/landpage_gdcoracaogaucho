@@ -10,7 +10,8 @@ import { useSiteModals } from '@/app/_shared/components/site/SiteModals';
 import { storeService } from '@/app/_shared/services/store/storeService';
 import type { OnlineCourse, Product } from '@/app/_shared/services/store/types';
 import type { PublicEvent } from '@/app/_shared/services/public/types';
-import { localDataMode } from '@/app/_shared/services/local/mode';
+import { eventTimeZone } from '@/app/_shared/services/public/eventSales';
+import { browserDataMode } from '@/app/_shared/services/local/mode';
 import { useSiteContent } from '@/app/_shared/services/site/useSiteContent';
 import { formatCurrency, formatEventTime, formatShortDate } from '@/app/_shared/utils/publicFormatters';
 
@@ -77,7 +78,7 @@ function Dance({ events, loading, intro }: { events: PublicEvent[]; loading: boo
 
 function Ticket({ event }: { event: PublicEvent }) {
   const { open } = useSiteModals();
-  const date = event.date ? formatShortDate(event.date) : null;
+  const date = event.date ? formatShortDate(event.date, eventTimeZone) : null;
   const slug = event.slug ?? event.id;
   return <Link href={`/loja/eventos/${encodeURIComponent(slug)}`} aria-haspopup="dialog" onClick={click => {
     if (click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return;
@@ -86,7 +87,7 @@ function Ticket({ event }: { event: PublicEvent }) {
   }} className="group relative flex w-full overflow-hidden rounded-3xl bg-white text-left text-gaucho-ink shadow-[0_10px_30px_rgba(40,25,10,.08)] ring-1 ring-black/5 transition duration-500 hover:-translate-y-1 hover:shadow-[0_24px_50px_rgba(40,25,10,.16)]">
     <div className="relative w-28 shrink-0 overflow-hidden sm:w-40">{event.image && <Image src={event.image} alt="" fill sizes="160px" className="object-cover transition duration-700 group-hover:scale-110" />}<div className="absolute inset-0 bg-gaucho-brushred/60 mix-blend-multiply" /><div className="absolute inset-0 flex flex-col items-center justify-center font-label font-bold leading-none text-white"><b className="text-5xl">{date?.day ?? '--'}</b><span className="mt-1 text-sm uppercase tracking-widest">{date?.month}</span></div></div>
     <div className="relative flex flex-1 items-center gap-4 border-l-2 border-dashed border-black/10 p-5"><span className="absolute -left-3 -top-3 h-6 w-6 rounded-full bg-[#c91f17]" /><span className="absolute -bottom-3 -left-3 h-6 w-6 rounded-full bg-[#c91f17]" />
-      <div className="min-w-0 flex-1"><p className="font-label text-xs font-bold uppercase tracking-widest text-gaucho-brushred">{event.type === 'BAILE' ? 'Baile' : 'Evento'} • {event.time ?? (event.date ? formatEventTime(event.date) : '')}</p><h3 className="mt-1 font-display text-2xl font-extrabold leading-tight">{event.title}</h3><p className="mt-1 truncate text-sm text-gaucho-ink/80"><FontAwesomeIcon icon={faLocationDot} className="mr-1.5" />{[event.place, event.city].filter(Boolean).join(' • ')}</p></div>
+      <div className="min-w-0 flex-1"><p className="font-label text-xs font-bold uppercase tracking-widest text-gaucho-brushred">{event.type === 'BAILE' ? 'Baile' : 'Evento'} • {event.time ?? (event.date ? formatEventTime(event.date, eventTimeZone) : '')}</p><h3 className="mt-1 font-display text-2xl font-extrabold leading-tight">{event.title}</h3><p className="mt-1 truncate text-sm text-gaucho-ink/80"><FontAwesomeIcon icon={faLocationDot} className="mr-1.5" />{[event.place, event.city].filter(Boolean).join(' • ')}</p></div>
       <div className="hidden text-right sm:block"><p className="text-xs text-gaucho-ink/80">a partir de</p><b className="text-xl">{event.startingPrice ? formatCurrency(event.startingPrice) : 'Grátis'}</b></div>
       <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gaucho-ink text-white transition group-hover:rotate-[-45deg] group-hover:bg-gaucho-brushred"><FontAwesomeIcon icon={faArrowRight} /></span>
     </div>
@@ -95,7 +96,7 @@ function Ticket({ event }: { event: PublicEvent }) {
 
 function Learn({ turmas, courses, intro }: { turmas: PublicEvent[]; courses: OnlineCourse[]; intro: string }) {
   const { open, storeInMaintenance } = useSiteModals();
-  const turma = storeInMaintenance && localDataMode ? undefined : turmas[0];
+  const turma = storeInMaintenance && browserDataMode ? undefined : turmas[0];
   const course = storeInMaintenance ? undefined : courses[0];
   return <div>
     <p className="max-w-lg text-lg opacity-90">{intro}</p>

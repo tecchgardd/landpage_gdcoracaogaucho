@@ -225,19 +225,19 @@ function GroupDialog({ data, group, onClose, onSaved }: { data: LocalData; group
   </AdminDialog>;
 }
 
-function SitePreview({ card, description }: { card: EventCardData; description: string }) {
+export function SitePreview({ card, description }: { card: EventCardData; description: string }) {
   return <div className="grid items-start gap-6 rounded-2xl bg-gaucho-night p-4 sm:grid-cols-[320px_minmax(0,1fr)] sm:p-6">
     <div className="pointer-events-none mx-auto w-full max-w-[340px] select-none" aria-hidden="true"><EventCard event={card} onBuy={() => undefined} onDetails={() => undefined} /></div>
     <div className="grid gap-4 text-white">
       <p className="text-xs font-black uppercase tracking-wider text-gaucho-gold">Flyer e descrição</p>
       {card.image ? <span className="relative block aspect-[4/5] w-full max-w-sm overflow-hidden rounded-xl ring-1 ring-white/15"><Image src={card.image} alt={`Flyer de ${card.title}`} fill sizes="384px" unoptimized={isDataImage(card.image)} className="object-cover" /></span>
-        : <p className="rounded-xl border border-dashed border-white/25 p-6 text-sm text-white/70">Sem flyer: o site usa a imagem padrão. Envie o flyer para a turma se destacar.</p>}
+        : <p className="rounded-xl border border-dashed border-white/25 p-6 text-sm text-white/70">Sem flyer: o site usa a imagem padrão. Envie o flyer para o anúncio se destacar.</p>}
       <div><h3 className="font-display text-2xl font-black leading-tight">{card.title}</h3><p className="mt-2 whitespace-pre-line text-sm text-white/75">{description || 'Sem descrição breve.'}</p></div>
     </div>
   </div>;
 }
 
-function Section({ title, hint }: { title: string; hint?: string }) {
+export function Section({ title, hint }: { title: string; hint?: string }) {
   return <div className="border-t border-[var(--line)] pt-4 sm:col-span-2"><h3 className="font-display text-lg font-bold">{title}</h3>{hint && <p className="text-sm text-[var(--muted)]">{hint}</p>}</div>;
 }
 

@@ -370,3 +370,31 @@ model Configuracao {
 
 // Autenticação: usuários, senhas e sessões ficam no schema neon_auth, criado e mantido pelo Neon Auth (fora do Prisma).
 // O id do usuário é o mesmo da conta (contas) ou do usuário da equipe (usuarios_equipe). Ver server/db/neonAuth.ts.
+
+// Termo de Compromisso assinado: registro de auditoria imutável (uma linha por inscrição e versão). O aceite também
+// fica na inscrição (inscricoes.dados.terms). Assinatura e PDF ficam no Neon Storage, em área privada (chaves abaixo).
+model TermoAssinado {
+  id               String   @id
+  codigo           String   @unique
+  inscricao_id     String
+  aluno_id         String?
+  conta_id         String?
+  turma_id         Int
+  termo_versao     Int
+  conteudo         String
+  snapshot         Json
+  conteudo_sha256  String
+  assinatura_chave String
+  pdf_chave        String
+  pdf_sha256       String
+  ip               String?
+  user_agent       String?
+  status           String   @default("ASSINADO")
+  aceito_em        DateTime @db.Timestamptz(6)
+  criado_em        DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([inscricao_id, termo_versao])
+  @@index([turma_id])
+  @@index([conta_id])
+  @@map("termos_assinados")
+}

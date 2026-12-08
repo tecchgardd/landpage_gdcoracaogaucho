@@ -8,7 +8,8 @@ import { faBrazilianRealSign, faChevronLeft, faChevronRight, faCircleCheck, faCl
 import { brl } from '@/app/_shared/components/local/LocalUi';
 import { eventAvailability, orderStatus } from '@/app/_shared/services/local/catalog';
 import { isCurrent, lessonsDone, situationLabels, situationOf } from '@/app/_shared/services/local/adminPeople';
-import { attendanceCount, currentAcceptance, mayGraduate, requestExpiry } from '@/app/_shared/services/local/workflow';
+import { attendanceCount, currentAcceptance, mayGraduate, profileOf, requestExpiry } from '@/app/_shared/services/local/workflow';
+import { canAccessAdminSection, isAdminSectionKey, type AdminSectionKey } from '@/app/_shared/services/local/adminSections';
 import { quotaOverdue, termOverdue } from '@/app/_shared/services/local/deadlines';
 import { situations, type Capability, type Enrollment, type Group, type LocalData } from '@/app/_shared/services/local/types';
 import { Delta, Empty as EmptyText, Head, Legend, RevenueChart, Spark, card, dayOf, monthKey, monthLabel, monthShort, running, shift, shortDate, sum, summarize, zone } from './DashboardKit';
@@ -32,6 +33,13 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
   const [month, setMonth] = useState(today);
   const still = useReducedMotion();
   const can = (grant: Capability) => grants.includes(grant);
+  const profile = profileOf(data);
+  const canOpen = (section: AdminSectionKey) => profile?.sections === undefined || canAccessAdminSection(profile, section);
+  const canFollow = (href: string) => {
+    const key = href.slice('/admin/'.length);
+    return key === 'frequencia' ? profile?.sections === undefined || canAccessAdminSection(profile, 'check-in', 'frequencia') : isAdminSectionKey(key) && canOpen(key);
+  };
+  const showRevenue = can('financeiro') && canOpen('financeiro/resumo');
 
   const groupIds = new Set(data.groups.map(group => group.id));
   const eventIds = new Set(data.events.map(event => event.id));
@@ -58,7 +66,7 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
     { show: can('financeiro'), count: data.quotaRequests.filter(item => ['NOVA', 'EM_ANALISE', 'LINK_ENVIADO'].includes(item.status) && !requestExpiry(item)).length, icon: faTicket, title: 'Cotas para dar baixa', text: 'Alunos pediram para quitar ingressos.', href: '/admin/solicitacoes-baixa' },
     { show: can('financeiro'), count: data.orders.filter(order => orderStatus(order) === 'PENDENTE').length, icon: faReceipt, title: 'Pedidos aguardando pagamento', text: 'Pix ou cartão ainda sem confirmação.', href: '/admin/financeiro' },
     { show: can('formatura'), count: active.filter(item => { const group = groupOf(item); return group && mayGraduate(group, item) && !item.certificate; }).length, icon: faGraduationCap, title: 'Certificados a emitir', text: 'Alunos aptos à formatura sem certificado.', href: '/admin/formaturas' }
-  ].filter(item => item.show);
+  ].filter(item => item.show && canFollow(item.href));
   const open = todo.filter(item => item.count > 0);
 
   const kpis = [
@@ -67,7 +75,7 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
     { show: can('alunos') || can('catalogo'), label: 'Inscrições em turmas', value: String(now.signups), detail: brl(now.signupValue), delta: [now.signups, before.signups], trend: now.days.map(day => day.signups), color: 'var(--c1)', icon: faUserPlus, tile: 'linear-gradient(135deg, #14913f, #005b25)', href: '/admin/alunos' },
     { show: can('alunos'), label: 'Alunos ativos', value: String(active.length), detail: `${plural(current.length, 'turma atual', 'turmas atuais')} · ${joined} novo${joined === 1 ? '' : 's'} no mês`, icon: faUsers, tile: 'linear-gradient(135deg, #e2261d, #9e1010)', href: '/admin/alunos', meter: current.length ? [active.filter(item => current.some(group => group.id === item.groupId)).length, sum(current.map(group => group.capacity))] as const : undefined, meterLabel: 'das vagas das turmas' },
     { show: can('frequencia') || can('alunos'), label: 'Presença média', value: markedAll ? `${percent(presentAll, markedAll)}%` : '—', detail: markedAll ? `${presentAll} de ${markedAll} chamadas nas aulas encerradas` : 'Nenhuma chamada registrada ainda', icon: faClipboardCheck, tile: 'linear-gradient(135deg, #2f3b32, #06110b)', href: '/admin/frequencia', meter: markedAll ? [presentAll, markedAll] as const : undefined, meterLabel: 'de presença' }
-  ].filter(item => item.show);
+  ].filter(item => item.show && canFollow(item.href));
 
   const created = data.orders.filter(order => monthKey(new Date(order.createdAt)) === month);
   const funnel = { paid: created.filter(order => orderStatus(order) === 'PAGO').length, waiting: created.filter(order => orderStatus(order) === 'PENDENTE').length };
@@ -100,8 +108,8 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
     </motion.div>)}</dl>
 
     <div className="grid gap-4 xl:grid-cols-3">
-      {can('financeiro') && <div className="min-w-0 xl:col-span-2 [&>section]:h-full"><RevenueChart now={now} before={before} month={month} cutoff={cutoff} /></div>}
-      {todo.length > 0 && <section className={`${card} flex flex-col xl:h-[27rem] ${can('financeiro') ? '' : 'xl:col-span-3'}`}>
+      {showRevenue && <div className="min-w-0 xl:col-span-2 [&>section]:h-full"><RevenueChart now={now} before={before} month={month} cutoff={cutoff} /></div>}
+      {todo.length > 0 && <section className={`${card} flex flex-col xl:h-[27rem] ${showRevenue ? '' : 'xl:col-span-3'}`}>
         <div className="mb-3 flex items-center justify-between gap-3"><h2 className="font-display text-lg font-black">Para resolver</h2>{open.length > 0 && <span className="rounded-full bg-gaucho-red px-2.5 py-0.5 text-xs font-black text-white tabular-nums">{sum(open.map(item => item.count))}</span>}</div>
         {open.length ? <ul className="-mr-2 grid min-h-0 flex-1 content-start gap-2 overflow-y-auto pr-2">{open.map(item => <li key={item.title}><Link href={item.href} className="flex items-center gap-3 rounded-xl border border-[var(--line)] p-3 transition hover:border-gaucho-red/40 hover:bg-[var(--soft)]">
           <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gaucho-red/10 text-gaucho-red"><FontAwesomeIcon icon={item.icon} /></span>
@@ -114,7 +122,7 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
     </div>
 
     <div className="grid gap-4 xl:grid-cols-3">
-      {can('catalogo') && <section className={`${card} flex min-w-0 flex-col xl:h-[24rem] ${can('financeiro') ? 'xl:col-span-2' : 'xl:col-span-3'}`}>
+      {can('catalogo') && canOpen('turmas') && <section className={`${card} flex min-w-0 flex-col xl:h-[24rem] ${(can('financeiro') && canOpen('financeiro')) ? 'xl:col-span-2' : 'xl:col-span-3'}`}>
         <Head title="Turmas em andamento" href="/admin/turmas" link="Gerenciar turmas" />
         {current.length ? <div className="-mx-5 min-h-0 flex-1 overflow-auto sm:-mx-6"><table aria-label="Turmas em andamento" className="cg-mobile-table w-full min-w-[46rem] text-sm">
           <thead className="sticky top-0 z-[1] bg-[var(--surface)] text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-2.5 pl-5 sm:pl-6">Turma</th><th className="px-3">Alunos</th><th className="px-3">Presença</th><th className="px-3">Aulas</th><th className="px-3">Termos</th><th className="pr-5 sm:pr-6">Próxima aula</th></tr></thead>
@@ -129,7 +137,7 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
         </table></div> : <Empty text="Nenhuma turma acontecendo agora." />}
       </section>}
 
-      {can('financeiro') && <section className={`${card} flex flex-col xl:h-[24rem]`}>
+      {can('financeiro') && canOpen('financeiro') && <section className={`${card} flex flex-col xl:h-[24rem]`}>
         <Head title="Pedidos do site" href="/admin/financeiro" link="Ver pedidos" />
         {created.length || now.paid.length ? <>
           <p className="text-sm text-[var(--muted)]"><b className="font-display text-3xl font-black text-[var(--ink)]">{percent(funnel.paid, created.length)}%</b> dos pedidos de <span className="capitalize">{monthShort(month)}</span> foram pagos</p>
@@ -144,7 +152,7 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
     </div>
 
     <div className="grid gap-4 xl:grid-cols-3">
-      {(can('catalogo') || can('evento')) && <section className={`${card} flex min-w-0 flex-col xl:h-[24rem] ${can('alunos') ? 'xl:col-span-2' : 'xl:col-span-3'}`}>
+      {(can('catalogo') || can('evento')) && canOpen('eventos') && <section className={`${card} flex min-w-0 flex-col xl:h-[24rem] ${(can('alunos') && canOpen('alunos')) ? 'xl:col-span-2' : 'xl:col-span-3'}`}>
         <Head title="Próximos bailes" href="/admin/eventos" link="Gerenciar eventos" />
         {upcoming.length ? <>
           <Legend items={[{ label: 'Pagos', color: 'var(--c1)' }, { label: 'Reservados ou em cotas', color: 'var(--c2)' }, { label: 'Livres', color: 'var(--track)' }]} />
@@ -162,7 +170,7 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
         </> : <Empty text="Nenhum baile publicado com data futura." />}
       </section>}
 
-      {can('alunos') && <section className={`${card} flex flex-col xl:h-[24rem]`}>
+      {can('alunos') && canOpen('alunos') && <section className={`${card} flex flex-col xl:h-[24rem]`}>
         <Head title="Alunos por situação" href="/admin/alunos" link="Ver alunos" />
         {situationTotal ? <>
           <p className="mb-3 text-sm text-[var(--muted)]"><b className="font-display text-3xl font-black text-[var(--ink)]">{situationTotal}</b> {situationTotal === 1 ? 'aluno cadastrado' : 'alunos cadastrados'}</p>

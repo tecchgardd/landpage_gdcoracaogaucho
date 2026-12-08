@@ -1,15 +1,19 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
 import { faEnvelope, faLockOpen, faMagnifyingGlass, faPrint } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, Field, inputStyle, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { deadlineLabel, signupLesson } from '@/app/_shared/services/local/catalog';
-import { logMessage, type SendChannel } from '@/app/_shared/services/local/course';
+import { logMessage, type MessageTarget, type SendChannel } from '@/app/_shared/services/local/course';
+import { serverDataMode } from '@/app/_shared/services/local/mode';
+import { ApiError, publicApiGet, publicApiPost } from '@/app/_shared/services/public/apiClient';
+import { commandChanged } from '@/app/_shared/services/local/command';
 import { releaseLateSignup } from '@/app/_shared/services/local/staffSession';
 import type { Group } from '@/app/_shared/services/local/types';
+import { whatsappNumber } from '@/app/_shared/services/local/welcome';
 import { formatCpf, onlyDigits } from '@/app/_shared/utils/validators';
 import { AdminDialog } from './AdminDialog';
 
@@ -43,21 +47,55 @@ export function PrintLink({ href, label, compact = false }: { href: string; labe
   return <Link href={href} target="_blank" rel="noopener" className={compact ? small : secondary} aria-label={compact ? label : undefined} title={label}><FontAwesomeIcon icon={faPrint} aria-hidden="true" className={compact ? '' : 'mr-2'} />{compact ? <span className="max-sm:sr-only">{label}</span> : label}</Link>;
 }
 
-// Abre o WhatsApp (wa.me) ou o e-mail do aparelho com a mensagem pronta e registra o envio na fila e no histórico.
-export function SendButtons({ phone, email, title, text, target, compact = false }: { phone?: string; email?: string; title: string; text: string; target: { enrollmentId?: string; orderId?: number }; compact?: boolean }) {
+// WhatsApp do grupo conectado no servidor (Z-API)? Consultado uma vez por carregamento do painel.
+let whatsappApi: Promise<boolean> | undefined;
+const loadWhatsappApi = () => whatsappApi ??= serverDataMode ? publicApiGet<{ data: { configured: boolean } }>('/api/painel/whatsapp').then(result => result.data.configured, () => false) : Promise.resolve(false);
+function useWhatsappApi() {
+  const [configured, setConfigured] = useState(false);
+  useEffect(() => { let alive = true; void loadWhatsappApi().then(value => { if (alive) setConfigured(value); }); return () => { alive = false; }; }, []);
+  return configured;
+}
+
+export function SendButtons({ phone, email, title, text, target, compact = false }: { phone?: string; email?: string; title: string; text: string; target: MessageTarget; compact?: boolean }) {
   const action = useLocalAction();
-  const digits = onlyDigits(phone ?? '');
-  const number = digits.length >= 10 ? (digits.length <= 11 ? `55${digits}` : digits) : '';
+  const [emailStatus, setEmailStatus] = useState('');
+  const api = useWhatsappApi();
+  const number = whatsappNumber(phone);
   const send = (channel: SendChannel) => {
+    setEmailStatus('');
+    const hasTarget = Boolean(target.orderId || target.enrollmentId || target.clientId);
+    if (channel === 'WHATSAPP' && api && hasTarget) {
+      void action.run(async () => {
+        const { data } = await publicApiPost<{ data: { sent: true; registered: boolean } }>('/api/painel/whatsapp', { target, subject: title, text });
+        if (data.registered) window.dispatchEvent(new Event(commandChanged));
+        setEmailStatus(data.registered ? 'WhatsApp enviado pelo número do grupo.' : 'WhatsApp enviado. O histórico não foi atualizado.');
+      });
+      return;
+    }
+    if (channel === 'EMAIL' && serverDataMode && hasTarget) {
+      void action.run(async () => {
+        try {
+          const { data } = await publicApiPost<{ data: { sent: true; registered: boolean } }>('/api/painel/email', { target, subject: title, text });
+          if (data.registered) window.dispatchEvent(new Event(commandChanged));
+          setEmailStatus(data.registered ? 'E-mail enviado.' : 'E-mail enviado. O histórico não foi atualizado.');
+        } catch (caught) {
+          if (!(caught instanceof ApiError) || caught.code !== 'EMAIL_NAO_CONFIGURADO') throw caught;
+          window.location.href = `mailto:${email}?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`;
+          setEmailStatus('E-mail aberto no aplicativo do aparelho.');
+        }
+      });
+      return;
+    }
     const url = channel === 'WHATSAPP' ? `https://wa.me/${number}?text=${encodeURIComponent(text)}` : `mailto:${email}?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`;
     if (channel === 'WHATSAPP') window.open(url, '_blank', 'noopener'); else window.location.href = url;
-    void action.run(() => logMessage(target, channel, title, text), channel === 'WHATSAPP' ? 'Mensagem aberta no WhatsApp e registrada.' : 'E-mail aberto e registrado.');
+    if (hasTarget) void action.run(() => logMessage(target, channel, title, text), channel === 'WHATSAPP' ? 'Mensagem aberta no WhatsApp e registrada.' : 'E-mail aberto e registrado.');
   };
   const style = compact ? `${small} w-10 !px-0` : secondary;
   return <span className={`inline-flex items-center gap-2 ${compact ? 'flex-nowrap' : 'flex-wrap'}`}>
     <button type="button" className={`${style} ${compact ? 'text-[#128c4a]' : ''}`} disabled={!number || action.busy} onClick={() => send('WHATSAPP')} aria-label={`WhatsApp: ${title}`} title={number ? `WhatsApp: ${title}` : 'Sem WhatsApp cadastrado'}><FontAwesomeIcon icon={faWhatsapp} aria-hidden="true" className={compact ? 'text-base' : 'mr-2'} />{!compact && 'WhatsApp'}</button>
     <button type="button" className={style} disabled={!email || action.busy} onClick={() => send('EMAIL')} aria-label={`E-mail: ${title}`} title={email ? `E-mail: ${title}` : 'Sem e-mail cadastrado'}><FontAwesomeIcon icon={faEnvelope} aria-hidden="true" className={compact ? 'text-base' : 'mr-2'} />{!compact && 'E-mail'}</button>
     {action.error && <span role="alert" className="text-xs font-bold text-red-700">{action.error}</span>}
+    {emailStatus && <span role="status" className="text-xs font-bold text-[var(--accent)]">{emailStatus}</span>}
   </span>;
 }
 

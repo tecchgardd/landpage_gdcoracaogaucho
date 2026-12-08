@@ -2,15 +2,18 @@ import { text, uid } from './accounts';
 import { makeCredential } from './credential';
 import { passwordProblem } from './password';
 import { audit } from './audit';
-import { LocalError } from './mode';
-import { staffDemoEmails } from './staffSession';
+import { browserDataMode, LocalError } from './mode';
+import { isDemoAdminUsername, staffDemoEmails } from './staffSession';
 import { updateLocal } from './storage';
 import { staffRoles, type AccessProfile, type Capability, type CompanyProfile, type LocalData, type Role, type SiteContent, type StaffUser } from './types';
 import { accessProfiles, profileOf, requireStaff } from './workflow';
 import { command } from './command';
 import { messageCatalog, messageKeys, unknownFields, type MessageTemplates } from './messages';
 import { defaultCompany, defaultSiteContent } from '../site/siteContent';
-import { storedMediaUrl } from '../media/policy';
+import { storedMediaUrl, storedStaffPhotoUrl } from '../media/policy';
+import { isValidCpf, onlyDigits } from '../../utils/validators';
+import { staffLoginCpf, staffUsernamePattern } from './staffIdentity';
+import { accountAdminSections, adminSectionKeys, canAccessAdminSection, canManageAccessProfile, isAdminSectionKey, type AdminSectionKey } from './adminSections';
 
 export const capabilityInfo: Record<Capability, { label: string; text: string }> = {
   catalogo: { label: 'Turmas, eventos e loja', text: 'Cria e edita turmas, bailes, mesas e o produto da loja.' },
@@ -32,23 +35,61 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const baseFor = (grants: Capability[]): Role => grants.includes('configuracoes') ? 'admin' : grants.includes('financeiro') ? 'financeiro' : grants.includes('frequencia') ? 'professor' : grants.includes('evento') ? 'evento' : 'suporte';
 const profileExists = (data: LocalData, id: string) => accessProfiles(data).some(item => item.id === id);
 
-function checkUser(data: LocalData, input: { name: string; email: string; profileId: string }, id?: string) {
-  if (input.name.split(/\s+/).length < 2) throw new LocalError('Informe nome e sobrenome.');
+function requireSettingsSection(data: LocalData, section: AdminSectionKey) {
+  const role = requireStaff(data, 'configuracoes');
+  if (!canAccessAdminSection(profileOf(data), section)) throw new LocalError('Seu perfil não tem acesso a esta operação.', 403);
+  return role;
+}
+
+function requireManageableProfile(data: LocalData, profile: AccessProfile) {
+  if (!canManageAccessProfile(profileOf(data), profile)) throw new LocalError('Você só pode gerenciar perfis e usuários com acessos dentro das suas permissões.', 403);
+}
+
+function keepsOwnAccess(current: AccessProfile | undefined, next: AccessProfile) {
+  return next.grants.includes('configuracoes') && accountAdminSections.every(key => !canAccessAdminSection(current, key) || canAccessAdminSection(next, key));
+}
+
+type StaffDetailsInput = { cpf?: string; username?: string; photo?: string };
+function staffDetails(data: LocalData, input: StaffDetailsInput, previous?: StaffUser): StaffDetailsInput {
+  if ([input.cpf, input.username, input.photo].some(value => value !== undefined && typeof value !== 'string')) throw new LocalError('Confira o CPF, o nome de usuário e a foto.');
+  const cpf = input.cpf === undefined ? previous?.cpf : onlyDigits(text(input.cpf)) || undefined;
+  const username = input.username === undefined ? previous?.username : text(input.username).toLowerCase() || undefined;
+  const photo = input.photo === undefined ? previous?.photo : text(input.photo) || undefined;
+  if (input.cpf && (!cpf || !isValidCpf(cpf) || !/^[\d.\-\s]+$/.test(input.cpf))) throw new LocalError('Informe um CPF válido.');
+  if (username && (!staffUsernamePattern.test(username) || staffLoginCpf(username) || isDemoAdminUsername(username))) throw new LocalError('Escolha um usuário de 3 a 30 caracteres, com letras, números, ponto, hífen ou sublinhado. Use um nome diferente do CPF e de “admin”.');
+  const others = data.staffUsers?.filter(item => item.id !== previous?.id) ?? [];
+  if (cpf && others.some(item => item.cpf === cpf)) throw new LocalError('Este CPF já está cadastrado na equipe.', 409);
+  if (username && others.some(item => item.username?.toLowerCase() === username)) throw new LocalError('Este nome de usuário já está em uso na equipe.', 409);
+  const demoPhoto = photo && browserDataMode && photo.length <= 700_000 && /^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(photo);
+  if (photo && photo !== previous?.photo && !demoPhoto && !storedStaffPhotoUrl(photo)) throw new LocalError('Envie a foto do colaborador pelo botão de upload.');
+  return { cpf, username, photo };
+}
+
+function checkUser(data: LocalData, input: { name: string; email: string; profileId: string }, previous?: StaffUser) {
+  const id = previous?.id;
+  if (input.name.split(/\s+/).length < 2 && input.name !== previous?.name) throw new LocalError('Informe nome e sobrenome.');
   if (!emailPattern.test(input.email)) throw new LocalError('Informe um e-mail válido.');
   if (Object.values(staffDemoEmails).includes(input.email) || data.staffUsers?.some(item => item.email === input.email && item.id !== id)) throw new LocalError('Já existe um usuário com este e-mail.', 409);
   if (data.accounts.some(item => item.profile.email?.toLowerCase() === input.email && item.id !== id)) throw new LocalError('Este e-mail já pertence a um cliente. Use outro e-mail para o acesso da equipe.', 409);
   if (!profileExists(data, input.profileId)) throw new LocalError('Escolha um perfil de acesso.');
 }
 
-async function createStaffUserImpl(input: { name: string; email: string; profileId: string; password: string }) {
+function passwordChangeRequired(value: boolean | undefined) {
+  if (value !== undefined && typeof value !== 'boolean') throw new LocalError('Informe se a troca da senha é obrigatória.');
+  return value ?? true;
+}
+
+async function createStaffUserImpl(input: StaffDetailsInput & { name: string; email: string; profileId: string; password: string; mustChange?: boolean }) {
+  const mustChangePassword = passwordChangeRequired(input.mustChange);
   const problem = passwordProblem(String(input.password ?? ''));
   if (problem) throw new LocalError(problem);
   const password = await makeCredential(input.password);
   return updateLocal(data => {
-    const actor = requireStaff(data, 'configuracoes');
+    const actor = requireSettingsSection(data, 'configuracoes/usuarios');
     const clean = { name: text(input.name), email: text(input.email).toLowerCase(), profileId: input.profileId };
     checkUser(data, clean);
-    const user: StaffUser = { id: uid(), ...clean, active: true, password, mustChangePassword: true, createdAt: new Date().toISOString() };
+    requireManageableProfile(data, accessProfiles(data).find(item => item.id === clean.profileId)!);
+    const user: StaffUser = { id: uid(), ...clean, ...staffDetails(data, input), active: true, password, mustChangePassword, createdAt: new Date().toISOString() };
     (data.staffUsers ??= []).push(user);
     audit(data, actor, 'Usuário criado', user.email, { after: accessProfiles(data).find(item => item.id === user.profileId)?.label });
     return user.id;
@@ -56,39 +97,48 @@ async function createStaffUserImpl(input: { name: string; email: string; profile
 }
 export const createStaffUser = command('usuarios/criar', createStaffUserImpl);
 
-export const updateStaffUser = command('usuarios/atualizar', (id: string, input: { name: string; profileId: string; active: boolean }) => updateLocal(data => {
-  const actor = requireStaff(data, 'configuracoes');
+export const updateStaffUser = command('usuarios/atualizar', (id: string, input: StaffDetailsInput & { name: string; profileId: string; active: boolean }) => updateLocal(data => {
+  const actor = requireSettingsSection(data, 'configuracoes/usuarios');
   const user = data.staffUsers?.find(item => item.id === id);
   if (!user) throw new LocalError('Usuário não encontrado.', 404);
   if (typeof input.active !== 'boolean') throw new LocalError('Informe se o usuário pode entrar no painel.');
   const clean = { name: text(input.name), email: user.email, profileId: input.profileId };
-  checkUser(data, clean, id);
-  if (data.staff?.userId === id && (!input.active || !accessProfiles(data).find(item => item.id === input.profileId)?.grants.includes('configuracoes'))) throw new LocalError('Você não pode tirar o seu próprio acesso às configurações.');
+  checkUser(data, clean, user);
+  const profiles = accessProfiles(data);
+  const nextProfile = profiles.find(item => item.id === input.profileId)!;
+  if (data.staff?.userId === id && (!input.active || !keepsOwnAccess(profileOf(data), nextProfile))) throw new LocalError('Você não pode tirar o seu próprio acesso às configurações.');
+  const currentProfile = profiles.find(item => item.id === user.profileId);
+  if (currentProfile) requireManageableProfile(data, currentProfile);
+  requireManageableProfile(data, nextProfile);
   const before = `${user.name} · ${user.profileId} · ${user.active ? 'ativo' : 'inativo'}`;
-  Object.assign(user, { name: clean.name, profileId: clean.profileId, active: input.active });
+  Object.assign(user, { name: clean.name, profileId: clean.profileId, active: input.active, ...staffDetails(data, input, user) });
   audit(data, actor, 'Usuário atualizado', user.email, { before, after: `${user.name} · ${user.profileId} · ${user.active ? 'ativo' : 'inativo'}` });
 }));
 
-async function resetStaffPasswordImpl(id: string, value: string) {
+async function resetStaffPasswordImpl(id: string, value: string, mustChange?: boolean) {
+  const mustChangePassword = passwordChangeRequired(mustChange);
   const problem = passwordProblem(String(value ?? ''));
   if (problem) throw new LocalError(problem);
   const password = await makeCredential(value);
   return updateLocal(data => {
-    const actor = requireStaff(data, 'configuracoes');
+    const actor = requireSettingsSection(data, 'configuracoes/usuarios');
     const user = data.staffUsers?.find(item => item.id === id);
     if (!user) throw new LocalError('Usuário não encontrado.', 404);
+    const profile = accessProfiles(data).find(item => item.id === user.profileId);
+    if (profile) requireManageableProfile(data, profile);
     user.password = password;
-    user.mustChangePassword = true;
-    if (data.staff?.userId === id) data.staff.mustChangePassword = true;
+    user.mustChangePassword = mustChangePassword;
+    if (data.staff?.userId === id) data.staff.mustChangePassword = mustChangePassword;
     audit(data, actor, 'Senha de usuário redefinida', user.email);
     return true;
   });
 }
 export const resetStaffPassword = command('usuarios/redefinir-senha', resetStaffPasswordImpl);
 
-export const saveAccessProfile = command('perfis/salvar', (input: { id?: string; label: string; description: string; grants: Capability[] }) => updateLocal(data => {
-  const actor = requireStaff(data, 'configuracoes');
+export const saveAccessProfile = command('perfis/salvar', (input: { id?: string; label: string; description: string; grants: Capability[]; sections?: AdminSectionKey[] }) => updateLocal(data => {
+  const actor = requireSettingsSection(data, 'configuracoes/perfis');
   const label = text(input.label);
+  if (!Array.isArray(input.grants)) throw new LocalError('Informe as permissões do perfil.');
   const grants = capabilities.filter(item => input.grants.includes(item));
   if (label.length < 3) throw new LocalError('Dê um nome ao perfil.');
   if (!grants.length) throw new LocalError('Marque pelo menos uma permissão.');
@@ -98,19 +148,28 @@ export const saveAccessProfile = command('perfis/salvar', (input: { id?: string;
   if (input.id && !builtIn && !list.some(item => item.id === input.id)) throw new LocalError('Perfil não encontrado.', 404);
   if (accessProfiles(data).some(item => item.label.toLowerCase() === label.toLowerCase() && item.id !== input.id)) throw new LocalError('Já existe um perfil com este nome.', 409);
   const id = input.id ?? uid();
-  if (profileOf(data)?.id === id && !grants.includes('configuracoes')) throw new LocalError('Você não pode tirar o seu próprio acesso às configurações.');
-  const profile: AccessProfile = { id, label, description: text(input.description), grants, base: builtIn ? input.id as Role : baseFor(grants), builtIn: builtIn || undefined };
+  const previous = accessProfiles(data).find(item => item.id === id);
+  if (input.sections !== undefined && (!Array.isArray(input.sections) || !input.sections.every(isAdminSectionKey))) throw new LocalError('Há um menu ou submenu inválido.');
+  const sections = input.sections === undefined ? previous?.sections : [...new Set(input.sections.filter(Boolean))];
+  const profile: AccessProfile = { id, label, description: text(input.description), grants, ...(sections === undefined ? {} : { sections }), base: builtIn ? input.id as Role : baseFor(grants), builtIn: builtIn || undefined };
+  const current = profileOf(data);
+  if (current?.id === id && !keepsOwnAccess(current, profile)) throw new LocalError('Você não pode tirar o seu próprio acesso às configurações.');
+  if (input.sections !== undefined && profile.id !== 'admin' && sections?.some(section => !canAccessAdminSection(profile, section))) throw new LocalError('Confira as permissões de operação dos menus selecionados.');
+  if (input.sections !== undefined && !adminSectionKeys(profile).length) throw new LocalError('Escolha pelo menos um menu ou submenu.');
+  if (previous) requireManageableProfile(data, previous);
+  requireManageableProfile(data, profile);
   const index = list.findIndex(item => item.id === id);
   if (index >= 0) list[index] = profile; else list.push(profile);
-  audit(data, actor, 'Perfil de acesso salvo', label, { after: grants.map(item => capabilityInfo[item].label).join(', ') });
+  audit(data, actor, 'Perfil de acesso salvo', label, { after: [...grants.map(item => capabilityInfo[item].label), ...adminSectionKeys(profile).map(key => '/admin/' + key)].join(', ') });
   return id;
 }));
 
 export const deleteAccessProfile = command('perfis/excluir', (id: string) => updateLocal(data => {
-  const actor = requireStaff(data, 'configuracoes');
+  const actor = requireSettingsSection(data, 'configuracoes/perfis');
   if (staffRoles.includes(id as Role)) throw new LocalError('Os perfis padrão não podem ser excluídos.');
   const profile = data.accessProfiles?.find(item => item.id === id);
   if (!profile) throw new LocalError('Perfil não encontrado.', 404);
+  requireManageableProfile(data, profile);
   const users = data.staffUsers?.filter(item => item.profileId === id).length ?? 0;
   if (users) throw new LocalError(`Troque o perfil de ${users} usuário${users === 1 ? '' : 's'} antes de excluir.`);
   data.accessProfiles = data.accessProfiles!.filter(item => item.id !== id);

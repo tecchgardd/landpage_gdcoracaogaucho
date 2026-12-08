@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { currentAccount, mergeVisitorCart, sessionFrom } from '../local/accounts';
 import { LocalError } from '../local/mode';
 import { readLocal, updateLocal } from '../local/storage';
@@ -8,6 +8,7 @@ import { prisma } from './db/prisma';
 import { authEmailOf } from './db/neonAuth';
 import { failure, identityOf, readJson, sameOrigin, withCookies, type SessionUser } from './db/http';
 import { readyDatabase, withState } from './db/state';
+import { staffLoginCpf } from '../local/staffIdentity';
 
 // /api/auth/* no modo servidor. O navegador só alcança estas rotas; o resto do Neon Auth fica fechado.
 //   GET  get-session     → sessão do site (null para quem não tem conta de cliente)
@@ -35,9 +36,17 @@ function fail(key: string) {
   if (attempts.size > 5000) for (const [name, value] of attempts) if (value.until < Date.now()) attempts.delete(name);
 }
 
-// O Neon Auth entra por e-mail: CPF (11 dígitos) e usuário de acesso (contas.usuario) viram o e-mail da conta.
-async function resolveEmail(identifier: string) {
+// O Neon Auth entra por e-mail. Cada área resolve CPF e usuário dentro do próprio cadastro.
+async function resolveEmail(identifier: string, staff: boolean) {
   if (identifier.includes('@')) return identifier;
+  if (staff) {
+    const cpf = staffLoginCpf(identifier);
+    const user = await prisma().usuarioEquipe.findFirst({
+      where: { ativo: true, dados: cpf ? { path: ['cpf'], equals: cpf } : { path: ['username'], equals: identifier } },
+      select: { email: true }
+    });
+    return user?.email ?? null;
+  }
   const digits = onlyDigits(identifier);
   const where = /^[\d.\-\s]+$/.test(identifier) && digits.length === 11 ? { cpf: digits } : { usuario: identifier };
   const conta = await prisma().conta.findFirst({ where, select: { id: true } });
@@ -49,14 +58,14 @@ async function signIn(request: NextRequest) {
   const identifier = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 254) : '';
   const password = typeof body.password === 'string' ? body.password.slice(0, 128) : '';
   const staff = body.scope === 'equipe';
-  const invalid = staff ? 'Usuário, e-mail ou senha incorretos.' : 'CPF, e-mail ou senha incorretos.';
-  if (!identifier || !password) return json(400, staff ? 'Informe o e-mail e a senha.' : 'Informe o CPF, e-mail ou usuário e a senha.');
-  const key = throttleKey(request, identifier);
+  const invalid = staff ? 'Usuário, CPF, e-mail ou senha incorretos.' : 'CPF, e-mail ou senha incorretos.';
+  if (!identifier || !password) return json(400, 'Informe o CPF, e-mail ou usuário e a senha.');
+  const key = throttleKey(request, staffLoginCpf(identifier) || identifier);
   if (blocked(key)) return json(429, 'Muitas tentativas. Aguarde 15 minutos ou recupere a senha.');
 
   // Primeira execução: o administrador inicial precisa existir no Neon Auth antes do primeiro login.
   await readyDatabase();
-  const email = await resolveEmail(identifier);
+  const email = await resolveEmail(identifier, staff);
   if (!email) { fail(key); return json(401, invalid); }
   let userId: string | undefined;
   try {
@@ -110,12 +119,26 @@ async function getSession(request: NextRequest) {
 // Repasse ao Neon Auth (login social e saída): o SDK cuida dos cookies e do verificador do OAuth.
 const neon = (request: NextRequest, path: string[]) => auth().handler().POST(request, { params: Promise.resolve({ path }) });
 
+// Login e criação de conta com Google/Microsoft. O Neon Auth volta ao site (mesma origem) com o verificador da sessão:
+// quem já tem conta vai para o destino pedido; no primeiro acesso, para completar o cadastro (CPF, telefone e
+// endereço); se o provedor recusar, para o login com o motivo.
+const socialReturn = (path: string, params: Record<string, string>) => `${path}?${new URLSearchParams(params)}`;
 async function social(request: NextRequest) {
   const body = (await readJson(request.clone() as NextRequest, 4_000) ?? {}) as { provider?: unknown; callbackURL?: unknown };
   const provider = typeof body.provider === 'string' ? body.provider : '';
   if (!enabledProviders.includes(provider as never)) return json(400, 'Este login social não está disponível.');
-  if (typeof body.callbackURL !== 'string' || !/^\/(?![\/\\])/.test(body.callbackURL)) return json(400, 'Endereço de retorno inválido.');
-  return neon(request, ['sign-in', 'social']);
+  if (typeof body.callbackURL !== 'string' || !/^\/(?![/\\])/.test(body.callbackURL) || /[\r\n\t]/.test(body.callbackURL)) return json(400, 'Endereço de retorno inválido.');
+  const callbackURL = body.callbackURL.slice(0, 500);
+  const forward = JSON.stringify({
+    provider, callbackURL,
+    newUserCallbackURL: socialReturn('/minha-conta/perfil', { incompleto: '1', social: provider, returnTo: callbackURL }),
+    errorCallbackURL: socialReturn('/login', { erro: 'social', provedor: provider, returnTo: callbackURL })
+  });
+  const headers = new Headers(request.headers); headers.delete('content-length');
+  const response = await neon(new NextRequest(request.url, { method: 'POST', headers, body: forward }), ['sign-in', 'social']);
+  // Provedor listado aqui mas ainda não ligado no Neon Auth: mensagem clara em vez do erro em inglês do provedor.
+  if (!response.ok) return json(response.status >= 500 ? 503 : 400, 'Este login social ainda não está disponível. Entre com e-mail e senha.');
+  return response;
 }
 
 export async function serveAuth(request: NextRequest, segments: string[]) {

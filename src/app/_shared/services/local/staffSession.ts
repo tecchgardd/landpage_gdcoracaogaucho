@@ -8,6 +8,7 @@ import { readLocal, updateLocal } from './storage';
 import type { Role } from './types';
 import { accessProfiles, findGroup, requireStaff } from './workflow';
 import { command, commandChanged } from './command';
+import { matchesStaffLogin } from './staffIdentity';
 
 export const staffDemoEmails: Record<Role, string> = {
   admin: 'admin@coracaogaucho.test',
@@ -24,7 +25,7 @@ const sessionDuration = 8 * 60 * 60_000;
 
 export const isDemoAdminUsername = (identifier: string) => identifier.trim().toLowerCase() === adminDemoCredentials.username;
 const newStaffSession = (role: Role) => ({ role, expiresAt: Date.now() + sessionDuration });
-const invalidCredentials = () => new LocalError('Usuário, e-mail ou senha incorretos.', 401);
+const invalidCredentials = () => new LocalError('Usuário, CPF, e-mail ou senha incorretos.', 401);
 
 async function signInDemoAdminImpl(password: string) {
   if (serverDataMode) throw invalidCredentials();
@@ -41,21 +42,21 @@ async function signInStaffImpl(identifier: string, password: string) {
     await signInDemoAdmin(password);
     return 'admin';
   }
-  const email = identifier.trim().toLowerCase();
+  const login = identifier.trim().toLowerCase();
   // Usuários criados em Configurações › Usuários.
-  const user = readLocal().staffUsers?.find(item => item.email === email);
+  const user = readLocal().staffUsers?.find(item => matchesStaffLogin(item, login));
   if (user) {
     if (!user.active || !await checkCredential(user.password, password)) throw invalidCredentials();
     return updateLocal(data => {
       const current = data.staffUsers?.find(item => item.id === user.id);
       const profile = current && accessProfiles(data).find(item => item.id === current.profileId);
-      if (!current?.active || !profile) throw invalidCredentials();
+      if (!current?.active || !profile || !matchesStaffLogin(current, login) || current.password.digest !== user.password.digest || current.password.salt !== user.password.salt) throw invalidCredentials();
       current.lastLoginAt = new Date().toISOString();
       data.staff = { ...newStaffSession(profile.base), userId: current.id, profileId: profile.id, name: current.name, ...(current.mustChangePassword ? { mustChangePassword: true } : {}) };
       return profile.base;
     });
   }
-  const entry = (Object.entries(staffDemoEmails) as [Role, string][]).find(([, address]) => address === email);
+  const entry = (Object.entries(staffDemoEmails) as [Role, string][]).find(([, address]) => address === login);
   if (serverDataMode || !entry || password !== staffDemoPassword) throw invalidCredentials();
   const [role] = entry;
   await updateLocal(data => { data.staff = newStaffSession(role); });

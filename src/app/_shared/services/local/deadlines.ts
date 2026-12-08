@@ -7,6 +7,7 @@ import { LocalError } from './mode';
 import { updateLocal } from './storage';
 import type { DeadlinePlan, Enrollment, LocalData, Notice } from './types';
 import { currentAcceptance, enqueue, findGroup, requireStaff } from './workflow';
+import { isWelcome } from './welcome';
 
 // Entrega de cotas e envio do termo com prazo: a equipe escolhe a turma, os alunos, o prazo, os lembretes (dias
 // antes do prazo, às 9h de Brasília) e os alertas (aviso ao aluno no dia seguinte ao prazo; alerta à equipe no painel).
@@ -36,7 +37,7 @@ export function noticeStillDue(data: LocalData, notice: Notice) {
 }
 // O que o aluno vê: avisos registrados e os agendados cujo horário já chegou.
 export const noticeVisible = (data: LocalData, notice: Notice) =>
-  notice.status !== 'CANCELADA' && (notice.status === 'REGISTRADA' || Date.parse(notice.at) <= Date.now()) && noticeStillDue(data, notice);
+  !isWelcome(notice) && notice.status !== 'CANCELADA' && (notice.status === 'REGISTRADA' || Date.parse(notice.at) <= Date.now()) && noticeStillDue(data, notice);
 
 function validDeadline(input: DeadlineInput) {
   const day = String(input?.dueDate ?? '').slice(0, 10);
