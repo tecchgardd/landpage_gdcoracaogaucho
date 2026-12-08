@@ -12,3 +12,7 @@ out/
 /src/generated/
 /.next-teste/
 .neon
+
+.vercel
+.env*
+!.env.example
