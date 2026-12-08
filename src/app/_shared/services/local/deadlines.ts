@@ -1,0 +1,127 @@
+import { codeFor, nowIso } from './accounts';
+import { audit } from './audit';
+import { eventAvailability } from './catalog';
+import { command } from './command';
+import { renderMessage } from './messages';
+import { LocalError } from './mode';
+import { updateLocal } from './storage';
+import type { DeadlinePlan, Enrollment, LocalData, Notice } from './types';
+import { currentAcceptance, enqueue, findGroup, requireStaff } from './workflow';
+
+// Entrega de cotas e envio do termo com prazo: a equipe escolhe a turma, os alunos, o prazo, os lembretes (dias
+// antes do prazo, às 9h de Brasília) e os alertas (aviso ao aluno no dia seguinte ao prazo; alerta à equipe no painel).
+// Lembretes e alertas deixam de valer sozinhos quando o aluno paga todos os ingressos ou assina o termo.
+export const reminderOptions = [7, 3, 1, 0] as const;
+export type DeadlineInput = { dueDate: string; reminders: number[]; alertStudent: boolean; alertTeam: boolean };
+export type QuotaDeliveryInput = DeadlineInput & { quantity: number; price: number };
+
+const zone = 'America/Sao_Paulo';
+export const todayBrasilia = () => new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(new Date());
+const at9 = (day: string, offset: number) => new Date(Date.parse(`${day}T09:00:00-03:00`) - offset * 86_400_000).toISOString();
+export const dueDay = (plan: Pick<DeadlinePlan, 'dueAt'>) => new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(new Date(plan.dueAt));
+export const dueLabel = (plan: Pick<DeadlinePlan, 'dueAt'>) => new Date(plan.dueAt).toLocaleDateString('pt-BR', { timeZone: zone });
+const whenLabel = (days: number) => days === 0 ? 'hoje' : days === 1 ? 'amanhã' : `em ${days} dias`;
+
+export const openQuotaTickets = (data: LocalData, enrollment: Enrollment) => data.tickets.filter(item => item.enrollmentId === enrollment.id && item.finance === 'ABERTO' && item.kind !== 'CORTESIA');
+export const quotaOverdue = (data: LocalData, enrollment: Enrollment) => Boolean(enrollment.status === 'ATIVA' && enrollment.quotaPlan && Date.parse(enrollment.quotaPlan.dueAt) < Date.now() && openQuotaTickets(data, enrollment).length);
+export const termOverdue = (data: LocalData, enrollment: Enrollment) => Boolean(enrollment.status === 'ATIVA' && enrollment.termPlan && Date.parse(enrollment.termPlan.dueAt) < Date.now() && !currentAcceptance(data, enrollment));
+
+// Aviso de prazo só vale enquanto a pendência existe (ingressos sem baixa ou termo sem aceite).
+export function noticeStillDue(data: LocalData, notice: Notice) {
+  const [kind, enrollmentId] = notice.key.split(':');
+  const enrollment = data.enrollments.find(item => item.id === enrollmentId);
+  if (kind === 'cota-prazo') return Boolean(enrollment && enrollment.status === 'ATIVA' && openQuotaTickets(data, enrollment).length);
+  if (kind === 'termo-prazo') return Boolean(enrollment && enrollment.status === 'ATIVA' && !currentAcceptance(data, enrollment));
+  return true;
+}
+// O que o aluno vê: avisos registrados e os agendados cujo horário já chegou.
+export const noticeVisible = (data: LocalData, notice: Notice) =>
+  notice.status !== 'CANCELADA' && (notice.status === 'REGISTRADA' || Date.parse(notice.at) <= Date.now()) && noticeStillDue(data, notice);
+
+function validDeadline(input: DeadlineInput) {
+  const day = String(input?.dueDate ?? '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(`${day}T12:00:00-03:00`))) throw new LocalError('Informe a data limite.');
+  if (day < todayBrasilia()) throw new LocalError('A data limite não pode ficar no passado.');
+  if (Date.parse(`${day}T12:00:00-03:00`) - Date.now() > 366 * 86_400_000) throw new LocalError('A data limite pode ser de até um ano.');
+  const reminders = [...new Set(Array.isArray(input.reminders) ? input.reminders : [])];
+  if (!reminders.every(item => (reminderOptions as readonly number[]).includes(item))) throw new LocalError('Lembretes válidos: 7, 3 e 1 dia antes ou no dia.');
+  return { day, reminders: reminders.sort((a, b) => b - a), alertStudent: input.alertStudent === true, alertTeam: input.alertTeam === true };
+}
+
+function pickEnrollments(data: LocalData, groupId: number, ids: string[]) {
+  const group = findGroup(data, groupId);
+  if (!Array.isArray(ids) || !ids.length) throw new LocalError('Selecione pelo menos um aluno.');
+  const enrollments = [...new Set(ids)].map(id => data.enrollments.find(item => item.id === id && item.groupId === groupId && item.status === 'ATIVA'));
+  if (enrollments.some(item => !item)) throw new LocalError('Há alunos que não estão ativos nesta turma.', 404);
+  return { group, enrollments: enrollments as Enrollment[] };
+}
+
+// Agenda os lembretes e o aviso de prazo vencido. Um novo prazo cancela os avisos do prazo anterior.
+function schedule(data: LocalData, kind: 'cota-prazo' | 'termo-prazo', enrollment: Enrollment, plan: ReturnType<typeof validDeadline>, values: Record<string, string>) {
+  for (const notice of data.notices) if (notice.status === 'AGENDADA' && notice.key.startsWith(`${kind}:${enrollment.id}:`)) notice.status = 'CANCELADA';
+  const prazo = new Date(`${plan.day}T12:00:00-03:00`).toLocaleDateString('pt-BR', { timeZone: zone });
+  const now = Date.now();
+  for (const days of plan.reminders) {
+    const at = at9(plan.day, days);
+    if (Date.parse(at) <= now && days !== 0) continue;
+    enqueue(data, { key: `${kind}:${enrollment.id}:${plan.day}:${days}`, enrollmentId: enrollment.id, at: Date.parse(at) > now ? at : nowIso(),
+      ...renderMessage(data, kind === 'cota-prazo' ? 'cota-lembrete' : 'termo-lembrete', { ...values, prazo, quando: whenLabel(days) }) });
+  }
+  if (plan.alertStudent) enqueue(data, { key: `${kind}:${enrollment.id}:${plan.day}:vencido`, enrollmentId: enrollment.id, at: at9(plan.day, -1),
+    ...renderMessage(data, kind === 'cota-prazo' ? 'cota-prazo-vencido' : 'termo-prazo-vencido', { ...values, prazo }) });
+  return prazo;
+}
+
+const planOf = (data: LocalData, actor: string, plan: ReturnType<typeof validDeadline>): DeadlinePlan =>
+  ({ dueAt: new Date(`${plan.day}T23:59:59-03:00`).toISOString(), reminders: plan.reminders, alertStudent: plan.alertStudent, alertTeam: plan.alertTeam, at: nowIso(), by: data.staff?.name || actor });
+
+// Entrega a cota aos alunos escolhidos (quantidade e valor por ingresso) com prazo de pagamento. Quem já recebeu a cota
+// tem só o prazo e os lembretes atualizados. Sem termo assinado, quando a turma exige, o aluno fica de fora.
+export const deliverQuotas = command('cotas/entregar', (groupId: number, enrollmentIds: string[], input: QuotaDeliveryInput) => updateLocal(data => {
+  const actor = requireStaff(data, 'financeiro');
+  const plan = validDeadline(input);
+  const quantity = Number(input?.quantity), price = Number(input?.price);
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 50) throw new LocalError('Informe de 1 a 50 ingressos por aluno.');
+  if (!Number.isFinite(price) || price < 0 || price > 10_000) throw new LocalError('Informe o valor do ingresso.');
+  const { group, enrollments } = pickEnrollments(data, groupId, enrollmentIds);
+  const event = data.events.find(item => item.id === group.rules.eventId);
+  if (!event) throw new LocalError('Escolha o baile das cotas no combinado de ingressos da turma.');
+  const skipped = enrollments.filter(item => !item.quotaIssued && group.rules.requireTerm && !currentAcceptance(data, item));
+  const fresh = enrollments.filter(item => !item.quotaIssued && !skipped.includes(item));
+  if (fresh.length && eventAvailability(data, event) < fresh.length * quantity) throw new LocalError(`O baile não tem ${fresh.length * quantity} ingressos livres para estas cotas.`, 409);
+  const stamp = planOf(data, actor, plan);
+  let delivered = 0, updated = 0;
+  for (const enrollment of enrollments.filter(item => !skipped.includes(item))) {
+    const isNew = !enrollment.quotaIssued;
+    if (isNew) {
+      enrollment.quotaIssued = true;
+      for (let index = 0; index < quantity; index += 1) data.tickets.push({ code: codeFor('COTA'), eventId: event.id, enrollmentId: enrollment.id, price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'COTA' });
+    }
+    enrollment.quotaPlan = { ...stamp, quantity: isNew ? quantity : enrollment.quotaPlan?.quantity ?? openQuotaTickets(data, enrollment).length, price: isNew ? price : enrollment.quotaPlan?.price ?? price };
+    const prazo = schedule(data, 'cota-prazo', enrollment, plan, { turma: group.title });
+    if (isNew) { enqueue(data, { key: `cota:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, 'cota-entregue', { turma: group.title, quantidade: quantity, valor: price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), prazo }) }); delivered += 1; }
+    else updated += 1;
+  }
+  if (delivered || updated) audit(data, actor, 'Cotas entregues com prazo', String(groupId), { after: `${delivered} entregue(s) · ${updated} prazo(s) atualizado(s) · ${quantity} ingressos de ${price} · prazo ${plan.day}` });
+  return { delivered, updated, skipped: skipped.map(item => item.participant.name) };
+}));
+
+// Envia o termo vigente aos alunos escolhidos, com prazo para o aceite. O termo fica liberado na Área do Aluno na hora.
+export const sendTerms = command('termos/enviar', (groupId: number, enrollmentIds: string[], input: DeadlineInput) => updateLocal(data => {
+  const actor = requireStaff(data, 'termos');
+  const plan = validDeadline(input);
+  const term = data.terms.at(-1);
+  if (!term) throw new LocalError('Publique o texto do termo antes de enviar.');
+  const { group, enrollments } = pickEnrollments(data, groupId, enrollmentIds);
+  const signed = enrollments.filter(item => currentAcceptance(data, item));
+  const stamp = planOf(data, actor, plan);
+  let sent = 0;
+  for (const enrollment of enrollments.filter(item => !signed.includes(item))) {
+    enrollment.termPlan = { ...stamp, version: term.version };
+    const prazo = schedule(data, 'termo-prazo', enrollment, plan, { turma: group.title });
+    enqueue(data, { key: `termo:${enrollment.id}:v${term.version}:${plan.day}`, enrollmentId: enrollment.id, ...renderMessage(data, 'termo-enviado', { turma: group.title, prazo }) });
+    sent += 1;
+  }
+  if (sent) audit(data, actor, 'Termo enviado com prazo', String(groupId), { after: `${sent} aluno(s) · versão ${term.version} · prazo ${plan.day}` });
+  return { sent, skipped: signed.map(item => item.participant.name) };
+}));

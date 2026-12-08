@@ -9,6 +9,7 @@ import { brl } from '@/app/_shared/components/local/LocalUi';
 import { eventAvailability, orderStatus } from '@/app/_shared/services/local/catalog';
 import { isCurrent, lessonsDone, situationLabels, situationOf } from '@/app/_shared/services/local/adminPeople';
 import { attendanceCount, currentAcceptance, mayGraduate, requestExpiry } from '@/app/_shared/services/local/workflow';
+import { quotaOverdue, termOverdue } from '@/app/_shared/services/local/deadlines';
 import { situations, type Capability, type Enrollment, type Group, type LocalData } from '@/app/_shared/services/local/types';
 import { Delta, Empty as EmptyText, Head, Legend, RevenueChart, Spark, card, dayOf, monthKey, monthLabel, monthShort, running, shift, shortDate, sum, summarize, zone } from './DashboardKit';
 
@@ -51,6 +52,8 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
   const todo: Array<{ show: boolean; count: number; icon: IconDefinition; title: string; text: string; href: string }> = [
     { show: can('termos'), count: active.filter(item => groupOf(item)?.rules.requireTerm && !currentAcceptance(data, item)).length, icon: faFileSignature, title: 'Termos sem assinatura', text: 'Sem a versão atual do termo, o aluno não recebe ingressos.', href: '/admin/termos' },
     { show: can('alunos'), count: active.filter(item => { const limit = groupOf(item)?.rules.absenceAlert ?? 0; return limit > 0 && attendanceCount(item, 'FALTA') >= limit; }).length, icon: faUserClock, title: 'Alunos no limite de faltas', text: 'Vale um contato antes que desistam.', href: '/admin/alunos' },
+    { show: can('termos'), count: active.filter(item => item.termPlan?.alertTeam && termOverdue(data, item)).length, icon: faTriangleExclamation, title: 'Termos com prazo vencido', text: 'O prazo do aceite passou e o termo segue sem assinatura.', href: '/admin/termos' },
+    { show: can('financeiro'), count: active.filter(item => item.quotaPlan?.alertTeam && quotaOverdue(data, item)).length, icon: faTicket, title: 'Cotas com prazo vencido', text: 'Prazo de pagamento passou com ingressos sem baixa.', href: '/admin/solicitacoes-baixa' },
     { show: can('termos'), count: data.incidents.filter(item => !item.decision).length, icon: faTriangleExclamation, title: 'Ocorrências abertas', text: 'Esperando decisão da equipe.', href: '/admin/ocorrencias' },
     { show: can('financeiro'), count: data.quotaRequests.filter(item => ['NOVA', 'EM_ANALISE', 'LINK_ENVIADO'].includes(item.status) && !requestExpiry(item)).length, icon: faTicket, title: 'Cotas para dar baixa', text: 'Alunos pediram para quitar ingressos.', href: '/admin/solicitacoes-baixa' },
     { show: can('financeiro'), count: data.orders.filter(order => orderStatus(order) === 'PENDENTE').length, icon: faReceipt, title: 'Pedidos aguardando pagamento', text: 'Pix ou cartão ainda sem confirmação.', href: '/admin/financeiro' },

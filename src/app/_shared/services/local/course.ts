@@ -4,6 +4,7 @@ import { situationOf } from './adminPeople';
 import { audit } from './audit';
 import { eventAvailability } from './catalog';
 import { command } from './command';
+import { renderMessage } from './messages';
 import { LocalError } from './mode';
 import { updateLocal } from './storage';
 import type { Capability, Certificate, CertificateTemplate, Enrollment, Group, LocalData, Student } from './types';
@@ -112,7 +113,7 @@ export const addExtraTickets = command('cotas/adicionar', (enrollmentId: string,
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 30) throw new LocalError('Informe de 1 a 30 ingressos.');
   if (eventAvailability(data, event) < quantity) throw new LocalError('O baile não tem ingressos livres suficientes.', 409);
   for (let index = 0; index < quantity; index += 1) {
-    data.tickets.push({ code: codeFor('COTA'), eventId: event.id, enrollmentId, price: event.price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'EXTRA' });
+    data.tickets.push({ code: codeFor('COTA'), eventId: event.id, enrollmentId, price: enrollment.quotaPlan?.price ?? event.price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'EXTRA' });
   }
   audit(data, actor, 'Ingressos adicionais entregues', enrollmentId, { after: `${quantity} ingresso(s)`, reason: text(reason) || 'Pedido do aluno' });
   return quantity;
@@ -135,8 +136,7 @@ export const decideBenefit = command('cotas/beneficio', (id: string, decision: '
     benefit.ticketCode = code;
   }
   Object.assign(benefit, { status: decision, decidedAt: nowIso(), decidedBy: data.staff?.name ?? actor, note: text(note) });
-  enqueue(data, { key: `beneficio:${id}`, enrollmentId: benefit.enrollmentId, title: decision === 'RECUSADO' ? 'Benefício revisado' : 'Você ganhou um benefício!',
-    text: decision === 'CORTESIA' ? `Parabéns pelos ${benefit.milestone} ingressos vendidos: uma cortesia foi liberada na sua central.` : decision === 'MESA' ? `Parabéns pelos ${benefit.milestone} ingressos vendidos: você ganhou uma mesa no baile.` : 'A equipe revisou o benefício das suas vendas.' });
+  enqueue(data, { key: `beneficio:${id}`, enrollmentId: benefit.enrollmentId, ...renderMessage(data, decision === 'CORTESIA' ? 'beneficio-cortesia' : decision === 'MESA' ? 'beneficio-mesa' : 'beneficio-recusado', { vendidos: benefit.milestone }) });
   audit(data, actor, 'Benefício decidido', benefit.enrollmentId, { after: decision, reason: text(note) });
   detectBenefits(data);
   return benefit.ticketCode ?? true;

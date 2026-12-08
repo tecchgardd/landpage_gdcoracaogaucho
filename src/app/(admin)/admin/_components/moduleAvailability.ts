@@ -1,4 +1,4 @@
-export const adminModuleRelease: Record<'loja' | 'mensagens' | 'financeiro', boolean> = { loja: false, mensagens: false, financeiro: process.env.NEXT_PUBLIC_FINANCE_ENABLED === 'true' };
+export const adminModuleRelease: Record<'loja' | 'mensagens' | 'financeiro', boolean> = { loja: false, mensagens: false, financeiro: true };
 
 export function pendingAdminModule(section: string) {
   const root = section.split('/')[0];

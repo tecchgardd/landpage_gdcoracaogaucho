@@ -20,7 +20,7 @@ function validCatalog(input: Pick<LocalEvent, 'title' | 'city' | 'place' | 'pric
   if (!['RASCUNHO', 'PUBLICADO', 'ENCERRADO'].includes(input.status) || !Number.isFinite(dateInSaoPaulo(date).getTime())) throw new LocalError('Confira data e situação.');
 }
 
-// Flyer enviado pelo painel: no modo local fica no navegador como imagem já reduzida (JPEG, PNG ou WebP).
+// Compatibilidade com flyers locais antigos. Novos uploads do servidor usam URLs confirmadas do Cloudinary.
 const uploadedFlyer = /^data:image\/(jpeg|png|webp);base64,[a-z0-9+/=]+$/i;
 function flyerUrl(value?: string) {
   const image = text(value);

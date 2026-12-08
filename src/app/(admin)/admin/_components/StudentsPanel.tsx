@@ -10,6 +10,7 @@ import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary,
 import { addNote, adjustCommitment, commitmentOf, lessonsDone, setSituation, situationLabels, situationOf } from '@/app/_shared/services/local/adminPeople';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
 import { saveStudent } from '@/app/_shared/services/local/course';
+import { renderMessage } from '@/app/_shared/services/local/messages';
 import { clientHasAccess } from '@/app/_shared/services/local/clients';
 import { attendanceCount, currentAcceptance, issueClaim } from '@/app/_shared/services/local/workflow';
 import { situations, staffPaymentLabels, type Enrollment, type LocalData, type LocalOrder, type Situation, type Student } from '@/app/_shared/services/local/types';
@@ -50,7 +51,7 @@ export function StudentsPanel({ data }: { data: LocalData }) {
         <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2 sm:flex-nowrap">
           <button type="button" className={small} onClick={() => { setNotice(''); setEditing(student.id); }}><FontAwesomeIcon icon={faPen} aria-hidden="true" /><span className="max-sm:sr-only">Editar</span></button>
           {latest && <Link href={`/admin/alunos/${latest.id}`} className={small}><FontAwesomeIcon icon={faIdCard} aria-hidden="true" /><span className="max-sm:sr-only">Ficha</span></Link>}
-          <SendButtons compact phone={student.phone} email={student.email} title="Coração Gaúcho" text={`Olá, ${student.name.split(' ')[0]}! Aqui é a equipe do Coração Gaúcho.`} target={latest ? { enrollmentId: latest.id } : {}} />
+          <SendButtons compact phone={student.phone} email={student.email} {...renderMessage(data, 'saudacao', { nome: student.name.split(' ')[0] })} target={latest ? { enrollmentId: latest.id } : {}} />
         </div></td>
       </tr>; })}</tbody>
     </table></section> : <Empty>{term ? 'Nenhum aluno encontrado nessa busca.' : 'Nenhum aluno cadastrado ainda. Cadastre aqui ou inscreva pelo site: a inscrição cria o cadastro do aluno.'}</Empty>}

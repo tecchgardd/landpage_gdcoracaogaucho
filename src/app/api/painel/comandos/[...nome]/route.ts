@@ -5,6 +5,7 @@ import { readLocal } from '@/app/_shared/services/local/storage';
 import { accessOf, guardCommand } from '@/app/_shared/services/server/access';
 import { failure, identityOf, readJson, sameOrigin, withCookies } from '@/app/_shared/services/server/db/http';
 import { withState } from '@/app/_shared/services/server/db/state';
+import { validateMediaReferences } from '@/app/_shared/services/server/media/references';
 
 // POST /api/painel/comandos/<dominio>/<acao> { args: [...] } — executa uma operação de escrita numa transação do banco.
 // Antes da regra: mesma origem, operação conhecida, sessão exigida pelo nível de acesso (server/access.ts).
@@ -24,7 +25,7 @@ export async function POST(request: NextRequest, { params }: { params: { nome: s
     const args = body?.args ?? [];
     if (!Array.isArray(args) || args.length > 8) throw new LocalError('Envie os parâmetros em "args" (lista).', 400);
     const { identity, setCookies } = await identityOf(request);
-    const { result, cookies } = await withState(identity, () => { guardCommand(name, readLocal()); return impl(...args); }, { write: true });
+    const { result, cookies } = await withState(identity, async () => { guardCommand(name, readLocal()); await validateMediaReferences(name, args, readLocal()); return impl(...args); }, { write: true });
     return withCookies(NextResponse.json({ data: result ?? null }), cookies, setCookies);
   } catch (caught) { return failure(caught); }
 }

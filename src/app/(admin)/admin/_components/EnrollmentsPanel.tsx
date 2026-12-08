@@ -9,6 +9,7 @@ import { brl, Feedback, inputStyle, localDate, primary, secondary, useLocalActio
 import { isCurrent } from '@/app/_shared/services/local/adminPeople';
 import { deadlineLabel, groupAvailability, orderStatus, signupExpired, signupLesson } from '@/app/_shared/services/local/catalog';
 import { enrollByStaff, type StaffEnrollmentPayment } from '@/app/_shared/services/local/commerce';
+import { renderMessage } from '@/app/_shared/services/local/messages';
 import { mergeCompany } from '@/app/_shared/services/site/siteContent';
 import { staffPaymentLabels, type Enrollment, type LocalData, type LocalOrder, type OrderStatus, type Participant, type StaffPayment } from '@/app/_shared/services/local/types';
 import { onlyDigits } from '@/app/_shared/utils/validators';
@@ -31,7 +32,7 @@ function rowsOf(data: LocalData): Row[] {
 export function fichaMessage(data: LocalData, enrollment: Enrollment) {
   const group = data.groups.find(item => item.id === enrollment.groupId);
   const first = group?.lessons[0]?.date ? new Date(group.lessons[0].date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' }) : 'a confirmar';
-  return `Olá, ${firstName(enrollment.participant.name)}! Sua inscrição na turma ${group?.title ?? ''} está confirmada.\n\nMatrícula: ${enrollment.qr}\nPrimeira aula: ${first}\nLocal: ${[group?.place, group?.details?.address, group?.city].filter(Boolean).join(' · ')}\n\nApresente o código da matrícula na chamada. Bem-vindo ao Coração Gaúcho!`;
+  return renderMessage(data, 'ficha-inscricao', { nome: firstName(enrollment.participant.name), turma: group?.title ?? '', matricula: enrollment.qr, primeira_aula: first, local: [group?.place, group?.details?.address, group?.city].filter(Boolean).join(' · ') });
 }
 
 export function paymentMessage(data: LocalData, order: LocalOrder) {
@@ -39,7 +40,7 @@ export function paymentMessage(data: LocalData, order: LocalOrder) {
   const company = mergeCompany(data.company);
   const hasAccount = !order.accountId.startsWith('equipe:');
   const how = hasAccount ? `Pague pelo link (entre com seu usuário): ${siteUrl()}/checkout/local/${order.id}` : `Pague por Pix${company.pixKey ? ` (chave ${company.pixKey})` : ''} ou com a equipe na aula e envie o comprovante por aqui.`;
-  return `Olá, ${firstName(person?.name ?? '')}! Sua inscrição em ${order.items[0]?.name ?? 'turma'} está reservada.\n\nPedido ${orderCode(order.id)} · ${brl(order.total)}\n${how}\n\nA reserva vale até ${localDate(order.expiresAt)}. Depois da confirmação enviamos a ficha de inscrição.`;
+  return renderMessage(data, 'cobranca-inscricao', { nome: firstName(person?.name ?? ''), turma: order.items[0]?.name ?? 'turma', pedido: orderCode(order.id), valor: brl(order.total), como_pagar: how, validade: localDate(order.expiresAt) });
 }
 
 export function EnrollmentsPanel({ data }: { data: LocalData }) {
@@ -68,8 +69,8 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
     {doneOrder && <section role="status" className={`${card} grid gap-3 border-gaucho-green/30 p-4 sm:p-5`}>
       <p className="flex items-start gap-2 font-bold text-gaucho-green"><FontAwesomeIcon icon={faCircleCheck} className="mt-1" aria-hidden="true" />{doneEnrollment ? `${doneEnrollment.participant.name} inscrito em ${doneOrder.items[0]?.name}. Pagamento registrado.` : `Inscrição de ${doneOrder.participants?.[0]?.name} reservada. Envie o link de pagamento; a matrícula é confirmada na baixa em Financeiro.`}</p>
       <div className="flex flex-wrap items-center gap-2">
-        {doneEnrollment ? <><PrintLink href={docHref('ficha', { id: doneEnrollment.id })} label="Ficha de inscrição" /><SendButtons phone={doneEnrollment.participant.phone} email={doneEnrollment.participant.email} title="Ficha de inscrição · Coração Gaúcho" text={fichaMessage(data, doneEnrollment)} target={{ enrollmentId: doneEnrollment.id }} /><PrintLink href={docHref('recibo', { id: doneOrder.id })} label="Recibo" /></>
-          : <SendButtons phone={doneOrder.participants?.[0]?.phone} email={doneOrder.participants?.[0]?.email} title="Pagamento da inscrição · Coração Gaúcho" text={paymentMessage(data, doneOrder)} target={{ orderId: doneOrder.id }} />}
+        {doneEnrollment ? <><PrintLink href={docHref('ficha', { id: doneEnrollment.id })} label="Ficha de inscrição" /><SendButtons phone={doneEnrollment.participant.phone} email={doneEnrollment.participant.email} {...fichaMessage(data, doneEnrollment)} target={{ enrollmentId: doneEnrollment.id }} /><PrintLink href={docHref('recibo', { id: doneOrder.id })} label="Recibo" /></>
+          : <SendButtons phone={doneOrder.participants?.[0]?.phone} email={doneOrder.participants?.[0]?.email} {...paymentMessage(data, doneOrder)} target={{ orderId: doneOrder.id }} />}
       </div>
     </section>}
 
@@ -84,8 +85,8 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
         <td data-label="Situação" className="px-3"><span className={`${chip} ${tones[statusTone[status]]}`}>{labels[status]}</span></td>
         <td data-label="Valor" className="px-3 text-right font-bold tabular-nums">{brl(order.total / order.participants!.length)}</td>
         <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2">
-          {enrollment && status === 'PAGO' && <><PrintLink compact href={docHref('ficha', { id: enrollment.id })} label="Ficha" /><SendButtons compact phone={person.phone} email={person.email} title="Ficha de inscrição · Coração Gaúcho" text={fichaMessage(data, enrollment)} target={{ enrollmentId: enrollment.id }} /></>}
-          {status === 'PENDENTE' && <><SendButtons compact phone={person.phone} email={person.email} title="Pagamento da inscrição · Coração Gaúcho" text={paymentMessage(data, order)} target={{ orderId: order.id }} /><Link href={`/admin/financeiro?pedido=${order.id}`} className={small}><FontAwesomeIcon icon={faReceipt} aria-hidden="true" /><span className="max-sm:sr-only">Dar baixa</span></Link></>}
+          {enrollment && status === 'PAGO' && <><PrintLink compact href={docHref('ficha', { id: enrollment.id })} label="Ficha" /><SendButtons compact phone={person.phone} email={person.email} {...fichaMessage(data, enrollment)} target={{ enrollmentId: enrollment.id }} /></>}
+          {status === 'PENDENTE' && <><SendButtons compact phone={person.phone} email={person.email} {...paymentMessage(data, order)} target={{ orderId: order.id }} /><Link href={`/admin/financeiro?pedido=${order.id}`} className={small}><FontAwesomeIcon icon={faReceipt} aria-hidden="true" /><span className="max-sm:sr-only">Dar baixa</span></Link></>}
         </div></td>
       </tr>; })}</tbody>
     </table></section> : <Empty>{term || groupId || filter !== 'todas' ? 'Nenhuma inscrição com esses filtros.' : 'Nenhuma inscrição ainda. Use “Nova inscrição” ou divulgue o link da turma.'}</Empty>}

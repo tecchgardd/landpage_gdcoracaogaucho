@@ -1,5 +1,7 @@
 'use client';
 
+import { MediaForm } from '@/app/_shared/components/media/MediaForm';
+
 import Image from 'next/image';
 import QRCode from 'qrcode';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -193,8 +195,8 @@ function GroupDialog({ data, group, onClose, onSaved }: { data: LocalData; group
       <button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button>
       <button form={formId} className={primary} disabled={action.busy || !weekday}>{group ? 'Salvar alterações' : 'Cadastrar turma'}</button>
     </>}>
-    <form ref={form} id={formId} className="grid gap-4 sm:grid-cols-2" onSubmit={submit}>
-      <div className="sm:col-span-2"><ImageField label="Flyer do curso" value={image} onChange={setImage} types={flyerTypes} max={1400} tall removable hint="JPG, PNG ou WebP. Aparece na loja, no site e no cadastro do aluno." /></div>
+    <MediaForm ref={form} id={formId} className="grid gap-4 sm:grid-cols-2" onSubmit={submit}>
+      <div className="sm:col-span-2"><ImageField purpose="catalogo" label="Flyer do curso" value={image} onChange={setImage} types={flyerTypes} tall removable hint="JPG, PNG ou WebP. Aparece na loja, no site e no cadastro do aluno." /></div>
 
       <Section title="Curso e local" />
       <div className="sm:col-span-2"><Field name="title" label="Nome do curso" defaultValue={group?.title} placeholder="Ex.: Curso de dança Palhoça" required maxLength={100} /></div>
@@ -218,7 +220,7 @@ function GroupDialog({ data, group, onClose, onSaved }: { data: LocalData; group
         <span className="text-xs font-normal text-[var(--muted)]">{stageHints[stage]}</span></label>
 
       <div className="sm:col-span-2"><Feedback {...action} /></div>
-    </form>
+    </MediaForm>
     {preview && <AdminDialog wide title="Como fica no site" subtitle="Prévia com os dados preenchidos, antes de salvar." onClose={() => setPreview(null)}><SitePreview {...preview} /></AdminDialog>}
   </AdminDialog>;
 }

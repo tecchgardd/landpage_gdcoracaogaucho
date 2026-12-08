@@ -23,7 +23,7 @@ export function scopeState(data: LocalData): LocalData {
     quotaRequests: data.quotaRequests.filter(item => mine.has(item.enrollmentId)),
     notices: data.notices.filter(item => (item.enrollmentId && mine.has(item.enrollmentId)) || (item.orderId && ownOrders.has(item.orderId))),
     onlineAccess: data.onlineAccess.filter(item => item.accountId === me), devices: data.devices.filter(item => item.accountId === me),
-    certificates: (data.certificates ?? []).filter(item => mine.has(item.enrollmentId)), inbox: undefined,
+    certificates: (data.certificates ?? []).filter(item => mine.has(item.enrollmentId)), inbox: undefined, messageTemplates: undefined,
     eventTables: (data.eventTables ?? []).map(table => table.reservation && !(table.reservation.enrollmentId && mine.has(table.reservation.enrollmentId)) ? { ...table, reservation: { id: '', name: '', guests: table.reservation.guests } } : table)
   } as LocalData;
 }

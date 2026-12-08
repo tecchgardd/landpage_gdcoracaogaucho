@@ -7,6 +7,7 @@ import { brl, Feedback, Field, localDate, Panel, primary, secondary, useLocalAct
 import { attendanceCount, currentAcceptance, mayGraduate, maySign, requestExpiry, requestQuota, saveGraduation, signTerm } from '@/app/_shared/services/local/workflow';
 import type { Enrollment, Graduation, Group, LocalData, Ticket } from '@/app/_shared/services/local/types';
 import { TicketQrCode } from './TicketQrCode';
+import { dueLabel, noticeVisible } from '@/app/_shared/services/local/deadlines';
 import { quotaSummary, studentTicketsEnabled } from '@/app/_shared/services/local/studentTickets';
 
 const attendanceLabel = { PRESENTE: 'Presente', FALTA: 'Falta', JUSTIFICADA: 'Justificada' };
@@ -41,7 +42,7 @@ function PrintButton({ label }: { label: string }) {
 
 function Ficha({ group, enrollment, data }: { group: Group; enrollment: Enrollment; data: LocalData }) {
   const next = group.lessons.find(item => item.status !== 'ENCERRADA');
-  const notices = data.notices.filter(item => item.enrollmentId === enrollment.id && item.status === 'REGISTRADA');
+  const notices = data.notices.filter(item => item.enrollmentId === enrollment.id && noticeVisible(data, item)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return <>
     <Panel title="Ficha e carteirinha">
       <div className="local-printable grid items-center gap-4 rounded-xl border border-gaucho-ink/15 p-5 sm:grid-cols-[1fr_auto]">
@@ -73,7 +74,8 @@ function TermView({ group, enrollment, data }: { group: Group; enrollment: Enrol
   const term = data.terms.at(-1);
   const signed = currentAcceptance(data, enrollment);
   return <Panel title={term ? `Versão ${term.version}` : 'Termo da turma'}>
-    {!maySign(group, enrollment) || !term ? <p>O termo é liberado depois do encerramento da primeira aula para matrículas ativas.</p> : <>
+    {!maySign(group, enrollment) || !term ? <p>O termo é liberado depois do encerramento da primeira aula, ou quando a equipe enviar, para matrículas ativas.</p> : <>
+      {enrollment.termPlan && !signed && <p className={`rounded-lg p-3 text-sm font-semibold ${Date.parse(enrollment.termPlan.dueAt) < Date.now() ? 'bg-red-50 text-red-800' : 'bg-gaucho-gold/20'}`}>Prazo para o aceite: {dueLabel(enrollment.termPlan)}{Date.parse(enrollment.termPlan.dueAt) < Date.now() ? ' · prazo encerrado, fale com a equipe' : ''}</p>}
       <article className="local-printable space-y-3 whitespace-pre-wrap rounded-lg bg-gaucho-paper/60 p-5 leading-relaxed">
         <b>Termo de compromisso · versão {term.version}</b><p>{term.text}</p>
         {signed && <p className="text-sm">Aceite de {signed.signer} em {localDate(signed.signedAt)}.</p>}
@@ -109,6 +111,7 @@ function QuotaView({ group, enrollment, data }: { group: Group; enrollment: Enro
   return <>
     <Panel title="Ingressos atribuídos">
       <p className="text-sm"><b>{group.title}</b> · {data.events.find(event => event.id === group.rules.eventId)?.title ?? 'Evento a definir'}</p>
+      {enrollment.quotaPlan && pending.length > 0 && <p className={`rounded-lg p-3 text-sm font-semibold ${Date.parse(enrollment.quotaPlan.dueAt) < Date.now() ? 'bg-red-50 text-red-800' : 'bg-gaucho-gold/20'}`}>Prazo para o pagamento dos ingressos: {dueLabel(enrollment.quotaPlan)}{Date.parse(enrollment.quotaPlan.dueAt) < Date.now() ? ' · prazo encerrado, fale com a equipe' : ''}</p>}
       <p className="text-sm">Compromisso de venda: <b>{commitment} ingresso(s)</b> · Faltam <b>{remaining}</b> pagamento(s) para cumprir. Cortesias não contam como venda.</p>
       <dl className="grid grid-cols-2 gap-3 rounded-lg bg-gaucho-paper/60 p-4 text-sm sm:grid-cols-4">
         {[[tickets.filter(ticket => ticket.finance !== 'CANCELADO').length, 'Atribuídos'], [paid.length, 'Pagos'], [pending.length, 'Pendentes'], [brl(balance), 'Saldo em aberto']].map(([value, label]) =>

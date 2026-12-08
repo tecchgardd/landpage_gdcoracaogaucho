@@ -11,6 +11,7 @@ import { staffPaymentLabels, staffPayments, type Audit, type Enrollment, type Lo
 import type { TicketHolder } from '../store/types';
 import { enqueue, findGroup, reconcileQuotas, requireStaff, scheduleReminders } from './workflow';
 import { command } from './command';
+import { renderMessage } from './messages';
 
 type InputLine = { eventId?: number; productId?: string; variantId?: string; courseId?: string; quantity: number; holders?: TicketHolder[] };
 type Quote = { item: ValidatedItem; cartItem: CartItem };
@@ -182,7 +183,7 @@ export const enrollByStaff = command('inscricoes/cadastrar-equipe', (groupId: nu
     order.expiresAt = new Date(Date.now() + linkDays * 86_400_000).toISOString();
     order.createdBy = data.staff?.name ?? actor;
     if (late) order.lateSignup = true;
-    enqueue(data, { key: `link-inscricao:${order.id}`, orderId: order.id, title: 'Inscrição reservada', text: `Pague ${value} para confirmar a inscrição em ${group.title}. A reserva vale ${linkDays} dias.` });
+    enqueue(data, { key: `link-inscricao:${order.id}`, orderId: order.id, ...renderMessage(data, 'inscricao-reservada', { turma: group.title, valor: value, dias: linkDays }) });
     audit(data, actor, 'Inscrição reservada pela equipe', String(order.id), { after: `${person.name} · ${group.title}`, reason: `Link de pagamento · ${value}${late ? ' · fora do prazo' : ''}` });
     return { orderId: order.id, enrollmentId: null as string | null };
   }
@@ -276,7 +277,7 @@ function emitEnrollments(data: LocalData, order: LocalOrder, actor: Audit['actor
     };
     data.enrollments.push(enrollment);
     audit(data, actor, 'Matrícula criada', enrollment.id, { after: enrollment.status });
-    enqueue(data, { key: `inscricao:${enrollment.id}`, enrollmentId: enrollment.id, title: 'Inscrição confirmada', text: 'A ficha e o QR da matrícula já estão disponíveis na central.' });
+    enqueue(data, { key: `inscricao:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, 'inscricao-confirmada', { turma: group.title }) });
     scheduleReminders(data, enrollment, group);
   }
 }
@@ -302,7 +303,7 @@ export const settleOrder = command('pagamentos/baixa', (id: number, target: 'PAG
   if (target === 'PAGO') {
     order.paidAt = nowIso();
     fulfillPaidOrder(data, order, actor);
-    enqueue(data, { key: `pedido:${id}`, orderId: id, title: 'Pedido confirmado', text: 'Consulte a confirmação e os itens liberados na sua conta.' });
+    enqueue(data, { key: `pedido:${id}`, orderId: id, ...renderMessage(data, 'pedido-confirmado', { pedido: `CG-${String(id).padStart(4, '0')}` }) });
   }
   if (target === 'ESTORNADO') {
     order.refundedAt = nowIso();
