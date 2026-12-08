@@ -8,7 +8,8 @@ import { grantsOf, processNotices, profileOf, roles } from '@/app/_shared/servic
 import type { Capability, LocalData } from '@/app/_shared/services/local/types';
 import { EventsPanel } from './EventsPanel';
 import { AuditPanel } from './AuditPanel';
-import { GraduationPanel, TermPanel, IncidentPanel } from './OperationsPanels';
+import { GraduationPanel, TermPanel, TermTextEditor, IncidentPanel } from './OperationsPanels';
+import { MessageTemplatesPanel } from './MessageTemplatesPanel';
 import { CheckInPanel } from './CheckInPanel';
 import { FinancePanel, QuotaPanel } from './FinancePanel';
 import { AdminLogin } from './AdminLogin';
@@ -21,7 +22,7 @@ import { CompanyPanel, ProfilesPanel, SiteContentPanel, UsersPanel } from './Set
 import { EnrollmentsPanel } from './EnrollmentsPanel';
 import { FinanceSummaryPanel, LedgerPanel } from './FinanceModule';
 import { AdminSidebar, type NavEntry, type NavLeaf, type QuickAction } from './AdminSidebar';
-import { faAddressBook, faBagShopping, faCalendarDays, faChair, faArrowRightArrowLeft, faBuilding, faCertificate, faChartColumn, faGear, faGlobe, faUserShield, faUsersGear, faChartPie, faWallet, faClipboardList, faSchool, faComments, faFileSignature, faGraduationCap, faHouse, faPeopleGroup, faQrcode, faReceipt, faShieldHalved, faStore, faTicket, faTriangleExclamation, faUserGraduate, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { faAddressBook, faEnvelopeOpenText, faBagShopping, faCalendarDays, faChair, faArrowRightArrowLeft, faBuilding, faCertificate, faChartColumn, faGear, faGlobe, faUserShield, faUsersGear, faChartPie, faWallet, faClipboardList, faSchool, faComments, faFileSignature, faGraduationCap, faHouse, faPeopleGroup, faQrcode, faReceipt, faShieldHalved, faStore, faTicket, faTriangleExclamation, faUserGraduate, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { useEffect, useState } from 'react';
 import { attendanceCount, currentAcceptance, requestExpiry } from '@/app/_shared/services/local/workflow';
 import { CertificateTemplatePanel } from './CertificateTemplatePanel';
@@ -53,6 +54,8 @@ const sections: Array<{ key: string; title: string; subtitle: string; icon: Icon
   { key: 'configuracoes/usuarios', icon: faUsersGear, title: 'Usuários', subtitle: 'Quem pode entrar no painel, com qual perfil e senha.', menu: 'config', grant: 'configuracoes' },
   { key: 'configuracoes/perfis', icon: faUserShield, title: 'Perfis de acesso', subtitle: 'O que cada perfil pode ver e fazer no painel.', menu: 'config', grant: 'configuracoes' },
   { key: 'configuracoes/empresa', icon: faBuilding, title: 'Perfil da empresa', subtitle: 'Dados do grupo, contatos, redes sociais e logo.', menu: 'config', grant: 'configuracoes' },
+  { key: 'configuracoes/mensagens', icon: faEnvelopeOpenText, title: 'Modelos de mensagem', subtitle: 'Textos dos avisos automáticos e das mensagens de WhatsApp e e-mail para alunos e clientes.', menu: 'config', grant: 'configuracoes' },
+  { key: 'configuracoes/termo', icon: faFileSignature, title: 'Termo de compromisso', subtitle: 'Texto do termo que os alunos aceitam. Publicar cria uma nova versão.', menu: 'config', grant: ['configuracoes', 'termos'] },
   { key: 'configuracoes/certificado', icon: faCertificate, title: 'Modelo do certificado', subtitle: 'Arte, texto, assinatura e nome do aluno nos certificados de formatura.', menu: 'config', grant: 'configuracoes' },
   { key: 'configuracoes/site', icon: faGlobe, title: 'Configuração do site', subtitle: 'Textos e fotos da página inicial do site.', menu: 'config', grant: 'configuracoes' }
 ];
@@ -163,6 +166,8 @@ function Section({ section, studentId, data }: { section: string; studentId: str
     case 'configuracoes/perfis': return <ProfilesPanel data={data} />;
     case 'configuracoes/empresa': return <CompanyPanel data={data} />;
     case 'configuracoes/site': return <SiteContentPanel data={data} />;
+    case 'configuracoes/mensagens': return <MessageTemplatesPanel data={data} />;
+    case 'configuracoes/termo': return <TermTextEditor data={data} open />;
     case 'configuracoes/certificado': return <CertificateTemplatePanel data={data} />;
     case 'acessos': return <AuditPanel entries={data.audit} />;
     default: return <DashboardPanel data={data} grants={grantsOf(data)} />;

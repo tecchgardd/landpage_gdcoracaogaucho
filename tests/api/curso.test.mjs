@@ -187,10 +187,24 @@ test('aluno entra pelo usuário, troca a senha obrigatória e só então usa a c
   assert.equal((await relogin.post('/api/auth/sign-in/email', { email: ids.username, password: 'Laco2Bota' })).status, 200);
 });
 
+test('modelos de mensagem: campos validados, só o que difere do padrão é guardado e os avisos usam o texto novo', async () => {
+  await expectError(staff.cmd('configuracoes/mensagens', { 'inscricao-confirmada': { text: 'Olá {nme}, bem-vindo a {turma}.' } }), 400, /\{nme\}/);
+  await expectError(staff.cmd('configuracoes/mensagens', { saudacao: { title: 'x'.repeat(121) } }), 400, /120/);
+  await expectError(ids.studentClient.cmd('configuracoes/mensagens', {}), 403);
+  const custom = { title: `Bem-vindo à turma ${run}`, text: 'Você está na turma {turma}. Até a primeira aula!' };
+  assert.equal(await staff.cmd('configuracoes/mensagens', { 'inscricao-confirmada': custom, saudacao: { title: 'Coração Gaúcho', text: 'Olá, {nome}! Aqui é a equipe do Coração Gaúcho.' } }), 1, 'só a mensagem alterada conta');
+  const state = await staff.state();
+  assert.deepEqual(state.messageTemplates, { 'inscricao-confirmada': custom }, 'texto igual ao padrão não é guardado');
+  assert.equal((await ids.studentClient.state()).messageTemplates, undefined, 'modelos ficam só para a equipe');
+});
+
 test('inscrição avulsa confirma na hora; com link fica pendente até a baixa no Financeiro', async () => {
   const paid = await staff.cmd('inscricoes/cadastrar-equipe', ids.group, ids.ana, 'PIX');
   assert.ok(paid.enrollmentId && paid.orderId);
   ids.anaEnrollment = paid.enrollmentId;
+  const notice = (await staff.state()).notices.find(item => item.key === `inscricao:${paid.enrollmentId}`);
+  assert.equal(notice?.title, `Bem-vindo à turma ${run}`, 'aviso usa o modelo salvo');
+  assert.match(notice.text, /^Você está na turma .+\. Até a primeira aula!$/);
   await expectError(staff.cmd('inscricoes/cadastrar-equipe', ids.group, ids.ana, 'PIX'), 409, /já está inscrito/);
   const link = await staff.cmd('inscricoes/cadastrar-equipe', ids.group, ids.bruno, 'LINK');
   assert.equal(link.enrollmentId, null);
@@ -279,6 +293,53 @@ test('cotas por turma: 10 ingressos para o compromisso de 7, extras, baixa e ben
   const courtesy = state.tickets.find(item => item.code === code);
   assert.ok(courtesy && courtesy.kind === 'CORTESIA' && courtesy.finance === 'PAGO' && courtesy.price === 0);
   assert.ok(state.tickets.filter(item => item.enrollmentId === ids.anaEnrollment && item.finance === 'PAGO' && item.paidAt).length >= 10, 'data da baixa registrada');
+});
+
+test('prazos: termo enviado e cotas entregues com valor, data limite, lembretes e alertas', async () => {
+  const day = n => new Date(Date.now() + n * 86_400_000 - 3 * 3_600_000).toISOString().slice(0, 10);
+  const plan = (n, extra = {}) => ({ dueDate: day(n), reminders: [3, 1, 0], alertStudent: true, alertTeam: true, ...extra });
+  await expectError(staff.cmd('termos/enviar', ids.group, [ids.doraEnrollment], plan(-2)), 400, /passado/);
+  await expectError(staff.cmd('termos/enviar', ids.group, [ids.doraEnrollment], plan(5, { reminders: [5] })), 400, /Lembretes/);
+  await expectError(staff.cmd('termos/enviar', ids.group, [], plan(5)), 400, /pelo menos um aluno/);
+  await expectError(ids.studentClient.cmd('termos/enviar', ids.group, [ids.doraEnrollment], plan(5)), 403);
+  let state = await staff.state();
+  const anaName = state.enrollments.find(item => item.id === ids.anaEnrollment).participant.name;
+  const sent = await staff.cmd('termos/enviar', ids.group, [ids.doraEnrollment, ids.anaEnrollment], plan(5));
+  assert.deepEqual(sent, { sent: 1, skipped: [anaName] }, 'quem já assinou fica de fora');
+  state = await staff.state();
+  const dora = state.enrollments.find(item => item.id === ids.doraEnrollment);
+  assert.equal(dora.termPlan.version, state.terms.at(-1).version);
+  const keys = state.notices.filter(item => item.enrollmentId === ids.doraEnrollment).map(item => item.key);
+  for (const suffix of ['3', '1', '0', 'vencido']) assert.ok(keys.includes(`termo-prazo:${ids.doraEnrollment}:${day(5)}:${suffix}`), `aviso ${suffix}`);
+  assert.ok(keys.some(item => item.startsWith(`termo:${ids.doraEnrollment}:`)), 'aviso de termo enviado');
+  await staff.cmd('termos/enviar', ids.group, [ids.doraEnrollment], plan(6));
+  state = await staff.state();
+  const old = state.notices.filter(item => item.key.startsWith(`termo-prazo:${ids.doraEnrollment}:${day(5)}:`));
+  assert.ok(old.length && old.every(item => item.status === 'CANCELADA'), 'novo prazo cancela os lembretes do anterior');
+  assert.equal(state.notices.filter(item => item.key.startsWith(`termo-prazo:${ids.doraEnrollment}:${day(6)}:`) && item.status === 'AGENDADA').length, 4);
+
+  assert.equal(await staff.cmd('termos/assinatura-papel', ids.doraEnrollment), true);
+  state = await staff.state();
+  assert.equal(state.enrollments.find(item => item.id === ids.doraEnrollment).quotaIssued, false, 'cota só sai pela entrega');
+  await expectError(staff.cmd('cotas/entregar', ids.group, [ids.doraEnrollment], { ...plan(10), quantity: 0, price: 35 }), 400, /ingressos por aluno/);
+  await expectError(staff.cmd('cotas/entregar', ids.group, [ids.doraEnrollment], { ...plan(10), quantity: 4, price: -1 }), 400, /valor/);
+  await expectError(ids.studentClient.cmd('cotas/entregar', ids.group, [ids.doraEnrollment], { ...plan(10), quantity: 4, price: 35 }), 403);
+  const delivered = await staff.cmd('cotas/entregar', ids.group, [ids.doraEnrollment, ids.brunoEnrollment], { ...plan(10, { reminders: [7], alertStudent: false }), quantity: 4, price: 35 });
+  assert.deepEqual(delivered, { delivered: 1, updated: 1, skipped: [] });
+  state = await staff.state();
+  const doraTickets = state.tickets.filter(item => item.enrollmentId === ids.doraEnrollment);
+  assert.equal(doraTickets.length, 4);
+  assert.ok(doraTickets.every(item => item.kind === 'COTA' && item.finance === 'ABERTO' && item.price === 35), 'quantidade e valor da entrega');
+  const doraQuota = state.enrollments.find(item => item.id === ids.doraEnrollment).quotaPlan;
+  assert.equal(doraQuota.quantity, 4);
+  assert.equal(doraQuota.alertTeam, true);
+  const bruno = state.enrollments.find(item => item.id === ids.brunoEnrollment);
+  assert.equal(bruno.quotaPlan.quantity, 10, 'quem já tinha cota só recebe o prazo');
+  assert.equal(state.tickets.filter(item => item.enrollmentId === ids.brunoEnrollment && item.kind === 'COTA').length, 10, 'não entrega ingressos de novo');
+  const doraNotices = state.notices.filter(item => item.enrollmentId === ids.doraEnrollment).map(item => item.key);
+  assert.ok(doraNotices.includes(`cota-prazo:${ids.doraEnrollment}:${day(10)}:7`));
+  assert.ok(!doraNotices.includes(`cota-prazo:${ids.doraEnrollment}:${day(10)}:vencido`), 'sem alerta ao aluno quando desmarcado');
+  assert.match(state.notices.find(item => item.key === `cota:${ids.doraEnrollment}`).text, /4 ingressos.*R\$\s?35,00/);
 });
 
 test('combinado habilita o painel do aluno por turma e bloqueia novas solicitações quando desabilitado', async () => {
@@ -376,7 +437,7 @@ test('permissões e segurança: sem sessão, aluno no painel, outra origem e ope
 test('auditoria registra quem fez cada operação', async () => {
   const state = await staff.state();
   const actions = new Set(state.audit.map(item => item.action));
-  for (const action of ['Turma salva', 'Cliente salvo', 'Acesso do cliente criado', 'Aluno salvo', 'Acesso do aluno liberado', 'Aluno cadastrado pela equipe', 'Inscrição reservada pela equipe', 'Pedido atualizado', 'Termo em papel registrado', 'Cotas da turma geradas', 'Baixa manual', 'Benefício decidido', 'Contato registrado', 'Mensagem enviada', 'Certificados da turma emitidos', 'Modelo de certificado salvo', 'Senha alterada']) {
+  for (const action of ['Turma salva', 'Cliente salvo', 'Acesso do cliente criado', 'Aluno salvo', 'Acesso do aluno liberado', 'Aluno cadastrado pela equipe', 'Inscrição reservada pela equipe', 'Pedido atualizado', 'Termo em papel registrado', 'Termo enviado com prazo', 'Cotas da turma geradas', 'Cotas entregues com prazo', 'Baixa manual', 'Benefício decidido', 'Contato registrado', 'Mensagem enviada', 'Certificados da turma emitidos', 'Modelo de certificado salvo', 'Modelos de mensagem salvos', 'Senha alterada']) {
     assert.ok(actions.has(action), `auditoria: ${action}`);
   }
   assert.ok(state.audit.filter(item => item.action === 'Aluno salvo').every(item => item.by), 'nome de quem fez');

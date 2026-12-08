@@ -1,0 +1,98 @@
+import type { LocalData } from './types';
+
+// Modelos das mensagens para alunos e clientes, editáveis em Configurações › Modelos de mensagem.
+//   AUTOMATICA: avisos que o sistema gera sozinho (aparecem na central do aluno e na fila de comunicação).
+//   EQUIPE: textos prontos dos botões de WhatsApp e e-mail usados pela equipe no painel.
+// Os campos entre chaves ({nome}, {turma}...) são trocados pelos dados de cada envio.
+export type MessageGroup = 'AUTOMATICA' | 'EQUIPE';
+export type MessageTemplate = { title: string; text: string };
+type Definition = MessageTemplate & { group: MessageGroup; label: string; description: string; fields: Record<string, string> };
+
+const nome = { nome: 'Primeiro nome da pessoa' };
+const turma = { turma: 'Nome da turma' };
+
+export const messageCatalog = {
+  'inscricao-reservada': { group: 'AUTOMATICA', label: 'Inscrição reservada (link de pagamento)', description: 'Quando a equipe reserva a vaga com link de pagamento.',
+    title: 'Inscrição reservada', text: 'Pague {valor} para confirmar a inscrição em {turma}. A reserva vale {dias} dias.', fields: { ...turma, valor: 'Valor da inscrição', dias: 'Dias de validade da reserva' } },
+  'inscricao-confirmada': { group: 'AUTOMATICA', label: 'Inscrição confirmada', description: 'Quando a matrícula é criada (pagamento confirmado).',
+    title: 'Inscrição confirmada', text: 'Sua inscrição em {turma} está confirmada. A ficha e o QR da matrícula já estão disponíveis na central.', fields: { ...turma } },
+  'pedido-confirmado': { group: 'AUTOMATICA', label: 'Pedido confirmado', description: 'Quando a equipe dá baixa num pedido como pago.',
+    title: 'Pedido confirmado', text: 'O pedido {pedido} foi confirmado. Consulte os itens liberados na sua conta.', fields: { pedido: 'Número do pedido' } },
+  'primeira-aula-vespera': { group: 'AUTOMATICA', label: 'Lembrete: primeira aula amanhã', description: 'Enviado às 9h do dia anterior à primeira aula.',
+    title: 'Sua primeira aula é amanhã', text: '{turma}, em {local} — {data}.', fields: { ...turma, local: 'Local da turma', data: 'Data e hora da aula' } },
+  'primeira-aula-hoje': { group: 'AUTOMATICA', label: 'Lembrete: primeira aula hoje', description: 'Enviado às 9h do dia da primeira aula.',
+    title: 'Sua primeira aula é hoje', text: '{turma}, em {local} — {data}.', fields: { ...turma, local: 'Local da turma', data: 'Data e hora da aula' } },
+  'primeira-aula-presente': { group: 'AUTOMATICA', label: 'Depois da primeira aula (presente)', description: 'Quando a primeira aula é encerrada e o aluno estava presente.',
+    title: 'Obrigado pela presença!', text: 'O termo de compromisso de {turma} já pode ser consultado e aceito na sua matrícula.', fields: { ...turma } },
+  'primeira-aula-ausente': { group: 'AUTOMATICA', label: 'Depois da primeira aula (ausente)', description: 'Quando a primeira aula é encerrada e o aluno faltou.',
+    title: 'A primeira aula terminou', text: 'O termo de compromisso de {turma} já pode ser consultado e aceito na sua matrícula.', fields: { ...turma } },
+  faltas: { group: 'AUTOMATICA', label: 'Alerta de faltas', description: 'Quando o aluno atinge o limite de faltas da turma.',
+    title: 'Vamos acompanhar sua frequência?', text: 'Você atingiu {faltas} faltas em {turma}. Confira suas aulas na central.', fields: { ...turma, faltas: 'Número de faltas' } },
+  'cota-disponivel': { group: 'AUTOMATICA', label: 'Cota de ingressos entregue', description: 'Quando a cota da turma é entregue ao aluno.',
+    title: 'Sua cota está disponível', text: 'Você recebeu {quantidade} ingressos da cota de {turma}. Consulte na central da sua matrícula.', fields: { ...turma, quantidade: 'Ingressos entregues' } },
+  'cota-entregue': { group: 'AUTOMATICA', label: 'Cota entregue com prazo', description: 'Quando a equipe entrega a cota pelo modal, com valor e prazo de pagamento.',
+    title: 'Sua cota está disponível', text: 'Você recebeu {quantidade} ingressos da cota de {turma}, a {valor} cada. O prazo para o pagamento é {prazo}. Consulte na central da sua matrícula.', fields: { ...turma, quantidade: 'Ingressos entregues', valor: 'Valor de cada ingresso', prazo: 'Data limite para pagamento' } },
+  'cota-lembrete': { group: 'AUTOMATICA', label: 'Lembrete do prazo da cota', description: 'Nos dias escolhidos antes do prazo, enquanto houver ingressos sem baixa.',
+    title: 'Prazo da cota se aproximando', text: 'O prazo para pagar os ingressos da cota de {turma} termina {quando} ({prazo}). Envie o comprovante dos ingressos vendidos para darmos baixa.', fields: { ...turma, prazo: 'Data limite para pagamento', quando: 'hoje, amanhã ou em N dias' } },
+  'cota-prazo-vencido': { group: 'AUTOMATICA', label: 'Prazo da cota vencido', description: 'No dia seguinte ao prazo, se ainda houver ingressos sem baixa.',
+    title: 'Prazo da cota encerrado', text: 'O prazo para pagar os ingressos da cota de {turma} terminou em {prazo} e ainda há ingressos sem baixa. Fale com a equipe.', fields: { ...turma, prazo: 'Data limite para pagamento' } },
+  'termo-enviado': { group: 'AUTOMATICA', label: 'Termo enviado com prazo', description: 'Quando a equipe envia o termo de compromisso pelo modal.',
+    title: 'Termo de compromisso disponível', text: 'O termo de compromisso de {turma} já pode ser aceito na central da sua matrícula. O prazo para o aceite é {prazo}.', fields: { ...turma, prazo: 'Data limite para o aceite' } },
+  'termo-lembrete': { group: 'AUTOMATICA', label: 'Lembrete do prazo do termo', description: 'Nos dias escolhidos antes do prazo, enquanto o termo não for aceito.',
+    title: 'Assine o termo de compromisso', text: 'O prazo para aceitar o termo de compromisso de {turma} termina {quando} ({prazo}).', fields: { ...turma, prazo: 'Data limite para o aceite', quando: 'hoje, amanhã ou em N dias' } },
+  'termo-prazo-vencido': { group: 'AUTOMATICA', label: 'Prazo do termo vencido', description: 'No dia seguinte ao prazo, se o termo não foi aceito.',
+    title: 'Prazo do termo encerrado', text: 'O prazo para aceitar o termo de compromisso de {turma} terminou em {prazo}. Fale com a equipe.', fields: { ...turma, prazo: 'Data limite para o aceite' } },
+  'baixa-confirmada': { group: 'AUTOMATICA', label: 'Baixa de ingressos confirmada', description: 'Quando a equipe confirma o pagamento de ingressos da cota.',
+    title: 'Baixa confirmada', text: '{quantidade} ingresso(s) da sua cota foram liquidados.', fields: { quantidade: 'Ingressos com baixa' } },
+  'beneficio-cortesia': { group: 'AUTOMATICA', label: 'Benefício: cortesia', description: 'Quando a equipe libera uma cortesia pelas vendas.',
+    title: 'Você ganhou um benefício!', text: 'Parabéns pelos {vendidos} ingressos vendidos: uma cortesia foi liberada na sua central.', fields: { vendidos: 'Ingressos vendidos' } },
+  'beneficio-mesa': { group: 'AUTOMATICA', label: 'Benefício: mesa no baile', description: 'Quando a equipe libera uma mesa pelas vendas.',
+    title: 'Você ganhou um benefício!', text: 'Parabéns pelos {vendidos} ingressos vendidos: você ganhou uma mesa no baile.', fields: { vendidos: 'Ingressos vendidos' } },
+  'beneficio-recusado': { group: 'AUTOMATICA', label: 'Benefício revisado', description: 'Quando a equipe recusa o benefício.',
+    title: 'Benefício revisado', text: 'A equipe revisou o benefício das suas vendas.', fields: {} },
+
+  saudacao: { group: 'EQUIPE', label: 'Contato avulso (clientes e alunos)', description: 'Botões de WhatsApp e e-mail nas listas de Clientes e Alunos.',
+    title: 'Coração Gaúcho', text: 'Olá, {nome}! Aqui é a equipe do Coração Gaúcho.', fields: { ...nome } },
+  'ficha-inscricao': { group: 'EQUIPE', label: 'Ficha de inscrição', description: 'Depois da inscrição confirmada, em Inscrições.',
+    title: 'Ficha de inscrição · Coração Gaúcho', text: 'Olá, {nome}! Sua inscrição na turma {turma} está confirmada.\n\nMatrícula: {matricula}\nPrimeira aula: {primeira_aula}\nLocal: {local}\n\nApresente o código da matrícula na chamada. Bem-vindo ao Coração Gaúcho!',
+    fields: { ...nome, ...turma, matricula: 'Código da matrícula', primeira_aula: 'Data e hora da primeira aula', local: 'Local, endereço e cidade' } },
+  'cobranca-inscricao': { group: 'EQUIPE', label: 'Cobrança da inscrição reservada', description: 'Inscrição com link de pagamento, em Inscrições.',
+    title: 'Pagamento da inscrição · Coração Gaúcho', text: 'Olá, {nome}! Sua inscrição em {turma} está reservada.\n\nPedido {pedido} · {valor}\n{como_pagar}\n\nA reserva vale até {validade}. Depois da confirmação enviamos a ficha de inscrição.',
+    fields: { ...nome, ...turma, pedido: 'Número do pedido', valor: 'Valor', como_pagar: 'Link de pagamento ou chave Pix', validade: 'Data limite da reserva' } },
+  recibo: { group: 'EQUIPE', label: 'Recibo de pagamento', description: 'Pedidos pagos, em Pedidos e pagamentos.',
+    title: 'Recibo {pedido} · Coração Gaúcho', text: 'Olá, {nome}! Confirmamos o pagamento do pedido {pedido}.\n\n{itens}\nTotal: {total} · {forma}\nPago em {pago_em}\n\nObrigado! Equipe Coração Gaúcho.',
+    fields: { ...nome, pedido: 'Número do pedido', itens: 'Itens do pedido (um por linha)', total: 'Total pago', forma: 'Forma de pagamento', pago_em: 'Data do pagamento' } },
+  'cota-resumo': { group: 'EQUIPE', label: 'Resumo da cota de ingressos', description: 'Ingressos e cotas, por aluno.',
+    title: 'Seus ingressos da cota · Coração Gaúcho', text: 'Olá, {nome}! Dos seus {entregues} ingressos da cota, {pagos} já têm baixa e {abertos} ainda estão em aberto (compromisso: {compromisso}). Quando vender, envie o comprovante por aqui para darmos baixa.',
+    fields: { ...nome, entregues: 'Ingressos entregues', pagos: 'Ingressos com baixa', abertos: 'Ingressos em aberto', compromisso: 'Compromisso de venda', prazo: 'Prazo de pagamento (ou "a combinar")' } },
+  'termo-pendente': { group: 'EQUIPE', label: 'Termo de compromisso pendente', description: 'Termos, para quem ainda não assinou.',
+    title: 'Termo de compromisso · Coração Gaúcho', text: 'Olá, {nome}! Falta assinar o termo de compromisso da turma {turma}. Você pode aceitar na Área do Aluno, em Minha Conta › Inscrições, ou assinar no papel na próxima aula.',
+    fields: { ...nome, ...turma, prazo: 'Prazo do aceite (ou "a combinar")' } },
+  'faltas-contato': { group: 'EQUIPE', label: 'Contato por faltas', description: 'Ocorrências, para alunos no limite de faltas.',
+    title: 'Sentimos sua falta · Coração Gaúcho', text: 'Olá, {nome}! Sentimos sua falta nas últimas aulas de {turma}. Aconteceu alguma coisa? Conte com a gente para ajudar a voltar ao ritmo.',
+    fields: { ...nome, ...turma } },
+  'ingressos-sem-baixa': { group: 'EQUIPE', label: 'Ingressos da cota sem baixa', description: 'Ocorrências, para quem tem ingressos sem baixa.',
+    title: 'Ingressos sem baixa · Coração Gaúcho', text: 'Olá, {nome}! Você tem {quantidade} ingresso(s) da cota sem baixa ({valor}). Quando vender, envie o comprovante por aqui para registrarmos.',
+    fields: { ...nome, quantidade: 'Ingressos sem baixa', valor: 'Valor em aberto' } }
+} satisfies Record<string, Definition>;
+
+export type MessageKey = keyof typeof messageCatalog;
+export const messageKeys = Object.keys(messageCatalog) as MessageKey[];
+export type MessageTemplates = Partial<Record<MessageKey, Partial<MessageTemplate>>>;
+
+export const templateOf = (data: Pick<LocalData, 'messageTemplates'> | undefined, key: MessageKey): MessageTemplate => {
+  const saved = data?.messageTemplates?.[key];
+  return { title: saved?.title?.trim() || messageCatalog[key].title, text: saved?.text?.trim() || messageCatalog[key].text };
+};
+
+export const fillFields = (template: string, values: Record<string, string | number | undefined>) =>
+  template.replace(/\{([a-z_]+)\}/g, (match, name: string) => name in values ? String(values[name] ?? '') : match);
+
+export function renderMessage(data: Pick<LocalData, 'messageTemplates'> | undefined, key: MessageKey, values: Record<string, string | number | undefined> = {}) {
+  const template = templateOf(data, key);
+  return { title: fillFields(template.title, values), text: fillFields(template.text, values) };
+}
+
+// Campos usados no texto que a mensagem não conhece (erro de digitação, por exemplo {nme}).
+export const unknownFields = (key: MessageKey, value: string) =>
+  [...new Set([...value.matchAll(/\{([^{}\s]+)\}/g)].map(match => match[1]))].filter(name => !(name in messageCatalog[key].fields));

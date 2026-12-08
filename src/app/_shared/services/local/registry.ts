@@ -5,6 +5,7 @@ import './adminPeople';
 import './clients';
 import './commerce';
 import './course';
+import './deadlines';
 import './eventTables';
 import './finance';
 import './inbox';

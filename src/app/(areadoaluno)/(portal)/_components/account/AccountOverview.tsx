@@ -7,6 +7,7 @@ import { TicketQrCode } from '@/app/(areadoaluno)/(portal)/_components/account/T
 import { useAuth } from '@/app/_shared/components/providers/AuthProvider';
 import { brl, localDate, Panel, primary, secondary, useLocalData } from '@/app/_shared/components/local/LocalUi';
 import { currentAcceptance, attendanceCount } from '@/app/_shared/services/local/workflow';
+import { noticeVisible } from '@/app/_shared/services/local/deadlines';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
 import { localDataMode } from '@/app/_shared/services/local/mode';
 import { trialCourse } from '@/app/_shared/services/local/seed';
@@ -50,7 +51,7 @@ function LocalDashboard({ data, accountId, name }: { data: LocalData; accountId:
   const tickets = data.tickets.filter(item => !item.enrollmentId && item.accountId === accountId && item.finance === 'PAGO');
   const courses = data.onlineAccess.filter(item => item.accountId === accountId);
   const orders = data.orders.filter(item => item.accountId === accountId).slice().reverse();
-  const notices = data.notices.filter(item => enrollments.some(enrollment => enrollment.id === item.enrollmentId) && item.status === 'REGISTRADA').slice(0, 4);
+  const notices = data.notices.filter(item => enrollments.some(enrollment => enrollment.id === item.enrollmentId) && noticeVisible(data, item)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 4);
   const hasAcquisition = enrollments.length > 0 || tickets.length > 0 || courses.length > 0 || orders.some(order => ['PAGO', 'PENDENTE'].includes(order.status));
   return <div className="space-y-8">
     <Greeting name={name} subtitle={enrollments.length ? 'Aqui está o que está acontecendo na sua caminhada.' : 'Acompanhe suas compras, cursos e próximos passos em um só lugar.'} />

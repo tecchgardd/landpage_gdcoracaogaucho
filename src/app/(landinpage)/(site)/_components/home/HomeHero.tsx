@@ -38,7 +38,7 @@ export function HomeHero() {
 
       <motion.div style={reduce ? undefined : { y: strokeY }} className="relative -mx-4 -mt-[3vw] md:-mx-8">
         <BrushStroke trigger="mount" seed={7} delay={delay + 0.35} duration={1.2} className="relative mx-auto h-[30vh] w-[108%] -translate-x-[4%] -rotate-[3deg] md:h-[38vh]" innerClassName="bg-gaucho-ink">
-          <video autoPlay muted loop playsInline preload="metadata" key={hero.video} poster={hero.poster} className="h-full w-full scale-110 object-cover object-[center_40%]"><source src={hero.video} type="video/mp4" /></video>
+          <video autoPlay muted loop playsInline preload="metadata" key={hero.video} poster={hero.poster} className="h-full w-full scale-110 object-cover object-[center_40%]"><source src={hero.video} /></video>
           <div className="absolute inset-0 bg-gradient-to-r from-gaucho-brushred/25 via-transparent to-gaucho-brushgreen/20" />
         </BrushStroke>
         <motion.p initial={{ opacity: 0, scale: 0.8, rotate: -10 }} animate={{ opacity: 1, scale: 1, rotate: -6 }} transition={{ delay: delay + 1.1, duration: 0.7, ease }} className="absolute -bottom-[6vh] right-[6%] z-10 font-script text-[clamp(3.4rem,9vw,8.5rem)] leading-none text-gaucho-ink drop-shadow-[0_2px_0_#fdfaf3]">{hero.script}</motion.p>

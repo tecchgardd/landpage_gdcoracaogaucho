@@ -1,6 +1,10 @@
 'use client';
 
+import { MediaForm } from '@/app/_shared/components/media/MediaForm';
+
 import { brl, Feedback, Field, inputStyle, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
+import { useState } from 'react';
+import { ImageField } from './ImageField';
 import { DatePicker } from '@/app/_shared/components/ui/DatePicker';
 import { saveEvent, saveGroup } from '@/app/_shared/services/local/adminCatalog';
 import { eventAvailability, groupAvailability } from '@/app/_shared/services/local/catalog';
@@ -34,13 +38,14 @@ function CatalogForm({ data, item, group, isGroup, onSave }: { data: LocalData; 
   const action = useLocalAction();
   const date = group ? group.lessons[0]?.date : (item as LocalEvent | undefined)?.date;
   const rules = group?.rules;
+  const [image, setImage] = useState(item?.image ?? '');
   return <Panel title={item ? item.title : isGroup ? 'Cadastrar turma' : 'Cadastrar evento'}>
-    <form className="grid gap-4 sm:grid-cols-2" onSubmit={event => {
+    <MediaForm className="grid gap-4 sm:grid-cols-2" onSubmit={event => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       void action.run(async () => {
         const common = { id: item?.id ?? 0, title: get(fields, 'title'), city: get(fields, 'city'), place: get(fields, 'place'),
-          description: get(fields, 'description'), program: get(fields, 'program'), image: get(fields, 'image'), price: numberOf(fields, 'price'), capacity: numberOf(fields, 'capacity'), status: get(fields, 'status') as Publication };
+          description: get(fields, 'description'), program: get(fields, 'program'), image, price: numberOf(fields, 'price'), capacity: numberOf(fields, 'capacity'), status: get(fields, 'status') as Publication };
         if (!isGroup) { onSave(await saveEvent({ ...common, date: get(fields, 'date'), type: get(fields, 'type') as LocalEvent['type'] })); return; }
         onSave(await saveGroup({
           ...common, firstDate: get(fields, 'date'), lessonCount: numberOf(fields, 'lessonCount'),
@@ -69,7 +74,7 @@ function CatalogForm({ data, item, group, isGroup, onSave }: { data: LocalData; 
       </label>
       <Field name="price" label="Preço unitário (R$)" type="number" min={0} step="0.01" defaultValue={item?.price ?? 30} required />
       <Field name="capacity" label={isGroup ? 'Vagas' : 'Estoque total'} type="number" min={1} defaultValue={item?.capacity ?? 30} required />
-      <div className="sm:col-span-2"><Field name="image" label="Endereço do flyer (opcional)" placeholder="/assets/flyer.jpg ou URL HTTPS do Cloudinary" defaultValue={item?.image} maxLength={2048} /></div>
+      <div className="sm:col-span-2"><ImageField label="Flyer" value={image} onChange={setImage} purpose="catalogo" removable tall /></div>
       <label className="grid gap-1.5 text-sm font-semibold sm:col-span-2">{isGroup ? 'Sobre o curso' : 'Sobre o evento'}
         <textarea className={inputStyle} name="description" rows={3} defaultValue={item?.description} placeholder={isGroup ? 'Para quem é a turma e como são as aulas?' : 'O que vai acontecer neste encontro?'} />
       </label>
@@ -95,6 +100,6 @@ function CatalogForm({ data, item, group, isGroup, onSave }: { data: LocalData; 
       </>}
       <div className="sm:col-span-2"><button className={primary} disabled={action.busy}>{isGroup ? 'Salvar turma' : 'Salvar evento'}</button></div>
       <div className="sm:col-span-2"><Feedback {...action} /></div>
-    </form>
+    </MediaForm>
   </Panel>;
 }

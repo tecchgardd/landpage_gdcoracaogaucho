@@ -5,6 +5,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faKey, faPen, faPlus, faRotate, faUserGraduate, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, Field, inputStyle, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { findAddressByCep } from '@/app/_shared/services/account/cepService';
+import { renderMessage } from '@/app/_shared/services/local/messages';
 import { browserDataMode } from '@/app/_shared/services/local/mode';
 import { clientHasAccess, resetClientPassword, saveClient, studentOfClient, type ClientInput } from '@/app/_shared/services/local/clients';
 import { passwordProblem, passwordRules, temporaryPassword } from '@/app/_shared/services/local/password';
@@ -62,7 +63,7 @@ export function ClientsPanel({ data }: { data: LocalData }) {
         <td data-label="Vínculos" className="px-3 text-xs">{student ? <span className="block font-semibold"><FontAwesomeIcon icon={faUserGraduate} className="mr-1" aria-hidden="true" />Aluno{student.accountId ? ' · plataforma liberada' : ''}</span> : <span className="block text-[var(--muted)]">Não é aluno</span>}<span className="block text-[var(--muted)]">{orders ? `${orders} pedido(s)` : 'Sem pedidos'}</span></td>
         <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2 sm:flex-nowrap">
           <button type="button" className={small} onClick={() => { setNotice(''); setEditing(client.id); }}><FontAwesomeIcon icon={faPen} aria-hidden="true" /><span className="max-sm:sr-only">Editar</span></button>
-          <SendButtons compact phone={profile.phone} email={profile.email.endsWith('.invalid') ? '' : profile.email} title="Coração Gaúcho" text={`Olá, ${(profile.name || '').split(' ')[0]}! Aqui é a equipe do Coração Gaúcho.`} target={{}} />
+          <SendButtons compact phone={profile.phone} email={profile.email.endsWith('.invalid') ? '' : profile.email} {...renderMessage(data, 'saudacao', { nome: (profile.name || '').split(' ')[0] })} target={{}} />
         </div></td>
       </tr>; })}</tbody>
     </table></section> : <Empty>{term ? 'Nenhum cliente encontrado nessa busca.' : 'Nenhum cliente cadastrado ainda. Cadastre aqui ou pelo site: quem cria a conta no site já aparece nesta lista.'}</Empty>}

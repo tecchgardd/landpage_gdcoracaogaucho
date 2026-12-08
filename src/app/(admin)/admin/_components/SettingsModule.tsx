@@ -9,6 +9,9 @@ import { staffDemoEmails } from '@/app/_shared/services/local/staffSession';
 import { accessProfiles, roles } from '@/app/_shared/services/local/workflow';
 import { staffRoles, type AccessProfile, type Capability, type LocalData, type StaffUser } from '@/app/_shared/services/local/types';
 import { ImageField } from './ImageField';
+import { MediaField } from '@/app/_shared/components/media/MediaField';
+import { MediaForm } from '@/app/_shared/components/media/MediaForm';
+import { MediaUsage } from '@/app/_shared/components/media/MediaUsage';
 import { formatWhatsapp, mergeCompany, mergeSiteContent, type CompanyProfile, type SiteContent } from '@/app/_shared/services/site/siteContent';
 import { serverDataMode } from '@/app/_shared/services/local/mode';
 import { passwordProblem, passwordRules, temporaryPassword } from '@/app/_shared/services/local/password';
@@ -152,13 +155,13 @@ export function CompanyPanel({ data }: { data: LocalData }) {
   const [form, setForm] = useState<CompanyProfile>(() => mergeCompany(data.company));
   const set = (key: keyof CompanyProfile) => (event: React.ChangeEvent<HTMLInputElement>) => setForm(value => ({ ...value, [key]: event.target.value }));
   const group = (title: string, text: string, children: React.ReactNode) => <section className={card}><h2 className="font-display text-lg font-black">{title}</h2><p className="mb-4 text-sm text-[var(--muted)]">{text}</p><div className="grid gap-3 sm:grid-cols-2">{children}</div></section>;
-  return <form className="grid gap-4" onSubmit={event => { event.preventDefault(); void action.run(() => saveCompany(form), 'Dados da empresa salvos. O site já usa os novos contatos.'); }}>
+  return <MediaForm className="grid gap-4" onSubmit={event => { event.preventDefault(); void action.run(() => saveCompany(form), 'Dados da empresa salvos. O site já usa os novos contatos.'); }}>
     <div className="grid items-start gap-4 xl:grid-cols-2">
       {group('Identidade', 'Nome que aparece no site e nos documentos.', <>
         <div className="sm:col-span-2"><Field label="Nome do grupo" required value={form.name} onChange={set('name')} /></div>
         <Field label="Razão social" value={form.legalName} onChange={set('legalName')} />
         <Field label="CNPJ" inputMode="numeric" value={form.cnpj} onChange={set('cnpj')} placeholder="00.000.000/0000-00" />
-        <div className="sm:col-span-2"><ImageField label="Logo" value={form.logo} max={600} hint="Aparece no rodapé, no selo da abertura e no WhatsApp do site." onChange={logo => setForm(value => ({ ...value, logo }))} /></div>
+        <div className="sm:col-span-2"><ImageField label="Logo" value={form.logo} hint="Aparece no rodapé, no selo da abertura e no WhatsApp do site." onChange={logo => setForm(value => ({ ...value, logo }))} /></div>
       </>)}
       {group('Atendimento', 'Contatos mostrados no rodapé e nos botões de WhatsApp.', <>
         <Field label="WhatsApp" inputMode="tel" required value={form.whatsapp} onChange={set('whatsapp')} placeholder="(48) 99221-0952" />
@@ -180,7 +183,7 @@ export function CompanyPanel({ data }: { data: LocalData }) {
       </>)}
     </div>
     <div className="z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3 shadow-[var(--shadow)] sm:sticky sm:bottom-4"><button className={primary} disabled={action.busy}><FontAwesomeIcon icon={faCheck} className="mr-2" />Salvar dados da empresa</button><div className="min-w-0 basis-full sm:flex-1 sm:basis-0"><Feedback {...action} /></div></div>
-  </form>;
+  </MediaForm>;
 }
 
 /* ───────────── Configuração do site ───────────── */
@@ -195,10 +198,10 @@ export function SiteContentPanel({ data }: { data: LocalData }) {
   const [tab, setTab] = useState<keyof SiteContent>('hero');
   const info = sectionsInfo.find(item => item.key === tab)!;
   const saved = Boolean(data.siteContent?.[tab]);
-  return <div className="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+  return <div className="grid gap-4"><MediaUsage /><div className="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
     <nav aria-label="Seções do site" className={`${card} !p-3`}><ul className="grid gap-1">{sectionsInfo.map(item => <li key={item.key}><button type="button" onClick={() => setTab(item.key)} aria-current={tab === item.key} className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-bold transition ${tab === item.key ? 'bg-gaucho-green text-white' : 'hover:bg-[var(--soft)]'}`}>{item.label}{data.siteContent?.[item.key] && <span className={`size-2 rounded-full ${tab === item.key ? 'bg-white' : 'bg-gaucho-gold'}`} aria-label="editado" />}</button></li>)}</ul></nav>
     <SectionEditor key={tab} section={tab} label={info.label} anchor={info.anchor} initial={mergeSiteContent(data.siteContent)[tab]} edited={saved} />
-  </div>;
+  </div></div>;
 }
 
 function SectionEditor({ section, label, anchor, initial, edited }: { section: keyof SiteContent; label: string; anchor: string; initial: SiteContent[keyof SiteContent]; edited: boolean }) {
@@ -211,7 +214,7 @@ function SectionEditor({ section, label, anchor, initial, edited }: { section: k
   const list = <T,>(key: string) => draft[key] as T[];
   const setItem = (key: string, index: number, patch: object) => setDraft(current => ({ ...current, [key]: (current[key] as object[]).map((item, at) => at === index ? (typeof item === 'string' ? (patch as { value: string }).value : { ...item, ...patch }) : item) }));
   const fields: Record<keyof SiteContent, () => React.ReactNode> = {
-    hero: () => <>{text('eyebrow', 'Frase acima do título')}{text('title', 'Título grande')}{text('script', 'Frase manuscrita')}{long('text', 'Texto de apresentação')}{long('highlight', 'Frase em destaque')}<ImageField label="Imagem de capa do vídeo" value={get('poster')} onChange={set('poster')} hint="Aparece enquanto o vídeo carrega." />{text('video', 'Endereço do vídeo (MP4)')}</>,
+    hero: () => <>{text('eyebrow', 'Frase acima do título')}{text('title', 'Título grande')}{text('script', 'Frase manuscrita')}{long('text', 'Texto de apresentação')}{long('highlight', 'Frase em destaque')}<ImageField label="Imagem de capa do vídeo" value={get('poster')} onChange={set('poster')} hint="Aparece enquanto o vídeo carrega." /><MediaField label="Vídeo de abertura" kind="video" purpose="site" value={get('video')} onChange={set('video')} hint="Vídeo curto para a abertura da página." /></>,
     experiences: () => <>{text('script', 'Frase manuscrita')}{text('title', 'Título')}{long('dance', 'Texto da aba “Dançar”')}{long('learn', 'Texto da aba “Aprender”')}{long('wear', 'Texto da aba “Vestir”')}</>,
     journey: () => <>{text('script', 'Frase manuscrita')}{long('title', 'Título (Enter quebra a linha)', 2)}
       <fieldset className="grid gap-3"><legend className="mb-1 text-sm font-semibold">As quatro etapas</legend>{list<{ title: string; text: string }>('steps').map((step, index) => <div key={index} className="grid gap-2 rounded-xl bg-[var(--soft)] p-3 sm:grid-cols-[12rem_minmax(0,1fr)]"><Field label={`Etapa ${index + 1}`} value={step.title} onChange={event => setItem('steps', index, { title: event.target.value })} /><Field label="Descrição" value={step.text} onChange={event => setItem('steps', index, { text: event.target.value })} /></div>)}</fieldset>
@@ -229,13 +232,13 @@ function SectionEditor({ section, label, anchor, initial, edited }: { section: k
       <div><h2 className="font-display text-lg font-black">{label}</h2><p className="text-sm text-[var(--muted)]">{edited ? 'Esta seção está com texto personalizado.' : 'Esta seção está com o texto original do site.'}</p></div>
       <a href={`/${anchor}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-1.5 text-sm font-bold hover:bg-[var(--soft)]"><FontAwesomeIcon icon={faArrowUpRightFromSquare} className="text-xs" />Ver no site</a>
     </div>
-    <form className="grid gap-3" onSubmit={event => { event.preventDefault(); void action.run(() => saveSiteContent(section, draft as never), 'Seção salva. Atualize o site para ver.'); }}>
+    <MediaForm className="grid gap-3" onSubmit={event => { event.preventDefault(); void action.run(() => saveSiteContent(section, draft as never), 'Seção salva. Atualize o site para ver.'); }}>
       {fields[section]()}
       <div className="flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-4">
         <button className={primary} disabled={action.busy}><FontAwesomeIcon icon={faCheck} className="mr-2" />Salvar seção</button>
         {edited && <button type="button" disabled={action.busy} onClick={() => void action.run(() => resetSiteContent(section), 'Texto original restaurado.').then(restored => { if (restored) setDraft(mergeSiteContent()[section] as Record<string, unknown>); })} className={secondary}><FontAwesomeIcon icon={faRotateLeft} className="mr-2" />Voltar ao original</button>}
       </div>
       <Feedback {...action} />
-    </form>
+    </MediaForm>
   </section>;
 }

@@ -711,6 +711,96 @@ paths:
         "200": { description: "{ revalidated: string[], at }" }
         "401": { description: Segredo inválido }
 
+  /api/midias:
+    get:
+      tags: [Painel e banco (Next.js)]
+      summary: Uso da biblioteca de fotos e vídeos
+      description: >
+        Somente modo server e equipe autorizada (configuracoes ou catalogo, sem troca de senha pendente).
+        Conta arquivos confirmados e reservas, compartilhados entre site e cadastros: 1000 arquivos,
+        cada um até 5242880 bytes (5 MB). Metadados persistem em configuracoes; binários no Cloudinary.
+        Respostas não usam cache. Sem credenciais, configured=false e contagem indisponível como zero.
+      security: [{ cookieAuth: [] }]
+      responses:
+        "200":
+          description: Uso da biblioteca
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaUsage' }
+        "401": { description: Sem sessão de equipe }
+        "403": { description: Perfil sem permissão ou troca de senha pendente }
+        "503": { description: API indisponível fora do modo server }
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Reservar, confirmar ou cancelar um upload assinado
+      description: >
+        Exige mesma origem, sessão de equipe e JSON até 4096 caracteres. Preparar exige configuracoes
+        para site/certificado e catalogo para catálogo; vídeos somente em site. O arquivo segue direto
+        ao Cloudinary usando a assinatura, sem expor API secret. Concluir consulta o recurso no provedor
+        (operação explicit) e confere tamanho real, formato, tipo e URL. Não aceita metadados do cliente
+        como comprovação. Concluir repetido é idempotente. Cancelar conserva arquivos já confirmados;
+        uma reserva abandonada só libera vaga após 70 minutos e limpeza remota bem-sucedida, na próxima
+        preparação. Novas URLs nos comandos de cadastro precisam corresponder a uploads confirmados;
+        referências antigas sem alteração e caminhos estáticos continuam válidos. Não exclui mídia
+        publicada quando uma referência é removida do cadastro.
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [action, name, size, type, kind, purpose]
+                  properties:
+                    action: { type: string, enum: [preparar] }
+                    name: { type: string, maxLength: 180 }
+                    size: { type: integer, minimum: 1, maximum: 5242880 }
+                    type: { type: string, enum: [image/jpeg, image/png, image/webp, video/mp4, video/webm] }
+                    kind: { type: string, enum: [image, video] }
+                    purpose: { type: string, enum: [site, catalogo, certificado] }
+                - type: object
+                  required: [action, id]
+                  properties:
+                    action: { type: string, enum: [concluir, cancelar] }
+                    id: { type: string, maxLength: 100 }
+      responses:
+        "200":
+          description: Reserva assinada, arquivo confirmado com uso atualizado ou true ao cancelar
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [id, url, fields]
+                    properties:
+                      id: { type: string }
+                      url: { type: string, format: uri }
+                      fields: { type: object, additionalProperties: { type: string } }
+                  - type: object
+                    required: [asset, usage]
+                    properties:
+                      asset:
+                        type: object
+                        required: [id, url, kind, bytes, name]
+                        properties:
+                          id: { type: string }
+                          url: { type: string, format: uri }
+                          kind: { type: string, enum: [image, video] }
+                          bytes: { type: integer, minimum: 1, maximum: 5242880 }
+                          name: { type: string }
+                      usage: { $ref: '#/components/schemas/MediaUsage' }
+                  - type: boolean
+        "400": { description: Formato, destino, tamanho declarado ou dados inválidos }
+        "401": { description: Sem sessão }
+        "403": { description: Permissão, origem ou troca de senha pendente }
+        "404": { description: Reserva de outro usuário ou arquivo não encontrado }
+        "409": { description: Limite de 1000 atingido (LIMITE_MIDIA), reserva cancelada ou expirada }
+        "413": { description: Arquivo maior que 5 MB, tamanho real diferente ou recurso incompatível }
+        "415": { description: Content-Type não é application/json }
+        "502": { description: Não foi possível conferir ou limpar o recurso no provedor }
+        "503": { description: Serviço não configurado, timeout ou modo diferente de server }
+
   /api/painel/estado:
     get:
       tags: [Painel e banco (Next.js)]
@@ -790,6 +880,16 @@ paths:
         - cotas/gerar-turma `(turmaId)` → `{ issued, skipped }`. Gera 10 ingressos (`initialTickets`) para o
           compromisso de 7 (`quotaSize`), ao preço do evento, e pula quem está sem termo.
 
+        - cotas/entregar `(turmaId, inscricaoIds[], { quantity 1..50, price, dueDate AAAA-MM-DD, reminders: [7|3|1|0],
+          alertStudent, alertTeam })` → `{ delivered, updated, skipped }` (permissão financeiro). Entrega a cota com
+          quantidade e valor escolhidos; quem já tem cota só recebe o novo prazo. Grava `inscricao.quotaPlan` e agenda
+          os avisos `cota-prazo:<inscricao>:<dia>:<dias antes|vencido>` (9h de Brasília), que deixam de valer quando
+          não há mais ingressos sem baixa
+
+        - termos/enviar `(turmaId, inscricaoIds[], { dueDate, reminders, alertStudent, alertTeam })` → `{ sent, skipped }`
+          (permissão termos). Libera o aceite do termo vigente na hora, grava `inscricao.termPlan` e agenda os avisos
+          `termo-prazo:...`, que deixam de valer com o aceite. Um novo prazo cancela os avisos do anterior
+
         - cotas/adicionar `(inscricaoId, quantidade 1..30, motivo)`; cotas/baixa-manual `(inscricaoId, codigos[], comprovante)`
 
         - cotas/beneficio `(beneficioId, CORTESIA|MESA|RECUSADO, nota)`: um benefício a cada 10 ingressos pagos
@@ -800,6 +900,11 @@ paths:
           um por casal de padrinhos
 
         - configuracoes/certificado `(modelo)`
+
+        - configuracoes/mensagens `({ [chave]: { title?, text? } })` → número de mensagens alteradas. Modelos dos
+          avisos automáticos e das mensagens de WhatsApp/e-mail da equipe (chaves em `local/messages.ts`). Título até
+          120 e texto até 2.000 caracteres; campo `{...}` que a mensagem não conhece dá 400. Só o que difere do
+          padrão é guardado; o estado devolve `messageTemplates` apenas para a equipe
 
         - equipe/trocar-senha e conta/trocar-senha `(senhaAtual, novaSenha)`
 
@@ -897,6 +1002,16 @@ components:
           schema: { $ref: "#/components/schemas/ApiErrorBody" }
 
   schemas:
+    MediaUsage:
+      type: object
+      required: [used, pending, limit, maxBytes, configured]
+      properties:
+        used: { type: integer, minimum: 0, maximum: 1000 }
+        pending: { type: integer, minimum: 0, maximum: 1000 }
+        limit: { type: integer, enum: [1000] }
+        maxBytes: { type: integer, enum: [5242880] }
+        configured: { type: boolean }
+
     Product:
       type: object
       properties:

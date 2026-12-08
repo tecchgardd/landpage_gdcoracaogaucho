@@ -5,6 +5,8 @@ import { LocalError } from './mode';
 import { updateLocal } from './storage';
 import { staffRoles, type AccessProfile, type Audit, type Capability, type Enrollment, type Graduation, type Group, type LocalData, type Notice, type QuotaRequest, type Role, type Ticket } from './types';
 import { command } from './command';
+import { renderMessage } from './messages';
+import { noticeStillDue } from './deadlines';
 import { studentTicketsEnabled } from './studentTickets';
 
 export const roles: Record<Role, { label: string; grants: Capability[] }> = {
@@ -60,8 +62,7 @@ export function scheduleReminders(data: LocalData, enrollment: Enrollment, group
     const time = dayStart - offset;
     if (time <= Date.parse(enrollment.joinedAt) || time > Date.parse(first.date)) continue;
     enqueue(data, { key: `${kind}:${enrollment.id}:${group.scheduleVersion}`, enrollmentId: enrollment.id, calendar: true,
-      at: new Date(time).toISOString(), title: kind === 'D-1' ? 'Sua primeira aula é amanhã' : 'Sua primeira aula é hoje',
-      text: `${group.title}, em ${group.place} — ${new Date(first.date).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.` });
+      at: new Date(time).toISOString(), ...renderMessage(data, kind === 'D-1' ? 'primeira-aula-vespera' : 'primeira-aula-hoje', { turma: group.title, local: group.place, data: new Date(first.date).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }) });
   }
 }
 
@@ -81,7 +82,8 @@ export function ownEnrollment(data: LocalData, id: string) {
 export const attendanceCount = (enrollment: Enrollment, state: 'PRESENTE' | 'FALTA') =>
   Object.values(enrollment.attendance).filter(item => item.state === state).length;
 const lessonClosed = (group: Group, position: number) => group.lessons[position - 1]?.status === 'ENCERRADA';
-export const maySign = (group: Group, enrollment: Enrollment) => enrollment.status === 'ATIVA' && lessonClosed(group, 1);
+// O termo libera no fim da primeira aula ou quando a equipe envia o termo com prazo.
+export const maySign = (group: Group, enrollment: Enrollment) => enrollment.status === 'ATIVA' && (lessonClosed(group, 1) || Boolean(enrollment.termPlan));
 export const mayGraduate = (group: Group, enrollment: Enrollment) => enrollment.status === 'ATIVA' && lessonClosed(group, group.rules.graduationLesson);
 export const currentAcceptance = (data: LocalData, enrollment: Enrollment) => enrollment.terms.find(item => item.version === data.terms.at(-1)?.version);
 export const quotaReady = (data: LocalData, group: Group, enrollment: Enrollment) =>
@@ -97,7 +99,7 @@ export function issueQuota(data: LocalData, group: Group, enrollment: Enrollment
     data.tickets.push({ code: codeFor('COTA'), eventId: event.id, enrollmentId: enrollment.id, price: event.price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'COTA' });
   }
   audit(data, actor, 'Cota atribuída', enrollment.id, { after: `${count} ingressos · compromisso ${enrollment.commitment ?? group.rules.quotaSize}` });
-  enqueue(data, { key: `cota:${enrollment.id}`, enrollmentId: enrollment.id, title: 'Sua cota está disponível', text: 'Consulte os ingressos atribuídos na central da sua matrícula.' });
+  enqueue(data, { key: `cota:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, 'cota-disponivel', { turma: group.title, quantidade: count }) });
 }
 
 // Cada inscrição aponta para o cadastro do aluno (um por CPF). Inscrições do site criam o cadastro na hora.
@@ -153,7 +155,7 @@ export function reconcileQuotas(data: LocalData) {
 function updateAbsenceNotice(data: LocalData, group: Group, enrollment: Enrollment) {
   if (group.rules.absenceAlert > 0 && attendanceCount(enrollment, 'FALTA') >= group.rules.absenceAlert) {
     enqueue(data, { key: `faltas:${enrollment.id}:${group.rules.absenceAlert}`, enrollmentId: enrollment.id,
-      title: 'Vamos acompanhar sua frequência?', text: `Você atingiu ${group.rules.absenceAlert} faltas em ${group.title}. Confira suas aulas na central.` });
+      ...renderMessage(data, 'faltas', { faltas: group.rules.absenceAlert, turma: group.title }) });
   }
 }
 
@@ -180,8 +182,7 @@ function changeLessonImpl(groupId: number, lessonId: string, transition: 'abrir'
         updateAbsenceNotice(data, group, enrollment);
         if (index === 0) {
           const present = enrollment.attendance[lesson.id].state === 'PRESENTE';
-          enqueue(data, { key: `primeira-aula:${enrollment.id}`, enrollmentId: enrollment.id, title: present ? 'Obrigado pela presença!' : 'A primeira aula terminou',
-            text: 'O termo de compromisso já pode ser consultado e aceito na sua matrícula.' });
+          enqueue(data, { key: `primeira-aula:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, present ? 'primeira-aula-presente' : 'primeira-aula-ausente', { turma: group.title }) });
         }
       }
       reconcileQuotas(data);
@@ -216,7 +217,7 @@ export const registerAttendance = command('aulas/presenca', registerAttendanceIm
 
 export const signTerm = command('termos/aceitar', (id: string, version: number) => updateLocal(data => {
   const enrollment = ownEnrollment(data, id);
-  if (!maySign(findGroup(data, enrollment.groupId), enrollment)) throw new LocalError('O termo será liberado após o encerramento da primeira aula.');
+  if (!maySign(findGroup(data, enrollment.groupId), enrollment)) throw new LocalError('O termo será liberado após o encerramento da primeira aula ou quando a equipe enviar.');
   const term = data.terms.at(-1);
   if (!term || term.version !== version) throw new LocalError('A versão do termo mudou. Leia a versão vigente.');
   if (!currentAcceptance(data, enrollment)) {
@@ -286,7 +287,7 @@ export const updateQuotaRequest = command('cotas/atualizar-solicitacao', (id: st
     request.paidAt = nowIso();
     request.evidence = evidence.trim();
     for (const ticket of tickets) { ticket.finance = 'PAGO'; ticket.paidAt = request.paidAt; }
-    enqueue(data, { key: `cota-paga:${id}`, enrollmentId: request.enrollmentId, title: 'Baixa confirmada', text: `${tickets.length} ingresso(s) da sua cota foram liquidados.` });
+    enqueue(data, { key: `cota-paga:${id}`, enrollmentId: request.enrollmentId, ...renderMessage(data, 'baixa-confirmada', { quantidade: tickets.length }) });
   }
   audit(data, actor, 'Solicitação de baixa atualizada', id, { before, after: status, reason: evidence.trim() });
   detectBenefits(data);
@@ -361,7 +362,7 @@ export const claimEnrollment = command('inscricoes/vincular', (token: string) =>
 export const processNotices = command('avisos/processar', () => updateLocal(data => {
   const actor = requireStaff(data, 'automacoes');
   const pending = data.notices.filter(item => item.status === 'AGENDADA' && Date.parse(item.at) <= Date.now());
-  for (const item of pending) item.status = 'REGISTRADA';
+  for (const item of pending) item.status = noticeStillDue(data, item) ? 'REGISTRADA' : 'CANCELADA';
   if (pending.length) audit(data, actor, 'Fila local processada', String(pending.length));
   return pending.length;
 }));

@@ -8,6 +8,7 @@ import { updateLocal } from './storage';
 import { staffRoles, type AccessProfile, type Capability, type CompanyProfile, type LocalData, type Role, type SiteContent, type StaffUser } from './types';
 import { accessProfiles, profileOf, requireStaff } from './workflow';
 import { command } from './command';
+import { messageCatalog, messageKeys, unknownFields, type MessageTemplates } from './messages';
 import { defaultCompany, defaultSiteContent } from '../site/siteContent';
 
 export const capabilityInfo: Record<Capability, { label: string; text: string }> = {
@@ -128,6 +129,27 @@ export const saveCompany = command('empresa/salvar', (input: Partial<CompanyProf
   if (clean.logo && !siteImage(clean.logo)) throw new LocalError('Envie o logo em JPG, PNG ou WebP, ou use uma imagem HTTPS do Cloudinary.');
   data.company = { ...data.company, ...clean };
   audit(data, actor, 'Perfil da empresa salvo', clean.name || 'Empresa');
+}));
+
+// Modelos de mensagem: guarda só o que difere do padrão; texto vazio volta ao padrão. Campos desconhecidos são recusados.
+export const saveMessageTemplates = command('configuracoes/mensagens', (input: MessageTemplates) => updateLocal(data => {
+  const actor = requireStaff(data, 'configuracoes');
+  const saved: MessageTemplates = {};
+  const changed: string[] = [];
+  for (const key of messageKeys) {
+    const entry = input?.[key];
+    const title = text(entry?.title), body = typeof entry?.text === 'string' ? entry.text.replace(/\r\n/g, '\n').trim() : '';
+    if (title.length > 120) throw new LocalError(`${messageCatalog[key].label}: o título pode ter até 120 caracteres.`);
+    if (body.length > 2000) throw new LocalError(`${messageCatalog[key].label}: o texto pode ter até 2.000 caracteres.`);
+    const wrong = unknownFields(key, `${title} ${body}`);
+    if (wrong.length) throw new LocalError(`${messageCatalog[key].label}: o campo ${wrong.map(name => `{${name}}`).join(', ')} não existe nesta mensagem.`);
+    const value = { ...(title && title !== messageCatalog[key].title ? { title } : {}), ...(body && body !== messageCatalog[key].text ? { text: body } : {}) };
+    if (Object.keys(value).length) saved[key] = value;
+    if (JSON.stringify(value) !== JSON.stringify(data.messageTemplates?.[key] ?? {})) changed.push(messageCatalog[key].label);
+  }
+  data.messageTemplates = saved;
+  if (changed.length) audit(data, actor, 'Modelos de mensagem salvos', 'mensagens', { after: changed.join(', ') });
+  return changed.length;
 }));
 
 export const saveSiteContent = command('site/salvar', (section: keyof SiteContent, value: SiteContent[keyof SiteContent]) => updateLocal(data => {

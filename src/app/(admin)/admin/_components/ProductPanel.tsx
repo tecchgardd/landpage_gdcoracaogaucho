@@ -1,5 +1,8 @@
 'use client';
 
+import { MediaForm } from '@/app/_shared/components/media/MediaForm';
+
+import { ImageGalleryField } from '@/app/_shared/components/media/ImageGalleryField';
 import { useState } from 'react';
 import { brl, Feedback, Field, inputStyle, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { currentProduct, saveProduct } from '@/app/_shared/services/local/adminPeople';
@@ -12,21 +15,22 @@ export function ProductPanel({ data }: { data: LocalData }) {
   const action = useLocalAction();
   const product = currentProduct(data);
   const live = localProduct(data);
+  const [images, setImages] = useState(product.images);
   const [variants, setVariants] = useState(product.variants);
   const edit = (index: number, key: 'label' | 'available', value: string) => setVariants(current => current.map((item, position) => position === index ? { ...item, [key]: key === 'available' ? Number(value) : value } : item));
   return <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
     <Panel title="Produto da loja">
-      <form className="grid gap-4 sm:grid-cols-2" onSubmit={event => {
+      <MediaForm className="grid gap-4 sm:grid-cols-2" onSubmit={event => {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
-        void action.run(() => saveProduct({ title: String(fields.get('title')), category: String(fields.get('category')), description: String(fields.get('description')), price: Number(fields.get('price')), status: fields.get('status') as Publication, images: String(fields.get('images')).split('\n').map(item => item.trim()).filter(Boolean), variants }), 'Produto salvo. A loja já mostra os novos dados.');
+        void action.run(() => saveProduct({ title: String(fields.get('title')), category: String(fields.get('category')), description: String(fields.get('description')), price: Number(fields.get('price')), status: fields.get('status') as Publication, images, variants }), 'Produto salvo. A loja já mostra os novos dados.');
       }}>
         <div className="sm:col-span-2"><Field name="title" label="Nome" defaultValue={product.title} required /></div>
         <Field name="category" label="Categoria" defaultValue={product.category} />
         <Field name="price" label="Preço (R$)" type="number" min={0} step="0.01" defaultValue={product.price} required />
         <label className="grid gap-1.5 text-sm font-semibold">Situação<select className={inputStyle} name="status" defaultValue={product.status ?? 'PUBLICADO'}>{Object.entries(statuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         <label className="grid gap-1.5 text-sm font-semibold sm:col-span-2">Descrição<textarea className={inputStyle} name="description" rows={3} defaultValue={product.description} /></label>
-        <label className="grid gap-1.5 text-sm font-semibold sm:col-span-2">Fotos (uma por linha: /assets/… ou URL do Cloudinary)<textarea className={inputStyle} name="images" rows={2} defaultValue={product.images.join('\n')} /></label>
+        <div className="sm:col-span-2"><ImageGalleryField value={images} onChange={setImages} /></div>
         <fieldset className="grid gap-2 sm:col-span-2"><legend className="mb-1 text-sm font-semibold">Variações e estoque</legend>
           {variants.map((item, index) => <div key={index} className="grid grid-cols-[minmax(0,1fr)_7rem_auto] items-end gap-2">
             <Field label="Variação" value={item.label} onChange={event => edit(index, 'label', event.target.value)} required />
@@ -37,7 +41,7 @@ export function ProductPanel({ data }: { data: LocalData }) {
         </fieldset>
         <div className="sm:col-span-2"><button className={primary} disabled={action.busy}>Salvar produto</button></div>
         <div className="sm:col-span-2"><Feedback {...action} /></div>
-      </form>
+      </MediaForm>
     </Panel>
     <Panel title="Na loja agora">
       <p className="font-bold">{live.title}</p><p className="font-display text-2xl font-black">{brl(live.price)}</p>

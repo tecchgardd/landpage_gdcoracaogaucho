@@ -2,6 +2,7 @@ import type { Profile, ValidatedItem } from '../account/meService';
 import type { CartItem } from '../../components/providers/CartProvider';
 import type { TicketHolder } from '../store/types';
 import type { CompanyProfile, SiteContent } from '../site/siteContent';
+import type { MessageTemplates } from './messages';
 
 // username e mustChangePassword: acesso criado pela equipe com senha temporária, trocada no primeiro login.
 export type Account = { id: string; profile: Profile; password?: { salt: string; digest: string }; username?: string; mustChangePassword?: boolean; createdBy?: string };
@@ -63,6 +64,8 @@ export type LocalOrder = {
 export type Attendance = { state: 'PRESENTE' | 'FALTA' | 'JUSTIFICADA'; at: string; actor: string; reason: string };
 export type Term = { version: number; text: string; at: string };
 export type Acceptance = Term & { signer: string; signedAt: string; channel?: 'ONLINE' | 'PAPEL'; registeredBy?: string };
+// Prazo combinado pela equipe ao entregar a cota ou enviar o termo: lembretes (dias antes do prazo) e alertas.
+export type DeadlinePlan = { dueAt: string; reminders: number[]; alertStudent: boolean; alertTeam: boolean; at: string; by: string };
 export type Graduation = { certificateName: string; partner: string; sponsorOne: string; sponsorTwo: string };
 export type Enrollment = {
   id: string; qr: string; groupId: number; orderId: number; accountId?: string; participant: Participant; joinedAt: string;
@@ -78,6 +81,8 @@ export type Enrollment = {
   studentId?: string;
   // Inscrição feita depois do prazo, com liberação da equipe.
   lateSignup?: boolean;
+  quotaPlan?: DeadlinePlan & { quantity: number; price: number };
+  termPlan?: DeadlinePlan & { version: number };
   contacts?: Array<{ id: string; at: string; channel: 'WHATSAPP' | 'EMAIL' | 'TELEFONE' | 'PRESENCIAL'; reason: string; note: string; by: string }>;
 };
 // Cadastro da pessoa (aluno). A inscrição liga o aluno a uma turma; a conta de acesso é opcional.
@@ -146,4 +151,6 @@ export type LocalData = {
   // Liberações de inscrição fora do prazo: uso único, válidas por pouco tempo.
   signupReleases?: Array<{ token: string; groupId: number; until: string; by: string }>;
   students?: Student[]; benefits?: Benefit[]; certificates?: Certificate[]; certificateTemplate?: Partial<CertificateTemplate>;
+  // Textos personalizados das mensagens (só o que difere do padrão de messages.ts).
+  messageTemplates?: MessageTemplates;
 };
