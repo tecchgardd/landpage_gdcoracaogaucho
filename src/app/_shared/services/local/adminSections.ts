@@ -1,6 +1,6 @@
 import type { AccessProfile, Capability } from './types';
 
-export const adminMenuLabels = { curso: 'Curso', eventos: 'Eventos', financas: 'Financeiro', site: 'Site e loja', config: 'Configurações' } as const;
+export const adminMenuLabels = { curso: 'Curso', eventos: 'Eventos', financas: 'Financeiro', loja: 'Loja', config: 'Configurações' } as const;
 export type AdminMenu = keyof typeof adminMenuLabels;
 
 export const adminSections = [
@@ -20,8 +20,12 @@ export const adminSections = [
   { key: 'financeiro/resumo', title: 'Resumo financeiro', subtitle: 'Vendas por atividade, crescimento, entradas, despesas e saldo por período.', menu: 'financas', grants: ['financeiro'] },
   { key: 'financeiro/lancamentos', title: 'Entradas e saídas', subtitle: 'Extrato, despesas e receitas por atividade, turma ou evento.', menu: 'financas', grants: ['financeiro'] },
   { key: 'financeiro', title: 'Pedidos e pagamentos', subtitle: 'Pedidos do site e confirmação de pagamentos.', menu: 'financas', grants: ['financeiro'] },
-  { key: 'loja', title: 'Loja', subtitle: 'Produto, preço, fotos e estoque por variação.', menu: 'site', grants: ['catalogo'] },
+  { key: 'loja', title: 'Vendas da loja', subtitle: 'Faturamento, ticket médio, mais vendidos, valor em estoque e alertas.', menu: 'loja', grants: ['catalogo', 'financeiro'] },
+  { key: 'loja/produtos', title: 'Produtos', subtitle: 'Cadastro, fotos, preço, variações, códigos e estoque mínimo.', menu: 'loja', grants: ['catalogo'] },
+  { key: 'loja/estoque', title: 'Estoque', subtitle: 'Saldo por variação, entradas, saídas, contagem e alertas de estoque baixo.', menu: 'loja', grants: ['catalogo'] },
+  { key: 'loja/pedidos', title: 'Pedidos da loja', subtitle: 'Pedidos com produtos: pagamento, separação e retirada.', menu: 'loja', grants: ['catalogo', 'financeiro'] },
   { key: 'automacoes', title: 'Mensagens', subtitle: 'Central de atendimento: WhatsApp, Instagram e chat do site.', grants: ['automacoes'] },
+  { key: 'relatorios', title: 'Relatórios', subtitle: 'Exportações em Excel (CSV) e PDF por cidade, turma e período: alunos, presenças, termos, ingressos, pagamentos e formandos.', grants: ['alunos', 'frequencia', 'termos', 'financeiro', 'formatura'] },
   { key: 'acessos', title: 'Histórico e acessos', subtitle: 'Consulte as operações por categoria, responsável e período.', grants: ['auditoria'] },
   { key: 'configuracoes/usuarios', title: 'Usuários', subtitle: 'Quem pode entrar no painel, com qual perfil e senha.', menu: 'config', grants: ['configuracoes'] },
   { key: 'configuracoes/perfis', title: 'Perfis de acesso', subtitle: 'O que cada perfil pode ver e fazer no painel.', menu: 'config', grants: ['configuracoes'] },

@@ -149,7 +149,7 @@ async function bootstrap() {
     const { data } = loaded;
     if (process.env.DB_SEED_DEMO === 'true' && !data.groups.length) {
       const demo = seedLocalData();
-      Object.assign(data, { groups: demo.groups, events: demo.events, terms: demo.terms, product: demo.product });
+      Object.assign(data, { groups: demo.groups, events: demo.events, terms: demo.terms, products: demo.products });
     }
     const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
     const password = process.env.ADMIN_PASSWORD ?? '';

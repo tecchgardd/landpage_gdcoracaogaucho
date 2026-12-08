@@ -1,9 +1,9 @@
 import { nowIso, text, uid } from './accounts';
 import { moneyTotal, signupExpired } from './catalog';
 import { LocalError } from './mode';
-import { trialProduct } from './seed';
+
 import { updateLocal } from './storage';
-import { situations, type Enrollment, type Group, type GroupDetails, type GroupStage, type LocalData, type LocalProduct, type Publication, type Situation } from './types';
+import { situations, type Enrollment, type Group, type GroupDetails, type GroupStage, type LocalData, type Publication, type Situation } from './types';
 import { audit } from './audit';
 import { requireStaff, scheduleReminders } from './workflow';
 import { command } from './command';
@@ -112,15 +112,3 @@ export const setGroupStage = command('turmas/situacao', (id: number, stage: Grou
   audit(data, actor, 'Situação da turma alterada', String(id), { before: groupStageLabels[before], after: groupStageLabels[stage] });
 }));
 
-export const currentProduct = (data: LocalData): LocalProduct => data.product ?? { ...trialProduct, status: 'PUBLICADO' };
-
-export const saveProduct = command('loja/salvar-produto', (input: Omit<LocalProduct, 'id' | 'slug' | 'available'> & { status: Publication }) => updateLocal(data => {
-  const actor = requireStaff(data, 'catalogo');
-  const previous = currentProduct(data);
-  if (!text(input.title) || !Number.isFinite(input.price) || input.price < 0) throw new LocalError('Confira nome e preço do produto.');
-  const variants = input.variants.map(item => ({ id: text(item.id) || text(item.label), label: text(item.label), available: item.available }));
-  if (!variants.length || variants.some(item => !item.label || !Number.isInteger(item.available) || item.available < 0)) throw new LocalError('Cada variação precisa de nome e estoque inteiro.');
-  if (new Set(variants.map(item => item.id)).size !== variants.length) throw new LocalError('Há variações repetidas.');
-  data.product = { ...previous, ...input, title: text(input.title), category: text(input.category), description: text(input.description), price: moneyTotal(input.price), variants, available: variants.reduce((sum, item) => sum + item.available, 0) };
-  audit(data, actor, 'Produto salvo', previous.id, { before: previous.status, after: input.status });
-}));

@@ -7,6 +7,15 @@ import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary,
 import { commitmentOf, isCurrent } from '@/app/_shared/services/local/adminPeople';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
 import { settleOrder } from '@/app/_shared/services/local/commerce';
+import { serverDataMode } from '@/app/_shared/services/local/mode';
+import { commandChanged } from '@/app/_shared/services/local/command';
+
+async function refundByAsaas(orderId: number, reason: string) {
+  const response = await fetch('/api/painel/asaas/estorno', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId, reason }) });
+  const body = await response.json().catch(() => ({})) as { message?: string };
+  if (!response.ok) throw new Error(body.message || 'Não foi possível estornar pelo Asaas.');
+  window.dispatchEvent(new Event(commandChanged));
+}
 import { addExtraTickets, decideBenefit, orderMessageEmail } from '@/app/_shared/services/local/course';
 import { renderMessage } from '@/app/_shared/services/local/messages';
 import { orderLabel } from '@/app/_shared/services/local/transport';
@@ -77,17 +86,19 @@ function SettleDialog({ data, order, onClose, onDone }: { data: LocalData; order
   const [payment, setPayment] = useState<StaffPayment | ''>(order.method === 'PIX' ? 'PIX' : order.method === 'CARTAO' ? 'CREDITO' : '');
   const [reason, setReason] = useState('');
   const formId = 'baixa-pedido';
+  const viaAsaas = serverDataMode && Boolean(order.gateway);
   const labels = { PAGO: 'Confirmar pagamento (baixa)', CANCELADO: 'Cancelar a reserva', FALHOU: 'Registrar falha no pagamento', ESTORNADO: 'Estornar pagamento' };
   return <AdminDialog title={`Pedido ${orderCode(order.id)}`} subtitle={`${buyerOf(data, order).name} · ${brl(order.total)}`} busy={action.busy} onClose={onClose}
     footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Voltar</button><button form={formId} className={operation === 'PAGO' ? primary : `${primary} !bg-gaucho-red`} disabled={action.busy || !reason.trim() || (operation === 'PAGO' && order.total > 0 && !payment)}>{labels[operation]}</button></>}>
-    <form id={formId} className="grid gap-4" onSubmit={event => { event.preventDefault(); void action.run(async () => { await settleOrder(order.id, operation, reason, operation === 'PAGO' && payment ? payment : undefined); return true; }).then(ok => { if (ok) onDone(operation === 'PAGO' ? `Pagamento do pedido ${orderCode(order.id)} confirmado.${order.participants ? ' A inscrição está confirmada e a ficha já pode ser enviada.' : ''}` : `Pedido ${orderCode(order.id)} atualizado.`); }); }}>
+    <form id={formId} className="grid gap-4" onSubmit={event => { event.preventDefault(); void action.run(async () => { if (operation === 'ESTORNADO' && viaAsaas) await refundByAsaas(order.id, reason); else await settleOrder(order.id, operation, reason, operation === 'PAGO' && payment ? payment : undefined); return true; }).then(ok => { if (ok) onDone(operation === 'PAGO' ? `Pagamento do pedido ${orderCode(order.id)} confirmado.${order.participants ? ' A inscrição está confirmada e a ficha já pode ser enviada.' : ''}` : `Pedido ${orderCode(order.id)} atualizado.`); }); }}>
       <ul className="rounded-xl bg-[var(--soft)] px-4 py-3 text-sm">{order.items.map(item => <li key={item.key ?? item.name} className="flex justify-between gap-3"><span>{item.quantity} × {item.name}</span><b className="tabular-nums">{brl(item.total)}</b></li>)}{order.participants && <li className="mt-1 text-xs text-[var(--muted)]">Participantes: {order.participants.map(item => item.name).join(', ')}</li>}</ul>
       <label className="grid gap-1.5 text-sm font-semibold">Operação<select className={inputStyle} value={operation} onChange={event => setOperation(event.target.value as typeof operation)}>
         {status === 'PENDENTE' ? (['PAGO', 'CANCELADO', 'FALHOU'] as const).map(key => <option key={key} value={key}>{labels[key]}</option>) : <option value="ESTORNADO">{labels.ESTORNADO}</option>}
       </select></label>
       {operation === 'PAGO' && order.total > 0 && <label className="grid gap-1.5 text-sm font-semibold">Como foi pago<select className={inputStyle} value={payment} required onChange={event => setPayment(event.target.value as StaffPayment)}><option value="" disabled>Selecione</option>{(Object.keys(staffPaymentLabels) as StaffPayment[]).filter(key => key !== 'CORTESIA').map(key => <option key={key} value={key}>{staffPaymentLabels[key]}</option>)}</select></label>}
       <Field label={operation === 'PAGO' ? 'Referência do comprovante' : 'Motivo'} required value={reason} onChange={event => setReason(event.target.value)} placeholder={operation === 'PAGO' ? 'Ex.: Pix 06/12 · final 4821' : 'Descreva o motivo'} />
-      {operation === 'ESTORNADO' && <p className="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-900">O estorno cancela a inscrição e invalida os ingressos que ainda não foram pagos.</p>}
+      {operation === 'ESTORNADO' && <p className="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-900">O estorno cancela a inscrição e invalida os ingressos que ainda não foram pagos.{viaAsaas ? ' O valor é devolvido ao cliente pelo Asaas (Pix na hora; no cartão, até 10 dias úteis na fatura).' : ''}</p>}
+      {viaAsaas && status === 'PENDENTE' && operation !== 'FALHOU' && <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">Este pedido tem uma cobrança aberta no Asaas. Se der baixa ou cancelar por aqui, exclua a cobrança no painel do Asaas para o cliente não pagar duas vezes.</p>}
       <Feedback error={action.error} />
     </form>
   </AdminDialog>;

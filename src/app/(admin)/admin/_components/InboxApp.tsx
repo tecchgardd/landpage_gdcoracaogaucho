@@ -6,12 +6,14 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faInstagram, faWhatsapp } from '@fortawesome/free-brands-svg-icons';
 import { faAddressBook, faArrowLeft, faArrowRightArrowLeft, faBolt, faCheck, faCircleCheck, faComments, faGlobe, faMagnifyingGlass, faMoon, faNoteSticky, faPaperPlane, faPlus, faRobot, faRotateLeft, faSun, faUser, faUserCheck, faXmark, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, localDate, useLocalAction, useLocalData } from '@/app/_shared/components/local/LocalUi';
-import { assumeConversation, channelLabels, closeConversation, markRead, openInbox, queueLabels, reopenConversation, saveContact, sendMessage, simulateIncoming, startConversation, transferConversation } from '@/app/_shared/services/local/inbox';
+import { assumeConversation, channelLabels, closeConversation, instagramWindowOpen, markRead, openInbox, queueLabels, reopenConversation, saveContact, sendMessage, simulateIncoming, startConversation, transferConversation } from '@/app/_shared/services/local/inbox';
 import { situationLabels, situationOf } from '@/app/_shared/services/local/adminPeople';
 import { profileOf, processNotices } from '@/app/_shared/services/local/workflow';
 import { canAccessAdminSection } from '@/app/_shared/services/local/adminSections';
 import type { InboxChannel, InboxContact, InboxConversation, InboxQueue, LocalData } from '@/app/_shared/services/local/types';
 import { mergeCompany } from '@/app/_shared/services/site/siteContent';
+import { LocalError, serverDataMode } from '@/app/_shared/services/local/mode';
+import { localChanged } from '@/app/_shared/services/local/storage';
 import { AdminLogin } from './AdminLogin';
 
 type View = 'conversas' | 'contatos' | 'automaticas';
@@ -23,6 +25,27 @@ const channels: Record<InboxChannel, { icon: IconDefinition; color: string; labe
   SITE: { icon: faGlobe, color: '#005b25', label: channelLabels.SITE }
 };
 const queues = Object.keys(queueLabels) as InboxQueue[];
+// No servidor, a central atende WhatsApp (Z-API) e Instagram (Meta); o chat do site fica para depois.
+const activeChannels = (Object.keys(channels) as InboxChannel[]).filter(key => !serverDataMode || key !== 'SITE');
+type Connections = { whatsapp: boolean; instagram: boolean } | null;
+async function replyByChannel(conversationId: string, text: string) {
+  const response = await fetch('/api/painel/mensagens', { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conversationId, text }) });
+  const payload = await response.json().catch(() => ({})) as { message?: string };
+  if (!response.ok) throw new LocalError(payload.message || 'Não foi possível enviar a mensagem.', response.status);
+  window.dispatchEvent(new Event(localChanged));
+  return true;
+}
+function useConnections() {
+  const [state, setState] = useState<Connections>(null);
+  useEffect(() => {
+    if (!serverDataMode) return;
+    fetch('/api/painel/mensagens', { credentials: 'same-origin', cache: 'no-store' }).then(response => response.ok ? response.json() : null).then((payload: { data?: Connections } | null) => setState(payload?.data ?? { whatsapp: false, instagram: false })).catch(() => setState({ whatsapp: false, instagram: false }));
+    // Mensagens novas chegam pelos webhooks: a central recarrega os dados a cada 8 segundos.
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') window.dispatchEvent(new Event(localChanged)); }, 8_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return state;
+}
 const initials = (name: string) => name.split(/\s+/).map(part => part[0]).slice(0, 2).join('').toUpperCase();
 const digits = (value?: string) => (value ?? '').replace(/\D/g, '');
 const clock = (value: string) => new Date(value).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -52,6 +75,7 @@ export function InboxApp() {
 
 function Inbox({ data, theme, onTheme }: { data: LocalData; theme: string; onTheme: () => void }) {
   const inbox = data.inbox!;
+  const connections = useConnections();
   const me = data.staff?.name ?? 'Equipe CG';
   const [view, setView] = useState<View>('conversas');
   const [tab, setTab] = useState<Tab>('fila');
@@ -88,10 +112,12 @@ function Inbox({ data, theme, onTheme }: { data: LocalData; theme: string; onThe
     {view === 'contatos' ? <Contacts data={data} onOpen={open} /> : view === 'automaticas' ? <Automations data={data} /> : <>
       <aside className={`${current ? "hidden md:flex" : "flex"} cg-inbox-list min-h-0 min-w-0 w-full shrink flex-col border-r border-[var(--line)] bg-[var(--surface)] md:w-[22rem] md:shrink-0`}>
         <div className="border-b border-[var(--line)] p-4">
-          <div className="flex items-center justify-between"><h1 className="font-display text-xl font-black">Atendimentos</h1><span className="flex items-center gap-1.5 text-xs font-bold text-gaucho-green"><i className="size-2 rounded-full bg-[#1fae55]" />Online</span></div>
+          <div className="flex items-center justify-between"><h1 className="font-display text-xl font-black">Atendimentos</h1>{serverDataMode ? <span className="flex items-center gap-2">{(['whatsapp', 'instagram'] as const).map(key => { const on = connections?.[key]; const channel = channels[key === 'whatsapp' ? 'WHATSAPP' : 'INSTAGRAM']; return <span key={key} title={`${channel.label} ${connections === null ? 'verificando…' : on ? 'conectado' : 'desconectado'}`} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ring-1 ${on ? 'text-gaucho-green ring-gaucho-green/30' : 'text-[var(--muted)] ring-[var(--line)]'}`}><FontAwesomeIcon icon={channel.icon} style={on ? { color: channel.color } : undefined} /><i className={`size-1.5 rounded-full ${on ? 'bg-[#1fae55]' : 'bg-[var(--muted)]'}`} /><span className="sr-only">{on ? 'conectado' : 'desconectado'}</span></span>; })}</span>
+            : <span className="flex items-center gap-1.5 text-xs font-bold text-gaucho-green"><i className="size-2 rounded-full bg-[#1fae55]" />Online</span>}</div>
+          {serverDataMode && connections && (!connections.whatsapp || !connections.instagram) && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{[!connections.whatsapp && 'WhatsApp', !connections.instagram && 'Instagram'].filter(Boolean).join(' e ')} ainda não {!connections.whatsapp && !connections.instagram ? 'estão conectados' : 'está conectado'}. As mensagens desse canal não chegam nem saem pela central.</p>}
           <div role="tablist" aria-label="Situação" className="mt-3 grid grid-cols-4 gap-1 rounded-xl bg-[var(--soft)] p-1">{tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`rounded-lg px-1 py-1.5 text-xs font-bold transition ${tab === key ? 'bg-[var(--surface)] text-[var(--ink)] shadow-[var(--shadow-sm)]' : 'text-[var(--muted)] hover:text-[var(--ink)]'}`}>{label}{key !== 'encerrados' && <span className={`ml-1 tabular-nums ${key === 'fila' && groups.fila.length ? 'text-gaucho-red' : ''}`}>{groups[key].length}</span>}</button>)}</div>
           <label className="relative mt-3 block"><span className="sr-only">Buscar conversa</span><FontAwesomeIcon icon={faMagnifyingGlass} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-[var(--muted)]" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Nome, telefone ou protocolo" className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] py-2 pl-8 pr-3 text-sm outline-none focus:border-gaucho-green" /></label>
-          <div className="mt-2 flex gap-1.5">{([['', 'Todos'], ...Object.entries(channels).map(([key, item]) => [key, item.label])] as Array<[InboxChannel | '', string]>).map(([key, label]) => <button key={key} type="button" aria-pressed={channel === key} onClick={() => setChannel(key)} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${channel === key ? 'border-gaucho-green bg-gaucho-green text-white' : 'border-[var(--line)] hover:bg-[var(--soft)]'}`}>{key && <FontAwesomeIcon icon={channels[key].icon} />}{label}</button>)}</div>
+          <div className="mt-2 flex gap-1.5">{([['', 'Todos'], ...activeChannels.map(key => [key, channels[key].label])] as Array<[InboxChannel | '', string]>).map(([key, label]) => <button key={key} type="button" aria-pressed={channel === key} onClick={() => setChannel(key)} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${channel === key ? 'border-gaucho-green bg-gaucho-green text-white' : 'border-[var(--line)] hover:bg-[var(--soft)]'}`}>{key && <FontAwesomeIcon icon={channels[key].icon} />}{label}</button>)}</div>
         </div>
         <ul className="min-h-0 flex-1 overflow-y-auto">{list.length ? list.map(conversation => { const contact = contactOf(conversation); const last = lastOf(conversation); const late = conversation.status === 'FILA' && Date.now() - Date.parse(waitingSince(conversation)) > 15 * 60_000; return <li key={conversation.id}><button type="button" onClick={() => open(conversation.id)} aria-current={selected === conversation.id} className={`flex w-full gap-3 border-b border-[var(--line)] px-4 py-3 text-left transition ${selected === conversation.id ? 'bg-gaucho-green/10' : 'hover:bg-[var(--soft)]'}`}>
           <Avatar name={contact?.name ?? '?'} channel={conversation.channel} />
@@ -103,7 +129,7 @@ function Inbox({ data, theme, onTheme }: { data: LocalData; theme: string; onThe
         </button></li>; }) : <li className="p-8 text-center text-sm text-[var(--muted)]">{tab === 'fila' ? <><FontAwesomeIcon icon={faCircleCheck} className="mb-2 block w-full text-2xl text-gaucho-green" />Ninguém esperando na fila.</> : 'Nenhuma conversa aqui.'}</li>}</ul>
       </aside>
       {current ? <Chat key={current.id} data={data} conversation={current} contact={contactOf(current)} details={details} onDetails={() => setDetails(value => !value)} onBack={() => setSelected('')} />
-        : <section className="hidden flex-1 flex-col items-center justify-center gap-3 text-center text-[var(--muted)] md:flex"><span className="flex size-20 items-center justify-center rounded-3xl bg-[image:var(--grad)] text-3xl text-white shadow-[var(--shadow)]"><FontAwesomeIcon icon={faComments} /></span><b className="font-display text-xl text-[var(--ink)]">Escolha uma conversa</b><p className="max-w-xs text-sm">WhatsApp, Instagram e chat do site chegam aqui, separados por fila. Comece pela aba Fila: quem espera há mais tempo aparece primeiro.</p></section>}
+        : <section className="hidden flex-1 flex-col items-center justify-center gap-3 text-center text-[var(--muted)] md:flex"><span className="flex size-20 items-center justify-center rounded-3xl bg-[image:var(--grad)] text-3xl text-white shadow-[var(--shadow)]"><FontAwesomeIcon icon={faComments} /></span><b className="font-display text-xl text-[var(--ink)]">Escolha uma conversa</b><p className="max-w-xs text-sm">{serverDataMode ? 'As mensagens do WhatsApp e do Instagram do grupo chegam aqui, separadas por fila.' : 'WhatsApp, Instagram e chat do site chegam aqui, separados por fila.'} Comece pela aba Fila: quem espera há mais tempo aparece primeiro.</p></section>}
     </>}
   </>;
 }
@@ -133,7 +159,9 @@ function Chat({ data, conversation, contact, details, onDetails, onBack }: { dat
   ], [first, company.name, company.pixKey]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [conversation.messages.length]);
   const closed = conversation.status === 'ENCERRADA';
-  const send = async () => { const value = draft; if (!value.trim()) return; setDraft(''); const ok = await action.run(() => sendMessage(conversation.id, value, note).then(() => true)); if (!ok) setDraft(value); };
+  const expired = conversation.channel === 'INSTAGRAM' && !closed && !instagramWindowOpen(conversation);
+  const blocked = (closed || expired) && !note;
+  const send = async () => { const value = draft; if (!value.trim() || blocked) return; setDraft(''); const ok = await action.run(() => serverDataMode && !note ? replyByChannel(conversation.id, value) : sendMessage(conversation.id, value, note).then(() => true)); if (!ok) setDraft(value); };
   let lastDay = '';
   return <div className="cg-inbox-chat flex min-h-0 min-w-0 flex-1">
     <section className="flex min-w-0 flex-1 flex-col bg-[var(--adm-bg)]">
@@ -161,11 +189,12 @@ function Chat({ data, conversation, contact, details, onDetails, onBack }: { dat
           <div className="mb-2 flex flex-wrap items-center gap-2 text-xs font-bold">
             <div role="group" aria-label="Tipo de mensagem" className="flex rounded-lg bg-[var(--soft)] p-0.5">{[[false, 'Responder'], [true, 'Nota interna']].map(([value, label]) => <button key={String(value)} type="button" aria-pressed={note === value} onClick={() => setNote(value as boolean)} className={`rounded-md px-3 py-1 ${note === value ? (value ? 'bg-gaucho-gold text-gaucho-ink' : 'bg-[var(--surface)] shadow-[var(--shadow-sm)]') : 'text-[var(--muted)]'}`}>{label as string}</button>)}</div>
             <button type="button" aria-expanded={replies} onClick={() => setReplies(value => !value)} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[var(--muted)] hover:bg-[var(--soft)] hover:text-[var(--ink)]"><FontAwesomeIcon icon={faBolt} />Respostas rápidas</button>
-            <button type="button" disabled={action.busy} onClick={() => void action.run(() => simulateIncoming(conversation.id, 'Ok! Muito obrigado 🙏'))} className="ml-auto rounded-lg px-2 py-1 text-[var(--muted)] hover:bg-[var(--soft)]" title="Só na demonstração">Simular resposta do contato</button>
+            {!serverDataMode && <button type="button" disabled={action.busy} onClick={() => void action.run(() => simulateIncoming(conversation.id, 'Ok! Muito obrigado 🙏'))} className="ml-auto rounded-lg px-2 py-1 text-[var(--muted)] hover:bg-[var(--soft)]" title="Só na demonstração">Simular resposta do contato</button>}
           </div>
+          {expired && !note && <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Passaram 24 horas desde a última mensagem desta pessoa: o Instagram só libera a resposta quando ela escrever de novo. Você ainda pode registrar uma nota interna.</p>}
           <form className="flex items-end gap-2" onSubmit={event => { event.preventDefault(); void send(); }}>
-            <label className="flex-1"><span className="sr-only">{note ? 'Nota interna' : 'Mensagem'}</span><textarea rows={2} value={draft} disabled={closed && !note} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder={closed && !note ? 'Conversa encerrada. Reabra para responder.' : note ? 'Só a equipe vê esta nota…' : `Mensagem para ${first || 'o contato'} pelo ${channels[conversation.channel].label} (Enter envia, Shift+Enter quebra a linha)`} className={`max-h-40 w-full resize-none rounded-xl border px-3 py-2.5 text-sm outline-none focus:border-gaucho-green ${note ? 'border-gaucho-gold bg-gaucho-gold/10' : 'border-[var(--line)] bg-[var(--surface)]'}`} /></label>
-            <button disabled={action.busy || !draft.trim() || (closed && !note)} aria-label="Enviar" className="flex size-11 items-center justify-center rounded-xl bg-[image:var(--grad)] text-white shadow-[var(--shadow-sm)] disabled:opacity-40"><FontAwesomeIcon icon={note ? faNoteSticky : faPaperPlane} /></button>
+            <label className="flex-1"><span className="sr-only">{note ? 'Nota interna' : 'Mensagem'}</span><textarea rows={2} value={draft} disabled={blocked} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder={blocked ? (closed ? 'Conversa encerrada. Reabra para responder.' : 'Fora do prazo de 24 horas do Instagram.') : note ? 'Só a equipe vê esta nota…' : `Mensagem para ${first || 'o contato'} pelo ${channels[conversation.channel].label} (Enter envia, Shift+Enter quebra a linha)`} className={`max-h-40 w-full resize-none rounded-xl border px-3 py-2.5 text-sm outline-none focus:border-gaucho-green ${note ? 'border-gaucho-gold bg-gaucho-gold/10' : 'border-[var(--line)] bg-[var(--surface)]'}`} /></label>
+            <button disabled={action.busy || !draft.trim() || blocked} aria-label="Enviar" className="flex size-11 items-center justify-center rounded-xl bg-[image:var(--grad)] text-white shadow-[var(--shadow-sm)] disabled:opacity-40"><FontAwesomeIcon icon={note ? faNoteSticky : faPaperPlane} /></button>
           </form>
           {action.error && <div className="mt-2"><Feedback error={action.error} /></div>}
         </div>
@@ -238,10 +267,10 @@ function Contacts({ data, onOpen }: { data: LocalData; onOpen: (id: string) => v
         <ul className="divide-y divide-[var(--line)]">{contacts.map(contact => <li key={contact.id} className="py-3">
           <div className="flex flex-wrap items-center gap-3"><Avatar name={contact.name} /><span className="min-w-0 flex-1"><b className="block truncate">{contact.name}</b><span className="flex flex-wrap gap-x-3 text-xs text-[var(--muted)]">{contact.phone && <span><FontAwesomeIcon icon={faWhatsapp} className="mr-1" />{contact.phone}</span>}{contact.instagram && <span><FontAwesomeIcon icon={faInstagram} className="mr-1" />{contact.instagram}</span>}{contact.email && <span>{contact.email}</span>}</span></span>
             <span className="flex flex-wrap gap-1">{contact.tags.map(item => <Chip key={item}>{item}</Chip>)}</span>
-            <button type="button" onClick={() => setStart(start?.contactId === contact.id ? null : { contactId: contact.id, channel: contact.phone ? 'WHATSAPP' : contact.instagram ? 'INSTAGRAM' : 'SITE', queue: 'GERAL' })} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-bold hover:bg-[var(--soft)]"><FontAwesomeIcon icon={faComments} />Conversar</button>
+            <button type="button" onClick={() => setStart(start?.contactId === contact.id ? null : { contactId: contact.id, channel: contact.phone || serverDataMode ? 'WHATSAPP' : contact.instagram ? 'INSTAGRAM' : 'SITE', queue: 'GERAL' })} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-bold hover:bg-[var(--soft)]"><FontAwesomeIcon icon={faComments} />Conversar</button>
           </div>
           {start?.contactId === contact.id && <form className="mt-3 flex flex-wrap items-end gap-2 rounded-xl bg-[var(--soft)] p-3" onSubmit={event => { event.preventDefault(); void action.run(() => startConversation(start.contactId, start.channel, start.queue)).then(id => { if (id) onOpen(id); }); }}>
-            <label className="grid gap-1 text-xs font-bold">Canal<select value={start.channel} onChange={event => setStart({ ...start, channel: event.target.value as InboxChannel })} className={input}>{(Object.keys(channels) as InboxChannel[]).map(item => <option key={item} value={item}>{channels[item].label}</option>)}</select></label>
+            <label className="grid gap-1 text-xs font-bold">Canal<select value={start.channel} onChange={event => setStart({ ...start, channel: event.target.value as InboxChannel })} className={input}>{(serverDataMode ? ['WHATSAPP'] as InboxChannel[] : activeChannels).map(item => <option key={item} value={item}>{channels[item].label}</option>)}</select></label>
             <label className="grid gap-1 text-xs font-bold">Fila<select value={start.queue} onChange={event => setStart({ ...start, queue: event.target.value as InboxQueue })} className={input}>{queues.map(item => <option key={item} value={item}>{queueLabels[item]}</option>)}</select></label>
             <button className="rounded-xl bg-gaucho-green px-4 py-2 text-sm font-bold text-white" disabled={action.busy}>Abrir conversa</button>
           </form>}

@@ -62,6 +62,8 @@ export type LocalOrder = {
   holders?: Record<string, TicketHolder[]>;
   // Pedido aberto pela equipe (inscrição com link ou avulsa) e inscrição fora do prazo.
   createdBy?: string; lateSignup?: boolean;
+  // Retirada dos produtos da loja e cobrança no gateway (Asaas).
+  delivery?: OrderDelivery; gateway?: OrderGateway;
 };
 export type Attendance = { state: 'PRESENTE' | 'FALTA' | 'JUSTIFICADA'; at: string; actor: string; reason: string };
 export type Term = { version: number; text: string; at: string };
@@ -101,7 +103,18 @@ export type Certificate = { id: string; code: string; kind: 'ALUNO' | 'PADRINHOS
 export type CertificateTemplate = { background: string; title: string; studentText: string; sponsorText: string; signatureImage: string; signerName: string; signerRole: string; accent: string };
 export const situations = ['INSCRITO', 'ATIVO', 'ACOMPANHAMENTO', 'DESISTENTE', 'TRANSFERIDO', 'FORMADO'] as const;
 export type Situation = typeof situations[number];
-export type LocalProduct = { id: string; slug: string; title: string; category: string; description: string; images: string[]; price: number; available: number; variants: Array<{ id: string; label: string; available: number }>; status?: Publication };
+// Variação: `available` é a base do estoque (entradas e ajustes). Vendas pagas e reservas pendentes são descontadas
+// na hora pelos pedidos (store.ts), então estorno e expiração devolvem o saldo sem gravar nada.
+export type ProductVariant = { id: string; label: string; available: number; sku?: string; minimum?: number; price?: number };
+export type LocalProduct = {
+  id: string; slug: string; title: string; category: string; description: string; images: string[]; price: number; available: number;
+  variants: ProductVariant[]; status?: Publication; compareAtPrice?: number; cost?: number; minimum?: number; archived?: boolean; createdAt?: string; updatedAt?: string;
+};
+export type StockMovementKind = 'ENTRADA' | 'SAIDA' | 'PERDA' | 'AJUSTE';
+export type StockMovement = { id: string; productId: string; variantId: string; kind: StockMovementKind; quantity: number; balance: number; reason: string; actor: string; at: string };
+export type DeliveryStatus = 'SEPARACAO' | 'PRONTO' | 'ENTREGUE';
+export type OrderDelivery = { status: DeliveryStatus; history: Array<{ status: DeliveryStatus; at: string; actor: string; note?: string }> };
+export type OrderGateway = { provider: 'ASAAS'; paymentId: string; billingType: 'PIX' | 'CREDIT_CARD' | 'UNDEFINED'; invoiceUrl: string; createdAt: string; status?: string; events?: string[]; previous?: string[] };
 export type Ticket = {
   code: string; eventId: number; orderId?: number; enrollmentId?: string; accountId?: string;
   holder?: string; holderCpf?: string; price: number; finance: 'ABERTO' | 'RESERVADO' | 'PAGO' | 'CANCELADO';
@@ -135,13 +148,13 @@ export type LedgerEntry = {
   method: LedgerMethod; groupId?: number; eventId?: number; createdAt: string; actor: Role;
   removed?: { at: string; actor: Role; reason: string };
 };
-export type AccessProfile = { id: string; label: string; description: string; grants: Capability[]; sections?: AdminSectionKey[]; base: Role; builtIn?: boolean };
+export type AccessProfile = { id: string; label: string; description: string; grants: Capability[]; sections?: AdminSectionKey[]; base: Role; builtIn?: boolean; removed?: boolean };
 export type StaffUser = { id: string; name: string; email: string; cpf?: string; username?: string; photo?: string; profileId: string; active: boolean; password: { salt: string; digest: string }; createdAt: string; lastLoginAt?: string; mustChangePassword?: boolean };
 export type { CompanyProfile, SiteContent } from '../site/siteContent';
 export type InboxChannel = 'WHATSAPP' | 'INSTAGRAM' | 'SITE';
 export type InboxQueue = 'GERAL' | 'CURSO' | 'BAILES' | 'FINANCEIRO' | 'LOJA';
-export type InboxMessage = { id: string; at: string; from: 'CONTATO' | 'EQUIPE' | 'SISTEMA' | 'NOTA'; text: string; author?: string };
-export type InboxContact = { id: string; name: string; phone?: string; email?: string; instagram?: string; tags: string[]; notes: string; createdAt: string };
+export type InboxMessage = { id: string; at: string; from: 'CONTATO' | 'EQUIPE' | 'SISTEMA' | 'NOTA'; text: string; author?: string; externalId?: string };
+export type InboxContact = { id: string; name: string; phone?: string; email?: string; instagram?: string; instagramId?: string; tags: string[]; notes: string; createdAt: string };
 export type InboxConversation = {
   id: string; protocol: string; contactId: string; channel: InboxChannel; queue: InboxQueue; status: 'FILA' | 'ATENDIMENTO' | 'ENCERRADA';
   assignee?: string; unread: number; startedAt: string; closedAt?: string; messages: InboxMessage[];
@@ -156,7 +169,9 @@ export type LocalData = {
   terms: Term[]; quotaRequests: QuotaRequest[]; notices: Notice[]; audit: Audit[]; incidents: Incident[];
   onlineAccess: OnlineAccess[]; devices: PlaybackDevice[];
   recovery: Array<{ accountId: string; code: string; until: string }>;
+  // Legado: o produto único de antes da loja com catálogo. A loja usa `products`.
   product?: LocalProduct;
+  products?: LocalProduct[]; stockMovements?: StockMovement[];
   // Liberações de inscrição fora do prazo: uso único, válidas por pouco tempo.
   signupReleases?: Array<{ token: string; groupId: number; until: string; by: string }>;
   students?: Student[]; benefits?: Benefit[]; certificates?: Certificate[]; certificateTemplate?: Partial<CertificateTemplate>;

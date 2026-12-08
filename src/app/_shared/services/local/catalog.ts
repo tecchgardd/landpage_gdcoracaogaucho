@@ -1,9 +1,8 @@
 import type { LocalData, Group, LocalEvent, LocalOrder } from './types';
-import { poster, trialProduct } from './seed';
+import { poster } from './seed';
 
 export const moneyTotal = (value: number) => Math.round(value * 100) / 100;
 export const orderStatus = (order: LocalOrder) => order.status === 'PENDENTE' && Date.parse(order.expiresAt) <= Date.now() ? 'EXPIRADO' : order.status;
-const reserved = (order: LocalOrder) => ['PENDENTE', 'PAGO'].includes(orderStatus(order));
 
 export const defaultSignupLesson = 3;
 export const signupLesson = (group: Group) => Math.max(1, Math.min(group.rules?.signupUntilLesson ?? defaultSignupLesson, group.lessons.length || 1));
@@ -31,15 +30,6 @@ export function eventAvailability(data: LocalData, event: LocalEvent) {
     .flatMap(order => order.items).filter(item => item.itemType === 'EVENT' && item.eventId === event.id)
     .reduce((total, item) => total + item.quantity, 0);
   return Math.max(0, event.capacity - occupied - pending);
-}
-
-export function localProduct(data: LocalData) {
-  const base = data.product ?? trialProduct;
-  const items = data.orders.filter(reserved).flatMap(order => order.items).filter(item => item.productId === base.id);
-  const variants = base.variants.map(variant => ({
-    ...variant, available: Math.max(0, variant.available - items.filter(item => item.variantId === variant.id).reduce((sum, item) => sum + item.quantity, 0))
-  }));
-  return { ...base, variants, available: variants.reduce((sum, variant) => sum + variant.available, 0) };
 }
 
 // Vitrine do site e da loja: eventos à venda que ainda não passaram e turmas com inscrição aberta, por data.

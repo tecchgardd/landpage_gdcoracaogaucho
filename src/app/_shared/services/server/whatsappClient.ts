@@ -1,4 +1,6 @@
+import { timingSafeEqual } from 'node:crypto';
 import { LocalError } from '../local/mode';
+import type { InboundMessage } from '../local/inbox';
 
 // WhatsApp do grupo conectado por QR code na Z-API. Credenciais só no servidor. Sem configuração, os avisos ficam
 // PENDENTES e o painel cai no wa.me. Nada de telefone ou texto nos logs.
@@ -30,4 +32,29 @@ export async function sendWhatsapp(config: WhatsappConfig, phone: string, text: 
   const id = payload?.messageId ?? payload?.id;
   if (!response.ok || !id) throw new LocalError(`O WhatsApp não confirmou o envio (HTTP ${response.status}). Confira se o aparelho está conectado na Z-API.`, 502, 'WHATSAPP_NAO_CONFIRMADO');
   return String(id);
+}
+
+type ZapiPayload = {
+  type?: string; messageId?: string; phone?: string; fromMe?: boolean; momment?: number; isGroup?: boolean; isNewsletter?: boolean; broadcast?: boolean; isStatusReply?: boolean;
+  chatName?: string; senderName?: string; text?: { message?: string }; image?: { caption?: string }; video?: { caption?: string }; document?: { caption?: string; fileName?: string };
+  audio?: object; sticker?: object; location?: object; contact?: { displayName?: string }; reaction?: object;
+};
+
+// Webhook "ao receber" da Z-API: só conversas individuais. Mídias viram um rótulo com a legenda, quando houver.
+export function zapiMessage(payload: unknown): InboundMessage | null {
+  const data = payload as ZapiPayload;
+  if (data?.type !== 'ReceivedCallback' || !data.messageId || !data.phone || data.isGroup || data.isNewsletter || data.broadcast || data.isStatusReply || data.reaction) return null;
+  if (!/^\d{10,15}$/.test(data.phone)) return null;
+  const caption = (label: string, value?: string) => [label, value?.trim()].filter(Boolean).join(' ');
+  const text = data.text?.message?.trim() || (data.image ? caption('[foto]', data.image.caption) : data.video ? caption('[vídeo]', data.video.caption) : data.audio ? '[áudio]'
+    : data.document ? caption('[arquivo]', data.document.caption || data.document.fileName) : data.sticker ? '[figurinha]' : data.location ? '[localização]' : data.contact ? caption('[contato]', data.contact.displayName) : '');
+  if (!text) return null;
+  return { channel: 'WHATSAPP', externalId: data.messageId, at: data.momment ? new Date(data.momment).toISOString() : undefined, fromMe: Boolean(data.fromMe), text, phone: data.phone, name: data.fromMe ? undefined : data.senderName || data.chatName };
+}
+
+export function validZapiWebhook(token: string | null, env: NodeJS.ProcessEnv = process.env) {
+  const expected = env.ZAPI_WEBHOOK_TOKEN?.trim();
+  if (!expected || !token) return false;
+  const left = Buffer.from(token), right = Buffer.from(expected);
+  return left.length === right.length && timingSafeEqual(left, right);
 }

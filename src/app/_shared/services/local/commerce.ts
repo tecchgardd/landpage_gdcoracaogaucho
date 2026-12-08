@@ -3,7 +3,8 @@ import type { CartValidation, ValidatedItem } from '../account/meService';
 import { codeFor, normalizeParticipant, nowIso, requireAccount, text, uid, validateParticipant } from './accounts';
 import { isValidCpf, onlyDigits } from '../../utils/validators';
 import { audit } from './audit';
-import { deadlineLabel, eventAvailability, groupAvailability, localProduct, moneyTotal, orderStatus, signupExpired } from './catalog';
+import { deadlineLabel, eventAvailability, groupAvailability, moneyTotal, orderStatus, signupExpired } from './catalog';
+import { findPublicProduct } from './store';
 import { LocalError, serverDataMode } from './mode';
 import { poster, trialCourse } from './seed';
 import { updateLocal } from './storage';
@@ -21,7 +22,7 @@ const validQuantity = (quantity: number) => Number.isInteger(quantity) && quanti
 
 function quote(data: LocalData, line: InputLine): Quote {
   if (!validQuantity(line.quantity) || [line.eventId, line.productId, line.courseId].filter(Boolean).length !== 1) throw new LocalError('Item ou quantidade inválida.');
-  const product = line.productId ? localProduct(data) : undefined;
+  const product = line.productId ? findPublicProduct(data, line.productId) : undefined;
   const variant = product?.variants.find(entry => entry.id === line.variantId);
   const course = line.courseId === trialCourse.id ? trialCourse : undefined;
   const event = data.events.find(entry => entry.id === line.eventId && entry.status === 'PUBLICADO');
@@ -37,7 +38,7 @@ function quote(data: LocalData, line: InputLine): Quote {
   const available = product ? variant!.available : event ? eventAvailability(data, event) : 1;
   if (available < line.quantity) throw new LocalError('Quantidade acima da disponibilidade.');
   const title = (product?.title ?? course?.title ?? event?.title)!;
-  const unitPrice = (product?.price ?? course?.price ?? event?.price)!;
+  const unitPrice = (product ? variant?.price ?? product.price : course?.price ?? event?.price)!;
   const type = product ? 'PRODUTO' : course ? 'CURSO ONLINE' : event?.type ?? 'BAILE';
   const image = product?.images[0] ?? course?.image ?? poster;
   const slug = (product?.slug ?? course?.slug ?? event?.slug)!;
@@ -218,6 +219,11 @@ export const selectPayment = command('pagamentos/escolher-forma', (id: number, m
   if (orderStatus(order) !== 'PENDENTE') throw new LocalError('Este pedido não está aguardando pagamento.');
   if (method !== 'PIX' && method !== 'CARTAO') throw new LocalError('Selecione uma forma de pagamento.');
   order.method = method;
+  applyHolders(order, holders);
+}));
+
+// Portadores dos ingressos: nome completo e CPF válido de cada um antes do pagamento.
+export function applyHolders(order: LocalOrder, holders: Record<string, Array<TicketHolder | string>> = {}) {
   order.holders = Object.fromEntries(order.items.filter(item => item.itemType === 'EVENT').map(item => {
     const values = (holders[String(item.eventId)] ?? item.holders ?? []).slice(0, item.quantity);
     const legacyNames = values.some(holder => typeof holder === 'string');
@@ -227,7 +233,7 @@ export const selectPayment = command('pagamentos/escolher-forma', (id: number, m
     }
     return [String(item.eventId), normalized];
   }));
-}));
+}
 
 /** Confirmação exclusivamente local para homologar o fluxo sem gateway real. */
 async function simulatePaymentImpl(id: number, method: LocalOrder['method'], holders: Record<string, Array<TicketHolder | string>>) {
@@ -250,7 +256,7 @@ async function simulatePaymentImpl(id: number, method: LocalOrder['method'], hol
 }
 export const simulatePayment = command('pagamentos/simular', simulatePaymentImpl);
 
-function fulfillPaidOrder(data: LocalData, order: LocalOrder, actor: Audit['actor']) {
+export function fulfillPaidOrder(data: LocalData, order: LocalOrder, actor: Audit['actor']) {
   if (order.participants) emitEnrollments(data, order, actor);
   let issued = 0;
   for (const item of order.items) {
@@ -304,13 +310,28 @@ export const settleOrder = command('pagamentos/baixa', (id: number, target: 'PAG
     if (payment === 'DEBITO' || payment === 'CREDITO') order.method = 'CARTAO';
   }
   if (target === 'PAGO' && !order.method && !order.payment && order.total > 0) throw new LocalError('Informe como o pagamento foi recebido (Pix, cartão ou dinheiro).');
-  order.status = target;
-  if (target === 'PAGO') {
-    order.paidAt = nowIso();
-    fulfillPaidOrder(data, order, actor);
-    enqueue(data, { key: `pedido:${id}`, orderId: id, ...renderMessage(data, 'pedido-confirmado', { pedido: `CG-${String(id).padStart(4, '0')}` }) });
-  }
-  if (target === 'ESTORNADO') {
+  // Pago pelo Asaas: o estorno precisa devolver o dinheiro no gateway (POST /api/painel/asaas/estorno).
+  if (target === 'ESTORNADO' && order.gateway && serverDataMode) throw new LocalError('Este pedido foi pago pelo Asaas. Use "Estornar no Asaas" para devolver o valor ao cliente.', 409, 'ESTORNO_ASAAS');
+  if (target === 'PAGO') confirmOrderPaid(data, order, actor);
+  else if (target === 'ESTORNADO') refundOrder(data, order, actor);
+  else order.status = target;
+  audit(data, actor, 'Pedido atualizado', String(id), { before, after: target, reason: reason.trim() });
+  reconcileQuotas(data);
+}));
+
+// Pagamento confirmado (baixa da equipe ou aviso do gateway): libera inscrições, ingressos e cursos e avisa o cliente.
+export function confirmOrderPaid(data: LocalData, order: LocalOrder, actor: Audit['actor']) {
+  order.status = 'PAGO';
+  order.paidAt = nowIso();
+  fulfillPaidOrder(data, order, actor);
+  enqueue(data, { key: `pedido:${order.id}`, orderId: order.id, ...renderMessage(data, 'pedido-confirmado', { pedido: `CG-${String(order.id).padStart(4, '0')}` }) });
+}
+
+// Estorno: cancela as matrículas do pedido e invalida ingressos e acessos. Os produtos voltam ao estoque pelo status.
+export function refundOrder(data: LocalData, order: LocalOrder, actor: Audit['actor']) {
+  const id = order.id;
+  order.status = 'ESTORNADO';
+  {
     order.refundedAt = nowIso();
     const enrollments = data.enrollments.filter(item => item.orderId === id);
     for (const enrollment of enrollments) {
@@ -326,9 +347,7 @@ export const settleOrder = command('pagamentos/baixa', (id: number, target: 'PAG
     if (remainingAccess.length !== data.onlineAccess.length) audit(data, actor, 'Acesso ao curso revogado', String(id));
     data.onlineAccess = remainingAccess;
   }
-  audit(data, actor, 'Pedido atualizado', String(id), { before, after: target, reason: reason.trim() });
-  reconcileQuotas(data);
-}));
+}
 
 export const retryOrder = command('pagamentos/reabrir', (id: number) => updateLocal(data => {
   const order = ownOrder(data, id);

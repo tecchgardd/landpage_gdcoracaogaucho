@@ -77,7 +77,7 @@ export function Graduations() {
   const { content: { graduations } } = useSiteContent();
   useEffect(() => { publicAlbumService.list().then((list) => setAlbums(list.slice(0, 6))).catch(() => undefined); }, []);
   if (!albums.length) return null;
-  return <section className="grain relative overflow-hidden bg-gaucho-ink py-24 text-white md:py-32">
+  return <section id="formaturas" className="grain relative scroll-mt-16 overflow-hidden bg-gaucho-ink py-24 text-white md:py-32">
     <BrushStroke seed={95} color="green" className="absolute -right-16 top-20 h-14 w-[38%] rotate-[6deg] opacity-80" />
     <div className="relative mx-auto max-w-[1400px] px-4 md:px-8"><p className="font-script text-5xl text-gaucho-brushgold">{graduations.script}</p><h2 className="font-display text-5xl font-extrabold leading-[0.9] tracking-tight md:text-6xl">{graduations.title.split('\n').map((part, index) => <span key={index} className="block">{part}</span>)}</h2></div>
     <div className="no-scrollbar mt-14 flex gap-8 overflow-x-auto px-4 pb-10 pt-4 md:px-8">{albums.map((album, index) => <motion.button key={album.id} onClick={() => open({ type: 'album', slug: album.slug, title: album.title })} initial={{ opacity: 0, y: 40, rotate: 0 }} whileInView={{ opacity: 1, y: 0, rotate: index % 2 ? 3 : -3 }} whileHover={{ rotate: 0, y: -8 }} viewport={{ once: true }} transition={{ delay: index * 0.1, duration: 0.6, ease }} className="relative w-[78vw] max-w-[340px] shrink-0 bg-white p-4 pb-6 text-left text-gaucho-ink shadow-[0_30px_60px_rgba(0,0,0,.45)]">
@@ -125,7 +125,7 @@ export function Social() {
     { href: company.instagramUrl || INSTAGRAM_URL, icon: faInstagram, label: 'Instagram', handle: company.instagramHandle, text: social.instagramText, color: 'bg-gaucho-ink', seed: 91 },
     { href: company.youtubeUrl || YOUTUBE_URL, icon: faYoutube, label: 'YouTube', handle: company.youtubeHandle, text: social.youtubeText, color: 'bg-gaucho-brushgold', seed: 93 }
   ];
-  return <section className="grain bg-[#c91f17] py-24 text-white md:py-28">
+  return <section id="redes" className="grain scroll-mt-16 bg-[#c91f17] py-24 text-white md:py-28">
     <div className="mx-auto max-w-[1400px] px-4 md:px-8"><p className="font-script text-5xl text-gaucho-brushgold">{social.script}</p>
       <div className="mt-6 divide-y-2 divide-white/40 border-y-2 border-white/40">{links.map((link) => <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" className="group relative flex items-center gap-6 overflow-hidden py-8 md:py-10">
         <span className={`absolute inset-y-2 left-0 w-full origin-left scale-x-0 transition-transform duration-700 ease-out group-hover:scale-x-100 ${link.color}`} style={{ clipPath: 'polygon(0 12%, 6% 4%, 30% 9%, 55% 2%, 80% 8%, 100% 3%, 98% 92%, 70% 97%, 45% 90%, 20% 98%, 2% 90%)' }} />

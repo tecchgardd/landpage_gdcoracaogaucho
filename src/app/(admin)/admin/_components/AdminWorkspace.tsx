@@ -9,6 +9,7 @@ import { adminMenuLabels, adminSections, canAccessAdminSection, type AdminMenu, 
 import { EventsPanel } from './EventsPanel';
 import { AuditPanel } from './AuditPanel';
 import { GraduationPanel, TermPanel, TermTextEditor, IncidentPanel } from './OperationsPanels';
+import { ReportsPanel } from './ReportsPanel';
 import { MessageTemplatesPanel } from './MessageTemplatesPanel';
 import { CheckInPanel } from './CheckInPanel';
 import { FinancePanel, QuotaPanel } from './FinancePanel';
@@ -16,13 +17,14 @@ import { AdminLogin } from './AdminLogin';
 import { ClassesPanel } from './ClassesPanel';
 import { StudentFile, StudentsPanel } from './StudentsPanel';
 import { ClientsPanel } from './ClientsPanel';
-import { ProductPanel } from './ProductPanel';
+import { deliveryOf, isStoreOrder, stockAlerts } from '@/app/_shared/services/local/store';
+import { StoreDashboardPanel, StoreOrdersPanel, StoreProductsPanel, StoreStockPanel } from './StoreModule';
 import { DashboardPanel } from './DashboardPanel';
 import { CompanyPanel, ProfilesPanel, SiteContentPanel, UsersPanel } from './SettingsModule';
 import { EnrollmentsPanel } from './EnrollmentsPanel';
 import { FinanceSummaryPanel, LedgerPanel } from './FinanceModule';
 import { AdminSidebar, type NavEntry, type NavLeaf, type QuickAction } from './AdminSidebar';
-import { faAddressBook, faEnvelopeOpenText, faBagShopping, faCalendarDays, faChair, faArrowRightArrowLeft, faBuilding, faCertificate, faChartColumn, faGear, faGlobe, faUserShield, faUsersGear, faChartPie, faWallet, faClipboardList, faSchool, faComments, faFileSignature, faGraduationCap, faHouse, faPeopleGroup, faQrcode, faReceipt, faShieldHalved, faStore, faTicket, faTriangleExclamation, faUserGraduate, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { faAddressBook, faEnvelopeOpenText, faBagShopping, faCalendarDays, faChair, faArrowRightArrowLeft, faBuilding, faCertificate, faChartColumn, faGear, faGlobe, faUserShield, faUsersGear, faChartPie, faWallet, faClipboardList, faSchool, faComments, faFileSignature, faGraduationCap, faHouse, faPeopleGroup, faQrcode, faReceipt, faShieldHalved, faStore, faBoxesStacked, faTicket, faTriangleExclamation, faUserGraduate, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { useEffect, useState } from 'react';
 import { attendanceCount, currentAcceptance, requestExpiry } from '@/app/_shared/services/local/workflow';
 import { CertificateTemplatePanel } from './CertificateTemplatePanel';
@@ -47,8 +49,12 @@ const sectionIcons: Record<AdminSectionKey, IconDefinition> = {
   'financeiro/resumo': faChartPie,
   'financeiro/lancamentos': faArrowRightArrowLeft,
   'financeiro': faReceipt,
-  'loja': faBagShopping,
+  'loja': faChartPie,
+  'loja/produtos': faBagShopping,
+  'loja/estoque': faBoxesStacked,
+  'loja/pedidos': faReceipt,
   'automacoes': faComments,
+  'relatorios': faChartColumn,
   'acessos': faShieldHalved,
   'configuracoes/usuarios': faUsersGear,
   'configuracoes/perfis': faUserShield,
@@ -58,11 +64,8 @@ const sectionIcons: Record<AdminSectionKey, IconDefinition> = {
   'configuracoes/certificado': faCertificate,
   'configuracoes/site': faGlobe,
 };
-const menuIcons: Record<AdminMenu, IconDefinition> = { config: faGear, curso: faSchool, eventos: faCalendarDays, financas: faWallet, site: faStore };
+const menuIcons: Record<AdminMenu, IconDefinition> = { config: faGear, curso: faSchool, eventos: faCalendarDays, financas: faWallet, loja: faStore };
 const sections = adminSections.map((section: { key: AdminSectionKey; title: string; subtitle: string; menu?: AdminMenu }) => ({ ...section, icon: sectionIcons[section.key] }));
-const soon: NavEntry[] = [
-  { soon: 'relatorios', title: 'Relatórios', icon: faChartColumn, text: 'Exportação em Excel, PDF e CSV por cidade e turma: alunos, presenças, termos, ingressos, pagamentos e formatura.' }
-];
 const aliases: Record<string, string> = { cursos: 'turmas', 'eventos/check-in': 'check-in', frequencia: 'check-in', atendimento: 'automacoes', mensagens: 'automacoes' };
 const themeKey = 'cg-admin-tema';
 
@@ -94,7 +97,9 @@ export function AdminWorkspace({ section }: { section: string }) {
     ocorrencias: data.incidents.filter(item => !item.decision).length + data.enrollments.filter(item => { const group = data.groups.find(entry => entry.id === item.groupId); return item.status === 'ATIVA' && group && attendanceCount(item, 'FALTA') >= (group.rules.absenceAlert || 3); }).length,
     automacoes: data.inbox?.conversations.filter(item => item.status === 'FILA').length ?? 0,
     inscricoes: data.orders.filter(item => item.items[0]?.itemType === 'DANCE' && orderStatus(item) === 'PENDENTE').length,
-    financeiro: data.orders.filter(item => orderStatus(item) === 'PENDENTE').length
+    financeiro: data.orders.filter(item => orderStatus(item) === 'PENDENTE').length,
+    'loja/estoque': stockAlerts(data).length,
+    'loja/pedidos': data.orders.filter(item => isStoreOrder(item) && orderStatus(item) === 'PAGO' && deliveryOf(item) === 'SEPARACAO').length
   };
   const visible = sections.filter(item => canAccessAdminSection(profile, item.key));
   const leaf = (item: typeof sections[number]): NavLeaf => {
@@ -108,13 +113,11 @@ export function AdminWorkspace({ section }: { section: string }) {
     const children = visible.filter(other => other.menu === item.menu).map(leaf);
     entries.push(children.length === 1 && item.menu !== 'eventos' && profile?.sections === undefined ? children[0] : { group: item.menu, title: adminMenuLabels[item.menu], icon: menuIcons[item.menu], children });
   }
-  const last = entries.findIndex(entry => 'key' in entry && entry.key === 'acessos');
-  if (profile?.sections === undefined) entries.splice(last < 0 ? entries.length : last, 0, ...soon);
   const can = (key: AdminSectionKey) => canAccessAdminSection(profile, key);
   const quick: QuickAction[] = [
     ...(can('turmas') ? [{ href: '/admin/turmas', title: 'Turma', icon: faPeopleGroup }] : []),
     ...(can('eventos') ? [{ href: '/admin/eventos', title: 'Evento', icon: faCalendarDays }] : []),
-    ...(can('loja') && !pendingAdminModule('loja') ? [{ href: '/admin/loja', title: 'Produto', icon: faBagShopping }] : []),
+    ...(can('loja/produtos') && !pendingAdminModule('loja') ? [{ href: '/admin/loja/produtos', title: 'Produto', icon: faBagShopping }] : []),
     ...(can('check-in') ? [{ href: '/admin/check-in', title: 'Check-in', icon: faQrcode }] : [])
   ];
   return <div className="cg-adm cg-admin-workspace min-h-dvh bg-[var(--adm-bg)] text-[var(--ink)] sm:flex" data-theme={theme}>
@@ -138,7 +141,10 @@ function Section({ section, studentId, data }: { section: string; studentId: str
     case 'turmas': return <ClassesPanel data={data} />;
     case 'inscricoes': return <EnrollmentsPanel data={data} />;
     case 'alunos': return studentId ? <StudentFile data={data} id={studentId} /> : <StudentsPanel data={data} />;
-    case 'loja': return <ProductPanel data={data} />;
+    case 'loja': return <StoreDashboardPanel data={data} />;
+    case 'loja/produtos': return <StoreProductsPanel data={data} />;
+    case 'loja/estoque': return <StoreStockPanel data={data} />;
+    case 'loja/pedidos': return <StoreOrdersPanel data={data} />;
     case 'eventos': return <EventsPanel data={data} view="cadastro" />;
     case 'eventos/ingressos': return <EventsPanel data={data} view="ingressos" />;
     case 'eventos/mesas': return <EventsPanel data={data} view="mesas" />;
@@ -157,6 +163,7 @@ function Section({ section, studentId, data }: { section: string; studentId: str
     case 'configuracoes/mensagens': return <MessageTemplatesPanel data={data} />;
     case 'configuracoes/termo': return <TermTextEditor data={data} open />;
     case 'configuracoes/certificado': return <CertificateTemplatePanel data={data} />;
+    case 'relatorios': return <ReportsPanel data={data} />;
     case 'acessos': return <AuditPanel entries={data.audit} />;
     default: return <DashboardPanel data={data} grants={grantsOf(data)} />;
   }

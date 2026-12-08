@@ -20,6 +20,8 @@ export const messageCatalog = {
     title: 'Inscrição confirmada', text: 'Sua inscrição em {turma} está confirmada. A ficha e o QR da matrícula já estão disponíveis na central.', fields: { ...turma } },
   'pedido-confirmado': { group: 'AUTOMATICA', label: 'Pedido confirmado', description: 'Quando a equipe dá baixa num pedido como pago.',
     title: 'Pedido confirmado', text: 'O pedido {pedido} foi confirmado. Consulte os itens liberados na sua conta.', fields: { pedido: 'Número do pedido' } },
+  'pedido-pronto': { group: 'AUTOMATICA', label: 'Pedido pronto para retirada', description: 'Quando a equipe marca os produtos do pedido como separados.',
+    title: 'Pedido pronto para retirada', text: 'Os produtos do pedido {pedido} estão separados e prontos para retirada com a equipe do Coração Gaúcho.', fields: { pedido: 'Número do pedido' } },
   'primeira-aula-vespera': { group: 'AUTOMATICA', label: 'Lembrete: primeira aula amanhã', description: 'Enviado às 9h do dia anterior à primeira aula.',
     title: 'Sua primeira aula é amanhã', text: '{turma}, em {local} — {data}.', fields: { ...turma, local: 'Local da turma', data: 'Data e hora da aula' } },
   'primeira-aula-hoje': { group: 'AUTOMATICA', label: 'Lembrete: primeira aula hoje', description: 'Enviado às 9h do dia da primeira aula.',

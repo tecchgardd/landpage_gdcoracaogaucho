@@ -978,6 +978,175 @@ paths:
         "429": { description: Limite de envios por minuto }
         "502": { description: O WhatsApp não respondeu ou não confirmou o envio }
         "503": { description: WhatsApp do grupo não conectado (WHATSAPP_NAO_CONFIGURADO) }
+  /api/pagamentos/asaas:
+    get:
+      tags: [Pagamentos]
+      summary: Informa se o pagamento online pelo Asaas está ligado (modo servidor)
+      responses:
+        "200": { description: "data.configured: boolean" }
+    post:
+      tags: [Pagamentos]
+      summary: Abre a fatura do Asaas (Pix ou cartão) para um pedido pendente do cliente
+      description: >
+        Modo servidor. Mesma origem e sessão do cliente dono do pedido. Grava os portadores dos ingressos, busca ou cria o
+        cliente no Asaas pelo CPF do perfil e cria uma cobrança billingType UNDEFINED com externalReference pedido-<id> e
+        callback.successUrl /checkout/sucesso?orderId=<id>. Reaproveita a cobrança anterior se ainda estiver PENDING.
+        A reserva do pedido passa a valer por 2 horas. O pedido só é confirmado pelo webhook /api/webhooks/asaas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId]
+              properties:
+                orderId: { type: integer }
+                holders:
+                  type: object
+                  description: "Por id do evento: lista de { name, cpf } dos portadores"
+                  additionalProperties: { type: array, items: { type: object, properties: { name: { type: string }, cpf: { type: string } } } }
+      responses:
+        "200": { description: "data.invoiceUrl: link da fatura no Asaas" }
+        "400": { description: Pedido inválido }
+        "401": { description: Sem sessão do cliente }
+        "403": { description: Origem recusada }
+        "404": { description: Pedido de outra conta ou modo servidor desligado }
+        "409": { description: Pedido não está aguardando pagamento, ou o pagamento já foi recebido (PAGAMENTO_EM_CONFIRMACAO) }
+        "415": { description: Content-Type incompatível }
+        "422": { description: Portadores incompletos ou perfil sem nome e CPF }
+        "502": { description: O Asaas recusou ou não respondeu }
+        "503": { description: Asaas sem configuração (ASAAS_NAO_CONFIGURADO) }
+  /api/webhooks/asaas:
+    post:
+      tags: [Pagamentos]
+      summary: Webhook de cobranças do Asaas
+      description: >
+        Modo servidor. Exige o cabeçalho asaas-access-token igual a ASAAS_WEBHOOK_TOKEN. PAYMENT_CONFIRMED e
+        PAYMENT_RECEIVED confirmam o pedido se a cobrança e o valor conferem; PAYMENT_REFUNDED estorna;
+        PAYMENT_DELETED cancela o pedido pendente; contestações ficam no histórico. Eventos repetidos (mesmo id) e
+        desconhecidos respondem 200, para o Asaas não pausar a fila.
+      parameters:
+        - { name: asaas-access-token, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: "{ id, event, payment: { id, status, value, billingType, externalReference } }" }
+      responses:
+        "200": { description: "received: true; result: pago | estornado | cancelado | registrado | repetido | ignorado" }
+        "401": { description: Token inválido }
+        "404": { description: Modo servidor desligado }
+        "413": { description: Corpo acima de 256 KB }
+        "500": { description: Falha ao gravar (o Asaas reenvia) }
+  /api/painel/asaas/estorno:
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Estorna no Asaas um pedido pago por lá e estorna o pedido
+      description: Modo servidor. Mesma origem, sessão da equipe e permissão de pagamentos/baixa (Financeiro).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, reason]
+              properties:
+                orderId: { type: integer }
+                reason: { type: string, maxLength: 200 }
+      responses:
+        "200": { description: "data.refunded = true; data.registered indica se o pedido foi estornado agora" }
+        "400": { description: Pedido ou motivo ausente }
+        "401": { description: Sessão da equipe ausente }
+        "403": { description: Origem recusada ou acesso insuficiente }
+        "404": { description: Pedido inexistente ou modo servidor desligado }
+        "409": { description: Pedido não pago pelo Asaas }
+        "502": { description: O Asaas recusou o estorno (por exemplo, saldo insuficiente) }
+        "503": { description: Asaas sem configuração }
+  /api/painel/mensagens:
+    get:
+      tags: [Painel e banco (Next.js)]
+      summary: Informa quais canais da central de Mensagens estão conectados
+      description: Modo servidor, sessão da equipe. Canal sem conexão aparece como aviso na central.
+      responses:
+        "200": { description: "data.whatsapp e data.instagram: boolean" }
+        "401": { description: Sessão da equipe ausente }
+        "404": { description: Modo servidor desligado }
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Responde uma conversa da central pelo canal dela (WhatsApp pela Z-API ou Instagram pela Meta)
+      description: >
+        Modo servidor. Mesma origem, sessão da equipe e a permissão de mensagens/enviar. O servidor resolve o
+        destinatário pela conversa; a mensagem sai primeiro pelo canal e depois entra no histórico com o id externo,
+        para o eco do webhook não duplicar. Instagram só aceita resposta até 24 h depois da última mensagem do contato.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conversationId, text]
+              properties:
+                conversationId: { type: string }
+                text: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        "200": { description: "data.sent = true; data.registered indica se o histórico foi salvo." }
+        "400": { description: Corpo inválido, conversa encerrada ou fora da janela de 24 h do Instagram }
+        "401": { description: Sessão da equipe ausente }
+        "403": { description: Origem recusada ou acesso insuficiente }
+        "404": { description: Conversa inexistente ou modo servidor desligado }
+        "415": { description: Content-Type incompatível }
+        "502": { description: O canal não confirmou o envio }
+        "503": { description: Canal não conectado }
+  /api/webhooks/whatsapp:
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Webhook "Ao receber" da Z-API (mensagens recebidas e, opcionalmente, as enviadas pelo celular)
+      description: >
+        Modo servidor. Autenticado pelo parâmetro token (ZAPI_WEBHOOK_TOKEN). Ignora grupos, status e reações com 200,
+        para a Z-API não reenviar. Deduplica pelo messageId.
+      parameters:
+        - { name: token, in: query, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: Payload ReceivedCallback da Z-API }
+      responses:
+        "200": { description: "data.recorded: boolean" }
+        "401": { description: Token inválido }
+        "404": { description: Modo servidor desligado }
+        "413": { description: Corpo acima de 256 KB }
+        "500": { description: Falha ao gravar }
+  /api/webhooks/instagram:
+    get:
+      tags: [Painel e banco (Next.js)]
+      summary: Verificação do webhook pela Meta
+      parameters:
+        - { name: hub.mode, in: query, required: true, schema: { type: string, enum: [subscribe] } }
+        - { name: hub.verify_token, in: query, required: true, schema: { type: string } }
+        - { name: hub.challenge, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Devolve hub.challenge em texto }
+        "403": { description: Token de verificação inválido ou Instagram sem configuração }
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Mensagens do Direct entregues pela Meta (campo messages)
+      description: >
+        Modo servidor. Exige X-Hub-Signature-256 (HMAC-SHA256 do corpo com INSTAGRAM_APP_SECRET). Busca nome e usuário
+        de contatos novos e deduplica pelo mid.
+      parameters:
+        - { name: X-Hub-Signature-256, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: "Payload object=instagram com entry[].messaging[]" }
+      responses:
+        "200": { description: "data.recorded: número de mensagens gravadas" }
+        "401": { description: Assinatura inválida }
+        "404": { description: Modo servidor desligado ou Instagram sem configuração }
+        "413": { description: Corpo acima de 512 KB }
+        "500": { description: Falha ao gravar }
   /api/painel/comandos/{nome}:
     post:
       tags: [Painel e banco (Next.js)]

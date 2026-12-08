@@ -9,7 +9,7 @@ require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileMo
 process.env.NEXT_PUBLIC_DATA_MODE = 'local';
 const { readLocal } = require('../src/app/_shared/services/local/storage.ts');
 const { signInStaff, signOutStaff, changeStaffPassword } = require('../src/app/_shared/services/local/staffSession.ts');
-const { createStaffUser, resetStaffPassword, updateStaffUser, saveAccessProfile, deleteAccessProfile, saveCompany, saveSiteContent, resetSiteContent } = require('../src/app/_shared/services/local/settings.ts');
+const { createStaffUser, resetStaffPassword, updateStaffUser, saveAccessProfile, deleteAccessProfile, restoreAccessProfile, saveCompany, saveSiteContent, resetSiteContent } = require('../src/app/_shared/services/local/settings.ts');
 const { accessProfiles, grantsOf, profileOf, requireStaff } = require('../src/app/_shared/services/local/workflow.ts');
 const { adminSectionKeys, canAccessAdminSection } = require('../src/app/_shared/services/local/adminSections.ts');
 const { guardCommand } = require('../src/app/_shared/services/server/access.ts');
@@ -104,6 +104,30 @@ test('perfis impedem perda do próprio acesso e exclusão de perfil em uso; dema
   await assert.rejects(saveSiteContent('footer', defaultSiteContent.footer), /não tem acesso/);
   await assert.rejects(saveCertificateTemplate(certificateTemplateOf(readLocal())), /não tem acesso/);
   await assert.rejects(createStaffUser({ name: 'Outra Pessoa', email: 'outra@equipe.test', profileId: 'admin', password: 'Prenda7q' }), /não tem acesso/);
+});
+
+test('perfis padrão podem ser excluídos e restaurados, menos Administração e os que estão em uso', async () => {
+  values.clear(); await admin();
+  await assert.rejects(deleteAccessProfile('admin'), /Administração não pode ser excluído/);
+  await assert.rejects(restoreAccessProfile('professor'), /não encontrado/);
+  await saveAccessProfile({ id: 'professor', label: 'Professor', description: 'Ajustado', grants: ['frequencia', 'alunos'] });
+  const id = await createStaffUser({ name: 'Paula Teste', email: 'paula@equipe.test', profileId: 'professor', password: 'Vaneira7q' });
+  await assert.rejects(deleteAccessProfile('professor'), /Troque o perfil de 1 usuário/);
+  await updateStaffUser(id, { name: 'Paula Teste', profileId: 'suporte', active: true });
+  assert.equal(await deleteAccessProfile('professor'), true);
+  assert.equal(accessProfiles(readLocal()).some(item => item.id === 'professor'), false);
+  await assert.rejects(saveAccessProfile({ id: 'professor', label: 'Professor', description: '', grants: ['frequencia'] }), /não encontrado/);
+  await assert.rejects(createStaffUser({ name: 'Outro Teste', email: 'outro@equipe.test', profileId: 'professor', password: 'Vaneira7q' }), /perfil de acesso/);
+  await assert.rejects(deleteAccessProfile('professor'), /não encontrado/);
+  const copy = await saveAccessProfile({ label: 'Professor', description: '', grants: ['frequencia'] });
+  await assert.rejects(restoreAccessProfile('professor'), /Já existe um perfil chamado “Professor”/);
+  assert.equal(await deleteAccessProfile(copy), true);
+  assert.equal(await restoreAccessProfile('professor'), true);
+  const restored = accessProfiles(readLocal()).find(item => item.id === 'professor');
+  assert.deepEqual(restored.grants, ['frequencia']);
+  assert.equal(restored.description, 'Chamada das aulas e check-in.');
+  assert.ok(readLocal().audit.some(item => item.action === 'Perfil de acesso restaurado'));
+  assert.doesNotThrow(() => guardCommand('perfis/restaurar', readLocal()));
 });
 
 test('empresa preserva campos em atualização parcial, normaliza WhatsApp e recusa mídias e links inválidos', async () => {

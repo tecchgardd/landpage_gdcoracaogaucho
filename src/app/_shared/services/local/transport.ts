@@ -1,5 +1,6 @@
 import { currentAccount, register, requireAccount, saveProfile, sessionFrom, signIn, signOutLocal, uid } from './accounts';
-import { localProduct, orderStatus, publicLocalEvents } from './catalog';
+import { orderStatus, publicLocalEvents } from './catalog';
+import { findPublicProduct, publicProducts } from './store';
 import { cartItems, createCartOrder, editCart, ownOrder, retryOrder, upsertCart, validateCart } from './commerce';
 import { LocalError } from './mode';
 import { onlineRequest } from './online';
@@ -64,9 +65,9 @@ export async function localRequest(method: Method, url: string, payload?: unknow
       if (event) return event;
     }
     if (resource === 'products') {
-      const product = localProduct(data);
-      if (!reference) return data.product?.status && data.product.status !== 'PUBLICADO' ? [] : [product];
-      if (reference === product.id || reference === product.slug) return product;
+      if (!reference) return publicProducts(data);
+      const product = findPublicProduct(data, reference);
+      if (product) return product;
     }
     if (resource === 'courses') {
       if (!reference) return [trialCourse];
