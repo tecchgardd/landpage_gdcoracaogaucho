@@ -14,6 +14,8 @@ const turma = { turma: 'Nome da turma' };
 export const messageCatalog = {
   'inscricao-reservada': { group: 'AUTOMATICA', label: 'Inscrição reservada (link de pagamento)', description: 'Quando a equipe reserva a vaga com link de pagamento.',
     title: 'Inscrição reservada', text: 'Pague {valor} para confirmar a inscrição em {turma}. A reserva vale {dias} dias.', fields: { ...turma, valor: 'Valor da inscrição', dias: 'Dias de validade da reserva' } },
+  'boas-vindas-cadastro': { group: 'AUTOMATICA', label: 'Boas-vindas do cadastro (WhatsApp)', description: 'Enviada pelo WhatsApp quando a conta é criada (site, Google/Microsoft ao completar o perfil ou pela equipe) e pelo botão em Clientes.',
+    title: 'Bem-vindo ao Coração Gaúcho', text: 'Olá, {nome}! Seja bem-vindo(a) ao Grupo de Danças Coração Gaúcho. Seu cadastro está pronto: em {site}/minha-conta você acompanha pedidos, ingressos e inscrições.\n\nQualquer dúvida, é só responder esta mensagem.', fields: { ...nome, site: 'Endereço do site' } },
   'inscricao-confirmada': { group: 'AUTOMATICA', label: 'Inscrição confirmada', description: 'Quando a matrícula é criada (pagamento confirmado).',
     title: 'Inscrição confirmada', text: 'Sua inscrição em {turma} está confirmada. A ficha e o QR da matrícula já estão disponíveis na central.', fields: { ...turma } },
   'pedido-confirmado': { group: 'AUTOMATICA', label: 'Pedido confirmado', description: 'Quando a equipe dá baixa num pedido como pago.',
@@ -53,7 +55,7 @@ export const messageCatalog = {
 
   saudacao: { group: 'EQUIPE', label: 'Contato avulso (clientes e alunos)', description: 'Botões de WhatsApp e e-mail nas listas de Clientes e Alunos.',
     title: 'Coração Gaúcho', text: 'Olá, {nome}! Aqui é a equipe do Coração Gaúcho.', fields: { ...nome } },
-  'ficha-inscricao': { group: 'EQUIPE', label: 'Ficha de inscrição', description: 'Depois da inscrição confirmada, em Inscrições.',
+  'ficha-inscricao': { group: 'EQUIPE', label: 'Boas-vindas da inscrição (ficha)', description: 'Enviada pelo WhatsApp quando a matrícula é criada e pelo botão em Inscrições.',
     title: 'Ficha de inscrição · Coração Gaúcho', text: 'Olá, {nome}! Sua inscrição na turma {turma} está confirmada.\n\nMatrícula: {matricula}\nPrimeira aula: {primeira_aula}\nLocal: {local}\n\nApresente o código da matrícula na chamada. Bem-vindo ao Coração Gaúcho!',
     fields: { ...nome, ...turma, matricula: 'Código da matrícula', primeira_aula: 'Data e hora da primeira aula', local: 'Local, endereço e cidade' } },
   'cobranca-inscricao': { group: 'EQUIPE', label: 'Cobrança da inscrição reservada', description: 'Inscrição com link de pagamento, em Inscrições.',

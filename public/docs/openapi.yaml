@@ -194,7 +194,8 @@ paths:
         No modo server, src/app/_shared/services/server/authGateway.ts valida o corpo (até 8 KB), exige a mesma
         origem e bloqueia por 15 minutos após 5 erros do mesmo IP + identificação (429). A sessão do BetterAuth
         fica no cookie httpOnly cg-admin.session_token. Com scope "equipe" entra no painel (exige usuário ativo
-        da equipe); sem scope, entra no site (exige cadastro de cliente).
+        da equipe). CPF e nome de usuário são resolvidos dentro da equipe nesse escopo.
+        Sem scope, o login usa os identificadores do cadastro de cliente do site.
       requestBody:
         required: true
         content:
@@ -203,7 +204,7 @@ paths:
               type: object
               required: [email, password]
               properties:
-                email: { type: string, description: "E-mail, CPF (11 números) ou nome de usuário" }
+                email: { type: string, description: "E-mail, CPF com ou sem máscara ou nome de usuário" }
                 password: { type: string, format: password }
                 scope: { type: string, enum: [equipe], description: "Só para o login do painel" }
       responses:
@@ -735,7 +736,8 @@ paths:
       summary: Reservar, confirmar ou cancelar um upload assinado
       description: >
         Exige mesma origem, sessão de equipe e JSON até 4096 caracteres. Preparar exige configuracoes
-        para site/certificado e catalogo para catálogo; vídeos somente em site. O arquivo segue direto
+        para site/certificado, catalogo para catálogo e o submenu Usuários para equipe. Vídeos somente
+        em site. Fotos da equipe usam uma chave privada em privado/<pasta>/equipe/. O arquivo segue direto
         ao Cloudinary usando a assinatura, sem expor API secret. Concluir consulta o recurso no provedor
         (operação explicit) e confere tamanho real, formato, tipo e URL. Não aceita metadados do cliente
         como comprovação. Concluir repetido é idempotente. Cancelar conserva arquivos já confirmados;
@@ -758,7 +760,7 @@ paths:
                     size: { type: integer, minimum: 1, maximum: 5242880 }
                     type: { type: string, enum: [image/jpeg, image/png, image/webp, video/mp4, video/webm] }
                     kind: { type: string, enum: [image, video] }
-                    purpose: { type: string, enum: [site, catalogo, certificado] }
+                    purpose: { type: string, enum: [site, catalogo, certificado, equipe] }
                 - type: object
                   required: [action, id]
                   properties:
@@ -801,6 +803,76 @@ paths:
         "502": { description: Não foi possível conferir ou limpar o recurso no provedor }
         "503": { description: Serviço não configurado, timeout ou modo diferente de server }
 
+  /api/termos/assinar:
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Assinar o Termo de Compromisso da inscrição
+      description: >
+        Somente modo server, mesma origem e sessão da conta titular da inscrição (CPF igual ao do aluno).
+        Confere a versão vigente, o aceite, o traço da assinatura (PNG), o cadastro completo e o SHA-256 do
+        conteúdo lido (contentHash). Gera o PDF A4, grava assinatura e PDF na área privada do Neon Storage e
+        registra termos_assinados (IP, navegador, SHA-256 do PDF). Repetir devolve o mesmo código (created=false).
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enrollmentId, version, contentHash, accepted, signature]
+              properties:
+                enrollmentId: { type: string }
+                version: { type: integer }
+                contentHash: { type: string, description: SHA-256 dos dados do termo exibido }
+                accepted: { type: boolean, enum: [true] }
+                signature: { type: string, description: 'data:image/png;base64,... (até 400 KB)' }
+      responses:
+        "200":
+          description: Termo assinado
+          content:
+            application/json:
+              schema: { type: object, properties: { code: { type: string, example: TC-4F2A-9B1C-7D3E }, created: { type: boolean } } }
+        "400": { description: Sem aceite ou sem assinatura }
+        "401": { description: Sem sessão }
+        "403": { description: Termo de outra pessoa ou origem não permitida }
+        "409": { description: Termo ainda não liberado ou conteúdo/versão mudou (code TERMO_ATUALIZADO) }
+        "422": { description: Cadastro incompleto (code CADASTRO_INCOMPLETO) }
+        "503": { description: Fora do modo server ou armazenamento não configurado }
+  /api/termos/{codigo}:
+    get:
+      tags: [Painel e banco (Next.js)]
+      summary: PDF do termo assinado (ou a imagem da assinatura)
+      description: >
+        Só o(a) aluno(a) titular ou a equipe com a permissão Termos. Lê o arquivo gravado na assinatura
+        (imutável) da área privada. ?baixar=1 envia como anexo; ?assinatura=1 devolve a imagem PNG. Sem cache.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: codigo, in: path, required: true, schema: { type: string, pattern: '^TC-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$' } }
+        - { name: baixar, in: query, schema: { type: string, enum: ['1'] } }
+        - { name: assinatura, in: query, schema: { type: string, enum: ['1'] } }
+      responses:
+        "200": { description: PDF (application/pdf) ou PNG (image/png) }
+        "401": { description: Sem sessão }
+        "404": { description: Código inexistente ou sem acesso }
+  /api/media/{key}:
+    get:
+      tags: [Painel e banco (Next.js)]
+      summary: Obtém um arquivo por sua chave
+      description: >
+        Arquivos sob public/ são públicos e têm cache imutável. Fotos sob
+        privado/<pasta>/equipe/ exigem sessão ativa do titular ou de quem gerencia Usuários,
+        sem troca de senha pendente, e usam Cache-Control private, no-store.
+      parameters:
+        - in: path
+          name: key
+          required: true
+          description: Chave completa, incluindo os segmentos separados por barras.
+          schema: { type: string }
+      responses:
+        "200": { description: Arquivo }
+        "206": { description: Parte do arquivo, para Range }
+        "404": { description: Arquivo indisponível ou sessão sem acesso à foto }
+
   /api/painel/estado:
     get:
       tags: [Painel e banco (Next.js)]
@@ -810,6 +882,10 @@ paths:
         devolve o estado recortado por scopeState: completo para a equipe (sem hashes de senha, sem
         pedidos de recuperação nem liberações de inscrição) e só os dados próprios para aluno ou
         visitante. Cria o cookie httpOnly cg_visitante quando ainda não existe.
+        Perfis com menus configurados expõem a lista opcional accessProfiles[].sections. Se Usuários e
+        Perfis de acesso estiverem fora dessa seleção, staffUsers e accessProfiles retornam somente
+        o registro da equipe e o perfil da sessão. O CPF da equipe só é incluído para quem
+        gerencia Usuários. Foto e nome de usuário também são incluídos para o próprio titular.
         groups[].rules.studentTicketsEnabled (boolean, ausente = false) controla a exibição de
         ingressos e cotas para as inscrições ATIVAS da conta na turma. Não altera ingressos comprados.
         O aluno acompanha tickets por enrollmentId (finance, paidAt, access) e quotaRequests próprios;
@@ -817,6 +893,91 @@ paths:
       responses:
         "200": { description: "Estado do painel/site (LocalData recortado). Nunca contém hashes de senha." }
         "404": { description: Modo servidor desligado }
+  /api/painel/email:
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Envia por Gmail uma mensagem do painel para um destinatário cadastrado
+      description: >
+        Modo servidor. Exige sessão válida da equipe, mesma origem e acesso ao módulo do registro.
+        target aceita exatamente um de clientId, enrollmentId ou orderId. O servidor resolve o endereço
+        de e-mail, distinguindo comprador e inscrito. Mantém trava de um minuto para a mesma mensagem
+        por operador e limita a 20 tentativas por minuto. Usa SMTP_HOST, SMTP_PORT, SMTP_USER e
+        SMTP_APP_PASSWORD. Os padrões são smtp.gmail.com e porta 465 (TLS). A porta 587 exige STARTTLS.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target, subject, text]
+              properties:
+                target:
+                  type: object
+                  properties:
+                    clientId: { type: string }
+                    enrollmentId: { type: string }
+                    orderId: { type: integer }
+                subject: { type: string, minLength: 2, maxLength: 140 }
+                text: { type: string, minLength: 2, maxLength: 4000 }
+      responses:
+        "200": { description: "SMTP aceitou a mensagem. data.sent = true; data.registered indica se o histórico foi salvo." }
+        "400": { description: Corpo inválido }
+        "401": { description: Sessão da equipe ausente }
+        "403": { description: Origem recusada, acesso insuficiente ou senha temporária }
+        "404": { description: Registro inexistente ou modo servidor desligado }
+        "409": { description: Tentativa recente para a mesma mensagem }
+        "413": { description: Corpo acima de 12000 caracteres }
+        "415": { description: Content-Type incompatível }
+        "422": { description: Destinatário sem e-mail válido }
+        "429": { description: Limite de tentativas por minuto }
+        "502": { description: Gmail não confirmou o envio }
+        "503": { description: SMTP indisponível ou sem configuração }
+  /api/painel/whatsapp:
+    get:
+      tags: [Painel e banco (Next.js)]
+      summary: Informa se o WhatsApp do grupo está conectado (Z-API)
+      description: Modo servidor, sessão da equipe. data.configured = false faz os botões do painel abrirem o wa.me.
+      responses:
+        "200": { description: "data.configured: boolean" }
+        "401": { description: Sessão da equipe ausente }
+        "404": { description: Modo servidor desligado }
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Envia pelo WhatsApp do grupo uma mensagem do painel para um destinatário cadastrado
+      description: >
+        Modo servidor. Mesmas regras de /api/painel/email: sessão da equipe, mesma origem, acesso ao módulo do
+        registro, um único target, telefone resolvido pelo servidor (55 + DDD), trava de um minuto para a mesma
+        mensagem e 20 envios por minuto por operador. Z-API: ZAPI_INSTANCE_ID,
+        ZAPI_TOKEN e ZAPI_CLIENT_TOKEN.
+        As boas-vindas automáticas (cadastro e matrícula) usam a mesma conexão, pela fila de avisos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target, subject, text]
+              properties:
+                target:
+                  type: object
+                  properties:
+                    clientId: { type: string }
+                    enrollmentId: { type: string }
+                    orderId: { type: integer }
+                subject: { type: string, minLength: 2, maxLength: 140 }
+                text: { type: string, minLength: 2, maxLength: 4000 }
+      responses:
+        "200": { description: "O provedor confirmou o envio. data.sent = true; data.registered indica se o histórico foi salvo." }
+        "400": { description: Corpo inválido }
+        "401": { description: Sessão da equipe ausente }
+        "403": { description: Origem recusada, acesso insuficiente ou senha temporária }
+        "404": { description: Registro inexistente ou modo servidor desligado }
+        "409": { description: Mesma mensagem enviada há menos de um minuto }
+        "415": { description: Content-Type incompatível }
+        "422": { description: Destinatário sem celular válido }
+        "429": { description: Limite de envios por minuto }
+        "502": { description: O WhatsApp não respondeu ou não confirmou o envio }
+        "503": { description: WhatsApp do grupo não conectado (WHATSAPP_NAO_CONFIGURADO) }
   /api/painel/comandos/{nome}:
     post:
       tags: [Painel e banco (Next.js)]
@@ -830,7 +991,9 @@ paths:
         recuperação de senha), conta (cliente logado), equipe (todo o resto) ou bloqueado (404: login,
         cadastro e atalhos de demonstração, que passam por /api/auth e /api/customer-auth). Sem sessão
         responde 401; sessão sem permissão, 403. Bloqueia com 403 enquanto a senha temporária não for
-        trocada (exceto equipe/trocar-senha e conta/trocar-senha).
+        trocada (exceto equipe/trocar-senha e conta/trocar-senha). Para perfis com seleção explícita
+        de menus, comandos associados a páginas exigem que uma das páginas respectivas esteja
+        liberada, além da permissão da operação.
 
 
         Política de senha criada no painel e na troca: mínimo de 8 caracteres (máximo 64), pelo menos uma
@@ -925,16 +1088,23 @@ paths:
 
         Configurações (todas exigem permissão configuracoes):
 
-        - usuarios/criar `({ name, email, profileId, password })` → id. A senha segue a política
-          compartilhada (8..64 caracteres, letra e número, sem espaços). Marca mustChangePassword=true.
-          E-mail já usado por cliente ou equipe responde 409.
+        - usuarios/criar `({ name, email, profileId, password, cpf?, username?, photo?, mustChange? })` → id.
+          A senha manual ou gerada segue a mesma política (8..64 caracteres, letra e número, sem espaços).
+          O padrão de mustChange é true. E-mail, CPF ou usuário em uso respondem 409. O e-mail é único
+          entre equipe e clientes. CPF e usuário são únicos dentro da equipe.
 
-        - usuarios/redefinir-senha `(id, senha)` → true. Marca mustChangePassword=true; se for o próprio
-          usuário, bloqueia também a sessão atual até a troca. usuarios/atualizar
-          `(id, { name, profileId, active })` impede remover o próprio acesso a Configurações.
+        - usuarios/redefinir-senha `(id, senha, mustChange?)` → true; o padrão de mustChange é true.
+          Na própria sessão, atualiza a exigência de troca. usuarios/atualizar
+          `(id, { name, profileId, active, cpf?, username?, photo? })` impede remover o próprio acesso a
+          Configurações. Campo opcional omitido é preservado e string vazia remove o valor. Fotos novas
+          em criação e edição exigem upload confirmado para equipe.
 
-        - perfis/salvar `({ id?, label, description, grants })` → id. Não permite retirar a permissão
-          configuracoes do perfil da própria sessão. perfis/excluir `(id)` → true; perfis padrão ou
+        - perfis/salvar `({ id?, label, description, grants, sections? })` → id. sections é opcional e lista chaves de páginas
+          sem /admin, como financeiro/resumo ou configuracoes/site. Se omitida, preserva a seleção
+          anterior. Um perfil antigo sem seleção usa as permissões de operação para liberar páginas.
+          A Administração mantém Usuários e Perfis de acesso. A própria sessão mantém seus acessos
+          de gestão. Perfis com seleção explícita só gerenciam usuários e perfis dentro dos seus acessos.
+          perfis/excluir (id) → true; perfis padrão ou
           em uso não podem ser excluídos.
 
         - empresa/salvar `(campos)` preserva os campos omitidos, aceita somente strings para campos

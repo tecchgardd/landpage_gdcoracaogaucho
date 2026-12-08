@@ -23,7 +23,9 @@ const { cancelEventTableReservation, reserveEventTable, saveEventTable } = requi
 const { trialCourse } = require('../src/app/_shared/services/local/seed.ts');
 const { localKey, readLocal } = require('../src/app/_shared/services/local/storage.ts');
 const { signInStaff, signOutStaff, staffDemoEmails, staffDemoPassword } = require('../src/app/_shared/services/local/staffSession.ts');
-const { changeLesson, checkIn, claimEnrollment, issueClaim, ownEnrollment, registerAttendance, requestQuota, requireStaff, signTerm, updateQuotaRequest } = require('../src/app/_shared/services/local/workflow.ts');
+const { changeLesson, checkIn, claimEnrollment, issueClaim, ownEnrollment, registerAttendance, requestQuota, requireStaff, updateQuotaRequest } = require('../src/app/_shared/services/local/workflow.ts');
+const { signTerm } = require('../src/app/_shared/services/local/termSigning.ts');
+const { termHash, termPreview } = require('../src/app/_shared/services/local/documents.ts');
 const { localRequest } = require('../src/app/_shared/services/local/transport.ts');
 if (original) require.extensions['.ts'] = original;
 else delete require.extensions['.ts'];
@@ -41,6 +43,14 @@ Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { lo
 } } });
 
 const setStaff = role => signInStaff(staffDemoEmails[role], staffDemoPassword);
+// Assinatura de teste: um PNG em data URL (o servidor ainda confere o traço; aqui vale o formato).
+const signaturePng = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(400, 7)]).toString('base64');
+async function signInput(id, extra = {}) {
+  const data = readLocal(), enrollment = data.enrollments.find(item => item.id === id);
+  const preview = termPreview(data, enrollment);
+  return { enrollmentId: id, version: data.terms.at(-1).version, contentHash: preview ? await termHash(preview.values) : '', accepted: true, signature: signaturePng, ...extra };
+}
+const sign = async (id, extra) => signTerm(await signInput(id, extra));
 
 test('admin habilita cotas só para a turma selecionada; desabilitar bloqueia solicitação e preserva baixas', async () => {
   values.clear();
@@ -245,7 +255,7 @@ test('pedido com duas pessoas emite duas matrículas únicas e protege vínculo,
   assert.notEqual(mine.qr, other.qr);
   assert.equal(ownEnrollment(readLocal(), mine.id).id, mine.id);
   assert.throws(() => ownEnrollment(readLocal(), other.id), /não encontrada/);
-  await assert.rejects(signTerm(mine.id, 1), /primeira aula/);
+  await assert.rejects(sign(mine.id), /primeira aula/);
 
   await setStaff('professor');
   const group = readLocal().groups[0];
@@ -254,13 +264,13 @@ test('pedido com duas pessoas emite duas matrículas únicas e protege vínculo,
   assert.equal(await registerAttendance(group.id, group.lessons[0].id, mine.qr, 'PRESENTE'), true);
   assert.equal(await registerAttendance(group.id, group.lessons[0].id, mine.qr, 'PRESENTE'), false);
   await changeLesson(group.id, group.lessons[0].id, 'encerrar');
-  await signTerm(mine.id, 1);
+  await sign(mine.id);
   assert.equal(readLocal().tickets.length, 0);
   for (const lesson of group.lessons.slice(1, 4)) {
     await changeLesson(group.id, lesson.id, 'abrir');
     await changeLesson(group.id, lesson.id, 'encerrar');
   }
-  await signTerm(mine.id, 1);
+  await sign(mine.id);
   const tickets = readLocal().tickets;
   assert.equal(tickets.length, group.details?.initialTickets ?? 10, 'entrega 10 ingressos para o compromisso de 7');
   assert.equal(readLocal().enrollments.find(item => item.id === mine.id).commitment ?? group.rules.quotaSize, group.rules.quotaSize);

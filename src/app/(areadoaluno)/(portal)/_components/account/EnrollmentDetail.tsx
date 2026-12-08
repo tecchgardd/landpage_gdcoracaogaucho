@@ -4,9 +4,11 @@ import { serverDataMode } from '@/app/_shared/services/local/mode';
 import Link from 'next/link';
 import { useState } from 'react';
 import { brl, Feedback, Field, localDate, Panel, primary, secondary, useLocalAction, useLocalData } from '@/app/_shared/components/local/LocalUi';
-import { attendanceCount, currentAcceptance, mayGraduate, maySign, requestExpiry, requestQuota, saveGraduation, signTerm } from '@/app/_shared/services/local/workflow';
+import { attendanceCount, currentAcceptance, mayGraduate, requestExpiry, requestQuota, saveGraduation } from '@/app/_shared/services/local/workflow';
 import type { Enrollment, Graduation, Group, LocalData, Ticket } from '@/app/_shared/services/local/types';
 import { TicketQrCode } from './TicketQrCode';
+import { TermSigning } from './TermSigning';
+import { EnrollmentDocuments } from './EnrollmentDocuments';
 import { dueLabel, noticeVisible } from '@/app/_shared/services/local/deadlines';
 import { quotaSummary, studentTicketsEnabled } from '@/app/_shared/services/local/studentTickets';
 
@@ -25,11 +27,12 @@ export function EnrollmentDetail({ id, section }: { id: string; section: string 
   return <div className="grid gap-5">
     <Link href="/minha-conta/inscricoes" className="text-sm font-bold text-gaucho-green">Voltar às inscrições</Link>
     <nav aria-label="Etapas da matrícula" className="flex flex-wrap gap-2 print:hidden">
-      {[['ficha', 'Ficha e frequência'], ['termo', 'Termo'], ...(quotaVisible ? [['cota', 'Ingressos e cotas']] : []), ['formatura', 'Formatura']].map(([key, label]) =>
+      {[['ficha', 'Ficha e frequência'], ['termo', 'Termo'], ['documentos', 'Documentos'], ...(quotaVisible ? [['cota', 'Ingressos e cotas']] : []), ['formatura', 'Formatura']].map(([key, label]) =>
         <Link key={key} aria-current={section === key ? 'page' : undefined} href={key === 'ficha' ? base : `${base}/${key}`} className={section === key ? primary : secondary}>{label}</Link>)}
     </nav>
     {section === 'ficha' && <Ficha {...{ group, enrollment, data }} />}
-    {section === 'termo' && <TermView {...{ group, enrollment, data }} />}
+    {section === 'termo' && <TermSigning {...{ group, enrollment, data }} returnTo={`${base}/termo`} />}
+    {section === 'documentos' && <EnrollmentDocuments {...{ enrollment, data, base }} />}
     {section === 'cota' && (quotaVisible ? <QuotaView key={enrollment.id} {...{ group, enrollment, data }} /> : <Panel title="Ingressos e cotas indisponíveis"><p>Esta opção não está habilitada para a sua inscrição. Consulte a equipe da turma.</p></Panel>)}
     {section === 'formatura' && <GraduationView key={enrollment.id} {...{ group, enrollment, base }} />}
     {section === 'certificado' && <Certificate enrollment={enrollment} base={base} />}
@@ -68,32 +71,6 @@ function Ficha({ group, enrollment, data }: { group: Group; enrollment: Enrollme
   </>;
 }
 
-function TermView({ group, enrollment, data }: { group: Group; enrollment: Enrollment; data: LocalData }) {
-  const [checked, setChecked] = useState(false);
-  const action = useLocalAction();
-  const term = data.terms.at(-1);
-  const signed = currentAcceptance(data, enrollment);
-  return <Panel title={term ? `Versão ${term.version}` : 'Termo da turma'}>
-    {!maySign(group, enrollment) || !term ? <p>O termo é liberado depois do encerramento da primeira aula, ou quando a equipe enviar, para matrículas ativas.</p> : <>
-      {enrollment.termPlan && !signed && <p className={`rounded-lg p-3 text-sm font-semibold ${Date.parse(enrollment.termPlan.dueAt) < Date.now() ? 'bg-red-50 text-red-800' : 'bg-gaucho-gold/20'}`}>Prazo para o aceite: {dueLabel(enrollment.termPlan)}{Date.parse(enrollment.termPlan.dueAt) < Date.now() ? ' · prazo encerrado, fale com a equipe' : ''}</p>}
-      <article className="local-printable space-y-3 whitespace-pre-wrap rounded-lg bg-gaucho-paper/60 p-5 leading-relaxed">
-        <b>Termo de compromisso · versão {term.version}</b><p>{term.text}</p>
-        {signed && <p className="text-sm">Aceite de {signed.signer} em {localDate(signed.signedAt)}.</p>}
-      </article>
-      {signed ? <PrintButton label="Imprimir cópia assinada" /> : <div className="space-y-3">
-        <label className="flex gap-2"><input type="checkbox" checked={checked} onChange={event => setChecked(event.target.checked)} /> Li e aceito esta versão do termo.</label>
-        <button className={primary} disabled={!checked || action.busy} onClick={() => void action.run(() => signTerm(enrollment.id, term.version), 'Termo assinado.')}>Assinar termo</button>
-      </div>}
-      <Feedback {...action} />
-    </>}
-    {enrollment.terms.some(item => item.version !== term?.version) && <details><summary className="cursor-pointer font-bold">Versões assinadas anteriormente</summary>
-      {enrollment.terms.filter(item => item.version !== term?.version).map(item => <div key={item.version} className="mt-3 rounded-lg border p-4">
-        <b>Versão {item.version} · {localDate(item.signedAt)}</b><p className="mt-2 whitespace-pre-wrap">{item.text}</p>
-      </div>)}
-    </details>}
-  </Panel>;
-}
-
 function QuotaView({ group, enrollment, data }: { group: Group; enrollment: Enrollment; data: LocalData }) {
   const action = useLocalAction();
   const [selected, setSelected] = useState<string[]>([]);
@@ -106,7 +83,8 @@ function QuotaView({ group, enrollment, data }: { group: Group; enrollment: Enro
   const eligible = tickets.filter(ticket => open(ticket) && selected.includes(ticket.code));
   if (!enrollment.quotaIssued) return <Panel title="Cota aguardando liberação">
     <p>{group.rules.quotaSize ? `A partir do encerramento da aula ${group.rules.quotaLesson}, conforme as regras desta turma e a disponibilidade de ingressos.` : 'Esta turma ainda não tem cota configurada.'}</p>
-    {group.rules.requireTerm && !currentAcceptance(data, enrollment) && <p>O aceite do termo está pendente.</p>}
+    {group.rules.requireTerm && !currentAcceptance(data, enrollment) && <div className="space-y-3 rounded-lg bg-gaucho-gold/20 p-3"><p className="font-semibold">Para receber seus ingressos, é necessário realizar a assinatura do Termo de Compromisso.</p>
+      <Link className={primary} href={`/minha-conta/inscricoes/${enrollment.id}/termo`}>Assinar Termo de Compromisso</Link></div>}
   </Panel>;
   return <>
     <Panel title="Ingressos atribuídos">

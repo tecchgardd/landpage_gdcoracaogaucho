@@ -5,7 +5,7 @@ import Link from 'next/link';
 import QRCode from 'qrcode';
 import { useEffect, useMemo, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCheck, faIdCard, faPen, faPlus, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
+import { faCheck, faFileCsv, faIdCard, faPen, faPlus, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
 import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { addNote, adjustCommitment, commitmentOf, lessonsDone, setSituation, situationLabels, situationOf } from '@/app/_shared/services/local/adminPeople';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
@@ -16,6 +16,7 @@ import { attendanceCount, currentAcceptance, issueClaim } from '@/app/_shared/se
 import { situations, staffPaymentLabels, type Enrollment, type LocalData, type LocalOrder, type Situation, type Student } from '@/app/_shared/services/local/types';
 import { formatCpf, onlyDigits } from '@/app/_shared/utils/validators';
 import { AdminDialog } from './AdminDialog';
+import { BulkImportDialog } from './BulkImportDialog';
 import { AccessChip, accessLabel, ClientDialog } from './ClientsPanel';
 import { card, chip, docHref, Empty, formatPhone, maskCpf, plain, PrintLink, Search, SendButtons, small, tones } from './CourseKit';
 
@@ -28,6 +29,7 @@ export function StudentsPanel({ data }: { data: LocalData }) {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [importing, setImporting] = useState(false);
   const term = plain(query);
   const students = (data.students ?? []).filter(item => !term || plain(`${item.name} ${item.email}`).includes(term) || (onlyDigits(query).length >= 3 && item.cpf.includes(onlyDigits(query))))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
@@ -37,9 +39,11 @@ export function StudentsPanel({ data }: { data: LocalData }) {
     <section className={`${card} flex flex-wrap items-center gap-3 p-3 sm:p-4`}>
       <Search value={query} onChange={setQuery} label="Buscar aluno" placeholder="Nome, CPF ou e-mail" />
       <span className="text-sm text-[var(--muted)]"><FontAwesomeIcon icon={faUsers} className="mr-1.5" aria-hidden="true" />{(data.students ?? []).length} aluno(s)</span>
+      <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setImporting(true); }}><FontAwesomeIcon icon={faFileCsv} className="mr-2" aria-hidden="true" />Importar CSV</button>
       <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setEditing(''); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar aluno</button>
     </section>
     {notice && <Feedback message={notice} />}
+    {importing && <BulkImportDialog data={data} kind="alunos" onClose={() => setImporting(false)} onDone={message => { setImporting(false); setNotice(message); }} />}
     {students.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Alunos" className="cg-mobile-table w-full min-w-[56rem] text-sm">
       <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Aluno</th><th className="px-3">Contato</th><th className="px-3">Turmas</th><th className="px-3">Par e padrinhos</th><th className="px-3">Plataforma</th><th className="pr-5 text-right">Ações</th></tr></thead>
       <tbody className="divide-y divide-[var(--line)]">{students.map(student => { const enrollments = enrollmentsOf(student); const account = accountOf(student); const latest = enrollments.at(-1); return <tr key={student.id} className="align-middle">
@@ -51,7 +55,7 @@ export function StudentsPanel({ data }: { data: LocalData }) {
         <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2 sm:flex-nowrap">
           <button type="button" className={small} onClick={() => { setNotice(''); setEditing(student.id); }}><FontAwesomeIcon icon={faPen} aria-hidden="true" /><span className="max-sm:sr-only">Editar</span></button>
           {latest && <Link href={`/admin/alunos/${latest.id}`} className={small}><FontAwesomeIcon icon={faIdCard} aria-hidden="true" /><span className="max-sm:sr-only">Ficha</span></Link>}
-          <SendButtons compact phone={student.phone} email={student.email} {...renderMessage(data, 'saudacao', { nome: student.name.split(' ')[0] })} target={latest ? { enrollmentId: latest.id } : {}} />
+          <SendButtons compact phone={student.phone} email={student.email} {...renderMessage(data, 'saudacao', { nome: student.name.split(' ')[0] })} target={latest ? { enrollmentId: latest.id } : { clientId: student.clientId }} />
         </div></td>
       </tr>; })}</tbody>
     </table></section> : <Empty>{term ? 'Nenhum aluno encontrado nessa busca.' : 'Nenhum aluno cadastrado ainda. Cadastre aqui ou inscreva pelo site: a inscrição cria o cadastro do aluno.'}</Empty>}

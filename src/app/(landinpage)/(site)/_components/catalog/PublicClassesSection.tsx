@@ -5,6 +5,7 @@ import { EventCard, type EventCardData } from '@/app/_shared/components/ui/Event
 import { EmptyState, ErrorState, SkeletonRow } from '@/app/_shared/components/ui/PublicDataState';
 import { publicClassService } from '@/app/_shared/services/public/publicClassService';
 import type { PublicClass } from '@/app/_shared/services/public/types';
+import { eventTimeZone } from '@/app/_shared/services/public/eventSales';
 import { formatEventTime, formatShortDate } from '@/app/_shared/utils/publicFormatters';
 
 export function PublicClassesSection() {
@@ -15,4 +16,4 @@ export function PublicClassesSection() {
   if (!classes.length) return <EmptyState title="Novas turmas em breve" text="No momento não temos turmas abertas, mas logo teremos novas oportunidades para você aprender e viver a tradição gaúcha." />;
   return <AutoCarousel itemClassName="w-[min(88vw,340px)]" speed="slow">{classes.map((item) => { const href = `/loja/eventos/${encodeURIComponent(item.slug ?? item.id)}`; return <EventCard key={item.id} event={toCard(item)} detailsHref={href} buyHref={item.signupHref?.startsWith("/inscricao?") ? item.signupHref : href} actionLabel="FAZER INSCRIÇÃO"/>; })}</AutoCarousel>;
 }
-function toCard(item: PublicClass): EventCardData { const short = formatShortDate(item.startsAt); return { id: item.id, title: item.title, city: item.city ?? '', place: item.place ?? '', date: short.day, month: short.month, time: item.time ?? formatEventTime(item.startsAt), price: item.signupFee ?? 0, remain: item.availableSpots, image: item.image ?? '/assets/bg-hero.png', type: 'CURSO' }; }
+function toCard(item: PublicClass): EventCardData { const short = formatShortDate(item.startsAt, eventTimeZone); return { id: item.id, title: item.title, city: item.city ?? '', place: item.place ?? '', date: short.day, month: short.month, time: item.time ?? formatEventTime(item.startsAt, eventTimeZone), price: item.signupFee ?? 0, remain: item.availableSpots, image: item.image ?? '/assets/bg-hero.png', type: 'CURSO' }; }

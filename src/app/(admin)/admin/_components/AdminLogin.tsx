@@ -12,7 +12,7 @@ import { adminDemoCredentials, isDemoAdminUsername, signInStaff, staffDemoEmails
 import { staffRoles, type Role } from '@/app/_shared/services/local/types';
 import { roles } from '@/app/_shared/services/local/workflow';
 
-export function AdminLogin({ onSignIn }: { onSignIn: (role: Role) => void }) {
+export function AdminLogin() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -49,19 +49,18 @@ export function AdminLogin({ onSignIn }: { onSignIn: (role: Role) => void }) {
         <form className="cg-admin-login__form" aria-label="Acesso administrativo" onSubmit={event => {
           event.preventDefault();
           void action.run(async () => {
-            const role = await signInStaff(identifier, password);
+            await signInStaff(identifier, password);
             if (isDemoAdminUsername(identifier)) await refresh();
             const back = new URLSearchParams(window.location.search).get('returnTo');
             if (back && /^\/admin\/[\w\-/?=&%.]*$/.test(back)) { window.location.assign(back); return; }
-            onSignIn(role);
           });
         }}>
           <div className="cg-admin-login__field">
-            <label htmlFor="admin-identifier">Usuário ou e-mail</label>
+            <label htmlFor="admin-identifier">Usuário, CPF ou e-mail</label>
             <div className={`cg-admin-login__input ${action.error ? 'cg-admin-login__input--error' : ''}`}>
               <FontAwesomeIcon icon={faEnvelope} className="size-4" aria-hidden="true" />
               <input id="admin-identifier" name="username" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required
-                value={identifier} onChange={event => setIdentifier(event.target.value)} placeholder="Digite seu usuário ou e-mail"
+                value={identifier} onChange={event => setIdentifier(event.target.value)} placeholder="Digite seu usuário, CPF ou e-mail"
                 aria-invalid={Boolean(action.error)} aria-describedby={action.error ? 'admin-login-error' : undefined} />
             </div>
           </div>

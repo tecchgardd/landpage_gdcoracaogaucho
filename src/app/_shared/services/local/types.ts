@@ -3,6 +3,8 @@ import type { CartItem } from '../../components/providers/CartProvider';
 import type { TicketHolder } from '../store/types';
 import type { CompanyProfile, SiteContent } from '../site/siteContent';
 import type { MessageTemplates } from './messages';
+import type { TermValues } from '../documents/templates';
+import type { AdminSectionKey } from './adminSections';
 
 // username e mustChangePassword: acesso criado pela equipe com senha temporária, trocada no primeiro login.
 export type Account = { id: string; profile: Profile; password?: { salt: string; digest: string }; username?: string; mustChangePassword?: boolean; createdBy?: string };
@@ -63,7 +65,12 @@ export type LocalOrder = {
 };
 export type Attendance = { state: 'PRESENTE' | 'FALTA' | 'JUSTIFICADA'; at: string; actor: string; reason: string };
 export type Term = { version: number; text: string; at: string };
-export type Acceptance = Term & { signer: string; signedAt: string; channel?: 'ONLINE' | 'PAPEL'; registeredBy?: string };
+// Assinatura eletrônica do termo: código de autenticação, hash do conteúdo lido e (no servidor) o hash do PDF
+// definitivo. O registro completo (snapshot, IP, navegador, chaves privadas) fica na tabela termos_assinados; na
+// demonstração local o snapshot e a imagem da assinatura ficam aqui mesmo.
+// signature: imagem (data URL) só na demonstração local; no servidor ficam as chaves privadas do Neon Storage.
+export type SignedTerm = { code: string; contentHash: string; pdfHash?: string; snapshot?: TermValues; signature?: string; signatureKey?: string; pdfKey?: string };
+export type Acceptance = Term & { signer: string; signedAt: string; channel?: 'ONLINE' | 'PAPEL'; registeredBy?: string; document?: SignedTerm };
 // Prazo combinado pela equipe ao entregar a cota ou enviar o termo: lembretes (dias antes do prazo) e alertas.
 export type DeadlinePlan = { dueAt: string; reminders: number[]; alertStudent: boolean; alertTeam: boolean; at: string; by: string };
 export type Graduation = { certificateName: string; partner: string; sponsorOne: string; sponsorTwo: string };
@@ -110,8 +117,10 @@ export type QuotaRequest = {
   evidence?: string; paidAt?: string; operator?: Role;
 };
 export type Notice = {
-  key: string; enrollmentId?: string; orderId?: number; title: string; text: string; at: string;
+  key: string; enrollmentId?: string; orderId?: number; accountId?: string; title: string; text: string; at: string;
   status: 'AGENDADA' | 'REGISTRADA' | 'CANCELADA'; calendar?: boolean;
+  // Envio pelo WhatsApp da API (Z-API), no modo servidor.
+  whatsapp?: { phone: string; status: 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU'; attempts: number; sentAt?: string; error?: string };
 };
 export type Audit = { id: string; actor: Role | 'aluno' | 'sistema'; at: string; action: string; target: string; before?: string; after?: string; reason?: string; by?: string };
 export type Incident = { id: string; enrollmentId: string; reason: string; createdAt: string; decision?: 'ARQUIVADA' | 'ENCAMINHADA'; resolution?: string };
@@ -126,8 +135,8 @@ export type LedgerEntry = {
   method: LedgerMethod; groupId?: number; eventId?: number; createdAt: string; actor: Role;
   removed?: { at: string; actor: Role; reason: string };
 };
-export type AccessProfile = { id: string; label: string; description: string; grants: Capability[]; base: Role; builtIn?: boolean };
-export type StaffUser = { id: string; name: string; email: string; profileId: string; active: boolean; password: { salt: string; digest: string }; createdAt: string; lastLoginAt?: string; mustChangePassword?: boolean };
+export type AccessProfile = { id: string; label: string; description: string; grants: Capability[]; sections?: AdminSectionKey[]; base: Role; builtIn?: boolean };
+export type StaffUser = { id: string; name: string; email: string; cpf?: string; username?: string; photo?: string; profileId: string; active: boolean; password: { salt: string; digest: string }; createdAt: string; lastLoginAt?: string; mustChangePassword?: boolean };
 export type { CompanyProfile, SiteContent } from '../site/siteContent';
 export type InboxChannel = 'WHATSAPP' | 'INSTAGRAM' | 'SITE';
 export type InboxQueue = 'GERAL' | 'CURSO' | 'BAILES' | 'FINANCEIRO' | 'LOJA';

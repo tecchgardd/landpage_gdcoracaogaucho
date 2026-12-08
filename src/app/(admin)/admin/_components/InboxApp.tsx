@@ -8,7 +8,8 @@ import { faAddressBook, faArrowLeft, faArrowRightArrowLeft, faBolt, faCheck, faC
 import { Feedback, localDate, useLocalAction, useLocalData } from '@/app/_shared/components/local/LocalUi';
 import { assumeConversation, channelLabels, closeConversation, markRead, openInbox, queueLabels, reopenConversation, saveContact, sendMessage, simulateIncoming, startConversation, transferConversation } from '@/app/_shared/services/local/inbox';
 import { situationLabels, situationOf } from '@/app/_shared/services/local/adminPeople';
-import { grantsOf, processNotices } from '@/app/_shared/services/local/workflow';
+import { profileOf, processNotices } from '@/app/_shared/services/local/workflow';
+import { canAccessAdminSection } from '@/app/_shared/services/local/adminSections';
 import type { InboxChannel, InboxContact, InboxConversation, InboxQueue, LocalData } from '@/app/_shared/services/local/types';
 import { mergeCompany } from '@/app/_shared/services/site/siteContent';
 import { AdminLogin } from './AdminLogin';
@@ -35,14 +36,14 @@ export function InboxApp() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   useEffect(() => { if (localStorage.getItem(themeKey) === 'dark') setTheme('dark'); }, []);
   const toggleTheme = () => setTheme(value => { const next = value === 'dark' ? 'light' : 'dark'; localStorage.setItem(themeKey, next); return next; });
-  const allowed = data ? grantsOf(data).includes('automacoes') : false;
+  const allowed = Boolean(data && !data.staff?.mustChangePassword && canAccessAdminSection(profileOf(data), 'automacoes'));
   useEffect(() => { if (data?.staff && allowed && !data.inbox) void openInbox(); }, [data?.staff, allowed, data?.inbox]);
   const waiting = data?.inbox?.conversations.filter(item => item.status === 'FILA').length ?? 0;
   useEffect(() => { document.title = `${waiting ? `(${waiting}) ` : ''}Atendimento | Coração Gaúcho`; }, [waiting]);
 
   if (error) return <div className="mx-auto max-w-xl p-8"><Feedback error={error} /></div>;
   if (!data) return <p className="p-8">Carregando atendimento…</p>;
-  if (!data.staff) return <AdminLogin onSignIn={() => undefined} />;
+  if (!data.staff) return <AdminLogin />;
   return <div className="cg-adm cg-inbox flex h-dvh overflow-hidden bg-[var(--adm-bg)] text-[var(--ink)]" data-theme={theme}>
     {allowed ? data.inbox ? <Inbox data={data} theme={theme} onTheme={toggleTheme} /> : <p className="m-auto text-sm text-[var(--muted)]">Preparando as conversas…</p>
       : <div className="m-auto max-w-md p-6 text-center"><Feedback error="Seu perfil não tem acesso ao atendimento." /><Link href="/admin" className="mt-4 inline-block font-bold text-[var(--accent)]">Voltar ao painel</Link></div>}
@@ -259,6 +260,7 @@ function Contacts({ data, onOpen }: { data: LocalData; onOpen: (id: string) => v
   </div>;
 }
 
+const whatsappLabels = { PENDENTE: 'aguardando envio', ENVIANDO: 'enviando', ENVIADA: 'enviado', FALHOU: 'não enviado' } as const;
 function Automations({ data }: { data: LocalData }) {
   const action = useLocalAction();
   const list = data.notices.slice().sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
@@ -267,7 +269,7 @@ function Automations({ data }: { data: LocalData }) {
     <section className="mx-auto w-full max-w-3xl rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)]">
       <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="font-display text-xl font-black">Mensagens automáticas</h1><p className="text-sm text-[var(--muted)]">Avisos que o sistema manda sozinho: inscrição confirmada, pagamento, lembretes de aula.</p></div><button type="button" disabled={action.busy} onClick={() => void action.run(processNotices, 'Mensagens prontas enviadas.')} className="inline-flex items-center gap-2 rounded-xl bg-[image:var(--grad)] px-4 py-2.5 text-sm font-bold text-white"><FontAwesomeIcon icon={faPaperPlane} />Enviar as prontas</button></div>
       <div className="mt-3"><Feedback {...action} /></div>
-      {list.length ? <ul className="mt-3 divide-y divide-[var(--line)]">{list.map(item => <li key={item.key} className="flex items-start gap-3 py-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--soft)] text-[var(--muted)]"><FontAwesomeIcon icon={faRobot} /></span><div className="min-w-0 flex-1"><b className="block text-sm">{item.title}</b><p className="text-sm text-[var(--ink-2)]">{item.text}</p><span className="text-xs text-[var(--muted)]">{localDate(item.at)}</span></div><span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${tones[item.status]}`}>{item.status === 'AGENDADA' ? 'Agendada' : item.status === 'REGISTRADA' ? 'Enviada' : 'Cancelada'}</span></li>)}</ul>
+      {list.length ? <ul className="mt-3 divide-y divide-[var(--line)]">{list.map(item => <li key={item.key} className="flex items-start gap-3 py-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--soft)] text-[var(--muted)]"><FontAwesomeIcon icon={faRobot} /></span><div className="min-w-0 flex-1"><b className="block text-sm">{item.title}</b><p className="text-sm text-[var(--ink-2)]">{item.text}</p><span className="text-xs text-[var(--muted)]">{localDate(item.at)}{item.whatsapp && <> · <b className={item.whatsapp.status === 'FALHOU' ? 'text-red-700' : item.whatsapp.status === 'ENVIADA' ? 'text-gaucho-green' : ''}>WhatsApp {whatsappLabels[item.whatsapp.status]}</b>{item.whatsapp.status === 'FALHOU' && item.whatsapp.error ? ` (${item.whatsapp.error})` : ''}</>}</span></div><span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${tones[item.status]}`}>{item.status === 'AGENDADA' ? 'Agendada' : item.status === 'REGISTRADA' ? 'Enviada' : 'Cancelada'}</span></li>)}</ul>
         : <p className="mt-4 rounded-xl border border-dashed border-[var(--line)] bg-[var(--soft)] p-6 text-center text-sm text-[var(--muted)]">Nenhuma mensagem automática ainda.</p>}
     </section>
   </div>;

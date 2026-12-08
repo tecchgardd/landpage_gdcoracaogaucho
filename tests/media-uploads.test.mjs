@@ -6,9 +6,9 @@ import ts from 'typescript';
 
 const require = createRequire(import.meta.url);
 require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, filename);
-const { mediaLimits, mediaProblem, storedMediaUrl } = require('../src/app/_shared/services/media/policy.ts');
+const { isStaffPhotoKey, mediaLimits, mediaProblem, storedMediaUrl } = require('../src/app/_shared/services/media/policy.ts');
 const { mediaReferences, newMediaReferences, assertConfirmedMedia } = require('../src/app/_shared/services/media/references.ts');
-const { authorizeMedia } = require('../src/app/_shared/services/server/media/permissions.ts');
+const { authorizeMedia, canReadStaffPhoto } = require('../src/app/_shared/services/server/media/permissions.ts');
 const { mediaService, uploadLifetime } = require('../src/app/_shared/services/server/media/registry.ts');
 const { storageGateway } = require('../src/app/_shared/services/server/media/neonStorage.ts');
 delete require.extensions['.ts'];
@@ -58,6 +58,29 @@ test('envio usa URL assinada de PUT no destino reservado, com o tipo fixado e se
   assert.equal(ticket.url, `https://storage.test/${config.bucket}/${ticket.key}?tipo=video%2Fmp4&validade=3600`);
   assert.ok(!/secret|AWS_|password/i.test(JSON.stringify(ticket)));
   assert.equal((await env.store.read()).entries[0].status, 'PENDENTE');
+});
+
+test('fotos da equipe usam um destino privado e só podem ser lidas pelo titular ou pela gestão', async () => {
+  const env = fixture();
+  const ticket = await env.service.reserve({ ...upload, purpose: 'equipe' }, 'gestor');
+  assert.equal(ticket.key, `privado/${config.folder}/equipe/${ticket.id}.png`);
+  env.send(ticket);
+  const { asset } = await env.service.complete(ticket.id, 'gestor');
+  assert.equal(asset.url, `/api/media/${ticket.key}`);
+  const key = `privado/${config.folder}/equipe/${uuid}.png`;
+  const url = `/api/media/${key}`;
+  assert.equal(isStaffPhotoKey(key), true);
+  assert.equal(isStaffPhotoKey(`privado/${config.folder}/termos/${uuid}.png`), false);
+  const references = newMediaReferences(mediaReferences('usuarios/criar', [{ photo: url }], {}));
+  const entry = { status: 'PRONTO', kind: 'image', purpose: 'equipe', asset: { url } };
+  assert.doesNotThrow(() => assertConfirmedMedia(references, [entry]));
+  assert.throws(() => assertConfirmedMedia(references, [{ ...entry, purpose: 'site' }]), /botão de upload/);
+  const staffUsers = [{ id: 'titular', active: true, profileId: 'professor', photo: url }, { id: 'colega', active: true, profileId: 'professor' }];
+  assert.equal(canReadStaffPhoto({ staff: null, staffUsers }, url), false);
+  assert.equal(canReadStaffPhoto({ staff: { role: 'professor', userId: 'colega' }, staffUsers }, url), false);
+  assert.equal(canReadStaffPhoto({ staff: { role: 'professor', userId: 'titular', mustChangePassword: true }, staffUsers }, url), false);
+  assert.equal(canReadStaffPhoto({ staff: { role: 'professor', userId: 'titular' }, staffUsers }, url), true);
+  assert.equal(canReadStaffPhoto({ staff: { role: 'admin' }, staffUsers }, url), true);
 });
 
 test('1.000 vagas são compartilhadas e reservadas atomicamente, inclusive entre envios simultâneos', async () => {

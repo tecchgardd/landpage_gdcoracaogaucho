@@ -27,7 +27,7 @@ export function accessProfiles(data: LocalData): AccessProfile[] {
   const builtIn = staffRoles.map(role => {
     const override = saved.find(item => item.id === role);
     const grants = override?.grants ?? roles[role].grants;
-    return { id: role, label: override?.label ?? roles[role].label, description: override?.description ?? roleDescriptions[role], base: role, builtIn: true, grants: role === 'admin' ? Array.from(new Set([...grants, 'clientes' as Capability, 'configuracoes' as Capability])) : grants };
+    return { id: role, label: override?.label ?? roles[role].label, description: override?.description ?? roleDescriptions[role], base: role, builtIn: true, grants: role === 'admin' ? Array.from(new Set([...grants, 'clientes' as Capability, 'configuracoes' as Capability])) : grants, sections: override?.sections };
   });
   return [...builtIn, ...saved.filter(item => !staffRoles.includes(item.id as Role))];
 }
@@ -215,17 +215,7 @@ function registerAttendanceImpl(groupId: number, lessonId: string, identifier: s
 }
 export const registerAttendance = command('aulas/presenca', registerAttendanceImpl);
 
-export const signTerm = command('termos/aceitar', (id: string, version: number) => updateLocal(data => {
-  const enrollment = ownEnrollment(data, id);
-  if (!maySign(findGroup(data, enrollment.groupId), enrollment)) throw new LocalError('O termo será liberado após o encerramento da primeira aula ou quando a equipe enviar.');
-  const term = data.terms.at(-1);
-  if (!term || term.version !== version) throw new LocalError('A versão do termo mudou. Leia a versão vigente.');
-  if (!currentAcceptance(data, enrollment)) {
-    enrollment.terms.push({ ...term, signer: enrollment.participant.name, signedAt: nowIso() });
-    audit(data, 'aluno', 'Termo aceito', id, { after: String(version) });
-  }
-  reconcileQuotas(data);
-}));
+// A assinatura eletrônica do termo (aceite + assinatura manuscrita) fica em termSigning.ts.
 
 export const publishTerm = command('termos/publicar', (value: string) => updateLocal(data => {
   const actor = requireStaff(data, 'termos');

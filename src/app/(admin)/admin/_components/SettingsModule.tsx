@@ -1,20 +1,26 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import Image from 'next/image';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowUpRightFromSquare, faCheck, faKey, faPen, faPlus, faRotateLeft, faShieldHalved, faTrashCan, faUserPlus } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, Field, inputStyle, localDate, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { capabilities, capabilityInfo, createStaffUser, deleteAccessProfile, resetStaffPassword, resetSiteContent, saveAccessProfile, saveCompany, saveSiteContent, updateStaffUser } from '@/app/_shared/services/local/settings';
 import { staffDemoEmails } from '@/app/_shared/services/local/staffSession';
-import { accessProfiles, roles } from '@/app/_shared/services/local/workflow';
+import { accessProfiles, profileOf, roles } from '@/app/_shared/services/local/workflow';
 import { staffRoles, type AccessProfile, type Capability, type LocalData, type StaffUser } from '@/app/_shared/services/local/types';
+import { AdminDialog } from './AdminDialog';
 import { ImageField } from './ImageField';
+import { PasswordChoice, type PasswordState } from './PasswordChoice';
 import { MediaField } from '@/app/_shared/components/media/MediaField';
 import { MediaForm } from '@/app/_shared/components/media/MediaForm';
 import { MediaUsage } from '@/app/_shared/components/media/MediaUsage';
 import { formatWhatsapp, mergeCompany, mergeSiteContent, type CompanyProfile, type SiteContent } from '@/app/_shared/services/site/siteContent';
 import { serverDataMode } from '@/app/_shared/services/local/mode';
-import { passwordProblem, passwordRules, temporaryPassword } from '@/app/_shared/services/local/password';
+import { passwordProblem, temporaryPassword } from '@/app/_shared/services/local/password';
+import { formatCpf } from '@/app/_shared/utils/validators';
+
+import { accountAdminSections, adminMenuLabels, adminSectionKeys, adminSections, canAccessAdminSection, canManageAccessProfile, type AdminMenu, type AdminSection, type AdminSectionKey } from '@/app/_shared/services/local/adminSections';
 
 const card = 'rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:p-6';
 const area = `${inputStyle} min-h-24 resize-y`;
@@ -26,127 +32,301 @@ function Area({ label, value, onChange, rows = 3 }: { label: string; value: stri
 
 /* ───────────── Usuários ───────────── */
 
+
 export function UsersPanel({ data }: { data: LocalData }) {
   const profiles = accessProfiles(data);
+  const actor = profileOf(data);
+  const assignable = profiles.filter(profile => canManageAccessProfile(actor, profile));
   const users = (data.staffUsers ?? []).slice().sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-  return <div className="grid items-start gap-4 xl:grid-cols-[22rem_minmax(0,1fr)]">
-    <NewUser profiles={profiles} />
-    <div className="grid gap-4">
-      <section className={card}>
-        <h2 className="mb-3 font-display text-lg font-black">Usuários da equipe <span className="text-[var(--muted)]">({users.length})</span></h2>
-        {users.length ? <ul className="divide-y divide-[var(--line)]">{users.map(user => <UserRow key={user.id} user={user} profiles={profiles} self={data.staff?.userId === user.id} />)}</ul>
-          : <p className="rounded-xl border border-dashed border-[var(--line)] bg-[var(--soft)] px-4 py-6 text-center text-sm text-[var(--muted)]">Nenhum usuário criado ainda. Cadastre cada pessoa da equipe com o próprio e-mail e senha.</p>}
-      </section>
-      {!serverDataMode && <section className={card}>
-        <h2 className="font-display text-lg font-black">Acessos de demonstração</h2>
-        <p className="mb-3 text-sm text-[var(--muted)]">Logins fixos da demonstração, um por perfil padrão. Use os usuários acima para a equipe real.</p>
-        <ul className="grid gap-2 sm:grid-cols-2">{staffRoles.map(role => <li key={role} className="rounded-lg bg-[var(--soft)] px-3 py-2 text-sm"><b className="block">{profiles.find(item => item.id === role)?.label ?? roles[role].label}</b><span className="font-mono text-xs text-[var(--muted)]">{staffDemoEmails[role]}</span></li>)}</ul>
-      </section>}
-    </div>
+  const [dialog, setDialog] = useState<{ kind: 'create' } | { kind: 'edit' | 'password'; userId: string } | null>(null);
+  const [notice, setNotice] = useState('');
+  const selected = dialog && dialog.kind !== 'create' ? users.find(user => user.id === dialog.userId) : undefined;
+  const self = Boolean(selected && data.staff?.userId === selected.id);
+  const close = () => setDialog(null);
+  const open = (target: NonNullable<typeof dialog>) => { setNotice(''); setDialog(target); };
+
+  return <div className="grid gap-4">
+    <Feedback message={notice} />
+    <section aria-label="Usuários da equipe" className="min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+        <div className="min-w-0"><h2 className="font-display text-lg font-black">Usuários da equipe</h2><p className="mt-0.5 text-sm text-[var(--muted)]">{users.length} {users.length === 1 ? 'usuário cadastrado' : 'usuários cadastrados'}</p></div>
+        <button type="button" aria-haspopup="dialog" onClick={() => open({ kind: 'create' })} className={primary + ' min-h-11 gap-2'}><FontAwesomeIcon icon={faUserPlus} aria-hidden="true" />Novo usuário</button>
+      </div>
+      {users.length ? <>
+        <div aria-hidden="true" className={userColumns + ' hidden border-y border-[var(--line)] bg-[var(--soft)] px-6 py-2.5 text-xs font-bold text-[var(--muted)] lg:grid'}><span>Usuário</span><span>Perfil e situação</span><span>Último acesso</span><span>Ações</span></div>
+        <ul className="divide-y divide-[var(--line)] border-t border-[var(--line)] lg:border-t-0">{users.map(user => {
+          const profile = profiles.find(item => item.id === user.profileId);
+          return <UserRow key={user.id} user={user} profile={profile?.label} manageable={!profile || assignable.includes(profile)}
+            self={data.staff?.userId === user.id} onEdit={() => open({ kind: 'edit', userId: user.id })} onPassword={() => open({ kind: 'password', userId: user.id })} />;
+        })}</ul>
+      </> : <p className="border-t border-[var(--line)] px-4 py-8 text-center text-sm text-[var(--muted)] sm:px-6">Nenhum usuário cadastrado. Use “Novo usuário” para liberar o acesso de alguém da equipe.</p>}
+    </section>
+    {!serverDataMode && <details className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 sm:px-6">
+      <summary className="cursor-pointer py-3 text-sm font-bold">Acessos de demonstração</summary>
+      <ul className="grid gap-2 pb-4 sm:grid-cols-2">{staffRoles.map(role => <li key={role} className="min-w-0 rounded-lg bg-[var(--soft)] px-3 py-2 text-sm"><b className="block">{profiles.find(item => item.id === role)?.label ?? roles[role].label}</b><span className="break-all text-xs text-[var(--muted)]">{staffDemoEmails[role]}</span></li>)}</ul>
+    </details>}
+    {dialog?.kind === 'create' && <UserCredentialsDialog profiles={assignable} onClose={close} />}
+    {dialog?.kind === 'edit' && selected && <EditUserDialog user={selected} profiles={assignable} self={self} onClose={close} onSave={() => { setNotice('Usuário atualizado.'); close(); }} />}
+    {dialog?.kind === 'password' && selected && <UserCredentialsDialog profiles={assignable} user={selected} onClose={close} />}
   </div>;
 }
 
-function NewUser({ profiles }: { profiles: AccessProfile[] }) {
-  const action = useLocalAction();
-  const [form, setForm] = useState({ name: '', email: '', profileId: profiles[0]?.id ?? 'admin', password: '' });
-  const [shown, setShown] = useState('');
-  const problem = form.password ? passwordProblem(form.password) : null;
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const id = await action.run(() => createStaffUser(form), `${form.name.trim()} já pode entrar no painel.`);
-    if (id) { setShown(`${form.email.trim().toLowerCase()} · senha ${form.password}`); setForm(value => ({ ...value, name: '', email: '', password: '' })); }
-  };
-  return <section className={card}>
-    <h2 className="font-display text-lg font-black">Novo usuário</h2>
-    <p className="mb-4 text-sm text-[var(--muted)]">A pessoa entra em /admin com este e-mail e troca a senha temporária no primeiro acesso.</p>
-    <form onSubmit={event => void submit(event)} className="grid gap-3">
-      <Field label="Nome completo" required autoComplete="off" value={form.name} onChange={event => setForm(value => ({ ...value, name: event.target.value }))} />
-      <Field label="E-mail" type="email" required autoComplete="off" value={form.email} onChange={event => setForm(value => ({ ...value, email: event.target.value }))} />
-      <label className="grid gap-1.5 text-sm font-semibold">Perfil de acesso<select className={inputStyle} value={form.profileId} onChange={event => setForm(value => ({ ...value, profileId: event.target.value }))}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.label}</option>)}</select></label>
-      <div className="flex items-end gap-2"><div className="min-w-0 flex-1"><Field label="Senha inicial" required minLength={8} maxLength={64} autoComplete="new-password" value={form.password} onChange={event => setForm(value => ({ ...value, password: event.target.value }))} aria-invalid={Boolean(problem)} /></div><button type="button" onClick={() => setForm(value => ({ ...value, password: temporaryPassword() }))} className={secondary}>Gerar</button></div>
-      <p className="text-xs text-[var(--muted)]">{passwordRules.join(' · ')}</p>{problem && <p role="alert" className="text-sm font-semibold text-gaucho-red">{problem}</p>}
-      <button className={primary} disabled={action.busy || Boolean(problem)}><FontAwesomeIcon icon={faUserPlus} className="mr-2" />Criar usuário</button>
-      <Feedback {...action} />
-      {shown && !action.error && <p className="rounded-lg bg-[var(--soft)] p-3 font-mono text-xs">{shown}<span className="mt-1 block font-sans text-[var(--muted)]">Anote e entregue para a pessoa. A senha não aparece de novo.</span></p>}
-    </form>
-  </section>;
-}
+const userColumns = 'lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,.8fr)_15.5rem] lg:items-center lg:gap-4';
+const userAction = secondary + ' min-h-11 gap-2 !px-2.5';
 
-function UserRow({ user, profiles, self }: { user: StaffUser; profiles: AccessProfile[]; self: boolean }) {
-  const action = useLocalAction();
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: user.name, profileId: user.profileId, active: user.active });
-  const [password, setPassword] = useState('');
-  const problem = password ? passwordProblem(password) : null;
-  const profile = profiles.find(item => item.id === user.profileId);
-  return <li className="py-3">
-    <div className="flex flex-wrap items-center gap-3">
-      <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[image:var(--grad)] font-display font-black text-white">{user.name.split(/\s+/).map(part => part[0]).slice(0, 2).join('').toUpperCase()}</span>
-      <span className="min-w-0 flex-1"><b className="block truncate">{user.name}{self && <span className="ml-2 text-xs font-bold text-[var(--muted)]">(você)</span>}</b><span className="block truncate text-xs text-[var(--muted)]">{user.email} · {user.lastLoginAt ? `último acesso ${localDate(user.lastLoginAt)}` : 'nunca entrou'}</span></span>
-      <span className="rounded-full bg-[var(--soft)] px-2.5 py-0.5 text-xs font-bold ring-1 ring-[var(--line)]">{profile?.label ?? 'Perfil excluído'}</span>
-      <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${user.active ? 'bg-gaucho-green/10 text-gaucho-green' : 'bg-gaucho-red/10 text-gaucho-red'}`}>{user.active ? 'Ativo' : 'Desativado'}</span>
-      <button type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-label={`Editar ${user.name}`} className="flex size-11 items-center justify-center rounded-lg hover:bg-[var(--soft)]"><FontAwesomeIcon icon={faPen} /></button>
+function UserRow({ user, profile, self, manageable, onEdit, onPassword }: { user: StaffUser; profile?: string; self: boolean; manageable: boolean; onEdit: () => void; onPassword: () => void }) {
+  const initials = user.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+  return <li className={userColumns + ' grid min-w-0 gap-3 px-4 py-4 sm:px-6'}>
+    <div className="flex min-w-0 items-center gap-3">
+      <span aria-hidden="true" className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[image:var(--grad)] font-display font-black text-white">{user.photo ? <Image src={user.photo} alt="" fill sizes="40px" className="object-cover" unoptimized /> : initials}</span>
+      <div className="min-w-0"><p className="break-words font-bold">{user.name}{self && <span className="ml-2 text-xs text-[var(--muted)]">(você)</span>}</p><p className="break-all text-sm text-[var(--muted)]">{user.email}</p>{user.username && <p className="break-all text-xs text-[var(--muted)]">@{user.username}</p>}</div>
     </div>
-    {open && <div className="mt-3 grid gap-3 rounded-xl bg-[var(--soft)] p-4 sm:grid-cols-2">
-      <Field label="Nome" value={form.name} onChange={event => setForm(value => ({ ...value, name: event.target.value }))} />
-      <label className="grid gap-1.5 text-sm font-semibold">Perfil<select className={inputStyle} value={form.profileId} onChange={event => setForm(value => ({ ...value, profileId: event.target.value }))}>{profiles.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-      <label className="flex items-center gap-2 text-sm font-semibold sm:col-span-2"><input type="checkbox" checked={form.active} onChange={event => setForm(value => ({ ...value, active: event.target.checked }))} className="size-4 accent-gaucho-green" />Pode entrar no painel</label>
-      <div className="flex flex-wrap gap-2 sm:col-span-2"><button type="button" className={primary} disabled={action.busy} onClick={() => void action.run(() => updateStaffUser(user.id, form), 'Usuário atualizado.')}>Salvar</button></div>
-      <form className="flex flex-wrap items-end gap-2 border-t border-[var(--line)] pt-3 sm:col-span-2" onSubmit={event => { event.preventDefault(); void action.run(() => resetStaffPassword(user.id, password), 'Senha temporária redefinida. A troca será exigida no próximo acesso.').then(saved => { if (saved) setPassword(''); }); }}>
-        <div className="min-w-0 flex-1 basis-40"><Field label="Nova senha" minLength={8} maxLength={64} required autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} aria-invalid={Boolean(problem)} /></div>
-        <button type="button" onClick={() => setPassword(temporaryPassword())} className={secondary}>Gerar</button>
-        <button className={secondary} disabled={action.busy || Boolean(problem)}><FontAwesomeIcon icon={faKey} className="mr-2" />Redefinir</button>
-        {problem && <p role="alert" className="w-full text-sm font-semibold text-gaucho-red">{problem}</p>}
-      </form>
-      <div className="sm:col-span-2"><Feedback {...action} /></div>
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><span className="min-w-0 break-words text-sm font-semibold">{profile ?? 'Perfil excluído'}</span>
+      <span className={'rounded-full px-2.5 py-0.5 text-xs font-bold ' + (user.active ? 'bg-green-50 text-gaucho-green' : 'bg-[var(--soft)] text-[var(--muted)]')}>{user.active ? 'Ativo' : 'Desativado'}</span>
+    </div>
+    <p className="min-w-0 break-words text-sm text-[var(--muted)]"><span className="lg:sr-only">Último acesso · </span>{user.lastLoginAt ? <time dateTime={user.lastLoginAt}>{localDate(user.lastLoginAt)}</time> : 'Nunca entrou'}</p>
+    {manageable && <div className="flex min-w-0 flex-wrap gap-2">
+      <button type="button" aria-haspopup="dialog" aria-label={'Editar ' + user.name} onClick={onEdit} className={userAction}><FontAwesomeIcon icon={faPen} aria-hidden="true" />Editar</button>
+      <button type="button" aria-haspopup="dialog" aria-label={'Redefinir senha de ' + user.name} onClick={onPassword} className={userAction}><FontAwesomeIcon icon={faKey} aria-hidden="true" />Redefinir senha</button>
     </div>}
   </li>;
 }
+
+function UserProfileField({ profiles, value, onChange }: { profiles: AccessProfile[]; value: string; onChange: (value: string) => void }) {
+  const id = useId();
+  return <div className="grid min-w-0 gap-1.5"><label htmlFor={id} className="text-sm font-semibold">Perfil de acesso</label><select id={id} required className={inputStyle} value={value} onChange={event => onChange(event.target.value)}>
+    {!profiles.some(profile => profile.id === value) && <option value="">Selecione um perfil</option>}
+    {profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.label}</option>)}
+  </select></div>;
+}
+
+type StaffDetails = { cpf: string; username: string; photo: string };
+function StaffDetailsFields({ cpf, username, photo, onChange }: StaffDetails & { onChange: (field: keyof StaffDetails, value: string) => void }) {
+  return <>
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field label="CPF" inputMode="numeric" autoComplete="off" value={formatCpf(cpf)} onChange={event => onChange('cpf', formatCpf(event.target.value))} />
+      <Field label="Nome de usuário" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={30} value={username} onChange={event => onChange('username', event.target.value.toLowerCase())} />
+    </div>
+    <MediaField label="Foto do colaborador" purpose="equipe" value={photo} onChange={value => onChange('photo', value)} removable />
+  </>;
+}
+
+function UserCredentialsDialog({ user, profiles, onClose }: { user?: StaffUser; profiles: AccessProfile[]; onClose: () => void }) {
+  const action = useLocalAction();
+  const formId = useId();
+  const [form, setForm] = useState({ name: '', email: '', cpf: '', username: '', photo: '', profileId: profiles[0]?.id ?? '' });
+  const [password, setPassword] = useState<PasswordState>(() => ({ mode: 'GERADA', password: temporaryPassword(), mustChange: true }));
+  const [credentials, setCredentials] = useState<{ email: string; username?: string; password: string; mustChange: boolean } | null>(null);
+  const problem = passwordProblem(password.password);
+  const set = (field: keyof typeof form, value: string) => setForm(current => ({ ...current, [field]: value }));
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (problem || credentials) return;
+    const saved = await action.run<string | boolean>(() => user ? resetStaffPassword(user.id, password.password, password.mustChange) : createStaffUser({ ...form, password: password.password, mustChange: password.mustChange }), user ? 'Senha redefinida.' : 'Usuário criado.');
+    if (saved) setCredentials({ email: user?.email ?? form.email.trim().toLowerCase(), username: user ? user.username : form.username.trim(), password: password.password, mustChange: password.mustChange });
+  };
+  const submitLabel = user ? 'Redefinir senha' : 'Criar usuário';
+  return <AdminDialog title={user ? 'Redefinir senha' : 'Novo usuário'} subtitle={user?.name} busy={action.busy} onClose={onClose} wide={!user}
+    footer={credentials ? <button type="button" className={primary + ' min-h-11'} onClick={onClose}>Concluir</button> : <>
+      <button type="button" className={secondary + ' min-h-11'} onClick={onClose} disabled={action.busy}>Cancelar</button>
+      <button type="submit" form={formId} className={primary + ' min-h-11'} disabled={action.busy || Boolean(problem)}>{submitLabel}</button>
+    </>}>
+    {credentials ? <div className="grid gap-4">
+      <Feedback message={action.message} />
+      <dl className="grid gap-3 rounded-xl border border-[var(--line)] bg-[var(--soft)] p-4 text-sm">
+        <div className="min-w-0"><dt className="font-bold">E-mail de acesso</dt><dd className="break-all select-all text-[var(--muted)]">{credentials.email}</dd></div>
+        {credentials.username && <div className="min-w-0"><dt className="font-bold">Nome de usuário</dt><dd className="break-all select-all">{credentials.username}</dd></div>}
+        <div className="min-w-0"><dt className="font-bold">{credentials.mustChange ? 'Senha temporária' : 'Senha de acesso'}</dt><dd className="break-all select-all">{credentials.password}</dd></div>
+      </dl>
+      <p className="text-sm text-[var(--muted)]">Entregue os dados à pessoa antes de fechar. {credentials.mustChange ? 'Ela precisará trocar a senha no primeiro acesso.' : 'A senha já está pronta para uso.'}</p>
+    </div> : <MediaForm id={formId} onSubmit={submit} className="grid gap-4">
+      <fieldset disabled={action.busy} className="grid min-w-0 gap-4">
+        {!user && <>
+          <p className="text-sm text-[var(--muted)]">O colaborador pode entrar com e-mail, CPF ou nome de usuário.</p>
+          <div className="grid gap-4 sm:grid-cols-2"><Field label="Nome completo" required autoComplete="off" value={form.name} onChange={event => set('name', event.target.value)} />
+            <Field label="E-mail" type="email" required autoComplete="off" value={form.email} onChange={event => set('email', event.target.value)} /></div>
+          <StaffDetailsFields {...form} onChange={set} />
+          <UserProfileField profiles={profiles} value={form.profileId} onChange={value => set('profileId', value)} />
+        </>}
+        <fieldset className="min-w-0 space-y-2 border-t border-[var(--line)] pt-3"><legend className="pr-2 text-sm font-bold">Senha de acesso</legend>
+          <PasswordChoice state={password} onChange={setPassword} required />
+        </fieldset>
+      </fieldset>
+      <Feedback {...action} />
+    </MediaForm>}
+  </AdminDialog>;
+}
+
+function EditUserDialog({ user, profiles, self, onClose, onSave }: { user: StaffUser; profiles: AccessProfile[]; self: boolean; onClose: () => void; onSave: () => void }) {
+  const action = useLocalAction();
+  const formId = useId();
+  const [form, setForm] = useState({ name: user.name, cpf: user.cpf ?? '', username: user.username ?? '', photo: user.photo ?? '', profileId: user.profileId, active: user.active });
+  const ownProfile = profiles.find(profile => profile.id === user.profileId);
+  const availableProfiles = self ? profiles.filter(profile => profile.grants.includes('configuracoes') &&
+    accountAdminSections.every(key => !canAccessAdminSection(ownProfile, key) || canAccessAdminSection(profile, key))) : profiles;
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const saved = await action.run(() => updateStaffUser(user.id, form).then(() => true));
+    if (saved) onSave();
+  };
+  return <AdminDialog title="Editar usuário" subtitle={user.email} busy={action.busy} onClose={onClose} wide footer={<>
+    <button type="button" className={secondary + ' min-h-11'} onClick={onClose} disabled={action.busy}>Cancelar</button>
+    <button type="submit" form={formId} className={primary + ' min-h-11'} disabled={action.busy}>Salvar alterações</button>
+  </>}>
+    <MediaForm id={formId} onSubmit={submit} className="grid gap-4">
+      <fieldset disabled={action.busy} className="grid min-w-0 gap-4">
+        <Field label="Nome completo" required value={form.name} onChange={event => setForm(value => ({ ...value, name: event.target.value }))} />
+        <StaffDetailsFields {...form} onChange={(field, value) => setForm(current => ({ ...current, [field]: value }))} />
+        <UserProfileField profiles={availableProfiles} value={form.profileId} onChange={profileId => setForm(value => ({ ...value, profileId }))} />
+        <div className="rounded-lg border border-[var(--line)] px-3 py-2"><label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={form.active} disabled={self} onChange={event => setForm(value => ({ ...value, active: event.target.checked }))} className="size-4 shrink-0 accent-gaucho-green" />Pode entrar no painel</label>
+          {self && <p className="pb-2 text-xs text-[var(--muted)]">Sua conta precisa manter o acesso às configurações.</p>}</div>
+      </fieldset>
+      <Feedback {...action} />
+    </MediaForm>
+  </AdminDialog>;
+}
+
 
 /* ───────────── Perfis de acesso ───────────── */
 
 export function ProfilesPanel({ data }: { data: LocalData }) {
   const profiles = accessProfiles(data);
-  const [selected, setSelected] = useState<string>(profiles[0].id);
-  const current = selected === 'novo' ? undefined : profiles.find(item => item.id === selected) ?? profiles[0];
+  const actor = profileOf(data);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const current = profiles.find(item => item.id === selected);
   const usersOf = (id: string) => (data.staffUsers ?? []).filter(user => user.profileId === id).length;
-  return <div className="grid items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
-    <section className={card}>
-      <div className="mb-3 flex items-center justify-between"><h2 className="font-display text-lg font-black">Perfis</h2><button type="button" onClick={() => setSelected('novo')} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-bold hover:bg-[var(--soft)]"><FontAwesomeIcon icon={faPlus} />Novo perfil</button></div>
-      <ul className="grid gap-1.5">{profiles.map(profile => <li key={profile.id}><button type="button" onClick={() => setSelected(profile.id)} aria-current={current?.id === profile.id} className={`w-full rounded-xl border p-3 text-left transition ${current?.id === profile.id ? 'border-gaucho-green bg-gaucho-green/10' : 'border-[var(--line)] hover:bg-[var(--soft)]'}`}>
-        <b className="flex items-center gap-2 text-sm">{profile.builtIn && <FontAwesomeIcon icon={faShieldHalved} className="text-xs text-[var(--muted)]" aria-label="Perfil padrão" />}{profile.label}</b>
-        <span className="block text-xs text-[var(--muted)]">{profile.grants.length} permiss{profile.grants.length === 1 ? 'ão' : 'ões'} · {usersOf(profile.id)} usuário{usersOf(profile.id) === 1 ? '' : 's'}</span>
-      </button></li>)}</ul>
+  const open = (id: string) => { setNotice(''); setSelected(id); };
+
+  return <div className="grid min-w-0 gap-4">
+    <Feedback message={notice} />
+    <section aria-label="Perfis da equipe" className="min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+        <div className="min-w-0"><h2 className="font-display text-lg font-black">Perfis da equipe</h2><p className="mt-0.5 text-sm text-[var(--muted)]">{profiles.length} perfis cadastrados</p></div>
+        <button type="button" aria-haspopup="dialog" className={primary + ' min-h-11 gap-2'} onClick={() => open('novo')}><FontAwesomeIcon icon={faPlus} aria-hidden="true" />Novo perfil</button>
+      </div>
+      <ul className="divide-y divide-[var(--line)] border-t border-[var(--line)]">{profiles.map(profile => {
+        const people = usersOf(profile.id), pages = adminSectionKeys(profile).length;
+        return <li key={profile.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <div className="flex min-w-0 flex-1 items-start gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--soft)] text-[var(--accent)]"><FontAwesomeIcon icon={faShieldHalved} aria-hidden="true" /></span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><b className="min-w-0 break-words">{profile.label}</b>{profile.builtIn && <span className="rounded-full bg-[var(--soft)] px-2 py-0.5 text-xs font-semibold text-[var(--muted)]">Padrão</span>}</div>
+              {profile.description && <p className="mt-0.5 break-words text-sm text-[var(--muted)]">{profile.description}</p>}
+              <p className="mt-1 text-xs font-semibold text-[var(--muted)]">{pages} {pages === 1 ? 'página liberada' : 'páginas liberadas'} · {people} {people === 1 ? 'usuário' : 'usuários'}</p>
+            </div>
+          </div>
+          {canManageAccessProfile(actor, profile) && <button type="button" aria-haspopup="dialog" aria-label={'Editar perfil ' + profile.label} className={userAction} onClick={() => open(profile.id)}><FontAwesomeIcon icon={faPen} aria-hidden="true" />Editar</button>}
+        </li>;
+      })}</ul>
     </section>
-    <ProfileEditor key={current?.id ?? 'novo'} profile={current} users={current ? usersOf(current.id) : 0} onSaved={setSelected} />
+    {selected && (selected === 'novo' || current) && <ProfileDialog key={selected} profile={current} actor={actor} users={current ? usersOf(current.id) : 0}
+      onClose={() => setSelected(null)} onSaved={message => { setNotice(message); setSelected(null); }} />}
   </div>;
 }
 
-function ProfileEditor({ profile, users, onSaved }: { profile?: AccessProfile; users: number; onSaved: (id: string) => void }) {
+const selectablePages = adminSections.filter(section => section.key !== '');
+const pageGroups = [
+  { label: 'Menu principal', pages: selectablePages.filter(section => !('menu' in section)) },
+  ...(Object.keys(adminMenuLabels) as AdminMenu[]).map(menu => ({ label: adminMenuLabels[menu], pages: selectablePages.filter(section => 'menu' in section && section.menu === menu) }))
+];
+
+function ProfileDialog({ profile, actor, users, onClose, onSaved }: { profile?: AccessProfile; actor?: AccessProfile; users: number; onClose: () => void; onSaved: (message: string) => void }) {
   const action = useLocalAction();
+  const formId = useId();
   const [label, setLabel] = useState(profile?.label ?? '');
   const [description, setDescription] = useState(profile?.description ?? '');
-  const [grants, setGrants] = useState<Capability[]>(profile?.grants ?? []);
-  const locked = (item: Capability) => profile?.id === 'admin' && item === 'configuracoes';
-  const toggle = (item: Capability) => setGrants(value => value.includes(item) ? value.filter(entry => entry !== item) : [...value, item]);
-  return <section className={card}>
-    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div><h2 className="font-display text-lg font-black">{profile ? `Editar ${profile.label}` : 'Novo perfil'}</h2><p className="text-sm text-[var(--muted)]">{profile?.builtIn ? 'Perfil padrão: dá para renomear e ajustar as permissões, mas não excluir.' : 'Escolha exatamente o que este perfil pode ver e fazer.'}</p></div>
-      {profile && !profile.builtIn && <button type="button" disabled={action.busy} onClick={() => void action.run(() => deleteAccessProfile(profile.id), 'Perfil excluído.').then(deleted => { if (deleted) onSaved('admin'); })} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-bold text-gaucho-red hover:bg-gaucho-red/10"><FontAwesomeIcon icon={faTrashCan} />Excluir</button>}
-    </div>
-    <form className="grid gap-4" onSubmit={event => { event.preventDefault(); void action.run(() => saveAccessProfile({ id: profile?.id, label, description, grants }), 'Perfil salvo. Vale na hora para quem já está no painel.').then(id => { if (id) onSaved(id); }); }}>
-      <div className="grid gap-3 sm:grid-cols-2"><Field label="Nome do perfil" required value={label} onChange={event => setLabel(event.target.value)} placeholder="Ex.: Coordenação de eventos" /><Field label="Descrição" value={description} onChange={event => setDescription(event.target.value)} placeholder="Para que serve este perfil" /></div>
-      <fieldset><legend className="mb-2 text-sm font-semibold">Permissões</legend>
-        <ul className="grid gap-2 md:grid-cols-2">{capabilities.map(item => <li key={item}><label className={`flex h-full cursor-pointer items-start gap-3 rounded-xl border p-3 transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gaucho-green/40 ${grants.includes(item) ? 'border-gaucho-green bg-gaucho-green/[.06]' : 'border-[var(--line)] hover:bg-[var(--soft)]'} ${locked(item) ? 'cursor-not-allowed opacity-70' : ''}`}>
-          <input type="checkbox" checked={grants.includes(item)} disabled={locked(item)} onChange={() => toggle(item)} className="mt-0.5 size-4 accent-gaucho-green" />
-          <span><b className="block text-sm">{capabilityInfo[item].label}</b><span className="text-xs text-[var(--muted)]">{locked(item) ? 'Sempre ativa na Administração.' : capabilityInfo[item].text}</span></span>
-        </label></li>)}</ul>
+  const [access, setAccess] = useState(() => ({ grants: profile?.grants ?? [], sections: adminSectionKeys(profile) }));
+  const [removing, setRemoving] = useState(false);
+  const limited = actor?.sections !== undefined && actor.id !== 'admin';
+  const selectableGrants = limited ? capabilities.filter(grant => actor.grants.includes(grant)) : capabilities;
+  const admin = profile?.id === 'admin';
+  const self = Boolean(profile && actor?.id === profile.id);
+  const pageLocked = (key: AdminSectionKey) => accountAdminSections.some(section => section === key) &&
+    (admin || (self && canAccessAdminSection(actor, key)));
+  const grantLocked = (grant: Capability) => (grant === 'configuracoes' && (admin || self)) || (grant === 'clientes' && admin);
+  const groups = pageGroups.map(group => ({ ...group, pages: group.pages.filter(page => !limited || canAccessAdminSection(actor, page.key)) })).filter(group => group.pages.length);
+
+  const togglePages = (pages: readonly AdminSection[]) => setAccess(current => {
+    const editable = pages.filter(page => !pageLocked(page.key));
+    const keys = editable.map(page => page.key);
+    if (keys.every(key => current.sections.includes(key))) return { ...current, sections: current.sections.filter(key => !keys.includes(key)) };
+    const grants = new Set(current.grants);
+    for (const page of editable) {
+      const required: readonly Capability[] = page.grants;
+      if (!required.some(grant => grants.has(grant))) {
+        const preferred = (page.key === 'configuracoes/termo' ? ['termos', ...required] as Capability[] : required).find(grant => selectableGrants.includes(grant));
+        if (preferred) grants.add(preferred);
+      }
+    }
+    return { grants: [...grants], sections: [...new Set([...current.sections, ...keys])] };
+  });
+
+  const toggleGrant = (grant: Capability) => setAccess(current => {
+    const grants = current.grants.includes(grant) ? current.grants.filter(item => item !== grant) : [...current.grants, grant];
+    const sections = current.sections.filter(key => {
+      const page = selectablePages.find(item => item.key === key);
+      return page?.grants.some(item => grants.includes(item));
+    });
+    return { grants, sections };
+  });
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const id = await action.run(() => saveAccessProfile({ id: profile?.id, label, description, ...access }));
+    if (id) onSaved(profile ? 'Perfil atualizado.' : 'Perfil criado.');
+  };
+  const remove = async () => {
+    if (profile && await action.run(() => deleteAccessProfile(profile.id))) onSaved('Perfil excluído.');
+  };
+  const canRemove = Boolean(profile && !profile.builtIn && !users && !self);
+  return <AdminDialog title={removing ? 'Excluir perfil' : profile ? 'Editar perfil' : 'Novo perfil'} subtitle={profile?.label} busy={action.busy} onClose={onClose} wide={!removing}
+    footer={removing ? <>
+      <button type="button" className={secondary + ' min-h-11'} disabled={action.busy} onClick={() => setRemoving(false)}>Voltar</button>
+      <button type="button" className="min-h-11 rounded-lg bg-gaucho-red px-4 py-2.5 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-45" disabled={action.busy} onClick={() => void remove()}>Excluir perfil</button>
+    </> : <>
+      {canRemove && <button type="button" disabled={action.busy} onClick={() => setRemoving(true)} className="mr-auto inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-bold text-red-800 hover:bg-red-50"><FontAwesomeIcon icon={faTrashCan} aria-hidden="true" />Excluir</button>}
+      <button type="button" className={secondary + ' min-h-11'} disabled={action.busy} onClick={onClose}>Cancelar</button>
+      <button type="submit" form={formId} className={primary + ' min-h-11'} disabled={action.busy || !access.sections.length || !access.grants.length}>{profile ? 'Salvar perfil' : 'Criar perfil'}</button>
+    </>}>
+    {removing ? <p className="text-sm text-[var(--muted)]">Confirme a exclusão deste perfil de acesso.</p> : <form id={formId} onSubmit={submit}>
+      <fieldset disabled={action.busy} className="grid min-w-0 gap-5">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Nome do perfil" required minLength={3} value={label} onChange={event => setLabel(event.target.value)} />
+          <Field label="Descrição" value={description} onChange={event => setDescription(event.target.value)} />
+        </div>
+        <section aria-label="Menus e submenus" className="grid gap-3">
+          <div><h3 className="font-display text-lg font-black">Menus e submenus</h3><p className="text-sm text-[var(--muted)]">Marque um menu inteiro ou escolha as páginas uma a uma. A Visão geral está sempre disponível.</p></div>
+          <div className="grid items-start gap-3 sm:grid-cols-2">{groups.map(group => {
+            const editable = group.pages.filter(page => !pageLocked(page.key));
+            const checked = group.pages.filter(page => access.sections.includes(page.key)).length;
+            return <fieldset key={group.label} aria-label={group.label} className="min-w-0 overflow-hidden rounded-xl border border-[var(--line)]">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2.5 bg-[var(--soft)] px-3 py-2 text-sm font-bold">
+                <input type="checkbox" className="size-4 shrink-0 accent-gaucho-green" aria-label={'Selecionar todas as páginas de ' + group.label}
+                  checked={checked === group.pages.length} disabled={!editable.length} ref={input => { if (input) input.indeterminate = checked > 0 && checked < group.pages.length; }} onChange={() => togglePages(group.pages)} />
+                <span className="min-w-0 flex-1 break-words">{group.label}</span><span className="shrink-0 text-xs tabular-nums text-[var(--muted)]">{checked}/{group.pages.length}</span>
+              </label>
+              <div className="divide-y divide-[var(--line)]">{group.pages.map(page => <label key={page.key} className="flex min-h-11 items-center gap-2.5 px-3 py-2 text-sm has-[:enabled]:cursor-pointer hover:bg-[var(--soft)]">
+                <input type="checkbox" checked={access.sections.includes(page.key)} disabled={pageLocked(page.key)} onChange={() => togglePages([page])} className="size-4 shrink-0 accent-gaucho-green" />
+                <span className="min-w-0 break-words">{page.title}{pageLocked(page.key) && <span className="mt-0.5 block text-xs text-[var(--muted)]">Acesso obrigatório</span>}</span>
+              </label>)}</div>
+            </fieldset>;
+          })}</div>
+        </section>
+        <details className="rounded-xl border border-[var(--line)] px-3">
+          <summary className="cursor-pointer py-3 text-sm font-bold">Permissões de operação</summary>
+          <p className="pb-2 text-sm text-[var(--muted)]">As páginas liberadas sugerem permissões. Em Check-in, “Presenças” libera a chamada e “Portaria” libera a validação de ingressos.</p>
+          <div className="grid gap-x-3 pb-3 sm:grid-cols-2">{selectableGrants.map(grant => <label key={grant} className="flex min-h-11 items-center gap-2 px-1 py-2 text-sm">
+            <input type="checkbox" checked={access.grants.includes(grant)} disabled={grantLocked(grant)} onChange={() => toggleGrant(grant)} className="size-4 shrink-0 accent-gaucho-green" />{capabilityInfo[grant].label}
+          </label>)}</div>
+        </details>
+        {profile && users > 0 && <p className="text-sm text-[var(--muted)]">As alterações valem para {users} {users === 1 ? 'usuário' : 'usuários'} com este perfil.</p>}
       </fieldset>
-      <div className="flex flex-wrap items-center gap-3"><button className={primary} disabled={action.busy}><FontAwesomeIcon icon={faCheck} className="mr-2" />Salvar perfil</button>{profile && <span className="text-xs text-[var(--muted)]">{users} usuário{users === 1 ? '' : 's'} com este perfil</span>}</div>
-      <Feedback {...action} />
-    </form>
-  </section>;
+    </form>}
+    <div className={action.error ? 'mt-4' : ''}><Feedback {...action} /></div>
+  </AdminDialog>;
 }
+
 
 /* ───────────── Perfil da empresa ───────────── */
 

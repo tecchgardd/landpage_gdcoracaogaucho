@@ -10,7 +10,10 @@ process.env.NEXT_PUBLIC_DATA_MODE = 'local';
 const { readLocal } = require('../src/app/_shared/services/local/storage.ts');
 const { signInStaff, signOutStaff, changeStaffPassword } = require('../src/app/_shared/services/local/staffSession.ts');
 const { createStaffUser, resetStaffPassword, updateStaffUser, saveAccessProfile, deleteAccessProfile, saveCompany, saveSiteContent, resetSiteContent } = require('../src/app/_shared/services/local/settings.ts');
-const { grantsOf, requireStaff } = require('../src/app/_shared/services/local/workflow.ts');
+const { accessProfiles, grantsOf, profileOf, requireStaff } = require('../src/app/_shared/services/local/workflow.ts');
+const { adminSectionKeys, canAccessAdminSection } = require('../src/app/_shared/services/local/adminSections.ts');
+const { guardCommand } = require('../src/app/_shared/services/server/access.ts');
+const { scopeState } = require('../src/app/_shared/services/server/db/scope.ts');
 const { saveCertificateTemplate, certificateTemplateOf } = require('../src/app/_shared/services/local/course.ts');
 const { defaultCompany, defaultSiteContent, mergeSiteContent } = require('../src/app/_shared/services/site/siteContent.ts');
 const { passwordProblem, temporaryPassword } = require('../src/app/_shared/services/local/password.ts');
@@ -44,6 +47,47 @@ test('usuário da equipe troca senha temporária antes de operar; redefinição 
   for (let index = 0; index < 100; index++) assert.equal(passwordProblem(temporaryPassword()), null);
 });
 
+test('equipe usa CPF, usuário ou e-mail e pode manter uma senha definida manualmente', async () => {
+  values.clear(); await admin();
+  const input = {
+    name: 'Clara Teste', email: 'clara@equipe.test', cpf: '529.982.247-25', username: 'Clara.Teste',
+    photo: '/api/media/privado/teste/equipe/0d6f3a52-5a1b-4c3e-9f1a-2b7c8d9e0f11.png',
+    profileId: 'professor', password: 'SenhaManual7', mustChange: false
+  };
+  const id = await createStaffUser(input);
+  const user = () => readLocal().staffUsers.find(item => item.id === id);
+  assert.equal(user().cpf, '52998224725');
+  assert.equal(user().username, 'clara.teste');
+  assert.equal(user().photo, input.photo);
+  assert.equal(scopeState(readLocal()).staffUsers.find(item => item.id === id).cpf, '52998224725');
+  const duplicate = { ...input, email: 'outra@equipe.test' };
+  await assert.rejects(createStaffUser({ ...duplicate, username: 'outra.teste' }), { status: 409 });
+  await assert.rejects(createStaffUser({ ...duplicate, cpf: '' }), { status: 409 });
+  await assert.rejects(createStaffUser({ ...duplicate, cpf: '11111111111' }), /CPF válido/);
+  await assert.rejects(createStaffUser({ ...duplicate, cpf: '', username: 'Admin' }), /diferente/);
+  await assert.rejects(updateStaffUser(id, { name: input.name, profileId: 'professor', active: true, photo: '/assets/logo.jpg' }), /botão de upload/);
+  await updateStaffUser(id, { name: 'Clara da Equipe', profileId: 'professor', active: true });
+  assert.equal(user().photo, input.photo);
+  assert.equal(user().cpf, '52998224725');
+  await resetStaffPassword(id, 'SenhaManual8', false);
+  await signOutStaff();
+  for (const alias of ['CLARA.TESTE', '529.982.247-25', '52998224725', input.email]) {
+    await signInStaff(alias, 'SenhaManual8');
+    assert.equal(readLocal().staff.userId, id);
+    assert.equal(Boolean(readLocal().staff.mustChangePassword), false);
+    await signOutStaff();
+  }
+  await signInStaff(input.email, 'SenhaManual8');
+  const scoped = scopeState(readLocal());
+  const self = scoped.staffUsers.find(item => item.id === id);
+  assert.equal(self.cpf, undefined);
+  assert.equal(self.photo, input.photo);
+  await admin();
+  await updateStaffUser(id, { name: input.name, profileId: 'professor', active: true, cpf: '', username: '', photo: '' });
+  assert.equal(user().photo, undefined);
+  await assert.rejects(signInStaff('clara.teste', 'SenhaManual8'), /incorretos/);
+});
+
 test('perfis impedem perda do próprio acesso e exclusão de perfil em uso; demais perfis não alteram configurações', async () => {
   values.clear(); await admin();
   const profile = await saveAccessProfile({ label: 'Coordenação', description: 'Perfil de teste', grants: ['configuracoes', 'alunos'] });
@@ -70,6 +114,46 @@ test('empresa preserva campos em atualização parcial, normaliza WhatsApp e rec
   assert.equal(readLocal().company.email, 'contato@grupo.test');
   assert.equal(readLocal().company.whatsapp, '5548999999999');
   for (const patch of [{ email: 'invalido' }, { whatsapp: '123' }, { youtubeUrl: 'https://' }, { logo: 'https://host-nao-configurado.test/logo.png' }, { name: {} }]) await assert.rejects(saveCompany(patch));
+});
+
+test('seleção por submenu persiste, mantém perfis antigos e limita páginas e comandos da equipe', async () => {
+  values.clear(); await admin();
+  const legacy = accessProfiles(readLocal()).find(profile => profile.id === 'financeiro');
+  assert.ok(canAccessAdminSection(legacy, 'financeiro'));
+  assert.ok(canAccessAdminSection(legacy, 'financeiro/resumo'));
+  const input = { label: 'Relatórios de caixa', description: '', grants: ['financeiro'], sections: ['financeiro/resumo'] };
+  await assert.rejects(saveAccessProfile({ ...input, sections: ['inventado'] }), /inválido/);
+  await assert.rejects(saveAccessProfile({ ...input, sections: ['turmas'] }), /permissões de operação/);
+  const profileId = await saveAccessProfile(input);
+  await saveAccessProfile({ id: profileId, label: input.label, description: 'Renomeado', grants: input.grants });
+  const userId = await createStaffUser({ name: 'Rita Teste', email: 'rita@equipe.test', profileId, password: 'Prenda7q' });
+  await createStaffUser({ name: 'Joana Teste', email: 'joana@equipe.test', profileId: 'admin', password: 'Prenda8q' });
+  await signInStaff('rita@equipe.test', 'Prenda7q');
+  await changeStaffPassword('Prenda7q', 'Fandango4q');
+  const state = readLocal();
+  assert.deepEqual(adminSectionKeys(profileOf(state)), ['financeiro/resumo']);
+  assert.ok(canAccessAdminSection(profileOf(state), ''));
+  assert.throws(() => guardCommand('pagamentos/baixa', state), { status: 403 });
+  assert.throws(() => guardCommand('financeiro/lancar', state), { status: 403 });
+  const scoped = scopeState(state);
+  assert.deepEqual(scoped.staffUsers.map(user => user.id), [userId]);
+  assert.deepEqual(scoped.accessProfiles.map(profile => profile.id), [profileId]);
+});
+
+test('gestão delegada preserva os próprios submenus e impede conceder acessos acima do perfil', async () => {
+  values.clear(); await admin();
+  const input = { label: 'Gestão da equipe', description: '', grants: ['configuracoes'], sections: ['configuracoes/usuarios', 'configuracoes/perfis'] };
+  const profileId = await saveAccessProfile(input);
+  const adminId = await createStaffUser({ name: 'Dora Admin', email: 'dora@equipe.test', profileId: 'admin', password: 'Prenda7q' });
+  await createStaffUser({ name: 'Lia Teste', email: 'lia@equipe.test', profileId, password: 'Prenda8q' });
+  await signInStaff('lia@equipe.test', 'Prenda8q');
+  await changeStaffPassword('Prenda8q', 'Fandango4q');
+  await assert.rejects(saveAccessProfile({ ...input, id: profileId, sections: ['configuracoes/perfis'] }), /próprio acesso/);
+  await assert.rejects(saveAccessProfile({ ...input, label: 'Site', sections: ['configuracoes/site'] }), { status: 403 });
+  await assert.rejects(resetStaffPassword(adminId, 'Fandango7q'), { status: 403 });
+  assert.throws(() => guardCommand('site/salvar', readLocal()), { status: 403 });
+  const smaller = await saveAccessProfile({ ...input, label: 'Somente usuários', sections: ['configuracoes/usuarios'] });
+  assert.deepEqual(adminSectionKeys(accessProfiles(readLocal()).find(profile => profile.id === smaller)), ['configuracoes/usuarios']);
 });
 
 test('conteúdo do site valida listas, restaura os originais e suporta dados antigos malformados sem quebrar a página', async () => {

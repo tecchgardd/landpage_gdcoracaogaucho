@@ -2,6 +2,7 @@
 import './accounts';
 import './adminCatalog';
 import './adminPeople';
+import './bulkImport';
 import './clients';
 import './commerce';
 import './course';
@@ -11,5 +12,6 @@ import './finance';
 import './inbox';
 import './settings';
 import './staffSession';
+import './termSigning';
 import './workflow';
 export { commandNamed, commandNames } from './command';

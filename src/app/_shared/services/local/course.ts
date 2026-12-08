@@ -13,6 +13,9 @@ import { attendanceCount, currentAcceptance, detectBenefits, enqueue, findGroup,
 // Módulo Curso: cadastro do aluno (a partir do cliente), termos em papel, cotas por turma, benefícios, contatos e formatura.
 export type StudentInput = { id?: string; clientId: string; partner?: string; sponsorOne?: string; sponsorTwo?: string };
 export type SendChannel = 'WHATSAPP' | 'EMAIL';
+export type MessageTarget = { enrollmentId?: string; orderId?: number; clientId?: string };
+export const orderMessageEmail = (data: LocalData, order: LocalData['orders'][number]) => order.accountId.startsWith('equipe:')
+  ? order.participants?.[0]?.email : data.accounts.find(item => item.id === order.accountId)?.profile.email;
 export type ContactChannel = NonNullable<Enrollment['contacts']>[number]['channel'];
 
 const imageLimit = 1_500_000;
@@ -155,16 +158,17 @@ export const registerContact = command('inscricoes/contato', (enrollmentId: stri
 }));
 
 // Envio pelo WhatsApp (wa.me) ou e-mail (mailto) feito no aparelho da equipe: fica registrado na fila de mensagens e no histórico do aluno.
-export const logMessage = command('mensagens/registrar-envio', (target: { enrollmentId?: string; orderId?: number }, channel: SendChannel, title: string, body: string) => updateLocal(data => {
-  const actor = staffWithAny(data, ['alunos', 'financeiro', 'termos', 'formatura']);
+export const logMessage = command('mensagens/registrar-envio', (target: MessageTarget, channel: SendChannel, title: string, body: string) => updateLocal(data => {
+  const actor = staffWithAny(data, target?.clientId ? ['clientes', 'alunos'] : ['alunos', 'financeiro', 'termos', 'formatura']);
   if (channel !== 'WHATSAPP' && channel !== 'EMAIL') throw new LocalError('Canal inválido.');
   const enrollment = target?.enrollmentId ? data.enrollments.find(item => item.id === target.enrollmentId) : undefined;
   const order = target?.orderId ? data.orders.find(item => item.id === target.orderId) : undefined;
-  if (!enrollment && !order) throw new LocalError('Informe a inscrição ou o pedido da mensagem.', 404);
+  const client = target?.clientId ? data.accounts.find(item => item.id === target.clientId) : undefined;
+  if (!enrollment && !order && !client) throw new LocalError('Informe o cliente, a inscrição ou o pedido da mensagem.', 404);
   if (text(title).length < 2 || text(body).length < 2) throw new LocalError('A mensagem está vazia.');
   data.notices.unshift({ key: `envio:${uid()}`, enrollmentId: enrollment?.id, orderId: order?.id, title: text(title).slice(0, 140), text: text(body).slice(0, 2000), at: nowIso(), status: 'REGISTRADA' });
   if (enrollment) (enrollment.contacts ??= []).unshift({ id: uid(), at: nowIso(), channel, reason: text(title).slice(0, 140), note: 'Mensagem enviada pelo painel', by: data.staff?.name ?? actor });
-  audit(data, actor, 'Mensagem enviada', enrollment?.id ?? String(order?.id), { after: channel === 'WHATSAPP' ? 'WhatsApp' : 'E-mail', reason: text(title).slice(0, 140) });
+  audit(data, actor, 'Mensagem enviada', enrollment?.id ?? client?.id ?? String(order?.id), { after: channel === 'WHATSAPP' ? 'WhatsApp' : 'E-mail', reason: text(title).slice(0, 140) });
   return true;
 }));
 

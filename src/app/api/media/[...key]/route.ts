@@ -1,24 +1,37 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getStorageObject, isPublicMediaKey, storageConfigured } from '@/app/_shared/services/server/storage';
+import { isStaffPhotoKey, mediaUrlFor } from '@/app/_shared/services/media/policy';
+import { serverDataMode } from '@/app/_shared/services/local/mode';
+import { readLocal } from '@/app/_shared/services/local/storage';
+import { identityOf } from '@/app/_shared/services/server/db/http';
+import { withState } from '@/app/_shared/services/server/db/state';
+import { canReadStaffPhoto } from '@/app/_shared/services/server/media/permissions';
 
-// Serve as fotos e vídeos enviados pelo painel (Neon Storage) pela própria origem: o bucket continua privado, só
-// "public/**" sai, e a CDN guarda a resposta (a chave nunca é reaproveitada: cada envio tem um id novo).
+// Mídia pública tem cache imutável. Fotos da equipe dependem de sessão e são servidas sem cache.
 // Aceita Range para os vídeos.
 export const runtime = 'nodejs';
 const CACHE = 'public, max-age=31536000, immutable';
 const PASS = ['Content-Type', 'Content-Length', 'Content-Range', 'ETag', 'Last-Modified'] as const;
-const missing = () => new NextResponse('Arquivo não encontrado.', { status: 404 });
+const missing = () => new NextResponse('Arquivo não encontrado.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
 
 export async function GET(request: NextRequest, context: { params: Promise<{ key: string[] }> }) {
   const { key: parts } = await context.params;
   let key: string;
   try { key = parts.map(part => decodeURIComponent(part)).join('/'); } catch { return missing(); }
-  if (!storageConfigured() || !isPublicMediaKey(key)) return missing();
+  const staffPhoto = isStaffPhotoKey(key);
+  if (!storageConfigured() || (!isPublicMediaKey(key) && !staffPhoto)) return missing();
   try {
+    if (staffPhoto) {
+      if (!serverDataMode) return missing();
+      const { identity } = await identityOf(request);
+      if (!identity.userId) return missing();
+      const { result: allowed } = await withState(identity, () => canReadStaffPhoto(readLocal(), mediaUrlFor(key)), { write: false });
+      if (!allowed) return missing();
+    }
     const object = await getStorageObject(key, request.headers.get('range') ?? undefined);
     if (!object.Body) return missing();
     const values: Record<(typeof PASS)[number], string | undefined> = { 'Content-Type': object.ContentType, 'Content-Length': object.ContentLength?.toString(), 'Content-Range': object.ContentRange, ETag: object.ETag, 'Last-Modified': object.LastModified?.toUTCString() };
-    const headers = new Headers({ 'Cache-Control': CACHE, 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    const headers = new Headers({ 'Cache-Control': staffPhoto ? 'private, no-store' : CACHE, 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
     PASS.forEach(name => { if (values[name]) headers.set(name, values[name]!); });
     if (!/^(image|video)\//.test(object.ContentType ?? '')) headers.set('Content-Disposition', 'attachment');
     return new NextResponse(object.Body.transformToWebStream(), { status: object.ContentRange ? 206 : 200, headers });

@@ -1,14 +1,26 @@
-import { grantsOf } from '../../local/workflow';
+import { profileOf } from '../../local/workflow';
+import { canAccessAdminSection } from '../../local/adminSections';
 import type { LocalData } from '../../local/types';
 
 // O que cada um recebe em GET /api/painel/estado. Senhas, tokens e códigos de recuperação nunca saem do servidor.
 // Quem não é da equipe vê só os próprios dados; os dos outros vão anonimizados, só para o cálculo de vagas.
 export function scopeState(data: LocalData): LocalData {
   const accounts = data.accounts.map(({ password, ...account }) => ({ ...account, hasPassword: Boolean(password) }));
-  const staffUsers = (data.staffUsers ?? []).map(({ password, ...user }) => ({ ...user, password: { salt: '', digest: '' } }));
   const staffUser = data.staff?.userId ? data.staffUsers?.find(item => item.id === data.staff?.userId) : undefined;
-  if (grantsOf(data).length) {
-    return { ...data, accounts, staffUsers, recovery: [], signupReleases: [], staff: data.staff && { ...data.staff, mustChangePassword: Boolean(staffUser?.mustChangePassword) } } as LocalData;
+  const profile = profileOf(data);
+  if (profile?.grants.length) {
+    const manageUsers = !data.staff?.mustChangePassword && canAccessAdminSection(profile, 'configuracoes/usuarios');
+    const showDirectory = profile.sections === undefined || manageUsers || canAccessAdminSection(profile, 'configuracoes/perfis');
+    const staffUsers = (data.staffUsers ?? []).filter(user => showDirectory || user.id === staffUser?.id).map(user => ({
+      ...user, cpf: manageUsers ? user.cpf : undefined, username: manageUsers || user.id === staffUser?.id ? user.username : undefined,
+      photo: manageUsers || user.id === staffUser?.id ? user.photo : undefined, password: { salt: '', digest: '' }
+    }));
+    // Sem acesso a Termos (ex. professor), a equipe vê só o status da assinatura: sem conteúdo, snapshot nem arquivos.
+    const terms = profile.grants.includes('termos');
+    const enrollments = terms ? data.enrollments : data.enrollments.map(item => ({ ...item, terms: item.terms.map(({ document, ...acceptance }) => ({ ...acceptance, text: '', document: document && { code: document.code, contentHash: '' } })) }));
+    return { ...data, accounts, enrollments, staffUsers,
+      accessProfiles: showDirectory ? data.accessProfiles : [profile], recovery: [], signupReleases: [],
+      staff: data.staff && { ...data.staff, mustChangePassword: Boolean(staffUser?.mustChangePassword) } } as LocalData;
   }
   const me = data.session;
   const mine = new Set(data.enrollments.filter(item => item.accountId === me).map(item => item.id));

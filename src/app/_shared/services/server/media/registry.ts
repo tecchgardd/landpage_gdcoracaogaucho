@@ -37,11 +37,11 @@ export function mediaService(store: RegistryStore, config: StorageConfig, gatewa
     reserve: async (input: { name: string; size: number; type: string; kind: MediaKind; purpose: MediaPurpose }, owner: string): Promise<UploadTicket> => {
       const problem = mediaProblem(input, input.kind);
       if (problem) throw new LocalError(problem, input.size > mediaLimits.bytes ? 413 : 400);
-      if (!['site', 'catalogo', 'certificado'].includes(input.purpose) || !['image', 'video'].includes(input.kind) || (input.kind === 'video' && input.purpose !== 'site')) throw new LocalError('Destino de arquivo inválido.');
+      if (!['site', 'catalogo', 'certificado', 'equipe'].includes(input.purpose) || !['image', 'video'].includes(input.kind) || (input.kind === 'video' && input.purpose !== 'site')) throw new LocalError('Destino de arquivo inválido.');
       await cleanExpired();
       const assetId = id();
       const timestamp = Math.floor(now() / 1000);
-      const key = `public/${config.folder}/${input.purpose}/${assetId}.${extensionFor(input.type)}`;
+      const key = `${input.purpose === 'equipe' ? 'privado' : 'public'}/${config.folder}/${input.purpose}/${assetId}.${extensionFor(input.type)}`;
       const entry: MediaEntry = { id: assetId, key, owner, purpose: input.purpose, kind: input.kind, type: input.type, name: String(input.name || 'Arquivo').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 180), size: input.size, timestamp, status: 'PENDENTE' };
       await store.change(registry => {
         if (registry.entries.length >= mediaLimits.files) throw new LocalError('O limite de 1.000 arquivos da plataforma foi atingido.', 409, 'LIMITE_MIDIA');

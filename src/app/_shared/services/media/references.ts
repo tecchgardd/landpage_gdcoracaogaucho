@@ -1,11 +1,13 @@
 import type { LocalData } from '../local/types';
 import { LocalError } from '../local/mode';
 import { defaultCompany, defaultSiteContent } from '../site/siteContent';
-import { storedMediaUrl, type MediaKind } from './policy';
+import { storedMediaUrl, storedStaffPhotoUrl, type MediaKind, type MediaPurpose } from './policy';
 
-export type Reference = { value: unknown; before?: unknown; kind: MediaKind };
+export type Reference = { value: unknown; before?: unknown; kind: MediaKind; purpose?: MediaPurpose };
 export function mediaReferences(name: string, args: unknown[], data: LocalData): Reference[] {
   const input = (args[0] ?? {}) as Record<string, unknown>;
+  if (name === 'usuarios/criar') return [{ value: input.photo, kind: 'image', purpose: 'equipe' }];
+  if (name === 'usuarios/atualizar') return [{ value: (args[1] as { photo?: unknown } | undefined)?.photo, before: data.staffUsers?.find(user => user.id === args[0])?.photo, kind: 'image', purpose: 'equipe' }];
   if (name === 'empresa/salvar') return [{ value: input.logo, before: data.company?.logo ?? defaultCompany.logo, kind: 'image' }];
   if (name === 'configuracoes/certificado') return ['background', 'signatureImage'].map(key => ({ value: input[key], before: data.certificateTemplate?.[key as 'background' | 'signatureImage'], kind: 'image' }));
   if (name === 'turmas/salvar' || name === 'eventos/salvar') return [{ value: input.image, before: (name === 'turmas/salvar' ? data.groups : data.events).find(item => item.id === input.id)?.image, kind: 'image' }];
@@ -26,6 +28,7 @@ export function newMediaReferences(references: Reference[]) {
   return references.filter(item => {
     if (item.value === undefined || item.value === '' || item.value === item.before) return false;
     if (typeof item.value !== 'string') throw new LocalError('Arquivo de mídia inválido.');
+    if (item.purpose === 'equipe') return true;
     const base = 'https://site.invalid';
     let url;
     try { url = new URL(item.value, base); } catch { throw new LocalError('Use o botão de upload para enviar este arquivo.'); }
@@ -34,9 +37,10 @@ export function newMediaReferences(references: Reference[]) {
   });
 }
 
-export function assertConfirmedMedia(references: Reference[], entries: Array<{ status: string; kind: MediaKind; asset?: { url: string } }>) {
+export function assertConfirmedMedia(references: Reference[], entries: Array<{ status: string; kind: MediaKind; purpose?: MediaPurpose; asset?: { url: string } }>) {
   for (const item of references) {
-    if (!storedMediaUrl(item.value as string, item.kind) || !entries.some(entry => entry.status === 'PRONTO' && entry.asset?.url === item.value && entry.kind === item.kind)) throw new LocalError('Envie as novas fotos e vídeos pelo botão de upload antes de salvar.');
+    const valid = item.purpose === 'equipe' ? storedStaffPhotoUrl(item.value as string) : storedMediaUrl(item.value as string, item.kind);
+    if (!valid || !entries.some(entry => entry.status === 'PRONTO' && entry.asset?.url === item.value && entry.kind === item.kind && (!item.purpose || entry.purpose === item.purpose))) throw new LocalError('Envie as novas fotos e vídeos pelo botão de upload antes de salvar.');
   }
 }
 

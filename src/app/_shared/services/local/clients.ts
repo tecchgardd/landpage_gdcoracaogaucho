@@ -6,6 +6,7 @@ import { LocalError } from './mode';
 import { passwordProblem } from './password';
 import { updateLocal } from './storage';
 import type { Account, Capability, LocalData, Participant, Student } from './types';
+import { queueAccountWelcome } from './welcome';
 import { grantsOf, requireStaff } from './workflow';
 import { isValidCpf } from '../../utils/validators';
 
@@ -86,7 +87,7 @@ async function saveClientImpl(input: ClientInput, access?: ClientAccess | null) 
     const profile = { ...details, userId: id, birthDate, gender: gender || current?.profile.gender || '', complete };
     let account: Account;
     if (current) { current.profile = profile; account = current; }
-    else { account = { id, profile, createdBy: data.staff?.name ?? actor }; data.accounts.push(account); }
+    else { account = { id, profile, createdBy: data.staff?.name ?? actor }; data.accounts.push(account); queueAccountWelcome(data, account); }
     let result: 'CRIADO' | null = null;
     if (password && username && !account.password) {
       Object.assign(account, { password, username, mustChangePassword: access?.mustChange !== false });

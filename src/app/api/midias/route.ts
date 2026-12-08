@@ -7,7 +7,7 @@ import { withState } from '@/app/_shared/services/server/db/state';
 import { storageConfig } from '@/app/_shared/services/server/media/neonStorage';
 import { mediaService } from '@/app/_shared/services/server/media/registry';
 import { mediaStore } from '@/app/_shared/services/server/media/store';
-import { authorizeMedia } from '@/app/_shared/services/server/media/permissions';
+import { authorizeMedia, canManageStaffPhotos } from '@/app/_shared/services/server/media/permissions';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,7 +19,11 @@ async function handle(request: NextRequest, writing: boolean) {
     if (writing && !sameOrigin(request)) throw new LocalError('Origem não permitida.', 403);
     const { identity, setCookies } = await identityOf(request);
     if (!identity.userId) throw new LocalError('Entre no painel para enviar arquivos.', 401);
-    const { cookies, result: grants } = await withState(identity, () => authorizeMedia(readLocal()), { write: false });
+    const { cookies, result: access } = await withState(identity, () => {
+      const data = readLocal();
+      return { grants: authorizeMedia(data), staffPhotos: canManageStaffPhotos(data) };
+    }, { write: false });
+    const canUpload = (purpose: MediaPurpose) => purpose === 'equipe' ? access.staffPhotos : access.grants.includes(purpose === 'catalogo' ? 'catalogo' : 'configuracoes');
     let config;
     try { config = storageConfig(); } catch (caught) {
       if (writing) throw caught;
@@ -33,12 +37,12 @@ async function handle(request: NextRequest, writing: boolean) {
     let result;
     if (body.action === 'preparar') {
       const purpose = body.purpose as MediaPurpose;
-      if (!grants.includes(purpose === 'catalogo' ? 'catalogo' : 'configuracoes')) throw new LocalError('Seu perfil não pode enviar arquivos para este cadastro.', 403);
+      if (!canUpload(purpose)) throw new LocalError('Seu perfil não pode enviar arquivos para este cadastro.', 403);
       result = await service.reserve({ name: String(body.name ?? ''), size: Number(body.size), type: String(body.type ?? ''), kind: body.kind as MediaKind, purpose }, identity.userId);
     } else if (body.action === 'concluir' || body.action === 'cancelar') {
       if (typeof body.id !== 'string' || body.id.length > 100) throw new LocalError('Identificador do envio inválido.');
       const purpose = await service.purposeOf(body.id, identity.userId);
-      if (!grants.includes(purpose === 'catalogo' ? 'catalogo' : 'configuracoes')) throw new LocalError('Seu perfil não pode alterar arquivos deste cadastro.', 403);
+      if (!canUpload(purpose)) throw new LocalError('Seu perfil não pode alterar arquivos deste cadastro.', 403);
       result = body.action === 'concluir' ? await service.complete(body.id, identity.userId) : await service.abandon(body.id, identity.userId);
     } else throw new LocalError('Operação de mídia desconhecida.');
     return withCookies(NextResponse.json(result), cookies, setCookies);

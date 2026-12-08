@@ -15,6 +15,8 @@ export type CompanyProfile = {
   name: string; legalName: string; cnpj: string; email: string; whatsapp: string; hours: string;
   address: string; city: string; state: string; pixKey: string;
   instagramUrl: string; instagramHandle: string; youtubeUrl: string; youtubeHandle: string; logo: string;
+  // Endereço do site impresso nos documentos oficiais (rodapé do termo).
+  site: string;
 };
 
 export const defaultSiteContent: SiteContent = {
@@ -59,7 +61,8 @@ export const defaultCompany: CompanyProfile = {
   name: 'Grupo de Danças Coração Gaúcho', legalName: '', cnpj: '', email: 'contato@coracaogaucho.com.br', whatsapp: '554892210952',
   hours: 'Seg. a sex., 13h30–22h • Sáb., 8h–12h', address: '', city: 'Palhoça', state: 'SC', pixKey: '',
   instagramUrl: 'https://www.instagram.com/gdcoracaogaucho/', instagramHandle: '@gdcoracaogaucho',
-  youtubeUrl: 'https://www.youtube.com/@nossoscaminhos_gdcoracaogaucho', youtubeHandle: 'Nossos Caminhos', logo: '/assets/logo.jpg'
+  youtubeUrl: 'https://www.youtube.com/@nossoscaminhos_gdcoracaogaucho', youtubeHandle: 'Nossos Caminhos', logo: '/assets/logo.jpg',
+  site: 'gdcoracaogaucho.com.br'
 };
 
 const filled = <T extends Record<string, unknown>>(base: T, saved?: Partial<T>): T => {

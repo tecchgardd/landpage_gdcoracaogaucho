@@ -1,19 +1,22 @@
 'use client';
 
 import Link from 'next/link';
+import { orderMessageEmail } from '@/app/_shared/services/local/course';
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPix } from '@fortawesome/free-brands-svg-icons';
-import { faCircleCheck, faCreditCard, faGift, faLink, faLock, faLockOpen, faMoneyBill, faPlus, faReceipt, faUserPlus, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { faCircleCheck, faCreditCard, faFileCsv, faGift, faLink, faLock, faLockOpen, faMoneyBill, faPlus, faReceipt, faUserPlus, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { brl, Feedback, inputStyle, localDate, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { isCurrent } from '@/app/_shared/services/local/adminPeople';
 import { deadlineLabel, groupAvailability, orderStatus, signupExpired, signupLesson } from '@/app/_shared/services/local/catalog';
 import { enrollByStaff, type StaffEnrollmentPayment } from '@/app/_shared/services/local/commerce';
 import { renderMessage } from '@/app/_shared/services/local/messages';
 import { mergeCompany } from '@/app/_shared/services/site/siteContent';
+import { enrollmentWelcome } from '@/app/_shared/services/local/welcome';
 import { staffPaymentLabels, type Enrollment, type LocalData, type LocalOrder, type OrderStatus, type Participant, type StaffPayment } from '@/app/_shared/services/local/types';
 import { onlyDigits } from '@/app/_shared/utils/validators';
 import { AdminDialog } from './AdminDialog';
+import { BulkImportDialog } from './BulkImportDialog';
 import { card, chip, docHref, Empty, firstName, maskCpf, orderCode, plain, PrintLink, ReleaseDialog, Search, SendButtons, siteUrl, small, tones } from './CourseKit';
 import { paymentLabel, StudentDialog } from './StudentsPanel';
 
@@ -29,12 +32,6 @@ function rowsOf(data: LocalData): Row[] {
     .sort((a, b) => Date.parse(b.order.createdAt) - Date.parse(a.order.createdAt));
 }
 
-export function fichaMessage(data: LocalData, enrollment: Enrollment) {
-  const group = data.groups.find(item => item.id === enrollment.groupId);
-  const first = group?.lessons[0]?.date ? new Date(group.lessons[0].date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' }) : 'a confirmar';
-  return renderMessage(data, 'ficha-inscricao', { nome: firstName(enrollment.participant.name), turma: group?.title ?? '', matricula: enrollment.qr, primeira_aula: first, local: [group?.place, group?.details?.address, group?.city].filter(Boolean).join(' · ') });
-}
-
 export function paymentMessage(data: LocalData, order: LocalOrder) {
   const person = order.participants?.[0];
   const company = mergeCompany(data.company);
@@ -48,6 +45,8 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
   const [groupId, setGroupId] = useState(0);
   const [filter, setFilter] = useState<'todas' | 'PAGO' | 'PENDENTE'>('todas');
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [notice, setNotice] = useState('');
   const [done, setDone] = useState<{ orderId: number; enrollmentId: string | null } | null>(null);
   const all = rowsOf(data);
   const term = plain(query);
@@ -63,14 +62,17 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
       </div>
       <Search value={query} onChange={setQuery} label="Buscar inscrição" placeholder="Nome, CPF ou e-mail" />
       <label className="min-w-0 basis-48 max-sm:flex-1"><span className="sr-only">Turma</span><select className={inputStyle} value={groupId} onChange={event => setGroupId(Number(event.target.value))}><option value={0}>Todas as turmas</option>{data.groups.map(group => <option key={group.id} value={group.id}>{group.title} · {group.city}</option>)}</select></label>
-      <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setDone(null); setCreating(true); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Nova inscrição</button>
+      <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setDone(null); setNotice(''); setImporting(true); }}><FontAwesomeIcon icon={faFileCsv} className="mr-2" aria-hidden="true" />Importar CSV</button>
+      <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setDone(null); setNotice(''); setCreating(true); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Nova inscrição</button>
     </section>
+    {notice && <Feedback message={notice} />}
+    {importing && <BulkImportDialog data={data} kind="inscricoes" onClose={() => setImporting(false)} onDone={message => { setImporting(false); setNotice(message); }} />}
 
     {doneOrder && <section role="status" className={`${card} grid gap-3 border-gaucho-green/30 p-4 sm:p-5`}>
       <p className="flex items-start gap-2 font-bold text-gaucho-green"><FontAwesomeIcon icon={faCircleCheck} className="mt-1" aria-hidden="true" />{doneEnrollment ? `${doneEnrollment.participant.name} inscrito em ${doneOrder.items[0]?.name}. Pagamento registrado.` : `Inscrição de ${doneOrder.participants?.[0]?.name} reservada. Envie o link de pagamento; a matrícula é confirmada na baixa em Financeiro.`}</p>
       <div className="flex flex-wrap items-center gap-2">
-        {doneEnrollment ? <><PrintLink href={docHref('ficha', { id: doneEnrollment.id })} label="Ficha de inscrição" /><SendButtons phone={doneEnrollment.participant.phone} email={doneEnrollment.participant.email} {...fichaMessage(data, doneEnrollment)} target={{ enrollmentId: doneEnrollment.id }} /><PrintLink href={docHref('recibo', { id: doneOrder.id })} label="Recibo" /></>
-          : <SendButtons phone={doneOrder.participants?.[0]?.phone} email={doneOrder.participants?.[0]?.email} {...paymentMessage(data, doneOrder)} target={{ orderId: doneOrder.id }} />}
+        {doneEnrollment ? <><PrintLink href={docHref('ficha', { id: doneEnrollment.id })} label="Ficha de inscrição" /><SendButtons phone={doneEnrollment.participant.phone} email={doneEnrollment.participant.email} {...enrollmentWelcome(data, doneEnrollment)} target={{ enrollmentId: doneEnrollment.id }} /><PrintLink href={docHref('recibo', { id: doneOrder.id })} label="Recibo" /></>
+          : <SendButtons phone={doneOrder.participants?.[0]?.phone} email={orderMessageEmail(data, doneOrder)} {...paymentMessage(data, doneOrder)} target={{ orderId: doneOrder.id }} />}
       </div>
     </section>}
 
@@ -85,8 +87,8 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
         <td data-label="Situação" className="px-3"><span className={`${chip} ${tones[statusTone[status]]}`}>{labels[status]}</span></td>
         <td data-label="Valor" className="px-3 text-right font-bold tabular-nums">{brl(order.total / order.participants!.length)}</td>
         <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2">
-          {enrollment && status === 'PAGO' && <><PrintLink compact href={docHref('ficha', { id: enrollment.id })} label="Ficha" /><SendButtons compact phone={person.phone} email={person.email} {...fichaMessage(data, enrollment)} target={{ enrollmentId: enrollment.id }} /></>}
-          {status === 'PENDENTE' && <><SendButtons compact phone={person.phone} email={person.email} {...paymentMessage(data, order)} target={{ orderId: order.id }} /><Link href={`/admin/financeiro?pedido=${order.id}`} className={small}><FontAwesomeIcon icon={faReceipt} aria-hidden="true" /><span className="max-sm:sr-only">Dar baixa</span></Link></>}
+          {enrollment && status === 'PAGO' && <><PrintLink compact href={docHref('ficha', { id: enrollment.id })} label="Ficha" /><SendButtons compact phone={person.phone} email={person.email} {...enrollmentWelcome(data, enrollment)} target={{ enrollmentId: enrollment.id }} /></>}
+          {status === 'PENDENTE' && <><SendButtons compact phone={person.phone} email={orderMessageEmail(data, order)} {...paymentMessage(data, order)} target={{ orderId: order.id }} /><Link href={`/admin/financeiro?pedido=${order.id}`} className={small}><FontAwesomeIcon icon={faReceipt} aria-hidden="true" /><span className="max-sm:sr-only">Dar baixa</span></Link></>}
         </div></td>
       </tr>; })}</tbody>
     </table></section> : <Empty>{term || groupId || filter !== 'todas' ? 'Nenhuma inscrição com esses filtros.' : 'Nenhuma inscrição ainda. Use “Nova inscrição” ou divulgue o link da turma.'}</Empty>}

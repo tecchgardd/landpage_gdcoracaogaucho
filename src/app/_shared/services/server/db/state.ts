@@ -6,7 +6,9 @@ import { LocalError } from '../../local/mode';
 import { seedLocalData } from '../../local/seed';
 import { setStorageDriver } from '../../local/storage';
 import type { LocalData } from '../../local/types';
+import { pendingWhatsapp } from '../../local/welcome';
 import { accessProfiles } from '../../local/workflow';
+import { scheduleWhatsapp } from '../whatsapp';
 import { prisma, qualified, type Db, type Tx } from './prisma';
 import { authRowsSql, createAuthUser, deleteAuthUsers, isAuthId, revokeOtherSessions, setAuthPassword, updateAuthUser, type AuthUserRow } from './neonAuth';
 import { emptyState, intIdTables, models, tableSpecs } from './tables';
@@ -191,7 +193,8 @@ async function run<T>(loaded: Loaded, identity: Identity, work: () => T | Promis
   return { result, cookies };
 }
 
-export async function withState<T>(identity: Identity, work: () => T | Promise<T>, options: { write: boolean }) {
+// finalize: gravação extra na mesma transação (ex. registro de auditoria em termos_assinados).
+export async function withState<T>(identity: Identity, work: () => T | Promise<T>, options: { write: boolean; finalize?: (tx: Tx, result: T) => Promise<void> }) {
   install();
   await readyDatabase();
   if (!options.write) {
@@ -199,12 +202,16 @@ export async function withState<T>(identity: Identity, work: () => T | Promise<T
     const { result, cookies } = await run(loaded, identity, work);
     return { result, cookies, data: loaded.data, changed: 0 };
   }
-  return prisma().$transaction(async tx => {
+  const outcome = await prisma().$transaction(async tx => {
     await tx.$queryRawUnsafe('select pg_advisory_xact_lock(7141)::text');
     const loaded = await loadState(tx);
     const { result, cookies } = await run(loaded, identity, work);
     await syncAuth(tx, loaded, loaded.data, identity);
     const changed = await persist(tx, loaded.snapshot, loaded.data);
+    if (options.finalize) await options.finalize(tx, result);
     return { result, cookies, data: loaded.data, changed };
   }, { timeout: 60_000, maxWait: 20_000 });
+  // Boas-vindas e outros avisos com WhatsApp: saem depois da gravação, fora da transação.
+  if (pendingWhatsapp(outcome.data)) scheduleWhatsapp();
+  return outcome;
 }
