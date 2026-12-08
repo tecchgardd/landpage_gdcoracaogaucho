@@ -17,11 +17,11 @@ export async function serveSiteApi(request: NextRequest, segments: string[]) {
     const url = `/api/${segments.map(encodeURIComponent).join('/')}${request.nextUrl.search}`;
     const { identity, setCookies } = await identityOf(request);
     const { result, cookies } = await withState(identity, () => localRequest(method, url, body, request.headers.get('idempotency-key') ?? undefined), { write: method !== 'GET' });
-    // Cadastro: a conta e a senha já estão no banco; o BetterAuth abre a sessão (cookie assinado).
+    // Cadastro: a conta e o hash da senha já estão no banco (neon_auth); o Neon Auth abre a sessão.
     if (path === 'customer-auth/sign-up') {
       const input = (body ?? {}) as { email?: unknown; password?: unknown };
-      const login = await auth().api.signInEmail({ body: { email: String(input.email ?? '').trim().toLowerCase(), password: String(input.password ?? ''), rememberMe: true }, headers: request.headers, asResponse: true });
-      return withCookies(NextResponse.json(result ?? null), cookies, login.ok ? login.headers.getSetCookie() : []);
+      await auth().signIn.email({ email: String(input.email ?? '').trim().toLowerCase(), password: String(input.password ?? ''), rememberMe: true }).catch(caught => console.error('[auth] sessão do cadastro', caught));
+      return withCookies(NextResponse.json(result ?? null), cookies);
     }
     return withCookies(NextResponse.json(result ?? null), cookies, setCookies);
   } catch (caught) { return failure(caught); }

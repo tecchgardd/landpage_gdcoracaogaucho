@@ -40,7 +40,8 @@ const MAX_BODY_BYTES = 64 * 1024;
 
 const json = (status: number, message: string) => NextResponse.json({ message }, { status, headers: { 'Cache-Control': 'no-store' } });
 
-async function proxy(request: NextRequest, { params }: { params: { path: string[] } }) {
+async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+  const params = await context.params;
   if (localDataMode && !serverDataMode) return NextResponse.json({ message: 'API externa desativada no modo local.' }, { status: 404 });
   const path = params.path.map(encodeURIComponent).join('/');
   const rule = ALLOWED.find(([pattern]) => pattern.test(path));
@@ -55,7 +56,7 @@ async function proxy(request: NextRequest, { params }: { params: { path: string[
 
   const headers = backendHeaders();
   FORWARD_REQUEST.forEach((name) => { const value = request.headers.get(name); if (value) headers.set(name, value); });
-  const clientIp = request.ip ?? request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+  const clientIp = request.headers.get('x-real-ip') ?? request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
   if (clientIp) headers.set('x-forwarded-for', clientIp);
   headers.set('x-forwarded-host', request.nextUrl.host);
   headers.set('x-forwarded-proto', request.nextUrl.protocol.replace(':', ''));

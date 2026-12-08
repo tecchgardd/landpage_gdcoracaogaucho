@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, use } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowLeft, faCheck, faChevronRight, faCircleCheck, faFileLines, faLaptop, faPlay, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { Header } from '@/app/_shared/components/layout/Header';
@@ -9,7 +9,8 @@ import { useAuth } from '@/app/_shared/components/providers/AuthProvider';
 import { useCourseSession } from '@/app/(areadoaluno)/(portal)/_hooks/useCourseSession';
 import { courseAccessService, type Classroom, type ClassroomLesson, type Playback } from '@/app/_shared/services/courses/courseAccessService';
 
-export default function ClassroomPage({ params }: { params: { curso: string } }) {
+export default function ClassroomPage(props: { params: Promise<{ curso: string }> }) {
+  const params = use(props.params);
   return <Suspense fallback={<Shell><Skeleton /></Shell>}><ClassroomGate slug={params.curso} /></Suspense>;
 }
 

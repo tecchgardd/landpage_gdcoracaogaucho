@@ -33,7 +33,8 @@ const generalNotice: Notice = {
   description: 'Estamos preparando esta parte do site. Enquanto isso, você pode visitar a página inicial ou falar com a gente.'
 };
 
-export default function MaintenancePage({ searchParams }: { searchParams: { area?: string | string[] } }) {
+export default async function MaintenancePage(props: { searchParams: Promise<{ area?: string | string[] }> }) {
+  const searchParams = await props.searchParams;
   const area = searchParams.area;
   const notice = area === 'loja' || area === 'aluno' ? notices[area] : generalNotice;
 

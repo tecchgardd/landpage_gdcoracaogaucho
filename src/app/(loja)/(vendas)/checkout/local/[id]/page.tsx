@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import QRCode from 'qrcode';
 import { motion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, use } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faClock, faCopy, faCreditCard, faLock, faTicket } from '@fortawesome/free-solid-svg-icons';
 import { faPix } from '@fortawesome/free-brands-svg-icons';
@@ -32,7 +32,8 @@ const formatNumber = (value: string) => { const d = onlyDigits(value); return br
 const formatExpiry = (value: string) => { const d = onlyDigits(value).slice(0, 4); return d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d; };
 const expiryValid = (value: string) => { const [m, y] = value.split('/').map(Number); if (!m || m > 12 || !y || value.length !== 5) return false; return new Date(2000 + y, m, 1) > new Date(); };
 
-export default function LocalPayment({ params }: { params: { id: string } }) {
+export default function LocalPayment(props: { params: Promise<{ id: string }> }) {
+  const params = use(props.params);
   const { user, loading } = useAuth();
   const { data, error } = useLocalData();
   const order = data?.orders.find(item => item.id === Number(params.id) && item.accountId === user?.id);
@@ -145,18 +146,20 @@ function CardForm({ card, onChange, total, buyer, onSubmit }: { card: { number: 
   const submit = (event: React.FormEvent) => { event.preventDefault(); setTouched({ number: true, name: true, expiry: true, cvv: true }); if (Object.values(errors).some(Boolean)) { document.querySelector<HTMLInputElement>('#cartao [aria-invalid="true"]')?.focus(); return; } onSubmit(); };
   const blur = (key: string) => () => setTouched(current => ({ ...current, [key]: true }));
 
-  return <motion.form id="cartao" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} onSubmit={submit} noValidate className="mt-6 grid gap-6 border-t border-black/10 pt-6 md:grid-cols-[minmax(0,1fr)_280px] md:items-start">
-    <div className="grid gap-4 sm:grid-cols-2">
-      <label className="grid gap-1.5 sm:col-span-2"><span className="text-sm font-bold">Número do cartão</span><input className={input} inputMode="numeric" autoComplete="cc-number" placeholder="0000 0000 0000 0000" value={card.number} onChange={event => set('number', formatNumber(event.target.value))} onBlur={blur('number')} aria-invalid={Boolean(show('number'))} />{show('number') && <small className="text-xs font-bold text-red-700">{errors.number}</small>}</label>
-      <label className="grid gap-1.5 sm:col-span-2"><span className="text-sm font-bold">Nome impresso no cartão</span><input className={`${input} uppercase`} autoComplete="cc-name" placeholder={buyer || 'Nome completo'} value={card.name} onChange={event => set('name', event.target.value.replace(/[^\p{L}\s'.-]/gu, '').slice(0, 26))} onBlur={blur('name')} aria-invalid={Boolean(show('name'))} />{show('name') && <small className="text-xs font-bold text-red-700">{errors.name}</small>}</label>
-      <label className="grid gap-1.5"><span className="text-sm font-bold">Validade</span><input className={input} inputMode="numeric" autoComplete="cc-exp" placeholder="MM/AA" value={card.expiry} onChange={event => set('expiry', formatExpiry(event.target.value))} onBlur={blur('expiry')} aria-invalid={Boolean(show('expiry'))} />{show('expiry') && <small className="text-xs font-bold text-red-700">{errors.expiry}</small>}</label>
-      <label className="grid gap-1.5"><span className="text-sm font-bold">CVV</span><input className={input} inputMode="numeric" autoComplete="cc-csc" placeholder={'0'.repeat(cvvLength)} value={card.cvv} onChange={event => set('cvv', onlyDigits(event.target.value).slice(0, cvvLength))} onFocus={() => setFlipped(true)} onBlur={() => { setFlipped(false); blur('cvv')(); }} aria-invalid={Boolean(show('cvv'))} />{show('cvv') && <small className="text-xs font-bold text-red-700">{errors.cvv}</small>}</label>
-      <label className="grid gap-1.5 sm:col-span-2"><span className="text-sm font-bold">Parcelas</span><select className={input} value={installments} onChange={event => setInstallments(Number(event.target.value))}>{Array.from({ length: maxInstallments }, (_, index) => index + 1).map(n => <option key={n} value={n}>{n}x de {brl(total / n)} sem juros</option>)}</select></label>
-      <button type="submit" className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-gaucho-red px-6 font-black uppercase tracking-wide text-white transition-colors hover:bg-red-700 sm:col-span-2"><FontAwesomeIcon icon={faLock} aria-hidden="true" />Pagar {brl(total)}</button>
-      <p className="text-xs leading-5 text-black/50 sm:col-span-2">Demonstração: use qualquer número válido, como 4111 1111 1111 1111. O final 0002 (4000 0000 0000 0002) simula recusa.</p>
-    </div>
-    <PaymentCard holder={card.name.toUpperCase()} number={digits} expiry={card.expiry} cvv={card.cvv} brand={brand} flipped={flipped} className="order-first mx-auto w-full max-w-[300px] md:order-none" />
-  </motion.form>;
+  return (
+    <motion.form id="cartao" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} onSubmit={submit} noValidate className="mt-6 grid gap-6 border-t border-black/10 pt-6 md:grid-cols-[minmax(0,1fr)_280px] md:items-start">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="grid gap-1.5 sm:col-span-2"><span className="text-sm font-bold">Número do cartão</span><input className={input} inputMode="numeric" autoComplete="cc-number" placeholder="0000 0000 0000 0000" value={card.number} onChange={event => set('number', formatNumber(event.target.value))} onBlur={blur('number')} aria-invalid={Boolean(show('number'))} />{show('number') && <small className="text-xs font-bold text-red-700">{errors.number}</small>}</label>
+        <label className="grid gap-1.5 sm:col-span-2"><span className="text-sm font-bold">Nome impresso no cartão</span><input className={`${input} uppercase`} autoComplete="cc-name" placeholder={buyer || 'Nome completo'} value={card.name} onChange={event => set('name', event.target.value.replace(/[^\p{L}\s'.-]/gu, '').slice(0, 26))} onBlur={blur('name')} aria-invalid={Boolean(show('name'))} />{show('name') && <small className="text-xs font-bold text-red-700">{errors.name}</small>}</label>
+        <label className="grid gap-1.5"><span className="text-sm font-bold">Validade</span><input className={input} inputMode="numeric" autoComplete="cc-exp" placeholder="MM/AA" value={card.expiry} onChange={event => set('expiry', formatExpiry(event.target.value))} onBlur={blur('expiry')} aria-invalid={Boolean(show('expiry'))} />{show('expiry') && <small className="text-xs font-bold text-red-700">{errors.expiry}</small>}</label>
+        <label className="grid gap-1.5"><span className="text-sm font-bold">CVV</span><input className={input} inputMode="numeric" autoComplete="cc-csc" placeholder={'0'.repeat(cvvLength)} value={card.cvv} onChange={event => set('cvv', onlyDigits(event.target.value).slice(0, cvvLength))} onFocus={() => setFlipped(true)} onBlur={() => { setFlipped(false); blur('cvv')(); }} aria-invalid={Boolean(show('cvv'))} />{show('cvv') && <small className="text-xs font-bold text-red-700">{errors.cvv}</small>}</label>
+        <label className="grid gap-1.5 sm:col-span-2"><span className="text-sm font-bold">Parcelas</span><select className={input} value={installments} onChange={event => setInstallments(Number(event.target.value))}>{Array.from({ length: maxInstallments }, (_, index) => index + 1).map(n => <option key={n} value={n}>{n}x de {brl(total / n)} sem juros</option>)}</select></label>
+        <button type="submit" className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-gaucho-red px-6 font-black uppercase tracking-wide text-white transition-colors hover:bg-red-700 sm:col-span-2"><FontAwesomeIcon icon={faLock} aria-hidden="true" />Pagar {brl(total)}</button>
+        <p className="text-xs leading-5 text-black/50 sm:col-span-2">Demonstração: use qualquer número válido, como 4111 1111 1111 1111. O final 0002 (4000 0000 0000 0002) simula recusa.</p>
+      </div>
+      <PaymentCard holder={card.name.toUpperCase()} number={digits} expiry={card.expiry} cvv={card.cvv} brand={brand} flipped={flipped} className="order-first mx-auto w-full max-w-[300px] md:order-none" />
+    </motion.form>
+  );
 }
 
 function PixPanel({ order, onConfirm }: { order: LocalOrder; onConfirm: () => void }) {

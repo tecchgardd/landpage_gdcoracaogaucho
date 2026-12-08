@@ -8,13 +8,13 @@ import { setStorageDriver } from '../../local/storage';
 import type { LocalData } from '../../local/types';
 import { accessProfiles } from '../../local/workflow';
 import { prisma, qualified, type Db, type Tx } from './prisma';
+import { authRowsSql, createAuthUser, deleteAuthUsers, isAuthId, revokeOtherSessions, setAuthPassword, updateAuthUser, type AuthUserRow } from './neonAuth';
 import { emptyState, intIdTables, models, tableSpecs } from './tables';
 
 // Cada requisição do painel/site roda as mesmas regras de services/local sobre o estado lido do banco (Prisma).
-// Escrita: transação com trava consultiva, grava só as linhas que mudaram e mantém o BetterAuth em dia (usuário,
-// hash da senha, sessões revogadas na troca). A sessão vem do cookie do BetterAuth, nunca do navegador.
+// Escrita: transação com trava consultiva, grava só as linhas que mudaram e mantém o Neon Auth em dia (usuário,
+// hash da senha, sessões revogadas na troca). A sessão vem do cookie do Neon Auth, conferida no servidor.
 type Snapshot = Map<string, Map<string, string>>;
-type AuthUserRow = { email: string; name: string; username: string | null };
 type Loaded = { data: LocalData; snapshot: Snapshot; users: Map<string, AuthUserRow>; credentials: Map<string, string>; identities: Set<string> };
 export type Identity = { userId?: string; sessionId?: string; sessionCreatedAt?: number; visitor?: string };
 export type CookieChange = { name: string; value: string; maxAge: number };
@@ -42,8 +42,7 @@ async function loadState(db: Db | Tx): Promise<Loaded> {
     const order = spec.idColumn ? '0::bigint' : spec.newestFirst ? '-seq' : 'seq';
     return `select ${index}::int as t, ${spec.idColumn ?? 'id'}::text as id, dados, ${order} as o from ${qualified(spec.table)}`;
   });
-  parts.push(`select 1000::int, usuario_id, to_jsonb(senha_hash), 0::bigint from ${qualified('auth_contas')} where provedor = 'credential' and senha_hash is not null`);
-  parts.push(`select 1001::int, id, jsonb_build_object('email', email, 'name', name, 'username', usuario), 0::bigint from ${qualified('auth_usuarios')}`);
+  parts.push(...authRowsSql);
   const rows = await db.$queryRawUnsafe<Array<{ t: number; id: string; dados: unknown }>>(`${parts.join(' union all ')} order by t, o`);
   const byTable = new Map<number, Array<{ id: string; value: unknown }>>();
   for (const row of rows) { const list = byTable.get(Number(row.t)) ?? []; list.push({ id: row.id, value: row.dados }); byTable.set(Number(row.t), list); }
@@ -98,33 +97,32 @@ async function persist(tx: Tx, snapshot: Snapshot, data: LocalData) {
   return changed;
 }
 
-// Contas do site e usuários da equipe têm um usuário no BetterAuth com o mesmo id.
+// Contas do site e usuários da equipe têm um usuário no Neon Auth com o mesmo id (o usuário de acesso dos clientes
+// fica em contas.usuario: o login resolve usuário e CPF para o e-mail antes de chamar o Neon Auth).
 async function syncAuth(tx: Tx, loaded: Loaded, data: LocalData, identity: Identity) {
   const people = [
-    // Cliente sem e-mail (entra pelo usuário ou CPF): o BetterAuth exige um e-mail, então recebe um interno, que não recebe mensagens.
-    ...data.accounts.map(item => ({ id: item.id, email: item.profile.email?.trim().toLowerCase() || `${item.id}@sem-email.invalid`, name: item.profile.name || item.username || 'Cliente', username: item.username?.trim().toLowerCase() || null, credential: item.password })),
-    ...(data.staffUsers ?? []).map(item => ({ id: item.id, email: item.email.trim().toLowerCase(), name: item.name, username: null, credential: item.password }))
+    // Cliente sem e-mail (entra pelo usuário ou CPF): o Neon Auth exige um e-mail, então recebe um interno, que não recebe mensagens.
+    ...data.accounts.map(item => ({ id: item.id, email: item.profile.email?.trim().toLowerCase() || `${item.id}@sem-email.invalid`, name: item.profile.name || item.username || 'Cliente', credential: item.password })),
+    ...(data.staffUsers ?? []).map(item => ({ id: item.id, email: item.email.trim().toLowerCase(), name: item.name, credential: item.password }))
   ];
   for (const person of people) {
-    if (!person.email) continue;
+    if (!person.email || !isAuthId(person.id)) continue;
     const user = loaded.users.get(person.id);
     const hash = person.credential?.salt === hashSalt ? person.credential.digest : undefined;
     if (!user) {
       if (!hash) continue;
-      await tx.authUser.create({ data: { id: person.id, email: person.email, name: person.name, username: person.username, displayUsername: person.username, emailVerified: false } });
-    } else if (user.email !== person.email || user.name !== person.name || (user.username ?? null) !== person.username) {
-      await tx.authUser.update({ where: { id: person.id }, data: { email: person.email, name: person.name, username: person.username, displayUsername: person.username } });
+      await createAuthUser(tx, person);
+    } else if (user.email !== person.email || user.name !== person.name) {
+      await updateAuthUser(tx, person);
     }
     if (hash && loaded.credentials.get(person.id) !== hash) {
-      const updated = await tx.authAccount.updateMany({ where: { userId: person.id, providerId: 'credential' }, data: { password: hash } });
-      if (!updated.count) await tx.authAccount.create({ data: { id: randomUUID(), accountId: person.id, providerId: 'credential', userId: person.id, password: hash } });
-      // Senha nova derruba as outras sessões dessa pessoa (a atual continua, se for dela).
-      if (loaded.credentials.has(person.id)) await tx.authSession.deleteMany({ where: { userId: person.id, ...(identity.sessionId ? { NOT: { id: identity.sessionId } } : {}) } });
+      await setAuthPassword(tx, person.id, hash);
+      if (loaded.credentials.has(person.id)) await revokeOtherSessions(tx, person.id, identity.userId === person.id ? identity.sessionId : undefined);
     }
   }
   const remaining = new Set(people.map(person => person.id));
   const removed = [...loaded.identities].filter(id => !remaining.has(id));
-  if (removed.length) await tx.authUser.deleteMany({ where: { id: { in: removed } } });
+  if (removed.length) await deleteAuthUsers(tx, removed);
 }
 
 // Quem está logado: conta do site (contas) e/ou equipe (usuarios_equipe ativo, sessão aberta há menos de 8 h).
@@ -207,7 +205,6 @@ export async function withState<T>(identity: Identity, work: () => T | Promise<T
     const { result, cookies } = await run(loaded, identity, work);
     await syncAuth(tx, loaded, loaded.data, identity);
     const changed = await persist(tx, loaded.snapshot, loaded.data);
-    if (Math.random() < 0.02) await tx.authSession.deleteMany({ where: { expiresAt: { lt: new Date() } } });
     return { result, cookies, data: loaded.data, changed };
   }, { timeout: 60_000, maxWait: 20_000 });
 }

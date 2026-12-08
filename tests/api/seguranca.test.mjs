@@ -10,7 +10,7 @@ const env = (() => {
 })();
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? env.ADMIN_EMAIL;
 const ADMIN_PASSWORDS = [process.env.TEST_ADMIN_NEW_PASSWORD ?? 'Fandango47', process.env.ADMIN_PASSWORD ?? env.ADMIN_PASSWORD];
-const SESSION = 'cg-admin.session_token';
+const SESSION = '__Secure-neon-auth.session_token';
 const run = Date.now().toString(36).slice(-5);
 function cpf() {
   const base = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));

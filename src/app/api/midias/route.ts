@@ -4,7 +4,7 @@ import { readLocal } from '@/app/_shared/services/local/storage';
 import { mediaLimits, type MediaKind, type MediaPurpose } from '@/app/_shared/services/media/policy';
 import { failure, identityOf, readJson, sameOrigin, withCookies } from '@/app/_shared/services/server/db/http';
 import { withState } from '@/app/_shared/services/server/db/state';
-import { cloudinaryConfig } from '@/app/_shared/services/server/media/cloudinary';
+import { storageConfig } from '@/app/_shared/services/server/media/neonStorage';
 import { mediaService } from '@/app/_shared/services/server/media/registry';
 import { mediaStore } from '@/app/_shared/services/server/media/store';
 import { authorizeMedia } from '@/app/_shared/services/server/media/permissions';
@@ -21,7 +21,7 @@ async function handle(request: NextRequest, writing: boolean) {
     if (!identity.userId) throw new LocalError('Entre no painel para enviar arquivos.', 401);
     const { cookies, result: grants } = await withState(identity, () => authorizeMedia(readLocal()), { write: false });
     let config;
-    try { config = cloudinaryConfig(); } catch (caught) {
+    try { config = storageConfig(); } catch (caught) {
       if (writing) throw caught;
       return withCookies(NextResponse.json({ used: 0, pending: 0, limit: mediaLimits.files, maxBytes: mediaLimits.bytes, configured: false }), cookies, setCookies);
     }

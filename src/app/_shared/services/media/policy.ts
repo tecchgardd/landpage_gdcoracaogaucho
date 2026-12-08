@@ -5,8 +5,12 @@ export type MediaKind = 'image' | 'video';
 export type MediaPurpose = 'site' | 'catalogo' | 'certificado';
 export type MediaUsage = { used: number; pending: number; limit: number; maxBytes: number; configured: boolean };
 export type MediaAsset = { id: string; url: string; kind: MediaKind; bytes: number; name: string };
-export type UploadTicket = { id: string; url: string; fields: Record<string, string> };
+// Envio direto ao Neon Storage: PUT na URL assinada com os cabeçalhos indicados (o Content-Type faz parte da assinatura).
+export type UploadTicket = { id: string; key: string; url: string; method: 'PUT'; headers: Record<string, string> };
 export const formatsFor = (kind: MediaKind) => kind === 'image' ? ['jpg', 'jpeg', 'png', 'webp'] : ['mp4', 'webm'];
+export const typesFor = (kind: MediaKind): readonly string[] => kind === 'image' ? imageTypes : videoTypes;
+const extensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm' };
+export const extensionFor = (type: string) => extensions[type];
 
 export function mediaProblem(file: { size: number; type: string }, kind: MediaKind, types?: readonly string[]) {
   const accepted: readonly string[] = kind === 'image' ? imageTypes : videoTypes;
@@ -16,10 +20,10 @@ export function mediaProblem(file: { size: number; type: string }, kind: MediaKi
   return null;
 }
 
-export function cloudinaryMediaUrl(value: string, kind?: MediaKind, cloud?: string) {
-  try {
-    const url = new URL(value);
-    const parts = url.pathname.split('/').filter(Boolean);
-    return url.origin === 'https://res.cloudinary.com' && !url.username && !url.password && (!cloud || parts[0] === cloud) && (!kind || parts[1] === kind) && parts[2] === 'upload' && parts.length > 3 && !url.search && !url.hash;
-  } catch { return false; }
+// Arquivos enviados pelo painel: /api/media/public/<pasta>/<destino>/<uuid>.<extensão> (servidos do Neon Storage).
+export const MEDIA_ROUTE = '/api/media/';
+export const mediaUrlFor = (key: string) => MEDIA_ROUTE + key;
+export function storedMediaUrl(value: string, kind?: MediaKind) {
+  const match = /^\/api\/media\/public\/(?:[a-z0-9_-]+\/)+[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.([a-z0-9]+)$/i.exec(value);
+  return Boolean(match && (kind ? formatsFor(kind) : [...formatsFor('image'), ...formatsFor('video')]).includes(match[1].toLowerCase()));
 }

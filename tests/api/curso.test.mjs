@@ -26,7 +26,7 @@ const expectError = async (promise, status, pattern) => {
   await assert.rejects(promise, error => { assert.equal(error.status, status, error.message); if (pattern) assert.match(error.body?.message ?? '', pattern); return true; });
 };
 
-const SESSION = 'cg-admin.session_token';
+const SESSION = '__Secure-neon-auth.session_token';
 const staffLogin = (who, email, password) => who.post('/api/auth/sign-in/email', { email, password, scope: 'equipe' });
 const staff = client();
 const anonymous = client();

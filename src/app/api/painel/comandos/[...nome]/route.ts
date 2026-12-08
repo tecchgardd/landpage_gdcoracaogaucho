@@ -12,7 +12,8 @@ import { validateMediaReferences } from '@/app/_shared/services/server/media/ref
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-export async function POST(request: NextRequest, { params }: { params: { nome: string[] } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ nome: string[] }> }) {
+  const params = await props.params;
   try {
     if (!serverDataMode) throw new LocalError('API do painel desativada fora do modo servidor.', 404);
     if (!sameOrigin(request)) throw new LocalError('Origem não permitida.', 403);

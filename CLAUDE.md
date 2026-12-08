@@ -22,13 +22,13 @@ O repositório tem três modos de dados (`NEXT_PUBLIC_DATA_MODE`, seção 10):
 
 ## 2. Stack
 
-- **Next.js 14** (App Router, código em `src/`) + React 18 + TypeScript 5 (`strict: true`)
+- **Next.js 16** (App Router, Turbopack, código em `src/`) + React 19 + TypeScript 5 (`strict: true`). `params`/`searchParams` são `Promise` (use `await`); o antigo `middleware.ts` é `src/proxy.ts`.
 - **Tailwind CSS 3** para estilos (classes inline, sem CSS Modules/styled-components)
 - **Framer Motion** para animações de entrada (`src/app/(landinpage)/(site)/_components/ui/Motion.tsx`)
 - **FontAwesome** (`@fortawesome/*`) para ícones
 - **qrcode** para gerar QR code dos ingressos no cliente
 - Testes: `node --test` nativo (sem Jest/Vitest) — ver seção 9
-- Modo `server`: Prisma 7 (`@prisma/adapter-pg`) + Postgres (Neon) e BetterAuth 1.7. Nos modos `local`/`api` não há banco neste repo
+- Modo `server`: Prisma 7 (`@prisma/adapter-pg`) + Postgres (Neon, projeto `spring-frost-38496460`, vinculado em `.neon` e declarado em `neon.ts`), **Neon Auth** (Better Auth gerenciado, seção 6) e **Neon Storage** (fotos e vídeos do painel). Nos modos `local`/`api` não há banco neste repo
 
 Scripts (`package.json`):
 | Script | Comando | Uso |
@@ -36,7 +36,7 @@ Scripts (`package.json`):
 | `npm run dev` | `next dev` | servidor de desenvolvimento |
 | `npm run build` | `next build` | build de produção (valida tipos + lint) |
 | `npm run typecheck` | `tsc --noEmit` | checagem de tipos isolada |
-| `npm run lint` | `next lint` | ESLint (`next/core-web-vitals`) |
+| `npm run lint` | `eslint .` | ESLint 9, config plana em `eslint.config.mjs` (as regras do React Compiler estão como aviso) |
 | `npm test` | `node --test tests/*.test.mjs` | testes de contrato (ver seção 9) |
 | `npm start` | `next start` | servidor de produção |
 | `npm run test:api` | `node --test --test-concurrency=1 tests/api/*.test.mjs` | testes da API do modo `server` contra um servidor rodando (`API_BASE_URL`, padrão `http://localhost:3147`) |
@@ -80,7 +80,7 @@ src/
       components/      # cabeçalho, rodapé, providers, modais e UI usados entre áreas
       services/        # API, sessão, conta, catálogo, carrinho e acesso aos cursos
       utils/           # cookies, formatação e validação
-  middleware.ts        # proteção de /minha-conta/**, /aulas/** e /checkout
+  proxy.ts             # (antigo middleware.ts) manutenção, proteção de /minha-conta/**, /aulas/**, /checkout e /admin, e volta do login social do Neon Auth
 public/                # arquivos estáticos e documentação OpenAPI
 tests/                 # contrato de pagamento, fluxos locais e tests/api (modo server)
 prisma/                # schema.prisma e migrations do modo server
@@ -103,7 +103,7 @@ Configurações › Modelos de mensagem (`MessageTemplatesPanel`, comando `confi
 
 ## 5. Design system / convenções de UI
 
-Uploads: fotos e vídeos novos dos formulários administrativos usam `POST /api/midias` e o Cloudinary, com 1.000 arquivos por biblioteca da plataforma e 5 MB (5.242.880 bytes) por arquivo. As credenciais `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` e `CLOUDINARY_API_SECRET` ficam no servidor; `CLOUDINARY_FOLDER` identifica a pasta estável. Reserva atômica em `configuracoes`, upload direto assinado e confirmação por metadados do provedor substituem a conversão em data URL. `MediaForm` impede salvar durante envios; o comando valida novas URLs antes de gravar. Mídias antigas são preservadas; modo local não simula upload. Setup e limites em [docs/UPLOADS_CLOUDINARY.md](docs/UPLOADS_CLOUDINARY.md); testes em `tests/media-uploads.test.mjs`.
+Uploads: fotos e vídeos novos dos formulários administrativos usam `POST /api/midias` e o **Neon Storage** (S3-compatível), com 1.000 arquivos por biblioteca da plataforma e 5 MB (5.242.880 bytes) por arquivo. As credenciais `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` e `AWS_REGION` ficam no servidor; `STORAGE_BUCKET`/`STORAGE_FOLDER` identificam o destino. Reserva atômica em `configuracoes`, envio direto do navegador ao bucket por URL assinada (`PUT`, 1 h) e confirmação por `HeadObject` (tamanho e tipo reais). Os arquivos ficam em `public/<pasta>/<destino>/<uuid>.<ext>` e são servidos por `src/app/api/media/[...key]/route.ts` em `/api/media/...` (bucket privado; só `public/**` sai). `MediaForm` impede salvar durante envios; o comando valida novas URLs (`storedMediaUrl`) antes de gravar. Setup em [docs/UPLOADS.md](docs/UPLOADS.md); testes em `tests/media-uploads.test.mjs`.
 
 - Paleta em `tailwind.config.ts` sob o namespace `gaucho`: `gaucho-green` (#005b25), `gaucho-dark`, `gaucho-red` (#cf1616), `gaucho-gold` (#f6c545), `gaucho-cream` (#fff8ec). Use esses tokens em vez de cores Tailwind genéricas para qualquer elemento de marca.
 - Paleta extra: `gaucho-night` (#06110b, fundos escuros), `gaucho-ink`, `gaucho-paper` (#f4ecdc, fundo claro padrão).
@@ -122,7 +122,7 @@ Uploads: fotos e vídeos novos dos formulários administrativos usam `POST /api/
 - Login por e-mail/senha (`POST /api/auth/sign-in/email`) ou social — Apple, Facebook, Google, Microsoft (`authService.signInSocial`, `POST /api/auth/sign-in/social` → redireciona para `response.url`). `/login` e `/cadastro` usam a mesma tela (`src/app/(areadoaluno)/(portal)/_components/auth/AuthScreen.tsx`: card deslizante com fundo `GradientWaves` em canvas); trocar de lado só atualiza a URL via `history.replaceState`.
 - Cadastro (`POST /api/customer-auth/sign-up`) pede nome, e-mail, CPF, telefone, CEP, endereço (rua) e senha — data de nascimento, gênero e os detalhes do endereço (número, complemento, bairro, estado, cidade) são preenchidos depois em `/minha-conta/perfil` (`ProfileForm`), que é **pré-requisito para finalizar checkout** (`hasCompleteProfile` em `src/app/(loja)/(vendas)/checkout/page.tsx`).
 - Páginas protegidas (`AccountShell`, `src/app/(loja)/(vendas)/checkout/page.tsx`) redirecionam para `/login?returnTo=<rota>` quando `!loading && !user`. Sempre preserve esse padrão `returnTo` ao criar novas rotas protegidas.
-- O backend usa um padrão compatível com better-auth (rotas `/api/auth/*` e cookie de sessão) — ver `cookieAuth` no OpenAPI spec.
+- **Neon Auth** no modo `server` (`src/app/_shared/services/server/auth.ts`, `createNeonAuth`): usuários, senhas e sessões no schema `neon_auth` do mesmo Postgres (fora do Prisma). O domínio continua dono das senhas: `state.ts` grava o hash scrypt do Better Auth (mesmo formato do Neon) em `neon_auth.account` e derruba as outras sessões na troca de senha (`server/db/neonAuth.ts`). O id do usuário é o da conta (`contas`) ou da equipe (`usuarios_equipe`), sempre UUID. `authGateway.ts` resolve CPF e usuário de acesso (`contas.usuario`) para o e-mail antes do `auth().signIn.email`, aplica o limite de tentativas e separa painel/site. O primeiro login social cria a conta do cliente em `get-session` (`ensureAccount`). A sessão fica em cache num cookie assinado por 60 s (`sessionDataTtl`). Cookie: `__Secure-neon-auth.session_token`. Domínios do site precisam estar em `neon neon-auth domain add`.
 
 ## 7. Carrinho e checkout (fluxo crítico de negócio)
 
@@ -159,7 +159,7 @@ Enum de status de pagamento (`PaymentStatus.paymentStatus`): `PENDENTE | PROCESS
 
 **Se você mover ou renomear** `src/app/_shared/services/account/meService.ts`, `src/app/(loja)/(vendas)/checkout/page.tsx`, `src/app/(loja)/(vendas)/_components/checkout/CheckoutStatusPage.tsx` ou `src/app/(loja)/(vendas)/checkout/cancelado/page.tsx`, atualize os paths lidos no topo de `tests/payment-contract.test.mjs` — eles são caminhos de arquivo literais (`new URL('../src/...', import.meta.url)`), não imports resolvidos pelo TypeScript/alias `@/*`.
 
-`tests/local-flows.test.mjs` exercita as regras de domínio no modo local (cota de 10 ingressos para o compromisso de 7, check-in, termos, auditoria). `tests/api/curso.test.mjs` testa o modo `server` por HTTP. `tests/api/seguranca.test.mjs` cobre rotas fechadas, middleware, CSRF, limite de tentativas e revogação de sessão. Rode contra o schema `teste` (`npm run db:teste:limpar`, depois o servidor com `DATABASE_SCHEMA=teste DB_SEED_DEMO=true MAINTENANCE_STORE=false MAINTENANCE_STUDENT=false` e `NEXT_DIST_DIR=.next-teste` para não disputar a pasta `.next` com o `next dev`), porque o teste troca a senha temporária do administrador do `.env.local`.
+`tests/local-flows.test.mjs` exercita as regras de domínio no modo local (cota de 10 ingressos para o compromisso de 7, check-in, termos, auditoria). `tests/api/curso.test.mjs` testa o modo `server` por HTTP. `tests/api/seguranca.test.mjs` cobre rotas fechadas, middleware, CSRF, limite de tentativas e revogação de sessão. Rode contra o schema `teste` (`npm run db:teste:limpar`, depois o servidor com `DATABASE_SCHEMA=teste DB_SEED_DEMO=true MAINTENANCE_STORE=false MAINTENANCE_STUDENT=false` e `NEXT_DIST_DIR=.next-teste` para não disputar a pasta `.next` com o `next dev`), porque o teste troca a senha temporária do administrador do `.env.local`. O schema `neon_auth` é um só por branch do Neon: rode `test:api` num branch de teste (`neon checkout teste --create`, que grava o `.env.local` desse branch), nunca no `production`.
 
 Rode com `npm test`. Não há testes de componente/E2E neste projeto — `npm run typecheck` + `npm run lint` + `npm run build` são a rede de segurança para o resto.
 
@@ -176,10 +176,13 @@ Rode com `npm test`. Não há testes de componente/E2E neste projeto — `npm ru
 | `DIRECT_URL` | conexão direta, usada só pelas migrations | `DATABASE_URL` |
 | `DATABASE_SCHEMA` | schema do Postgres (`public`; os testes usam `teste`) | `public` |
 | `DATABASE_POOL_MAX` | conexões do pool | `5` |
-| `BETTER_AUTH_SECRET` | segredo das sessões (mínimo de 32 caracteres) | — (obrigatório no modo `server`) |
-| `BETTER_AUTH_URL` | endereço público do site (cookies e callbacks) | `VERCEL_URL` ou `http://localhost:3000` |
-| `BETTER_AUTH_TRUSTED_ORIGINS` | outras origens aceitas (CSRF), separadas por vírgula | — |
-| `GOOGLE_`/`FACEBOOK_`/`MICROSOFT_`/`APPLE_` + `CLIENT_ID`/`CLIENT_SECRET` | ativam o login social do provedor | — |
+| `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL` | Neon Auth do branch (gravados pelo `neon deploy`) | — (obrigatório no modo `server`) |
+| `NEON_AUTH_COOKIE_SECRET` | segredo do cookie de sessão (mínimo de 32 caracteres) | — (obrigatório no modo `server`) |
+| `SITE_URL` | endereço público do site | `VERCEL_URL` ou `http://localhost:3000` |
+| `TRUSTED_ORIGINS` | outras origens aceitas (CSRF), separadas por vírgula | — |
+| `AUTH_SOCIAL_PROVIDERS` | provedores sociais ligados no Neon Auth (`google,microsoft,...`) | — |
+| `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` | credencial do Neon Storage, só no servidor | — (sem ela o upload responde 503) |
+| `STORAGE_BUCKET`, `STORAGE_FOLDER` | bucket e pasta dos uploads | `uploads`, `gd-coracao-gaucho` |
 | `MAINTENANCE_STORE`, `MAINTENANCE_STUDENT` | em produção, Loja e Área do Aluno ficam em manutenção até receber `false` | ligado em produção |
 | `NEXT_DIST_DIR` | pasta do build (os testes usam `.next-teste`) | `.next` |
 | `DB_SEED_DEMO` | carrega turmas, evento e termo de exemplo num banco vazio | `false` |
@@ -188,7 +191,7 @@ Rode com `npm test`. Não há testes de componente/E2E neste projeto — `npm ru
 
 Consulte [os fluxos locais](docs/FLUXOS_LOCAIS.md) para conhecer as regras, os pontos de entrada e os limites da demonstração.
 
-Ver `.env.example` (documentado; copie para `.env.local`, que não é versionado). Imagens remotas: `next.config.mjs` permite apenas `res.cloudinary.com` via `images.remotePatterns` — álbuns/fotos vêm do Cloudinary através do backend.
+Ver `.env.example` (documentado; copie para `.env.local`, que não é versionado). Imagens: os uploads do painel são servidos pela própria origem (`/api/media/...`). `next.config.mjs` ainda libera `res.cloudinary.com` em `images.remotePatterns` para o modo `api` (backend externo).
 
 ## 11. Pontos de atenção / dívida técnica conhecida
 

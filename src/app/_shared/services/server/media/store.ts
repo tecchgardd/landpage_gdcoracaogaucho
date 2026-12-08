@@ -1,10 +1,10 @@
 import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '../db/prisma';
 import type { MediaRegistry, RegistryStore } from './registry';
-import type { CloudinaryConfig } from './cloudinary';
+import type { StorageConfig } from './neonStorage';
 
-export function mediaStore(config: CloudinaryConfig): RegistryStore {
-  const key = `midias:${config.cloud}:${config.folder}`;
+export function mediaStore(config: StorageConfig): RegistryStore {
+  const key = `midias:neon:${config.bucket}:${config.folder}`;
   const decode = (value: unknown): MediaRegistry => value && typeof value === 'object' && Array.isArray((value as MediaRegistry).entries) ? value as MediaRegistry : { entries: [] };
   return {
     read: async () => decode((await prisma().configuracao.findUnique({ where: { chave: key } }))?.dados),

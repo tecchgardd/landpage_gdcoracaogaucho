@@ -17,7 +17,7 @@ export function MediaField({ label, value, onChange, kind = 'image', purpose = '
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [saved, setSaved] = useState(false);
-  const abort = useRef<AbortController>();
+  const abort = useRef<AbortController | undefined>(undefined);
   const changeActivity = useUploadActivity();
   const id = useId();
   useEffect(() => () => abort.current?.abort(), []);

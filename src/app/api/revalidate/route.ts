@@ -15,6 +15,6 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({})) as { tags?: unknown };
   const tags = (Array.isArray(body.tags) ? body.tags : ['catalog']).filter((tag): tag is string => typeof tag === 'string' && ALLOWED.test(tag));
   if (!tags.length) return NextResponse.json({ message: 'Informe tags como "catalog" ou "catalog:events".' }, { status: 422 });
-  tags.forEach((tag) => revalidateTag(tag));
+  tags.forEach((tag) => revalidateTag(tag, { expire: 0 }));
   return NextResponse.json({ revalidated: tags, at: new Date().toISOString() });
 }

@@ -20,7 +20,7 @@ No modo local, o usuário `admin` com a senha `admin` abre todos os módulos do 
 
 Entre em `/loja` para escolher um ingresso de baile ou uma turma presencial. Ingressos vão ao carrinho e passam pela revisão do pedido. Turmas pedem os dados e a revisão de cada participante antes de reservar vagas. Os dois caminhos usam o pagamento simulado e a confirmação no financeiro.
 
-Cadastre o endereço do flyer em **Eventos** ou **Turmas** do painel local. A prévia usa a arte daquele item e aceita imagens da pasta `/assets/` ou URLs HTTPS do Cloudinary.
+Cadastre o endereço do flyer em **Eventos** ou **Turmas** do painel local. A prévia usa a arte daquele item e aceita imagens da pasta `/assets/` ou arquivos enviados pelo botão de upload (`/api/media/public/...`).
 
 1. Acesse `/inscricao` e entre com a conta de demonstração de `/login`.
 2. Inscreva o titular com **Usar meus dados**. Adicione um participante fictício se quiser validar um pedido com várias pessoas.

@@ -11,3 +11,4 @@ out/
 # Cliente Prisma gerado (npm run db:generate)
 /src/generated/
 /.next-teste/
+.neon

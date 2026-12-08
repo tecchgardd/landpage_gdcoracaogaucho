@@ -1,16 +1,19 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { LocalError } from '../../local/mode';
-import { auth, trustedOrigins } from '../auth';
+import { auth, SESSION_COOKIES, trustedOrigins } from '../auth';
 import { visitorCookie, type CookieChange, type Identity } from './state';
 
-// Sessão do BetterAuth (cookie assinado, conferido no servidor) + cookie do carrinho de visitante.
-export async function identityOf(request: NextRequest): Promise<{ identity: Identity; setCookies: string[] }> {
+// Sessão do Neon Auth (cookie conferido no servidor; o SDK renova os cookies pelo next/headers) + cookie do
+// carrinho de visitante. Sem cookie de sessão nem consulta o Neon Auth.
+export type SessionUser = { id: string; name: string; email: string };
+export async function identityOf(request: NextRequest): Promise<{ identity: Identity; setCookies: string[]; user?: SessionUser }> {
   const visitor = request.cookies.get(visitorCookie)?.value?.slice(0, 64);
+  if (!SESSION_COOKIES.some(name => request.cookies.has(name))) return { identity: { visitor }, setCookies: [] };
   try {
-    const { headers, response } = await auth().api.getSession({ headers: request.headers, returnHeaders: true });
-    const identity: Identity = { visitor };
-    if (response) Object.assign(identity, { userId: response.user.id, sessionId: response.session.id, sessionCreatedAt: new Date(response.session.createdAt).getTime() });
-    return { identity, setCookies: headers.getSetCookie() };
+    const { data } = await auth().getSession();
+    if (!data?.user || !data.session) return { identity: { visitor }, setCookies: [] };
+    const identity: Identity = { visitor, userId: data.user.id, sessionId: data.session.id, sessionCreatedAt: new Date(data.session.createdAt).getTime() };
+    return { identity, setCookies: [], user: { id: data.user.id, name: data.user.name, email: data.user.email } };
   } catch (caught) {
     console.error('[auth] sessão', caught);
     return { identity: { visitor }, setCookies: [] };
@@ -24,7 +27,7 @@ export function withCookies<T extends NextResponse>(response: T, cookies: Cookie
   return response;
 }
 
-// Escrita só a partir do próprio site ou das origens liberadas em BETTER_AUTH_URL / BETTER_AUTH_TRUSTED_ORIGINS.
+// Escrita só a partir do próprio site ou das origens liberadas em SITE_URL / TRUSTED_ORIGINS.
 export function sameOrigin(request: NextRequest) {
   const origin = request.headers.get('origin');
   if (!origin) return request.headers.get('sec-fetch-site') !== 'cross-site';
