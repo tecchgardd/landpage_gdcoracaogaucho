@@ -1,7 +1,7 @@
 'use client';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, use } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowLeft, faCheck, faMinus, faPlus, faTruckFast } from '@fortawesome/free-solid-svg-icons';
 import { Header } from '@/app/_shared/components/layout/Header';
@@ -11,7 +11,8 @@ import { storeService } from '@/app/_shared/services/store/storeService';
 import type { Product, ProductVariant } from '@/app/_shared/services/store/types';
 import { formatCurrency } from '@/app/_shared/utils/publicFormatters';
 
-export default function ProductPage({ params }: { params: { slug: string } }) {
+export default function ProductPage(props: { params: Promise<{ slug: string }> }) {
+  const params = use(props.params);
   const cart = useCart();
   const [product, setProduct] = useState<Product | null>(null);
   const [error, setError] = useState(false);

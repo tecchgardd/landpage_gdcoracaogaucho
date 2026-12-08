@@ -1,7 +1,7 @@
 import type { LocalData } from '../local/types';
 import { LocalError } from '../local/mode';
 import { defaultCompany, defaultSiteContent } from '../site/siteContent';
-import { cloudinaryMediaUrl, type MediaKind } from './policy';
+import { storedMediaUrl, type MediaKind } from './policy';
 
 export type Reference = { value: unknown; before?: unknown; kind: MediaKind };
 export function mediaReferences(name: string, args: unknown[], data: LocalData): Reference[] {
@@ -34,9 +34,9 @@ export function newMediaReferences(references: Reference[]) {
   });
 }
 
-export function assertConfirmedMedia(references: Reference[], entries: Array<{ status: string; kind: MediaKind; asset?: { url: string } }>, cloud: string) {
+export function assertConfirmedMedia(references: Reference[], entries: Array<{ status: string; kind: MediaKind; asset?: { url: string } }>) {
   for (const item of references) {
-    if (!cloudinaryMediaUrl(item.value as string, item.kind, cloud) || !entries.some(entry => entry.status === 'PRONTO' && entry.asset?.url === item.value && entry.kind === item.kind)) throw new LocalError('Envie as novas fotos e vídeos pelo botão de upload antes de salvar.');
+    if (!storedMediaUrl(item.value as string, item.kind) || !entries.some(entry => entry.status === 'PRONTO' && entry.asset?.url === item.value && entry.kind === item.kind)) throw new LocalError('Envie as novas fotos e vídeos pelo botão de upload antes de salvar.');
   }
 }
 

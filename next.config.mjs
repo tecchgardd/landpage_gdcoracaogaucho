@@ -20,7 +20,7 @@ const nextConfig = {
   // NEXT_DIST_DIR=.next-teste separa o build dos testes automáticos do `next dev` (que usa .next).
   distDir: process.env.NEXT_DIST_DIR || '.next',
   // Banco e autenticação rodam como pacotes do Node, fora do bundle (Prisma + driver pg, BetterAuth).
-  experimental: { serverComponentsExternalPackages: ['pg', '@prisma/adapter-pg', '@prisma/client', 'better-auth'] },
+  serverExternalPackages: ['pg', '@prisma/adapter-pg', '@prisma/client', 'better-auth'],
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: 'res.cloudinary.com' },

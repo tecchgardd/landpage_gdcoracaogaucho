@@ -13,7 +13,7 @@ export const models: Record<string, string> = {
 };
 // Tabelas com chave inteira (o snapshot guarda as chaves como texto).
 export const intIdTables = new Set(['turmas', 'eventos', 'pedidos', 'termos']);
-// A senha nunca vai para `dados`: o hash fica em auth_contas (BetterAuth).
+// A senha nunca vai para `dados`: o hash fica em neon_auth.account (Neon Auth).
 const withoutPassword = <T extends { password?: unknown }>(row: T) => { const { password, ...rest } = row; void password; return rest; };
 export type TableSpec = {
   table: string; idColumn?: string; newestFirst?: boolean;

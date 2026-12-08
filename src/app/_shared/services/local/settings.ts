@@ -10,6 +10,7 @@ import { accessProfiles, profileOf, requireStaff } from './workflow';
 import { command } from './command';
 import { messageCatalog, messageKeys, unknownFields, type MessageTemplates } from './messages';
 import { defaultCompany, defaultSiteContent } from '../site/siteContent';
+import { storedMediaUrl } from '../media/policy';
 
 export const capabilityInfo: Record<Capability, { label: string; text: string }> = {
   catalogo: { label: 'Turmas, eventos e loja', text: 'Cria e edita turmas, bailes, mesas e o produto da loja.' },
@@ -126,7 +127,7 @@ export const saveCompany = command('empresa/salvar', (input: Partial<CompanyProf
   if (clean.whatsapp) { clean.whatsapp = clean.whatsapp.replace(/\D/g, ''); if (clean.whatsapp.length === 10 || clean.whatsapp.length === 11) clean.whatsapp = `55${clean.whatsapp}`; if (clean.whatsapp.length < 12 || clean.whatsapp.length > 13) throw new LocalError('Informe o WhatsApp com DDD.'); }
   if (clean.cnpj && clean.cnpj.replace(/\D/g, '').length !== 14) throw new LocalError('O CNPJ deve ter 14 números.');
   for (const key of ['instagramUrl', 'youtubeUrl'] as const) if (clean[key] && !httpsUrl(clean[key]!)) throw new LocalError('Informe links completos das redes sociais começando com https://');
-  if (clean.logo && !siteImage(clean.logo)) throw new LocalError('Envie o logo em JPG, PNG ou WebP, ou use uma imagem HTTPS do Cloudinary.');
+  if (clean.logo && !siteImage(clean.logo)) throw new LocalError('Envie o logo em JPG, PNG ou WebP, enviadas pelo botão de upload.');
   data.company = { ...data.company, ...clean };
   audit(data, actor, 'Perfil da empresa salvo', clean.name || 'Empresa');
 }));
@@ -157,8 +158,8 @@ export const saveSiteContent = command('site/salvar', (section: keyof SiteConten
   if (!Object.hasOwn(defaultSiteContent, section)) throw new LocalError('Seção do site não encontrada.', 404);
   if (!contentShape(defaultSiteContent[section], value)) throw new LocalError('Confira os campos e as listas desta seção do site.');
   const media = value as Record<string, unknown>;
-  for (const key of ['poster', 'photo']) if (typeof media[key] === 'string' && media[key] && !siteImage(media[key] as string)) throw new LocalError('Envie as imagens em JPG, PNG ou WebP, ou use uma imagem HTTPS do Cloudinary.');
-  if (typeof media.video === 'string' && media.video && !media.video.startsWith('/videos/') && !httpsUrl(media.video)) throw new LocalError('Use um vídeo em /videos/ ou um endereço completo começando com https://');
+  for (const key of ['poster', 'photo']) if (typeof media[key] === 'string' && media[key] && !siteImage(media[key] as string)) throw new LocalError('Envie as imagens em JPG, PNG ou WebP, enviadas pelo botão de upload.');
+  if (typeof media.video === 'string' && media.video && !media.video.startsWith('/videos/') && !storedMediaUrl(media.video, 'video') && !httpsUrl(media.video)) throw new LocalError('Use um vídeo em /videos/ ou um endereço completo começando com https://');
   (data.siteContent ??= {})[section] = structuredClone(value) as never;
   audit(data, actor, 'Conteúdo do site salvo', section);
 }));
@@ -180,7 +181,7 @@ function siteImage(value: string) {
   if (/^data:image\/(jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(value)) return true;
   try {
     const url = new URL(value, 'https://site.invalid');
-    return (value.startsWith('/assets/') && url.origin === 'https://site.invalid' && url.pathname.startsWith('/assets/')) || (httpsUrl(value) && url.hostname === 'res.cloudinary.com');
+    return (value.startsWith('/assets/') && url.origin === 'https://site.invalid' && url.pathname.startsWith('/assets/')) || storedMediaUrl(value, 'image') || (httpsUrl(value) && url.hostname === 'res.cloudinary.com');
   } catch { return false; }
 }
 

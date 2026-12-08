@@ -1,6 +1,6 @@
 // Senha guardada no domínio: { salt, digest }. No navegador (modo local) é PBKDF2; no modo servidor, o
 // driver instalado por services/server/db/state.ts usa o hash do BetterAuth (salt "better-auth") e o
-// valor vai para a tabela auth_contas, nunca para `dados`.
+// valor vai para neon_auth.account, nunca para `dados`.
 export type Credential = { salt: string; digest: string };
 export type CredentialDriver = { make(password: string): Promise<Credential>; check(credential: Credential, password: string): Promise<boolean> };
 let driver: CredentialDriver | undefined;

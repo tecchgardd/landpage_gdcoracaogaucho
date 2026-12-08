@@ -4,7 +4,8 @@ import { AdminWorkspace } from '../_components/AdminWorkspace';
 
 export const metadata = { title: serverDataMode ? 'Painel | Coração Gaúcho' : 'Painel de demonstração | Coração Gaúcho', robots: { index: false, follow: false } };
 
-export default function AdminPage({ params }: { params: { secao?: string[] } }) {
+export default async function AdminPage(props: { params: Promise<{ secao?: string[] }> }) {
+  const params = await props.params;
   if (!localDataMode) notFound();
   return <AdminWorkspace section={params.secao?.join('/') ?? ''} />;
 }

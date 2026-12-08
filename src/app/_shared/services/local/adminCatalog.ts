@@ -8,6 +8,7 @@ import { audit } from './audit';
 import { reconcileQuotas, requireStaff, scheduleReminders } from './workflow';
 import { normalizeDetails } from './adminPeople';
 import { command } from './command';
+import { storedMediaUrl } from '../media/policy';
 
 function slugFor(value: string, id: number) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + id;
@@ -20,7 +21,7 @@ function validCatalog(input: Pick<LocalEvent, 'title' | 'city' | 'place' | 'pric
   if (!['RASCUNHO', 'PUBLICADO', 'ENCERRADO'].includes(input.status) || !Number.isFinite(dateInSaoPaulo(date).getTime())) throw new LocalError('Confira data e situação.');
 }
 
-// Compatibilidade com flyers locais antigos. Novos uploads do servidor usam URLs confirmadas do Cloudinary.
+// Compatibilidade com flyers locais antigos. Novos uploads do servidor usam URLs confirmadas do Neon Storage (/api/media/public/...).
 const uploadedFlyer = /^data:image\/(jpeg|png|webp);base64,[a-z0-9+/=]+$/i;
 function flyerUrl(value?: string) {
   const image = text(value);
@@ -34,9 +35,10 @@ function flyerUrl(value?: string) {
   try {
     const url = new URL(image, base);
     if (image.startsWith('/assets/') && url.origin === base && url.pathname.startsWith('/assets/')) return `${url.pathname}${url.search}`;
+    if (storedMediaUrl(image, 'image')) return image;
     if (url.origin === 'https://res.cloudinary.com' && !url.username && !url.password) return url.href;
   } catch { /* A mensagem indica os caminhos aceitos. */ }
-  throw new LocalError('Use o caminho /assets/ do flyer ou uma URL HTTPS do Cloudinary.');
+  throw new LocalError('Envie o flyer pelo botão de upload ou use um caminho /assets/.');
 }
 
 export const saveEvent = command('eventos/salvar', (input: Omit<LocalEvent, 'slug'>) => updateLocal(data => {

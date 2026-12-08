@@ -36,7 +36,7 @@ export default function PrivacyPage() {
     <ul>
       <li><b>Gateway de pagamento</b> (<Fill>Stripe e/ou Asaas</Fill>), para processar o pagamento e prevenir fraudes;</li>
       <li><b>Hospedagem e infraestrutura</b> (<Fill>provedores, ex.: Vercel, banco de dados</Fill>), onde o site e os dados ficam armazenados;</li>
-      <li><b>Cloudinary</b>, que armazena as fotos dos álbuns e eventos;</li>
+      <li><b>Neon</b>, que armazena o banco de dados, as contas de acesso e as fotos e vídeos do site;</li>
       <li><b>Provedores de login social</b> (Apple, Facebook, Google, Microsoft), só quando você escolhe entrar por eles;</li>
       <li><b>ViaCEP</b>, que recebe apenas o CEP digitado para preencher o endereço;</li>
       <li><b>YouTube (Google)</b>, somente se você aceitar a mídia de terceiros no aviso de cookies;</li>

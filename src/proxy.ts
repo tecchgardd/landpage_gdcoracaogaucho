@@ -1,11 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { browserDataMode, serverDataMode } from './app/_shared/services/local/mode';
+import { auth, SESSION_COOKIES } from './app/_shared/services/server/auth';
 import { MAINTENANCE_PATH, maintenanceEnabled, type MaintenanceArea } from './app/_shared/utils/maintenance';
 
-// Primeira barreira das rotas logadas: sem o cookie de sessão do BetterAuth (prefixo "cg-admin", em
-// src/app/_shared/services/server/auth.ts ou no backend externo) nem renderiza a página e vai direto ao login.
-// A validação real da sessão (assinatura, validade, perfil) é feita no servidor em cada rota da API.
-const SESSION_COOKIES = ['cg-admin.session_token', '__Secure-cg-admin.session_token'];
+// Primeira barreira das rotas logadas: sem o cookie de sessão do Neon Auth (src/app/_shared/services/server/auth.ts)
+// nem renderiza a página e vai direto ao login. A validação real da sessão (validade, perfil) é feita no servidor
+// em cada rota da API.
 const STORE_ROUTES = new Set(['loja', 'carrinho', 'checkout', 'pagamento', 'inscricao']);
 const SHARED_AUTH_ROUTES = new Set(['login', 'cadastro', 'recuperar-senha']);
 
@@ -23,8 +23,10 @@ function areaForRequest(request: NextRequest, segment: string): MaintenanceArea 
   return 'aluno';
 }
 
-export function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  // Volta do login social: o Neon Auth troca o verificador da URL pela sessão (cookies) e redireciona sem ele.
+  if (serverDataMode && request.nextUrl.searchParams.has('neon_auth_session_verifier')) return auth().middleware({ loginUrl: '/login', publicRoutes: [pathname] })(request);
   // Nunca redirecionar o arquivo do Search Console: o Google precisa receber o
   // conteúdo cru da verificação, sem login, manutenção ou canonicalização.
   if (pathname === '/google0e28cb727b889316.html') return NextResponse.next();

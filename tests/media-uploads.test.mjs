@@ -6,14 +6,15 @@ import ts from 'typescript';
 
 const require = createRequire(import.meta.url);
 require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, filename);
-const { mediaLimits, mediaProblem, cloudinaryMediaUrl } = require('../src/app/_shared/services/media/policy.ts');
+const { mediaLimits, mediaProblem, storedMediaUrl } = require('../src/app/_shared/services/media/policy.ts');
 const { mediaReferences, newMediaReferences, assertConfirmedMedia } = require('../src/app/_shared/services/media/references.ts');
 const { authorizeMedia } = require('../src/app/_shared/services/server/media/permissions.ts');
 const { mediaService, uploadLifetime } = require('../src/app/_shared/services/server/media/registry.ts');
-const { cloudinaryGateway, mediaSignature, uploadTicket } = require('../src/app/_shared/services/server/media/cloudinary.ts');
+const { storageGateway } = require('../src/app/_shared/services/server/media/neonStorage.ts');
 delete require.extensions['.ts'];
 
-const config = { cloud: 'nuvem-teste', key: 'chave-ficticia', secret: 'segredo-ficticio-dos-testes', folder: 'teste/plataforma' };
+const config = { bucket: 'bucket-teste', folder: 'teste/plataforma' };
+const uuid = '0d6f3a52-5a1b-4c3e-9f1a-2b7c8d9e0f11';
 const upload = { name: 'Foto.png', size: 128, type: 'image/png', kind: 'image', purpose: 'site' };
 function fixture(entries = []) {
   let data = { entries: structuredClone(entries) }, lock = Promise.resolve(), sequence = 0;
@@ -28,11 +29,12 @@ function fixture(entries = []) {
     }
   };
   const gateway = {
-    inspect: async publicId => { if (!resources.has(publicId)) throw Error('Arquivo ainda não chegou'); return structuredClone(resources.get(publicId)); },
-    destroy: async publicId => { removed.push(publicId); resources.delete(publicId); }
+    sign: async (key, type, seconds) => `https://storage.test/${config.bucket}/${key}?tipo=${encodeURIComponent(type)}&validade=${seconds}`,
+    inspect: async key => { if (!resources.has(key)) throw Error('Arquivo ainda não chegou'); return structuredClone(resources.get(key)); },
+    destroy: async key => { removed.push(key); resources.delete(key); }
   };
   const service = mediaService(store, config, gateway, () => time, () => `arquivo-${++sequence}`);
-  const send = (ticket, extra = {}) => resources.set(ticket.fields.public_id, { public_id: ticket.fields.public_id, resource_type: 'image', type: 'upload', bytes: upload.size, format: 'png', secure_url: `https://res.cloudinary.com/${config.cloud}/image/upload/v1/${ticket.fields.public_id}.png`, ...extra });
+  const send = (ticket, extra = {}) => resources.set(ticket.key, { key: ticket.key, bytes: upload.size, contentType: upload.type, ...extra });
   return { service, store, resources, removed, send, advance: seconds => { time += seconds * 1000; } };
 }
 
@@ -47,17 +49,15 @@ test('upload aceita até 5 MB exatos, recusa arquivo vazio, tipo falso, SVG e fo
   assert.ok(mediaProblem({ size: 1, type: 'image/jpeg' }, 'image', ['image/png', 'image/webp']));
 });
 
-test('assinatura fixa destino, formatos e overwrite=false sem expor o segredo do servidor', () => {
-  const ticket = uploadTicket(config, 'id', 'teste/site/id', 'video', 123);
-  const { api_key, signature, ...signed } = ticket.fields;
-  assert.equal(signature, mediaSignature(signed, config.secret));
-  assert.equal(ticket.url, 'https://api.cloudinary.com/v1_1/nuvem-teste/video/upload');
-  assert.equal(signed.overwrite, 'false');
-  assert.equal(signed.allowed_formats, 'mp4,webm');
-  assert.equal(api_key, config.key);
-  assert.ok(!JSON.stringify(ticket).includes(config.secret));
-  assert.notEqual(mediaSignature({ ...signed, public_id: 'outro-destino' }, config.secret), signature);
-  assert.notEqual(mediaSignature({ ...signed, overwrite: 'true' }, config.secret), signature);
+test('envio usa URL assinada de PUT no destino reservado, com o tipo fixado e sem credenciais', async () => {
+  const env = fixture();
+  const ticket = await env.service.reserve({ ...upload, kind: 'video', type: 'video/mp4' }, 'equipe');
+  assert.equal(ticket.method, 'PUT');
+  assert.deepEqual(ticket.headers, { 'Content-Type': 'video/mp4' });
+  assert.equal(ticket.key, `public/${config.folder}/site/${ticket.id}.mp4`);
+  assert.equal(ticket.url, `https://storage.test/${config.bucket}/${ticket.key}?tipo=video%2Fmp4&validade=3600`);
+  assert.ok(!/secret|AWS_|password/i.test(JSON.stringify(ticket)));
+  assert.equal((await env.store.read()).entries[0].status, 'PENDENTE');
 });
 
 test('1.000 vagas são compartilhadas e reservadas atomicamente, inclusive entre envios simultâneos', async () => {
@@ -83,12 +83,12 @@ test('conclusão confere metadados no provedor, pertence ao dono e é idempotent
 });
 
 test('servidor rejeita tamanho real acima do limite, declaração adulterada e recurso de outro destino', async () => {
-  for (const resource of [{ bytes: mediaLimits.bytes + 1 }, { bytes: 129 }, { resource_type: 'video' }, { public_id: 'fora-da-pasta' }, { format: 'svg' }, { secure_url: 'https://res.cloudinary.com.evil.test/foto.png' }]) {
+  for (const resource of [{ bytes: mediaLimits.bytes + 1 }, { bytes: 129 }, { contentType: 'video/mp4' }, { key: 'public/fora-da-pasta/x.png' }, { contentType: 'image/svg+xml' }, { contentType: 'text/html' }]) {
     const env = fixture();
     const ticket = await env.service.reserve(upload, 'equipe');
     env.send(ticket, resource);
     await assert.rejects(env.service.complete(ticket.id, 'equipe'), /recusado/);
-    assert.deepEqual(env.removed, [ticket.fields.public_id]);
+    assert.deepEqual(env.removed, [ticket.key]);
     assert.equal((await env.store.read()).entries[0].status, 'ABANDONADO');
     await assert.rejects(env.service.complete(ticket.id, 'equipe'), /expirou/);
   }
@@ -107,7 +107,7 @@ test('cancelamento mantém vaga durante validade da assinatura; limpeza remota a
   assert.equal((await env.service.usage()).used, 1);
   env.advance(uploadLifetime + 1);
   const next = await env.service.reserve(upload, 'equipe');
-  assert.deepEqual(env.removed, [ticket.fields.public_id]);
+  assert.deepEqual(env.removed, [ticket.key]);
   assert.equal((await env.service.usage()).used, 1);
   assert.equal((await env.store.read()).entries[0].id, next.id);
   env.send(next);
@@ -123,30 +123,30 @@ test('falha de limpeza não devolve a vaga nem perde o registro do arquivo', asy
   const env = fixture();
   const ticket = await env.service.reserve(upload, 'equipe');
   env.advance(uploadLifetime + 1);
-  const broken = mediaService(env.store, config, { inspect: async () => {}, destroy: async () => { throw Error('Sem conexão'); } }, () => Date.now());
+  const broken = mediaService(env.store, config, { sign: async () => '', inspect: async () => {}, destroy: async () => { throw Error('Sem conexão'); } }, () => Date.now());
   await assert.rejects(broken.reserve(upload, 'equipe'), /Sem conexão/);
   assert.equal((await env.store.read()).entries[0].id, ticket.id);
 });
 
-test('conferência usa chamada assinada ao provedor e limpeza inclui imagens e vídeos', async () => {
-  const requests = [];
-  const gateway = cloudinaryGateway(config, async (url, options) => {
-    const fields = Object.fromEntries(options.body.entries());
-    requests.push({ url, fields });
-    const { signature, api_key, ...signed } = fields;
-    assert.equal(signature, mediaSignature(signed, config.secret));
-    assert.equal(api_key, config.key);
-    return Response.json(url.endsWith('/destroy') ? { result: 'not found' } : { public_id: 'arquivo', bytes: 128 });
-  });
-  assert.equal((await gateway.inspect('arquivo', 'image')).bytes, 128);
-  await gateway.destroy('arquivo');
-  assert.deepEqual(requests.map(item => item.url.split('/').slice(-2).join('/')), ['image/explicit', 'image/destroy', 'video/destroy']);
-  assert.ok(requests.every(item => item.fields.public_id === 'arquivo'));
+test('conferência lê tamanho e tipo reais no bucket; limpeza ignora arquivo que já não existe', async () => {
+  const sent = [];
+  const client = { send: async command => {
+    sent.push({ name: command.constructor.name, input: command.input });
+    if (command.constructor.name === 'HeadObjectCommand') return { ContentLength: 128, ContentType: 'image/png' };
+    throw Object.assign(new Error('NotFound'), { $metadata: { httpStatusCode: 404 } });
+  } };
+  const gateway = storageGateway(config, client);
+  assert.deepEqual(await gateway.inspect('public/x/arquivo.png'), { key: 'public/x/arquivo.png', bytes: 128, contentType: 'image/png' });
+  await gateway.destroy('public/x/arquivo.png');
+  assert.deepEqual(sent.map(item => [item.name, item.input.Bucket, item.input.Key]), [['HeadObjectCommand', config.bucket, 'public/x/arquivo.png'], ['DeleteObjectCommand', config.bucket, 'public/x/arquivo.png']]);
+  const missing = storageGateway(config, { send: async () => { throw Object.assign(new Error('NotFound'), { $metadata: { httpStatusCode: 404 } }); } });
+  await assert.rejects(missing.inspect('public/x/nada.png'), /ainda não chegou/);
 });
 
-test('URLs aceitas pertencem ao Cloudinary e cada cadastro preserva a referência anterior', () => {
-  assert.ok(cloudinaryMediaUrl('https://res.cloudinary.com/nuvem/image/upload/v1/teste.png', 'image', 'nuvem'));
-  for (const url of ['http://res.cloudinary.com/nuvem/image/upload/f.png', 'https://res.cloudinary.com.evil.test/nuvem/image/upload/f.png', 'https://pessoa@res.cloudinary.com/nuvem/image/upload/f.png', 'data:image/png;base64,AA==']) assert.equal(cloudinaryMediaUrl(url, 'image'), false);
+test('URLs aceitas são do Neon Storage (/api/media/public) e cada cadastro preserva a referência anterior', () => {
+  assert.ok(storedMediaUrl(`/api/media/public/teste/plataforma/site/${uuid}.png`, 'image'));
+  assert.ok(storedMediaUrl(`/api/media/public/teste/site/${uuid}.webm`, 'video'));
+  for (const url of [`/api/media/public/teste/site/${uuid}.mp4`, `/api/media/privado/site/${uuid}.png`, `/api/media/public/../site/${uuid}.png`, `https://evil.test/api/media/public/site/${uuid}.png`, `/api/media/public/site/arquivo.png`, `/api/media/public/site/${uuid}.svg`, 'data:image/png;base64,AA==']) assert.equal(storedMediaUrl(url, 'image'), false, url);
   const data = { company: { logo: '/assets/logo.jpg' }, groups: [{ id: 1, image: '/assets/curso.jpg' }], events: [], product: { images: ['/assets/produto.jpg'] }, siteContent: { hero: { poster: '/assets/bg.jpg', video: '/videos/v1.mp4' } } };
   assert.equal(mediaReferences('empresa/salvar', [{ logo: 'nova' }], data)[0].before, '/assets/logo.jpg');
   assert.equal(mediaReferences('turmas/salvar', [{ id: 1, image: 'nova' }], data)[0].before, '/assets/curso.jpg');
@@ -156,14 +156,14 @@ test('URLs aceitas pertencem ao Cloudinary e cada cadastro preserva a referênci
 });
 
 test('cadastros recusam novas URLs não confirmadas e preservam mídia antiga e caminhos estáticos', () => {
-  const url = `https://res.cloudinary.com/${config.cloud}/image/upload/v1/foto.png`;
+  const url = `/api/media/public/${config.folder}/site/${uuid}.png`;
   const changed = newMediaReferences([{ value: 'data:image/png;base64,AA==', before: 'data:image/png;base64,AA==', kind: 'image' }, { value: '/assets/logo.jpg', kind: 'image' }, { value: '/videos/v2.mp4', kind: 'video' }, { value: url, kind: 'image' }]);
   assert.equal(changed.length, 1);
-  assert.throws(() => assertConfirmedMedia(changed, [], config.cloud), /upload/);
-  assert.throws(() => assertConfirmedMedia(changed, [{ kind: 'image', status: 'PENDENTE', asset: { url } }], config.cloud), /upload/);
-  assert.throws(() => assertConfirmedMedia(changed, [{ kind: 'video', status: 'PRONTO', asset: { url } }], config.cloud), /upload/);
-  assert.doesNotThrow(() => assertConfirmedMedia(changed, [{ kind: 'image', status: 'PRONTO', asset: { url } }], config.cloud));
-  assert.throws(() => assertConfirmedMedia(newMediaReferences([{ value: 'data:image/png;base64,AA==', kind: 'image' }]), [], config.cloud), /upload/);
+  assert.throws(() => assertConfirmedMedia(changed, []), /upload/);
+  assert.throws(() => assertConfirmedMedia(changed, [{ kind: 'image', status: 'PENDENTE', asset: { url } }]), /upload/);
+  assert.throws(() => assertConfirmedMedia(changed, [{ kind: 'video', status: 'PRONTO', asset: { url } }]), /upload/);
+  assert.doesNotThrow(() => assertConfirmedMedia(changed, [{ kind: 'image', status: 'PRONTO', asset: { url } }]));
+  assert.throws(() => assertConfirmedMedia(newMediaReferences([{ value: 'data:image/png;base64,AA==', kind: 'image' }]), []), /upload/);
   assert.throws(() => newMediaReferences([{ value: {}, kind: 'image' }]), /inválido/);
   assert.throws(() => newMediaReferences([{ value: 0, kind: 'image' }]), /inválido/);
   assert.throws(() => newMediaReferences([{ value: null, kind: 'image' }]), /inválido/);

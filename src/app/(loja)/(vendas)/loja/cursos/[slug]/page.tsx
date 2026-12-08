@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, use } from 'react';
 import { motion } from 'framer-motion';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowLeft, faCheck, faChevronDown, faClock, faLaptop, faLock, faMobileScreen, faPlay, faSignal } from '@fortawesome/free-solid-svg-icons';
@@ -22,8 +22,9 @@ const faq = [
   ['Recebo nota fiscal?', 'Sim. A nota fiscal é emitida automaticamente com os dados do seu cadastro depois da confirmação do pagamento.']
 ];
 
-export default function CoursePage({ params }: { params: { slug: string } }) {
-  const cart = useCart(); const router = useRouter(); const { user } = useAuth();
+export default function CoursePage(props: { params: Promise<{ slug: string }> }) {
+  const params = use(props.params);
+  const cart = useCart();const router = useRouter();const { user } = useAuth();
   const [course, setCourse] = useState<OnlineCourse | null>(null);
   const [error, setError] = useState(false);
   const [owned, setOwned] = useState(false);

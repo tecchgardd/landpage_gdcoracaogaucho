@@ -64,8 +64,8 @@ function useSmartPopover() {
   const pinned = useRef(false);
   const historyEntry = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const openTimer = useRef<ReturnType<typeof setTimeout>>();
-  const closeTimer = useRef<ReturnType<typeof setTimeout>>();
+  const openTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const close = () => { pinned.current = false; setOpen(false); if (historyEntry.current) { historyEntry.current = false; history.back(); } };
   const toggle = () => {
     if (open) return close();

@@ -28,7 +28,8 @@ async function fetchBackend(path: string): Promise<Cached> {
   return { status: response.status, body: await response.text(), contentType: response.headers.get('Content-Type') ?? 'application/json' };
 }
 
-export async function GET(request: NextRequest, { params }: { params: { path: string[] } }) {
+export async function GET(request: NextRequest, props: { params: Promise<{ path: string[] }> }) {
+  const params = await props.params;
   if (serverDataMode) return serveSiteApi(request, ['public', ...params.path]);
   if (localDataMode) return NextResponse.json({ message: 'API externa desativada no modo local.' }, { status: 404 });
   const path = `${params.path.map(encodeURIComponent).join('/')}${request.nextUrl.search}`;

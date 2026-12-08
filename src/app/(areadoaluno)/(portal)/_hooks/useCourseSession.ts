@@ -9,7 +9,7 @@ export type CourseSessionState = { status: 'idle' | 'starting' | 'active' | 'lim
 // quando já há o máximo de sessões ativas) e mantém a sessão viva com heartbeat.
 export function useCourseSession(courseId?: string) {
   const [state, setState] = useState<CourseSessionState>({ status: 'idle' });
-  const sessionRef = useRef<string>();
+  const sessionRef = useRef<string | undefined>(undefined);
 
   const start = useCallback(async () => {
     if (!courseId) return;
