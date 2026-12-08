@@ -82,6 +82,7 @@ export function seedLocalData(): LocalData {
       price: 30, capacity: 120, date: eventDate.toISOString(), status: 'PUBLICADO' }],
     orders: [], enrollments: [], tickets: [], quotaRequests: [], notices: [], audit: [], incidents: [], devices: [], recovery: [],
     onlineAccess: [{ id: 'acesso-demo', accountId: DEMO_ID, courseId: trialCourse.id, code: 'CURSODEMO', completed: [] }],
-    terms: [{ version: 1, at: now.toISOString(), text: defaultTermText }]
+    terms: [{ version: 1, at: now.toISOString(), text: defaultTermText }],
+    products: [{ ...trialProduct, status: 'PUBLICADO', minimum: 3, createdAt: now.toISOString() }], stockMovements: []
   };
 }

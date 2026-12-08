@@ -14,6 +14,7 @@ import { defaultTermText } from '@/app/_shared/services/local/documents';
 import { renderMessage } from '@/app/_shared/services/local/messages';
 import type { Enrollment, Group, LocalData } from '@/app/_shared/services/local/types';
 import { AdminDialog } from './AdminDialog';
+import { SettingsCard } from './SettingsCard';
 import { DueChip, TermSendDialog } from './DeliveryDialogs';
 import { dueLabel, termOverdue } from '@/app/_shared/services/local/deadlines';
 import { card, chip, docHref, Empty, firstName, PrintLink, SendButtons, small, Stat, tones } from './CourseKit';
@@ -71,20 +72,33 @@ export function TermPanel({ data }: { data: LocalData }) {
 }
 
 // Texto do termo de compromisso, em Configurações › Termo de compromisso.
-export function TermTextEditor({ data, open = false }: { data: LocalData; open?: boolean }) {
+export function TermTextEditor({ data }: { data: LocalData; open?: boolean }) {
   const action = useLocalAction();
   const current = data.terms.at(-1);
-  return <details className={`${card} p-4 sm:p-6`} open={open}>
-    <summary className="cursor-pointer font-display text-lg font-black">Texto do termo {current ? <span className="text-sm font-normal text-[var(--muted)]">· versão {current.version} de {dateOnly(current.at)}</span> : <span className="text-sm font-normal text-red-700">· nenhum publicado</span>}</summary>
-    <form className="mt-4 grid gap-3" onSubmit={event => { event.preventDefault(); const fields = new FormData(event.currentTarget); void action.run(() => publishTerm(String(fields.get('term'))), 'Nova versão publicada. Quem assinou a anterior precisa assinar de novo.'); }}>
-      <Feedback error={action.error} message={action.message} />
-      <label className="grid gap-1.5 text-sm font-semibold">Texto integral da nova versão<textarea key={current?.version ?? 0} aria-label="Texto integral da nova versão" className={inputStyle} name="term" rows={open ? 16 : 8} required minLength={20} defaultValue={current?.text || defaultTermText} /></label>
-      <p className="text-xs text-[var(--muted)]">Este texto entra na seção 3 da arte oficial; nome, CPF, telefone, curso, turma, datas e local já são preenchidos do cadastro. Linhas que começam com <code>- </code> viram itens, <code>&gt; </code> vira observação em destaque e <code>**texto**</code> fica em negrito. Marcadores: <code>{'{{turma.inicio}}'}</code>, <code>{'{{turma.termino}}'}</code>, <code>{'{{turma.aulas}}'}</code>, <code>{'{{turma.cotaExtenso}}'}</code>, <code>{'{{turma.aulaCota}}'}</code>, <code>{'{{turma.aulaFinal}}'}</code>, <code>{'{{turma.nome}}'}</code>, <code>{'{{aluno.nome}}'}</code>.</p>
-      <p className="text-xs text-[var(--muted)]">Publicar cria uma nova versão. Quem assinou a versão anterior precisa assinar de novo; as assinaturas antigas e os ingressos já entregues continuam valendo.</p>
-      <button className={`${primary} w-fit`} disabled={action.busy}><FontAwesomeIcon icon={faFileSignature} className="mr-2" aria-hidden="true" />Publicar nova versão</button>
+  const signed = (version: number) => data.enrollments.filter(item => item.terms.some(entry => entry.version === version)).length;
+  const publish = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const text = String(new FormData(event.currentTarget).get('term'));
+    if (current && signed(current.version) && !window.confirm(`Publicar a versão ${current.version + 1}? Quem assinou a versão ${current.version} precisará assinar de novo.`)) return;
+    void action.run(() => publishTerm(text), 'Nova versão publicada. Quem assinou a anterior precisa assinar de novo.');
+  };
+  return <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
+    <form onSubmit={publish} className="min-w-0">
+      <SettingsCard title="Texto do termo" subtitle={current ? `Versão ${current.version} em vigor desde ${dateOnly(current.at)}.` : 'Nenhuma versão publicada: os alunos ainda não conseguem assinar.'} bodyClassName="grid gap-3"
+        actions={current ? <span className={`${chip} ${tones.ok}`}>Versão {current.version}</span> : <span className={`${chip} ${tones.bad}`}>Sem termo</span>}
+        footer={<><button className={primary + ' min-h-11 gap-2'} disabled={action.busy}><FontAwesomeIcon icon={faFileSignature} aria-hidden="true" />Publicar nova versão</button><div className="min-w-0 basis-full sm:flex-1 sm:basis-0"><Feedback error={action.error} message={action.message} /></div></>}>
+        <label className="grid gap-1.5 text-sm font-semibold">Texto integral da nova versão<textarea key={current?.version ?? 0} aria-label="Texto integral da nova versão" className={inputStyle} name="term" rows={16} required minLength={20} defaultValue={current?.text || defaultTermText} /></label>
+        <p className="text-xs text-[var(--muted)]">Este texto entra na seção 3 da arte oficial; nome, CPF, telefone, curso, turma, datas e local já são preenchidos do cadastro. Linhas que começam com <code>- </code> viram itens, <code>&gt; </code> vira observação em destaque e <code>**texto**</code> fica em negrito. Marcadores: <code>{'{{turma.inicio}}'}</code>, <code>{'{{turma.termino}}'}</code>, <code>{'{{turma.aulas}}'}</code>, <code>{'{{turma.cotaExtenso}}'}</code>, <code>{'{{turma.aulaCota}}'}</code>, <code>{'{{turma.aulaFinal}}'}</code>, <code>{'{{turma.nome}}'}</code>, <code>{'{{aluno.nome}}'}</code>.</p>
+        <p className="text-xs text-[var(--muted)]">Publicar cria uma nova versão. Quem assinou a versão anterior precisa assinar de novo; as assinaturas antigas e os ingressos já entregues continuam valendo.</p>
+      </SettingsCard>
     </form>
-    <ul className="mt-4 divide-y divide-[var(--line)] text-sm">{data.terms.slice().reverse().map(term => <li key={term.version} className="py-2"><b>Versão {term.version}</b> · {dateOnly(term.at)} · {data.enrollments.filter(item => item.terms.some(entry => entry.version === term.version)).length} aceite(s)</li>)}</ul>
-  </details>;
+    <SettingsCard title="Versões publicadas" subtitle={`${data.terms.length} ${data.terms.length === 1 ? 'versão' : 'versões'}`} className="xl:sticky xl:top-6" bodyClassName="!p-0">
+      {data.terms.length ? <ul className="divide-y divide-[var(--line)] text-sm">{data.terms.slice().reverse().map(term => <li key={term.version} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <span className="min-w-0"><b>Versão {term.version}</b>{term.version === current?.version && <span className={`${chip} ${tones.ok} ml-2`}>Em vigor</span>}<span className="block text-xs text-[var(--muted)]">{dateOnly(term.at)}</span></span>
+        <span className="shrink-0 text-xs font-semibold tabular-nums text-[var(--muted)]">{signed(term.version)} {signed(term.version) === 1 ? 'aceite' : 'aceites'}</span>
+      </li>)}</ul> : <p className="px-4 py-6 text-center text-sm text-[var(--muted)] sm:px-6">Nenhuma versão publicada ainda.</p>}
+    </SettingsCard>
+  </div>;
 }
 
 // Ocorrências: quem atingiu o limite de faltas, quem tem ingressos sem baixa e as ocorrências abertas pela equipe.

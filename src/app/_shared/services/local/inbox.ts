@@ -1,6 +1,6 @@
 import { text, uid } from './accounts';
 import { audit } from './audit';
-import { LocalError } from './mode';
+import { browserDataMode, LocalError, serverDataMode } from './mode';
 import { updateLocal } from './storage';
 import type { InboxChannel, InboxContact, InboxConversation, InboxMessage, InboxQueue, LocalData } from './types';
 import { profileOf, requireStaff } from './workflow';
@@ -33,7 +33,81 @@ function seed(data: LocalData) {
   data.inbox = { contacts, conversations };
 }
 
-export const openInbox = command('mensagens/abrir', () => updateLocal(data => { requireStaff(data, 'automacoes'); if (!data.inbox) seed(data); }));
+// Só a demonstração abre com conversas de exemplo; no servidor a central começa vazia e se enche pelo WhatsApp e pelo Instagram.
+export const openInbox = command('mensagens/abrir', () => updateLocal(data => { requireStaff(data, 'automacoes'); if (!data.inbox) { if (browserDataMode) seed(data); else data.inbox = { contacts: [], conversations: [] }; } }));
+
+// Instagram só aceita resposta até 24 h depois da última mensagem do contato (política da Meta).
+export const instagramWindowMs = 24 * 60 * 60_000;
+export function instagramWindowOpen(conversation: InboxConversation, now = Date.now()) {
+  const last = conversation.messages.filter(item => item.from === 'CONTATO').at(-1);
+  return Boolean(last && now - Date.parse(last.at) < instagramWindowMs);
+}
+
+// Telefone comparável: DDD + 8 últimos dígitos (aceita com ou sem 55 e com ou sem o nono dígito).
+export const phoneKey = (value?: string) => { const digits = (value ?? '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''); return digits.length >= 10 ? digits.slice(0, 2) + digits.slice(-8) : ''; };
+
+export type InboundMessage = { channel: 'WHATSAPP' | 'INSTAGRAM'; externalId: string; at?: string; fromMe?: boolean; text: string; phone?: string; instagramId?: string; instagramUser?: string; name?: string };
+
+// Mensagem que chegou (ou saiu pelo próprio aparelho/app) pelos webhooks da Z-API e da Meta. Repetidas pelo id externo são ignoradas.
+export function receiveInbound(data: LocalData, input: InboundMessage) {
+  const inbox = data.inbox ??= { contacts: [], conversations: [] };
+  const body = text(input.text).slice(0, 4000);
+  if (!input.externalId || !body) return false;
+  if (inbox.conversations.some(item => item.messages.some(message => message.externalId === input.externalId))) return false;
+  const key = input.channel === 'WHATSAPP' ? phoneKey(input.phone) : '';
+  if (input.channel === 'WHATSAPP' ? !key : !input.instagramId) return false;
+  let contact = input.channel === 'WHATSAPP' ? inbox.contacts.find(item => phoneKey(item.phone) === key) : inbox.contacts.find(item => item.instagramId === input.instagramId);
+  const handle = input.instagramUser ? '@' + input.instagramUser.replace(/^@/, '') : undefined;
+  if (!contact) {
+    const person = input.channel === 'WHATSAPP' ? data.accounts.find(item => phoneKey(item.profile.phone) === key)?.profile.name || data.students?.find(item => phoneKey(item.phone) === key)?.name : undefined;
+    const fallback = input.channel === 'WHATSAPP' ? '+' + (input.phone ?? '').replace(/\D/g, '') : handle ?? 'Contato do Instagram';
+    contact = { id: uid(), name: text(person || input.name) || fallback, phone: input.channel === 'WHATSAPP' ? (input.phone ?? '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '') : undefined, instagram: handle, instagramId: input.instagramId, tags: person ? ['Cliente'] : [], notes: '', createdAt: new Date().toISOString() };
+    inbox.contacts.push(contact);
+  } else if (input.channel === 'INSTAGRAM' && handle && contact.instagram !== handle) contact.instagram = handle;
+  let conversation = inbox.conversations.filter(item => item.contactId === contact.id && item.channel === input.channel && item.status !== 'ENCERRADA').at(-1);
+  const at = input.at && Number.isFinite(Date.parse(input.at)) ? new Date(input.at).toISOString() : new Date().toISOString();
+  if (!conversation) {
+    conversation = { id: uid(), protocol: protocol(), contactId: contact.id, channel: input.channel, queue: 'GERAL', status: input.fromMe ? 'ATENDIMENTO' : 'FILA', assignee: input.fromMe ? 'Equipe' : undefined, unread: 0, startedAt: at, messages: [] };
+    inbox.conversations.push(conversation);
+  }
+  conversation.messages.push({ id: uid(), at, from: input.fromMe ? 'EQUIPE' : 'CONTATO', text: body, author: input.fromMe ? (input.channel === 'WHATSAPP' ? 'Enviado pelo celular' : 'Enviado pelo Instagram') : undefined, externalId: input.externalId });
+  if (!input.fromMe) conversation.unread += 1;
+  // Resposta dada direto no celular ou no app do Instagram: a conversa sai da fila.
+  else if (conversation.status === 'FILA') { conversation.status = 'ATENDIMENTO'; conversation.assignee = 'Equipe'; conversation.unread = 0; }
+  return true;
+}
+
+// Destino de uma resposta da equipe, conferido antes de chamar a Z-API ou a Meta.
+export function outboundTarget(data: LocalData, id: string, body: string) {
+  const conversation = find(data, id);
+  const message = text(body);
+  if (!message) throw new LocalError('Escreva a mensagem.');
+  if (message.length > 4000) throw new LocalError('A mensagem passou de 4.000 caracteres.');
+  if (conversation.status === 'ENCERRADA') throw new LocalError('Reabra a conversa para responder.');
+  const contact = data.inbox!.contacts.find(item => item.id === conversation.contactId);
+  if (conversation.channel === 'WHATSAPP') {
+    const digits = (contact?.phone ?? '').replace(/\D/g, '');
+    const phone = digits.length === 10 || digits.length === 11 ? '55' + digits : digits;
+    if (!/^55\d{10,11}$/.test(phone)) throw new LocalError('O contato não tem um WhatsApp válido com DDD.', 422);
+    return { channel: 'WHATSAPP' as const, phone, text: message };
+  }
+  if (conversation.channel === 'INSTAGRAM') {
+    if (!contact?.instagramId) throw new LocalError('Este contato ainda não escreveu pelo Instagram. A conversa começa quando a pessoa manda a primeira mensagem.', 422);
+    if (!instagramWindowOpen(conversation)) throw new LocalError('O Instagram só permite responder até 24 horas depois da última mensagem do contato.', 422, 'INSTAGRAM_JANELA');
+    return { channel: 'INSTAGRAM' as const, recipient: contact.instagramId, text: message };
+  }
+  throw new LocalError('O chat do site ainda não está disponível.', 422);
+}
+
+export function recordOutbound(data: LocalData, id: string, body: string, externalId: string) {
+  const conversation = find(data, id);
+  if (conversation.status === 'FILA' || (conversation.status === 'ATENDIMENTO' && conversation.assignee === 'Equipe')) { conversation.status = 'ATENDIMENTO'; conversation.assignee = agent(data); system(conversation, `Atendimento assumido por ${conversation.assignee}.`); }
+  conversation.unread = 0;
+  const existing = conversation.messages.find(item => item.externalId === externalId);
+  if (existing) { existing.from = 'EQUIPE'; existing.author = agent(data); return; }
+  conversation.messages.push({ id: uid(), at: new Date().toISOString(), from: 'EQUIPE', text: text(body), author: agent(data), externalId });
+  conversation.unread = 0;
+}
 
 function find(data: LocalData, id: string) {
   requireStaff(data, 'automacoes');
@@ -49,6 +123,8 @@ export const sendMessage = command('mensagens/enviar', (id: string, body: string
   if (!message) throw new LocalError('Escreva a mensagem.');
   if (message.length > 4000) throw new LocalError('A mensagem passou de 4.000 caracteres.');
   if (conversation.status === 'ENCERRADA' && !note) throw new LocalError('Reabra a conversa para responder.');
+  // No servidor a resposta precisa sair pelo WhatsApp/Instagram: vai por POST /api/painel/mensagens, que envia e depois grava.
+  if (serverDataMode && !note) throw new LocalError('Envie a resposta pela central conectada.', 400);
   if (conversation.status === 'FILA' && !note) { conversation.status = 'ATENDIMENTO'; conversation.assignee = agent(data); system(conversation, `Atendimento assumido por ${conversation.assignee}.`); }
   conversation.messages.push({ id: uid(), at: new Date().toISOString(), from: note ? 'NOTA' : 'EQUIPE', text: message, author: agent(data) });
   conversation.unread = 0;
@@ -118,6 +194,7 @@ export const startConversation = command('mensagens/iniciar', (contactId: string
   requireStaff(data, 'automacoes');
   const contact = data.inbox?.contacts.find(item => item.id === contactId);
   if (!contact) throw new LocalError('Contato não encontrado.', 404);
+  if (serverDataMode && channel !== 'WHATSAPP') throw new LocalError(channel === 'INSTAGRAM' ? 'No Instagram, a conversa começa quando a pessoa manda mensagem para o perfil do grupo.' : 'O chat do site ainda não está disponível.', 422);
   if ((channel === 'WHATSAPP' && !contact.phone) || (channel === 'INSTAGRAM' && !contact.instagram) || (channel === 'SITE' && !contact.email)) throw new LocalError(`Este contato não tem ${channel === 'WHATSAPP' ? 'telefone' : channel === 'INSTAGRAM' ? 'Instagram' : 'e-mail'} cadastrado.`);
   const open = data.inbox!.conversations.find(item => item.contactId === contactId && item.channel === channel && item.status !== 'ENCERRADA');
   if (open) return open.id;

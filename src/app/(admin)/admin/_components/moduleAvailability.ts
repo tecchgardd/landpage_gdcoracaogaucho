@@ -1,4 +1,4 @@
-export const adminModuleRelease: Record<'loja' | 'mensagens' | 'financeiro', boolean> = { loja: false, mensagens: false, financeiro: true };
+export const adminModuleRelease: Record<'loja' | 'mensagens' | 'financeiro', boolean> = { loja: true, mensagens: true, financeiro: true };
 
 export function pendingAdminModule(section: string) {
   const root = section.split('/')[0];

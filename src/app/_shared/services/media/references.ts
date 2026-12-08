@@ -13,7 +13,7 @@ export function mediaReferences(name: string, args: unknown[], data: LocalData):
   if (name === 'turmas/salvar' || name === 'eventos/salvar') return [{ value: input.image, before: (name === 'turmas/salvar' ? data.groups : data.events).find(item => item.id === input.id)?.image, kind: 'image' }];
   if (name === 'loja/salvar-produto') {
     if (!Array.isArray(input.images) || input.images.some(value => typeof value !== 'string' || !value.trim())) throw new LocalError('Confira a lista de fotos do produto.');
-    return input.images.map(value => ({ value, before: data.product?.images.includes(value) ? value : undefined, kind: 'image' }));
+    return input.images.map(value => ({ value, before: (data.products ?? (data.product ? [data.product] : [])).find(item => item.id === input.id)?.images.includes(value) ? value : undefined, kind: 'image' }));
   }
   if (name === 'site/salvar') {
     const section = args[0] as keyof typeof defaultSiteContent;

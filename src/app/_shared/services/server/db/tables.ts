@@ -1,4 +1,4 @@
-import type { Account, Audit, Benefit, Certificate, Enrollment, Group, LedgerEntry, LocalData, LocalEvent, LocalOrder, Notice, Student, Ticket } from '../../local/types';
+import type { Account, Audit, Benefit, Certificate, Enrollment, Group, LedgerEntry, LocalData, LocalEvent, LocalOrder, LocalProduct, Notice, StockMovement, Student, Ticket } from '../../local/types';
 
 // Mapa entre as coleções do domínio (LocalData) e as tabelas do banco (modelos do prisma/schema.prisma). `columns`
 // alimenta as colunas de busca e relacionamento; o registro inteiro vai em `dados`. `newestFirst`: a lista guarda o
@@ -9,7 +9,7 @@ export const models: Record<string, string> = {
   mesas: 'mesa', lancamentos: 'lancamento', perfis_acesso: 'perfilAcesso', usuarios_equipe: 'usuarioEquipe', termos: 'termo',
   solicitacoes_baixa: 'solicitacaoBaixa', avisos: 'aviso', auditoria: 'auditoria', ocorrencias: 'ocorrencia', acessos_online: 'acessoOnline',
   aparelhos: 'aparelho', recuperacoes_senha: 'recuperacaoSenha', liberacoes_inscricao: 'liberacaoInscricao', beneficios: 'beneficio',
-  certificados: 'certificado', contatos: 'contato', conversas: 'conversa', carrinhos: 'carrinho', configuracoes: 'configuracao'
+  certificados: 'certificado', produtos: 'produto', movimentos_estoque: 'movimentoEstoque', contatos: 'contato', conversas: 'conversa', carrinhos: 'carrinho', configuracoes: 'configuracao'
 };
 // Tabelas com chave inteira (o snapshot guarda as chaves como texto).
 export const intIdTables = new Set(['turmas', 'eventos', 'pedidos', 'termos']);
@@ -54,6 +54,8 @@ export const tableSpecs: TableSpec[] = [
   list<{ token: string; groupId: number; until: string }>('liberacoes_inscricao', 'signupReleases', row => row.token, row => ({ turma_id: row.groupId, expira_em: iso(row.until) })),
   list<Benefit>('beneficios', 'benefits', row => row.id, row => ({ inscricao_id: row.enrollmentId, status: row.status })),
   list<Certificate>('certificados', 'certificates', row => row.id, row => ({ codigo: row.code || null, turma_id: row.groupId, inscricao_id: row.enrollmentId || null, tipo: row.kind })),
+  list<LocalProduct>('produtos', 'products', row => row.id, row => ({ slug: row.slug, titulo: row.title, status: row.status ?? 'PUBLICADO', arquivado: Boolean(row.archived) })),
+  list<StockMovement>('movimentos_estoque', 'stockMovements', row => row.id, row => ({ produto_id: row.productId, tipo: row.kind, em: iso(row.at) ?? new Date().toISOString() }), true),
   {
     table: 'contatos',
     read: data => (data.inbox?.contacts ?? []).map(row => ({ id: row.id, value: row })),

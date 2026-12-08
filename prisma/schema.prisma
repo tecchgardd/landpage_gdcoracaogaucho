@@ -169,6 +169,36 @@ model Lancamento {
   @@map("lancamentos")
 }
 
+// Loja: produtos (com variações e a base do estoque em dados) e o histórico de movimentos de estoque.
+model Produto {
+  id String @id
+  slug          String
+  titulo        String
+  status        String
+  arquivado     Boolean  @default(false)
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([slug])
+  @@map("produtos")
+}
+
+model MovimentoEstoque {
+  id String @id
+  produto_id    String
+  tipo          String
+  em            DateTime @db.Timestamptz(6)
+  dados         Json
+  seq           BigInt   @default(autoincrement())
+  criado_em     DateTime @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([produto_id])
+  @@map("movimentos_estoque")
+}
+
 model PerfilAcesso {
   id String @id
   dados         Json

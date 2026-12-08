@@ -7,7 +7,8 @@ import { Feedback, inputStyle, primary, secondary, useLocalAction } from '@/app/
 import { fillFields, messageCatalog, messageKeys, templateOf, unknownFields, type MessageKey, type MessageTemplate } from '@/app/_shared/services/local/messages';
 import { saveMessageTemplates } from '@/app/_shared/services/local/settings';
 import type { LocalData } from '@/app/_shared/services/local/types';
-import { card, chip, tones } from './CourseKit';
+import { chip, tones } from './CourseKit';
+import { SettingsCard } from './SettingsCard';
 
 const sample: Record<string, string> = { nome: 'Maria', turma: 'Danças Gaúchas · Florianópolis', valor: 'R$ 150,00', dias: '3', pedido: 'CG-0042', local: 'CTG Coração Gaúcho', data: '10/03/2027 19:30', faltas: '3', quantidade: '2', vendidos: '10',
   matricula: 'MAT-7F3K2', primeira_aula: '10/03/2027 19:30', como_pagar: 'Pague por Pix (chave contato@exemplo.com) e envie o comprovante por aqui.', validade: '13/03/2027 19:30', itens: '1 × Inscrição Danças Gaúchas · R$ 150,00', total: 'R$ 150,00', forma: 'Pix', pago_em: '08/03/2027 14:12',
@@ -37,7 +38,7 @@ export function MessageTemplatesPanel({ data }: { data: LocalData }) {
   };
   const preview = { title: fillFields(current.title, sample), text: fillFields(current.text, sample) };
   return <form className="grid items-start gap-4 xl:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]" onSubmit={event => { event.preventDefault(); void action.run(() => saveMessageTemplates(form), dirty.length ? 'Modelos salvos. Os próximos avisos e mensagens já usam os novos textos.' : 'Nenhuma alteração para salvar.'); }}>
-    <nav aria-label="Mensagens" className={`${card} grid gap-4 p-3 xl:sticky xl:top-6`}>
+    <nav aria-label="Mensagens" className="grid gap-4 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3 xl:sticky xl:top-6">
       {groups.map(group => <div key={group.key} className="grid gap-1">
         <p className="flex items-center gap-2 px-2 pt-1 text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><FontAwesomeIcon icon={group.icon} aria-hidden="true" />{group.title}</p>
         <p className="px-2 pb-1 text-xs text-[var(--muted)]">{group.hint}</p>
@@ -47,11 +48,13 @@ export function MessageTemplatesPanel({ data }: { data: LocalData }) {
         </button>)}
       </div>)}
     </nav>
-    <section className={`${card} grid gap-4 p-4 sm:p-6`} aria-labelledby="modelo-titulo">
-      <header className="grid gap-1">
-        <h2 id="modelo-titulo" className="font-display text-xl font-black">{definition.label}</h2>
-        <p className="text-sm text-[var(--muted)]">{definition.description}</p>
-      </header>
+    <SettingsCard title={definition.label} subtitle={definition.description} bodyClassName="grid gap-4"
+      actions={dirty.includes(selected) ? <span className={`${chip} ${tones.warn}`}>Não salva</span> : custom(selected) ? <span className={`${chip} ${tones.ok}`}>Personalizada</span> : <span className={`${chip} border-[var(--line)] text-[var(--muted)]`}>Texto padrão</span>}
+      footer={<>
+        <button className={primary + ' min-h-11 gap-2'} disabled={action.busy || wrong.length > 0}><FontAwesomeIcon icon={faFloppyDisk} aria-hidden="true" />Salvar modelos{dirty.length ? ` (${dirty.length})` : ''}</button>
+        <button type="button" className={secondary + ' min-h-11 gap-2'} disabled={!custom(selected)} onClick={() => set({ title: definition.title, text: definition.text })}><FontAwesomeIcon icon={faRotateLeft} aria-hidden="true" />Restaurar padrão</button>
+        <div className="min-w-0 basis-full sm:flex-1 sm:basis-0"><Feedback {...action} /></div>
+      </>}>
       <label className="grid gap-1.5 text-sm font-semibold">{definition.group === 'AUTOMATICA' ? 'Título do aviso' : 'Assunto do e-mail'}<input aria-label={definition.group === 'AUTOMATICA' ? 'Título do aviso' : 'Assunto do e-mail'} className={inputStyle} maxLength={120} value={current.title} onChange={event => set({ title: event.target.value })} placeholder={definition.title} /></label>
       <label className="grid gap-1.5 text-sm font-semibold">Texto<textarea ref={textRef} aria-label="Texto" className={inputStyle} rows={definition.group === 'EQUIPE' ? 9 : 4} maxLength={2000} value={current.text} onChange={event => set({ text: event.target.value })} placeholder={definition.text} /></label>
       {Object.keys(definition.fields).length > 0 && <div className="grid gap-2">
@@ -63,11 +66,6 @@ export function MessageTemplatesPanel({ data }: { data: LocalData }) {
         <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">Prévia com dados de exemplo</p>
         <div className="max-w-xl rounded-2xl rounded-tl-sm bg-[var(--surface)] p-4 shadow-sm"><p className="font-bold">{preview.title || definition.title}</p><p className="mt-1 whitespace-pre-line text-sm">{preview.text || definition.text}</p></div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <button className={primary} disabled={action.busy || wrong.length > 0}><FontAwesomeIcon icon={faFloppyDisk} className="mr-2" aria-hidden="true" />Salvar modelos{dirty.length ? ` (${dirty.length})` : ''}</button>
-        <button type="button" className={secondary} disabled={!custom(selected)} onClick={() => set({ title: definition.title, text: definition.text })}><FontAwesomeIcon icon={faRotateLeft} className="mr-2" aria-hidden="true" />Restaurar padrão</button>
-      </div>
-      <Feedback {...action} />
-    </section>
+    </SettingsCard>
   </form>;
 }

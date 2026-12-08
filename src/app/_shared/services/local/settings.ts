@@ -6,7 +6,7 @@ import { browserDataMode, LocalError } from './mode';
 import { isDemoAdminUsername, staffDemoEmails } from './staffSession';
 import { updateLocal } from './storage';
 import { staffRoles, type AccessProfile, type Capability, type CompanyProfile, type LocalData, type Role, type SiteContent, type StaffUser } from './types';
-import { accessProfiles, profileOf, requireStaff } from './workflow';
+import { accessProfiles, profileOf, removedProfiles, requireStaff } from './workflow';
 import { command } from './command';
 import { messageCatalog, messageKeys, unknownFields, type MessageTemplates } from './messages';
 import { defaultCompany, defaultSiteContent } from '../site/siteContent';
@@ -145,7 +145,7 @@ export const saveAccessProfile = command('perfis/salvar', (input: { id?: string;
   const list = data.accessProfiles ??= [];
   const builtIn = staffRoles.includes(input.id as Role);
   if (input.id === 'admin' && !grants.includes('configuracoes')) throw new LocalError('O perfil Administração sempre mantém as configurações, para ninguém ficar sem acesso.');
-  if (input.id && !builtIn && !list.some(item => item.id === input.id)) throw new LocalError('Perfil não encontrado.', 404);
+  if (input.id && (builtIn ? !profileExists(data, input.id) : !list.some(item => item.id === input.id))) throw new LocalError('Perfil não encontrado.', 404);
   if (accessProfiles(data).some(item => item.label.toLowerCase() === label.toLowerCase() && item.id !== input.id)) throw new LocalError('Já existe um perfil com este nome.', 409);
   const id = input.id ?? uid();
   const previous = accessProfiles(data).find(item => item.id === id);
@@ -166,14 +166,28 @@ export const saveAccessProfile = command('perfis/salvar', (input: { id?: string;
 
 export const deleteAccessProfile = command('perfis/excluir', (id: string) => updateLocal(data => {
   const actor = requireSettingsSection(data, 'configuracoes/perfis');
-  if (staffRoles.includes(id as Role)) throw new LocalError('Os perfis padrão não podem ser excluídos.');
-  const profile = data.accessProfiles?.find(item => item.id === id);
+  if (id === 'admin') throw new LocalError('O perfil Administração não pode ser excluído, para ninguém ficar sem acesso.');
+  const profile = accessProfiles(data).find(item => item.id === id);
   if (!profile) throw new LocalError('Perfil não encontrado.', 404);
   requireManageableProfile(data, profile);
+  if (profileOf(data)?.id === id) throw new LocalError('Você não pode excluir o perfil que está usando.');
   const users = data.staffUsers?.filter(item => item.profileId === id).length ?? 0;
   if (users) throw new LocalError(`Troque o perfil de ${users} usuário${users === 1 ? '' : 's'} antes de excluir.`);
-  data.accessProfiles = data.accessProfiles!.filter(item => item.id !== id);
+  const others = (data.accessProfiles ?? []).filter(item => item.id !== id);
+  data.accessProfiles = profile.builtIn ? [...others, { ...profile, removed: true }] : others;
   audit(data, actor, 'Perfil de acesso excluído', profile.label);
+  return true;
+}));
+
+// Devolve um perfil padrão excluído, com as permissões originais.
+export const restoreAccessProfile = command('perfis/restaurar', (id: string) => updateLocal(data => {
+  const actor = requireSettingsSection(data, 'configuracoes/perfis');
+  const removed = removedProfiles(data).find(item => item.id === id);
+  if (!removed) throw new LocalError('Perfil não encontrado.', 404);
+  if (accessProfiles(data).some(item => item.label.toLowerCase() === removed.label.toLowerCase())) throw new LocalError(`Já existe um perfil chamado “${removed.label}”. Renomeie-o antes de restaurar.`, 409);
+  data.accessProfiles = (data.accessProfiles ?? []).filter(item => item.id !== id);
+  requireManageableProfile(data, accessProfiles(data).find(item => item.id === id)!);
+  audit(data, actor, 'Perfil de acesso restaurado', removed.label);
   return true;
 }));
 

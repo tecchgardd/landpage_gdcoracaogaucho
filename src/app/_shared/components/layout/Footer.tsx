@@ -17,7 +17,7 @@ const linkClass = 'w-fit text-left text-white/85 transition hover:text-gaucho-br
 export function Footer() {
   const { open } = useSiteModals(); const { openPreferences } = useConsent();
   const { content: { footer }, company } = useSiteContent();
-  return <footer className="relative overflow-hidden bg-gaucho-ink pb-32 pt-20 text-white">
+  return <footer id="rodape" className="relative overflow-hidden bg-gaucho-ink pb-32 pt-20 text-white">
     <div className="absolute inset-x-0 top-0 -rotate-[1.5deg]"><BrushStroke seed={101} color="green" className="h-3" /><BrushStroke seed={103} color="red" delay={0.15} className="-mt-1 h-3" /><BrushStroke seed={107} color="gold" delay={0.3} className="-mt-1 h-3" /></div>
     <div className="mx-auto max-w-[1400px] px-4 md:px-8">
       <div className="grid gap-12 md:grid-cols-[1.4fr_1fr_1fr_1fr]">

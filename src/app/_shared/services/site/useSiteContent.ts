@@ -34,9 +34,27 @@ function fetchRemote() {
   return remote;
 }
 
+// Prévia em Configurações › Site: a landing abre num iframe com ?previa e recebe o rascunho da equipe por postMessage.
+export const sitePreviewMessage = 'cg-site-previa';
+export const sitePreviewReady = 'cg-site-previa-pronta';
+let preview: State | undefined;
+const previewListeners = new Set<(state: State) => void>();
+const inPreview = () => window.parent !== window && new URLSearchParams(window.location.search).has('previa');
+function listenPreview() {
+  if ((window as { cgPreview?: boolean }).cgPreview) return;
+  (window as { cgPreview?: boolean }).cgPreview = true;
+  window.addEventListener('message', (event: MessageEvent<{ type?: string; content?: Partial<SiteContent>; company?: Partial<CompanyProfile> }>) => {
+    if (event.origin !== window.location.origin || event.data?.type !== sitePreviewMessage) return;
+    preview = { content: mergeSiteContent(event.data.content), company: mergeCompany(event.data.company) };
+    previewListeners.forEach(listener => listener(preview!));
+  });
+  window.parent.postMessage({ type: sitePreviewReady }, window.location.origin);
+}
+
 export function useSiteContent() {
   const [state, setState] = useState(initial);
   useEffect(() => {
+    if (inPreview()) { listenPreview(); if (preview) setState(preview); previewListeners.add(setState); return () => { previewListeners.delete(setState); }; }
     if (serverDataMode) { let alive = true; void fetchRemote().then(value => { if (alive) setState(value); }); return () => { alive = false; }; }
     if (!localDataMode) return;
     const load = () => setState(read());

@@ -15,6 +15,7 @@ import { simulatePayment } from '@/app/_shared/services/local/commerce';
 import { localDataMode, serverDataMode } from '@/app/_shared/services/local/mode';
 import type { LocalOrder } from '@/app/_shared/services/local/types';
 import type { TicketHolder } from '@/app/_shared/services/store/types';
+import { AsaasPayment } from '@/app/(loja)/(vendas)/_components/checkout/AsaasPayment';
 import { CheckoutShell } from '@/app/(loja)/(vendas)/_components/checkout/CheckoutLayout';
 import { PaymentCard, PaymentOverlay, useStageMotion, type PaymentStage } from '@/app/(loja)/(vendas)/_components/checkout/PaymentCard';
 import { TicketHolderFields, cleanHolders, fillHolders, holdersComplete } from '@/app/(loja)/(vendas)/_components/checkout/TicketHolders';
@@ -46,7 +47,7 @@ export default function LocalPayment(props: { params: Promise<{ id: string }> })
       : !user ? <Link className="mt-8 inline-block rounded-xl bg-gaucho-green px-6 py-3 font-black text-white" href={`/login?returnTo=${encodeURIComponent(`/checkout/local/${params.id}`)}`}>Entrar para consultar o pedido</Link>
       : !order ? <div className="mt-8"><Feedback error="Pedido não encontrado nesta conta." /></div>
       : paid ? <Paid order={order} />
-      : serverDataMode ? <AwaitingStaff order={order} />
+      : serverDataMode ? <AsaasPayment order={order} fallback={<AwaitingStaff order={order} />} />
       : <PaymentForm key={order.id} order={order} buyer={user.name ?? ''} onCelebrate={setCelebrating} />}
   </CheckoutShell>;
 }

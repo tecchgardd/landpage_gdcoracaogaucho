@@ -24,13 +24,17 @@ const roleDescriptions: Record<Role, string> = {
 // Perfis padrão (podem ter as permissões ajustadas em Configurações) + perfis criados pela equipe.
 export function accessProfiles(data: LocalData): AccessProfile[] {
   const saved = data.accessProfiles ?? [];
-  const builtIn = staffRoles.map(role => {
+  const builtIn = staffRoles.filter(role => role === 'admin' || !saved.some(item => item.id === role && item.removed)).map(role => {
     const override = saved.find(item => item.id === role);
     const grants = override?.grants ?? roles[role].grants;
     return { id: role, label: override?.label ?? roles[role].label, description: override?.description ?? roleDescriptions[role], base: role, builtIn: true, grants: role === 'admin' ? Array.from(new Set([...grants, 'clientes' as Capability, 'configuracoes' as Capability])) : grants, sections: override?.sections };
   });
   return [...builtIn, ...saved.filter(item => !staffRoles.includes(item.id as Role))];
 }
+
+// Perfis padrão excluídos pela equipe (Administração nunca sai), que podem ser restaurados.
+export const removedProfiles = (data: LocalData): Array<{ id: Role; label: string }> =>
+  staffRoles.filter(role => role !== 'admin' && data.accessProfiles?.some(item => item.id === role && item.removed)).map(role => ({ id: role, label: roles[role].label }));
 
 export function profileOf(data: LocalData) {
   const session = data.staff;

@@ -1,15 +1,17 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import Image from 'next/image';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowUpRightFromSquare, faCheck, faKey, faPen, faPlus, faRotateLeft, faShieldHalved, faTrashCan, faUserPlus } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, Field, inputStyle, localDate, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
-import { capabilities, capabilityInfo, createStaffUser, deleteAccessProfile, resetStaffPassword, resetSiteContent, saveAccessProfile, saveCompany, saveSiteContent, updateStaffUser } from '@/app/_shared/services/local/settings';
+import { capabilities, capabilityInfo, createStaffUser, deleteAccessProfile, resetStaffPassword, restoreAccessProfile, resetSiteContent, saveAccessProfile, saveCompany, saveSiteContent, updateStaffUser } from '@/app/_shared/services/local/settings';
 import { staffDemoEmails } from '@/app/_shared/services/local/staffSession';
-import { accessProfiles, profileOf, roles } from '@/app/_shared/services/local/workflow';
+import { accessProfiles, profileOf, removedProfiles, roles } from '@/app/_shared/services/local/workflow';
 import { staffRoles, type AccessProfile, type Capability, type LocalData, type StaffUser } from '@/app/_shared/services/local/types';
 import { AdminDialog } from './AdminDialog';
+import { SettingsCard } from './SettingsCard';
+import { LandingPreview } from './LandingPreview';
 import { ImageField } from './ImageField';
 import { PasswordChoice, type PasswordState } from './PasswordChoice';
 import { MediaField } from '@/app/_shared/components/media/MediaField';
@@ -22,7 +24,6 @@ import { formatCpf } from '@/app/_shared/utils/validators';
 
 import { accountAdminSections, adminMenuLabels, adminSectionKeys, adminSections, canAccessAdminSection, canManageAccessProfile, type AdminMenu, type AdminSection, type AdminSectionKey } from '@/app/_shared/services/local/adminSections';
 
-const card = 'rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:p-6';
 const area = `${inputStyle} min-h-24 resize-y`;
 
 
@@ -192,17 +193,23 @@ function EditUserDialog({ user, profiles, self, onClose, onSave }: { user: Staff
 export function ProfilesPanel({ data }: { data: LocalData }) {
   const profiles = accessProfiles(data);
   const actor = profileOf(data);
+  const action = useLocalAction();
   const [selected, setSelected] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<AccessProfile | null>(null);
   const [notice, setNotice] = useState('');
   const current = profiles.find(item => item.id === selected);
+  const removed = removedProfiles(data);
   const usersOf = (id: string) => (data.staffUsers ?? []).filter(user => user.profileId === id).length;
   const open = (id: string) => { setNotice(''); setSelected(id); };
+  const ask = (profile: AccessProfile) => { setNotice(''); setRemoving(profile); };
+  const restore = async (id: string, label: string) => { setNotice(''); if (await action.run(() => restoreAccessProfile(id))) setNotice(`Perfil ${label} restaurado com as permissões originais.`); };
 
   return <div className="grid min-w-0 gap-4">
     <Feedback message={notice} />
+    {!removing && <Feedback error={action.error} />}
     <section aria-label="Perfis da equipe" className="min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-        <div className="min-w-0"><h2 className="font-display text-lg font-black">Perfis da equipe</h2><p className="mt-0.5 text-sm text-[var(--muted)]">{profiles.length} perfis cadastrados</p></div>
+        <div className="min-w-0"><h2 className="font-display text-lg font-black">Perfis da equipe</h2><p className="mt-0.5 text-sm text-[var(--muted)]">{profiles.length} {profiles.length === 1 ? 'perfil cadastrado' : 'perfis cadastrados'}</p></div>
         <button type="button" aria-haspopup="dialog" className={primary + ' min-h-11 gap-2'} onClick={() => open('novo')}><FontAwesomeIcon icon={faPlus} aria-hidden="true" />Novo perfil</button>
       </div>
       <ul className="divide-y divide-[var(--line)] border-t border-[var(--line)]">{profiles.map(profile => {
@@ -216,10 +223,17 @@ export function ProfilesPanel({ data }: { data: LocalData }) {
               <p className="mt-1 text-xs font-semibold text-[var(--muted)]">{pages} {pages === 1 ? 'página liberada' : 'páginas liberadas'} · {people} {people === 1 ? 'usuário' : 'usuários'}</p>
             </div>
           </div>
-          {canManageAccessProfile(actor, profile) && <button type="button" aria-haspopup="dialog" aria-label={'Editar perfil ' + profile.label} className={userAction} onClick={() => open(profile.id)}><FontAwesomeIcon icon={faPen} aria-hidden="true" />Editar</button>}
+          {canManageAccessProfile(actor, profile) && <div className="flex shrink-0 flex-wrap gap-2">
+            <button type="button" aria-haspopup="dialog" aria-label={'Editar perfil ' + profile.label} className={userAction} onClick={() => open(profile.id)}><FontAwesomeIcon icon={faPen} aria-hidden="true" />Editar</button>
+            {profile.id !== 'admin' && <button type="button" aria-haspopup="dialog" aria-label={'Excluir perfil ' + profile.label} className={userAction + ' text-red-800 hover:!border-gaucho-red'} disabled={action.busy} onClick={() => ask(profile)}><FontAwesomeIcon icon={faTrashCan} aria-hidden="true" /><span className="max-sm:sr-only">Excluir</span></button>}
+          </div>}
         </li>;
       })}</ul>
     </section>
+    {removed.length > 0 && <SettingsCard title="Perfis padrão excluídos" subtitle="Restaure um perfil para ele voltar com as permissões originais.">
+      <ul className="flex flex-wrap gap-2">{removed.map(item => <li key={item.id}><button type="button" className={userAction} disabled={action.busy} onClick={() => void restore(item.id, item.label)}><FontAwesomeIcon icon={faRotateLeft} aria-hidden="true" />Restaurar {item.label}</button></li>)}</ul>
+    </SettingsCard>}
+    {removing && <RemoveProfileDialog profile={removing} users={usersOf(removing.id)} self={actor?.id === removing.id} onClose={() => setRemoving(null)} onRemoved={() => { setNotice(`Perfil ${removing.label} excluído.`); setRemoving(null); }} />}
     {selected && (selected === 'novo' || current) && <ProfileDialog key={selected} profile={current} actor={actor} users={current ? usersOf(current.id) : 0}
       onClose={() => setSelected(null)} onSaved={message => { setNotice(message); setSelected(null); }} />}
   </div>;
@@ -279,17 +293,17 @@ function ProfileDialog({ profile, actor, users, onClose, onSaved }: { profile?: 
   const remove = async () => {
     if (profile && await action.run(() => deleteAccessProfile(profile.id))) onSaved('Perfil excluído.');
   };
-  const canRemove = Boolean(profile && !profile.builtIn && !users && !self);
+  const canRemove = Boolean(profile && profile.id !== 'admin' && !self);
   return <AdminDialog title={removing ? 'Excluir perfil' : profile ? 'Editar perfil' : 'Novo perfil'} subtitle={profile?.label} busy={action.busy} onClose={onClose} wide={!removing}
     footer={removing ? <>
       <button type="button" className={secondary + ' min-h-11'} disabled={action.busy} onClick={() => setRemoving(false)}>Voltar</button>
-      <button type="button" className="min-h-11 rounded-lg bg-gaucho-red px-4 py-2.5 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-45" disabled={action.busy} onClick={() => void remove()}>Excluir perfil</button>
+      <button type="button" className={dangerButton} disabled={action.busy || users > 0} onClick={() => void remove()}>Excluir perfil</button>
     </> : <>
       {canRemove && <button type="button" disabled={action.busy} onClick={() => setRemoving(true)} className="mr-auto inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-bold text-red-800 hover:bg-red-50"><FontAwesomeIcon icon={faTrashCan} aria-hidden="true" />Excluir</button>}
       <button type="button" className={secondary + ' min-h-11'} disabled={action.busy} onClick={onClose}>Cancelar</button>
       <button type="submit" form={formId} className={primary + ' min-h-11'} disabled={action.busy || !access.sections.length || !access.grants.length}>{profile ? 'Salvar perfil' : 'Criar perfil'}</button>
     </>}>
-    {removing ? <p className="text-sm text-[var(--muted)]">Confirme a exclusão deste perfil de acesso.</p> : <form id={formId} onSubmit={submit}>
+    {removing ? <RemoveProfileText profile={profile!} users={users} /> : <form id={formId} onSubmit={submit}>
       <fieldset disabled={action.busy} className="grid min-w-0 gap-5">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Nome do perfil" required minLength={3} value={label} onChange={event => setLabel(event.target.value)} />
@@ -328,41 +342,89 @@ function ProfileDialog({ profile, actor, users, onClose, onSaved }: { profile?: 
 }
 
 
+const dangerButton = 'min-h-11 rounded-lg bg-gaucho-red px-4 py-2.5 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-45';
+
+function RemoveProfileText({ profile, users }: { profile: AccessProfile; users: number }) {
+  return <div className="grid gap-3 text-sm">
+    {users > 0 ? <p role="alert" className="rounded-lg bg-red-50 p-3 font-semibold text-red-800">{users} {users === 1 ? 'usuário usa' : 'usuários usam'} este perfil. Troque o perfil {users === 1 ? 'dele' : 'deles'} em Usuários antes de excluir.</p>
+      : <p>O perfil <b>{profile.label}</b> sai da lista e não pode mais ser escolhido para novos usuários.</p>}
+    {profile.builtIn && <p className="text-[var(--muted)]">É um perfil padrão: se precisar, ele pode ser restaurado depois com as permissões originais.</p>}
+  </div>;
+}
+
+function RemoveProfileDialog({ profile, users, self, onClose, onRemoved }: { profile: AccessProfile; users: number; self: boolean; onClose: () => void; onRemoved: () => void }) {
+  const action = useLocalAction();
+  const remove = async () => { if (await action.run(() => deleteAccessProfile(profile.id))) onRemoved(); };
+  return <AdminDialog title="Excluir perfil" subtitle={profile.label} busy={action.busy} onClose={onClose} footer={<>
+    <button type="button" className={secondary + ' min-h-11'} disabled={action.busy} onClick={onClose}>Cancelar</button>
+    <button type="button" className={dangerButton} disabled={action.busy || users > 0 || self} onClick={() => void remove()}>Excluir perfil</button>
+  </>}>
+    {self ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-800">Você está usando este perfil e não pode excluí-lo.</p> : <RemoveProfileText profile={profile} users={users} />}
+    <div className={action.error ? 'mt-4' : ''}><Feedback {...action} /></div>
+  </AdminDialog>;
+}
+
 /* ───────────── Perfil da empresa ───────────── */
+
+const phoneMask = (value: string) => {
+  const digits = value.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '').slice(0, 11);
+  if (digits.length < 3) return digits && `(${digits}`;
+  const rest = digits.slice(2), cut = digits.length === 11 ? 5 : 4;
+  return `(${digits.slice(0, 2)}) ${rest.length > cut ? `${rest.slice(0, cut)}-${rest.slice(cut)}` : rest}`;
+};
+const cnpjMask = (value: string) => value.replace(/\D/g, '').slice(0, 14).replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2}\.\d{3})(\d)/, '$1.$2').replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2');
+const companyForm = (data: LocalData): CompanyProfile => { const company = mergeCompany(data.company); return { ...company, whatsapp: phoneMask(company.whatsapp), cnpj: cnpjMask(company.cnpj) }; };
 
 export function CompanyPanel({ data }: { data: LocalData }) {
   const action = useLocalAction();
-  const [form, setForm] = useState<CompanyProfile>(() => mergeCompany(data.company));
-  const set = (key: keyof CompanyProfile) => (event: React.ChangeEvent<HTMLInputElement>) => setForm(value => ({ ...value, [key]: event.target.value }));
-  const group = (title: string, text: string, children: React.ReactNode) => <section className={card}><h2 className="font-display text-lg font-black">{title}</h2><p className="mb-4 text-sm text-[var(--muted)]">{text}</p><div className="grid gap-3 sm:grid-cols-2">{children}</div></section>;
-  return <MediaForm className="grid gap-4" onSubmit={event => { event.preventDefault(); void action.run(() => saveCompany(form), 'Dados da empresa salvos. O site já usa os novos contatos.'); }}>
+  const [saved, setSaved] = useState<CompanyProfile>(() => companyForm(data));
+  const [form, setForm] = useState<CompanyProfile>(saved);
+  const dirty = JSON.stringify(form) !== JSON.stringify(saved);
+  const digits = form.whatsapp.replace(/\D/g, '');
+  const update = (patch: Partial<CompanyProfile>) => setForm(value => ({ ...value, ...patch }));
+  const set = (key: keyof CompanyProfile) => (event: React.ChangeEvent<HTMLInputElement>) => update({ [key]: event.target.value });
+  const group = (title: string, text: string, children: React.ReactNode) => <SettingsCard title={title} subtitle={text} bodyClassName="grid items-start gap-4 sm:grid-cols-2">{children}</SettingsCard>;
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (await action.run(() => saveCompany(form).then(() => true), 'Dados da empresa salvos. O site já usa os novos contatos.')) setSaved(form);
+  };
+  return <MediaForm className="grid gap-4" onSubmit={submit}>
     <div className="grid items-start gap-4 xl:grid-cols-2">
-      {group('Identidade', 'Nome que aparece no site e nos documentos.', <>
-        <div className="sm:col-span-2"><Field label="Nome do grupo" required value={form.name} onChange={set('name')} /></div>
-        <Field label="Razão social" value={form.legalName} onChange={set('legalName')} />
-        <Field label="CNPJ" inputMode="numeric" value={form.cnpj} onChange={set('cnpj')} placeholder="00.000.000/0000-00" />
-        <div className="sm:col-span-2"><ImageField label="Logo" value={form.logo} hint="Aparece no rodapé, no selo da abertura e no WhatsApp do site." onChange={logo => setForm(value => ({ ...value, logo }))} /></div>
-      </>)}
-      {group('Atendimento', 'Contatos mostrados no rodapé e nos botões de WhatsApp.', <>
-        <Field label="WhatsApp" inputMode="tel" required value={form.whatsapp} onChange={set('whatsapp')} placeholder="(48) 99221-0952" />
-        <Field label="E-mail" type="email" value={form.email} onChange={set('email')} />
-        <div className="sm:col-span-2"><Field label="Horário de atendimento" value={form.hours} onChange={set('hours')} /></div>
-        <p className="text-xs text-[var(--muted)] sm:col-span-2">No site: <b>{formatWhatsapp(form.whatsapp.replace(/\D/g, '').length <= 11 ? `55${form.whatsapp.replace(/\D/g, '')}` : form.whatsapp)}</b></p>
-      </>)}
-      {group('Endereço', 'Sede ou local principal das aulas.', <>
-        <div className="sm:col-span-2"><Field label="Endereço" value={form.address} onChange={set('address')} /></div>
-        <Field label="Cidade" value={form.city} onChange={set('city')} />
-        <Field label="UF" maxLength={2} value={form.state} onChange={event => setForm(value => ({ ...value, state: event.target.value.toUpperCase() }))} />
-      </>)}
-      {group('Redes sociais e Pix', 'Links da seção “siga o fandango” e chave para recebimentos.', <>
-        <Field label="Instagram (link)" type="url" value={form.instagramUrl} onChange={set('instagramUrl')} />
-        <Field label="Instagram (@)" value={form.instagramHandle} onChange={set('instagramHandle')} />
-        <Field label="YouTube (link)" type="url" value={form.youtubeUrl} onChange={set('youtubeUrl')} />
-        <Field label="YouTube (nome do canal)" value={form.youtubeHandle} onChange={set('youtubeHandle')} />
-        <div className="sm:col-span-2"><Field label="Chave Pix" value={form.pixKey} onChange={set('pixKey')} placeholder="CNPJ, e-mail, telefone ou chave aleatória" /></div>
-      </>)}
+      <div className="grid min-w-0 gap-4">
+        {group('Identidade', 'Nome que aparece no site e nos documentos.', <>
+          <div className="sm:col-span-2"><Field label="Nome do grupo" required value={form.name} onChange={set('name')} /></div>
+          <Field label="Razão social" value={form.legalName} onChange={set('legalName')} />
+          <Field label="CNPJ" inputMode="numeric" value={form.cnpj} onChange={event => update({ cnpj: cnpjMask(event.target.value) })} placeholder="00.000.000/0000-00" />
+          <div className="sm:col-span-2"><ImageField label="Logo" value={form.logo} hint="Aparece no rodapé, no selo da abertura e no WhatsApp do site." onChange={logo => update({ logo })} /></div>
+        </>)}
+        {group('Endereço', 'Sede ou local principal das aulas.', <>
+          <div className="sm:col-span-2"><Field label="Endereço" value={form.address} onChange={set('address')} placeholder="Rua, número e bairro" /></div>
+          <div className="grid gap-4 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_6rem]"><Field label="Cidade" value={form.city} onChange={set('city')} />
+            <Field label="UF" maxLength={2} value={form.state} onChange={event => update({ state: event.target.value.toUpperCase() })} /></div>
+        </>)}
+      </div>
+      <div className="grid min-w-0 gap-4">
+        {group('Atendimento', 'Contatos mostrados no rodapé e nos botões de WhatsApp.', <>
+          <div><Field label="WhatsApp" inputMode="tel" required value={form.whatsapp} onChange={event => update({ whatsapp: phoneMask(event.target.value) })} placeholder="(48) 99221-0952" />
+            <p className="mt-1.5 text-xs text-[var(--muted)]">{digits.length >= 10 ? <>No site: <b>{formatWhatsapp(`55${digits}`)}</b></> : 'Informe o número com DDD.'}</p></div>
+          <Field label="E-mail" type="email" value={form.email} onChange={set('email')} />
+          <div className="sm:col-span-2"><Field label="Horário de atendimento" value={form.hours} onChange={set('hours')} placeholder="Seg. a sex., 13h30–22h" /></div>
+        </>)}
+        {group('Redes sociais e Pix', 'Links da seção “siga o fandango” e chave para recebimentos.', <>
+          <Field label="Instagram (link)" type="url" value={form.instagramUrl} onChange={set('instagramUrl')} placeholder="https://instagram.com/..." />
+          <Field label="Instagram (@)" value={form.instagramHandle} onChange={set('instagramHandle')} />
+          <Field label="YouTube (link)" type="url" value={form.youtubeUrl} onChange={set('youtubeUrl')} placeholder="https://youtube.com/@..." />
+          <Field label="YouTube (nome do canal)" value={form.youtubeHandle} onChange={set('youtubeHandle')} />
+          <div className="sm:col-span-2"><Field label="Chave Pix" value={form.pixKey} onChange={set('pixKey')} placeholder="CNPJ, e-mail, telefone ou chave aleatória" /></div>
+        </>)}
+      </div>
     </div>
-    <div className="z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3 shadow-[var(--shadow)] sm:sticky sm:bottom-4"><button className={primary} disabled={action.busy}><FontAwesomeIcon icon={faCheck} className="mr-2" />Salvar dados da empresa</button><div className="min-w-0 basis-full sm:flex-1 sm:basis-0"><Feedback {...action} /></div></div>
+    <div className={`z-10 flex flex-wrap items-center gap-3 rounded-2xl border bg-[var(--surface)] px-4 py-3 sm:px-5 ${dirty ? 'sticky bottom-24 border-gaucho-gold/60 shadow-[var(--shadow)] sm:bottom-4' : 'border-[var(--line)]'}`}>
+      <p className="min-w-0 flex-1 basis-48 text-sm font-semibold">{dirty ? <span className="text-amber-900">Você tem alterações não salvas.</span> : <span className="text-[var(--muted)]">Todos os dados estão salvos.</span>}</p>
+      {dirty && <button type="button" className={secondary + ' min-h-11'} disabled={action.busy} onClick={() => setForm(saved)}>Descartar</button>}
+      <button className={primary + ' min-h-11 gap-2'} disabled={action.busy || !dirty}><FontAwesomeIcon icon={faCheck} aria-hidden="true" />Salvar dados da empresa</button>
+      {(action.error || action.message) && <div className="min-w-0 basis-full"><Feedback {...action} /></div>}
+    </div>
   </MediaForm>;
 }
 
@@ -370,23 +432,31 @@ export function CompanyPanel({ data }: { data: LocalData }) {
 
 const sectionsInfo: Array<{ key: keyof SiteContent; label: string; anchor: string }> = [
   { key: 'hero', label: 'Abertura', anchor: '#inicio' }, { key: 'experiences', label: 'O que viver', anchor: '#viver' }, { key: 'journey', label: 'Jornada do curso', anchor: '#turmas' },
-  { key: 'founders', label: 'Professores', anchor: '#historia' }, { key: 'graduations', label: 'Formaturas', anchor: '#historia' }, { key: 'contact', label: 'WhatsApp', anchor: '#contato' },
-  { key: 'social', label: 'Redes sociais', anchor: '#contato' }, { key: 'footer', label: 'Rodapé', anchor: '' }
+  { key: 'founders', label: 'Professores', anchor: '#historia' }, { key: 'graduations', label: 'Formaturas', anchor: '#formaturas' }, { key: 'contact', label: 'WhatsApp', anchor: '#contato' },
+  { key: 'social', label: 'Redes sociais', anchor: '#redes' }, { key: 'footer', label: 'Rodapé', anchor: '#rodape' }
 ];
 
 export function SiteContentPanel({ data }: { data: LocalData }) {
   const [tab, setTab] = useState<keyof SiteContent>('hero');
+  const [dirty, setDirty] = useState(false);
   const info = sectionsInfo.find(item => item.key === tab)!;
   const saved = Boolean(data.siteContent?.[tab]);
-  return <div className="grid gap-4"><MediaUsage /><div className="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
-    <nav aria-label="Seções do site" className={`${card} !p-3`}><ul className="grid gap-1">{sectionsInfo.map(item => <li key={item.key}><button type="button" onClick={() => setTab(item.key)} aria-current={tab === item.key} className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-bold transition ${tab === item.key ? 'bg-gaucho-green text-white' : 'hover:bg-[var(--soft)]'}`}>{item.label}{data.siteContent?.[item.key] && <span className={`size-2 rounded-full ${tab === item.key ? 'bg-white' : 'bg-gaucho-gold'}`} aria-label="editado" />}</button></li>)}</ul></nav>
-    <SectionEditor key={tab} section={tab} label={info.label} anchor={info.anchor} initial={mergeSiteContent(data.siteContent)[tab]} edited={saved} />
-  </div></div>;
+  const choose = (key: keyof SiteContent) => { if (key === tab || (dirty && !window.confirm('Há alterações não salvas nesta seção. Trocar de seção e descartar?'))) return; setDirty(false); setTab(key); };
+  return <div className="grid min-w-0 gap-4"><MediaUsage />
+    <nav aria-label="Seções do site, na ordem da página" className="no-scrollbar -mx-1 overflow-x-auto px-1"><ol className="flex w-max gap-2">{sectionsInfo.map((item, index) => <li key={item.key}><button type="button" onClick={() => choose(item.key)} aria-current={tab === item.key ? 'true' : undefined} className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-bold transition ${tab === item.key ? 'border-gaucho-green bg-gaucho-green text-white' : 'border-[var(--line)] bg-[var(--surface)] hover:border-gaucho-green'}`}>
+      <span className={`text-xs tabular-nums ${tab === item.key ? 'text-white/70' : 'text-[var(--muted)]'}`}>{index + 1}</span>{item.label}{data.siteContent?.[item.key] && <span className={`size-2 rounded-full ${tab === item.key ? 'bg-white' : 'bg-gaucho-gold'}`} role="img" aria-label="personalizada" />}</button></li>)}</ol></nav>
+    <SectionEditor key={tab} section={tab} label={info.label} anchor={info.anchor} content={mergeSiteContent(data.siteContent)} company={mergeCompany(data.company)} edited={saved} onDirty={setDirty} />
+  </div>;
 }
 
-function SectionEditor({ section, label, anchor, initial, edited }: { section: keyof SiteContent; label: string; anchor: string; initial: SiteContent[keyof SiteContent]; edited: boolean }) {
+function SectionEditor({ section, label, anchor, content, company, edited, onDirty }: { section: keyof SiteContent; label: string; anchor: string; content: SiteContent; company: CompanyProfile; edited: boolean; onDirty: (dirty: boolean) => void }) {
   const action = useLocalAction();
+  const initial = content[section];
   const [draft, setDraft] = useState(initial as Record<string, unknown>);
+  const [savedDraft, setSavedDraft] = useState(JSON.stringify(initial));
+  const dirty = JSON.stringify(draft) !== savedDraft;
+  const preview = useMemo(() => ({ ...content, [section]: draft }) as SiteContent, [content, section, draft]);
+  useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
   const get = (key: string) => String(draft[key] ?? '');
   const set = (key: string) => (value: string) => setDraft(current => ({ ...current, [key]: value }));
   const text = (key: string, title: string) => <Field label={title} value={get(key)} onChange={event => set(key)(event.target.value)} />;
@@ -407,18 +477,19 @@ function SectionEditor({ section, label, anchor, initial, edited }: { section: k
     social: () => <>{text('script', 'Frase manuscrita')}{text('instagramText', 'Texto do Instagram')}{text('youtubeText', 'Texto do YouTube')}<p className="text-xs text-[var(--muted)]">Os links e os nomes dos perfis ficam em Configurações › Perfil da empresa.</p></>,
     footer: () => <>{long('about', 'Frase do rodapé')}<p className="text-xs text-[var(--muted)]">Telefone, e-mail e horário vêm do Perfil da empresa.</p></>
   };
-  return <section className={card}>
-    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div><h2 className="font-display text-lg font-black">{label}</h2><p className="text-sm text-[var(--muted)]">{edited ? 'Esta seção está com texto personalizado.' : 'Esta seção está com o texto original do site.'}</p></div>
-      <a href={`/${anchor}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-1.5 text-sm font-bold hover:bg-[var(--soft)]"><FontAwesomeIcon icon={faArrowUpRightFromSquare} className="text-xs" />Ver no site</a>
-    </div>
-    <MediaForm className="grid gap-3" onSubmit={event => { event.preventDefault(); void action.run(() => saveSiteContent(section, draft as never), 'Seção salva. Atualize o site para ver.'); }}>
+  const formId = useId();
+  return <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,25rem)_minmax(0,1fr)]">
+  <SettingsCard title={label} subtitle={dirty ? 'Alterações não salvas: confira na prévia e salve.' : edited ? 'Esta seção está com texto personalizado.' : 'Esta seção está com o texto original do site.'}
+    actions={<a href={`/${anchor}`} target="_blank" rel="noopener noreferrer" className={secondary + ' min-h-11 gap-2'}><FontAwesomeIcon icon={faArrowUpRightFromSquare} className="text-xs" aria-hidden="true" /><span className="sr-only">Abrir </span>No site</a>}
+    footer={<>
+      <button form={formId} className={primary + ' min-h-11 gap-2'} disabled={action.busy || !dirty}><FontAwesomeIcon icon={faCheck} aria-hidden="true" />Salvar seção</button>
+      {edited && <button type="button" disabled={action.busy} onClick={() => void action.run(() => resetSiteContent(section), 'Texto original restaurado.').then(restored => { if (restored) { const original = mergeSiteContent()[section] as Record<string, unknown>; setDraft(original); setSavedDraft(JSON.stringify(original)); } })} className={secondary + ' min-h-11 gap-2'}><FontAwesomeIcon icon={faRotateLeft} aria-hidden="true" />Voltar ao original</button>}
+      <div className="min-w-0 basis-full sm:flex-1 sm:basis-0"><Feedback {...action} /></div>
+    </>}>
+    <MediaForm id={formId} className="grid gap-3" onSubmit={event => { event.preventDefault(); void action.run(() => saveSiteContent(section, draft as never).then(() => true), 'Seção salva. O site já mostra o novo conteúdo.').then(ok => { if (ok) setSavedDraft(JSON.stringify(draft)); }); }}>
       {fields[section]()}
-      <div className="flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-4">
-        <button className={primary} disabled={action.busy}><FontAwesomeIcon icon={faCheck} className="mr-2" />Salvar seção</button>
-        {edited && <button type="button" disabled={action.busy} onClick={() => void action.run(() => resetSiteContent(section), 'Texto original restaurado.').then(restored => { if (restored) setDraft(mergeSiteContent()[section] as Record<string, unknown>); })} className={secondary}><FontAwesomeIcon icon={faRotateLeft} className="mr-2" />Voltar ao original</button>}
-      </div>
-      <Feedback {...action} />
     </MediaForm>
-  </section>;
+  </SettingsCard>
+  <div className="min-w-0 xl:sticky xl:top-6"><LandingPreview content={preview} company={company} anchor={anchor} dirty={dirty} /></div>
+  </div>;
 }
