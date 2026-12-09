@@ -27,7 +27,7 @@ export function quotaSummary(data: LocalData, enrollment: Enrollment, group: Gro
 }
 
 // GET /api/me/tickets: montado no servidor com os dados de quem está logado. O QR só acompanha ingresso pago e válido.
-const ticketLabel = (ticket: LocalData['tickets'][number]) => ticket.access === 'UTILIZADO' ? 'Utilizado' : ticket.access === 'INVALIDO' || ticket.finance === 'CANCELADO' ? 'Cancelado'
+const ticketLabel = (ticket: LocalData['tickets'][number]) => ticket.access === 'UTILIZADO' ? 'Utilizado' : ticket.closed?.as === 'DEVOLVIDO' ? 'Devolvido' : ticket.access === 'INVALIDO' || ticket.finance === 'CANCELADO' ? 'Cancelado'
   : ticket.finance === 'PAGO' ? (ticket.kind === 'CORTESIA' ? 'Cortesia · válido' : 'Pago · válido para entrada') : ticket.finance === 'RESERVADO' ? 'Baixa em análise' : 'Aguardando baixa';
 export function ticketsOf(data: LocalData, accountId: string) {
   const place = (eventId: number) => { const event = data.events.find(item => item.id === eventId); return { nome: event?.title, local: event?.place, cidade: event?.city, data: event?.date }; };

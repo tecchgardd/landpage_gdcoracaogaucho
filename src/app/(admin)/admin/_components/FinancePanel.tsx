@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faAward, faTriangleExclamation, faChair, faCheck, faGift, faPlus, faReceipt, faTicket, faTicketSimple, faXmark, faSliders } from '@fortawesome/free-solid-svg-icons';
+import { faAward, faTriangleExclamation, faChair, faCheck, faGift, faPlus, faReceipt, faTicket, faTicketSimple, faXmark, faSliders, faListCheck } from '@fortawesome/free-solid-svg-icons';
 import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { commitmentOf, isCurrent } from '@/app/_shared/services/local/adminPeople';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
@@ -28,6 +28,7 @@ import { paymentLabel } from './StudentsPanel';
 import { TicketDealDialog } from './TicketDealPanel';
 import { DueChip, QuotaDeliveryDialog } from './DeliveryDialogs';
 import { PaperTicketsDialog } from './PaperTicketsDialog';
+import { QuotaTicketsDialog } from './QuotaTicketsDialog';
 import { dueLabel, quotaOverdue } from '@/app/_shared/services/local/deadlines';
 import { financeSegments, itemSegment, type FinanceFilter } from '@/app/_shared/services/local/financeReporting';
 import { numberRanges, ticketLabel } from '@/app/_shared/services/local/tickets';
@@ -156,6 +157,7 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
   const [settling, setSettling] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
   const [paper, setPaper] = useState<string | null>(null);
+  const [managing, setManaging] = useState<string | null>(null);
   const [editingDeal, setEditingDeal] = useState(false);
   const students = data.enrollments.filter(item => item.groupId === group.id && item.status === 'ATIVA').sort((a, b) => a.participant.name.localeCompare(b.participant.name, 'pt-BR'));
   const [query, setQuery] = useState('');
@@ -200,6 +202,7 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
           <button type="button" className={small} disabled={!row.open} onClick={() => setSettling(row.enrollment.id)}><FontAwesomeIcon icon={faCheck} aria-hidden="true" /><span className="max-sm:sr-only">Dar baixa</span></button>
           <button type="button" className={small} disabled={!row.enrollment.quotaIssued || !event} onClick={() => setAdding(row.enrollment.id)}><FontAwesomeIcon icon={faPlus} aria-hidden="true" /><span className="max-sm:sr-only">Mais ingressos</span></button>
           <button type="button" className={small} disabled={!event || (group.rules.requireTerm && !signed)} title={group.rules.requireTerm && !signed ? 'Sem o termo assinado nenhum ingresso pode ser entregue.' : 'Registrar ingressos do bloco impresso'} onClick={() => setPaper(row.enrollment.id)}><FontAwesomeIcon icon={faTicketSimple} aria-hidden="true" /><span className="max-sm:sr-only">Em papel</span></button>
+          <button type="button" className={small} disabled={!data.tickets.some(ticket => ticket.enrollmentId === row.enrollment.id)} title="Ver, devolver, cancelar ou editar os ingressos do aluno" onClick={() => setManaging(row.enrollment.id)}><FontAwesomeIcon icon={faListCheck} aria-hidden="true" /><span className="max-sm:sr-only">Ingressos</span></button>
           <SendButtons compact phone={row.enrollment.participant.phone} email={row.enrollment.participant.email} {...renderMessage(data, 'cota-resumo', { nome: firstName(row.enrollment.participant.name), entregues: row.delivered, pagos: row.paid, abertos: row.open + row.reserved, compromisso: row.commitment, prazo: row.enrollment.quotaPlan ? dueLabel(row.enrollment.quotaPlan) : 'a combinar' })} target={{ enrollmentId: row.enrollment.id }} />
         </div></td>
       </tr>; })}</tbody>
@@ -207,6 +210,7 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
     {settling && <QuotaSettleDialog data={data} enrollment={data.enrollments.find(item => item.id === settling)!} onClose={() => setSettling(null)} />}
     {editingDeal && <TicketDealDialog data={data} group={group} onClose={() => setEditingDeal(false)} onSaved={message => { setSummary(message); setEditingDeal(false); }} />}
     {delivering && <QuotaDeliveryDialog data={data} groups={groups} groupId={group.id} onClose={() => setDelivering(false)} onDone={(text, id) => { onPick(id); setSummary(text); }} />}
+    {managing && <QuotaTicketsDialog data={data} enrollment={data.enrollments.find(item => item.id === managing)!} onClose={() => setManaging(null)} onDone={setSummary} />}
     {paper && event && <PaperTicketsDialog data={data} event={event} target={{ kind: 'cota', enrollment: data.enrollments.find(item => item.id === paper)! }} onClose={() => setPaper(null)} onDone={setSummary} />}
     {adding && <ExtraDialog enrollment={data.enrollments.find(item => item.id === adding)!} onClose={() => setAdding(null)} />}
   </section>;
