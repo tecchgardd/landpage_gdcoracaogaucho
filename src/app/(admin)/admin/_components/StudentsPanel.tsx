@@ -1,5 +1,6 @@
 'use client';
 
+import { appHref } from '@/app/_shared/utils/hosts';
 import Image from 'next/image';
 import Link from 'next/link';
 import QRCode from 'qrcode';
@@ -58,7 +59,7 @@ export function StudentsPanel({ data }: { data: LocalData }) {
         <td data-label="Plataforma" className="px-3">{account ? <AccessChip account={account} /> : <span className={`${chip} ${tones.off}`}>Não liberada</span>}{!student.clientId && <span className="mt-1 block text-xs font-bold text-amber-700">Sem cliente vinculado</span>}</td>
         <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2 sm:flex-nowrap">
           <button type="button" className={small} onClick={() => { setNotice(''); setEditing(student.id); }}><FontAwesomeIcon icon={faPen} aria-hidden="true" /><span className="max-sm:sr-only">Editar</span></button>
-          {latest && <Link href={`/admin/alunos/${latest.id}`} className={small}><FontAwesomeIcon icon={faIdCard} aria-hidden="true" /><span className="max-sm:sr-only">Ficha</span></Link>}
+          {latest && <Link href={appHref(`/admin/alunos/${latest.id}`)} className={small}><FontAwesomeIcon icon={faIdCard} aria-hidden="true" /><span className="max-sm:sr-only">Ficha</span></Link>}
           <SendButtons compact phone={student.phone} email={student.email} {...renderMessage(data, 'saudacao', { nome: student.name.split(' ')[0] })} target={latest ? { enrollmentId: latest.id } : { clientId: student.clientId }} />
         </div></td>
       </tr>; })}</tbody>
@@ -141,7 +142,7 @@ const change = (before?: string, after?: string) => before && after ? `${before}
 // As colunas são independentes, para cartões de alturas diferentes não deixarem buracos na grade.
 export function StudentFile({ data, id }: { data: LocalData; id: string }) {
   const enrollment = data.enrollments.find(item => item.id === id);
-  if (!enrollment) return <div className="grid gap-4"><Link href="/admin/alunos" className="text-sm font-bold text-gaucho-green">← Todos os alunos</Link><Empty>Aluno não encontrado.</Empty></div>;
+  if (!enrollment) return <div className="grid gap-4"><Link href={appHref('/admin/alunos')} className="inline-flex min-h-11 items-center text-sm font-bold text-gaucho-green">← Todos os alunos</Link><Empty>Aluno não encontrado.</Empty></div>;
   const group = data.groups.find(item => item.id === enrollment.groupId);
   const person = enrollment.participant;
   const acceptance = currentAcceptance(data, enrollment);
@@ -150,7 +151,7 @@ export function StudentFile({ data, id }: { data: LocalData; id: string }) {
   const order = data.orders.find(item => item.id === enrollment.orderId);
   const present = attendanceCount(enrollment, 'PRESENTE');
   return <div className="grid gap-4 sm:gap-5">
-    <Link href="/admin/alunos" className="w-fit text-sm font-bold text-gaucho-green hover:underline">← Todos os alunos</Link>
+    <Link href={appHref('/admin/alunos')} className="inline-flex min-h-11 w-fit items-center text-sm font-bold text-gaucho-green hover:underline">← Todos os alunos</Link>
     <section className={`${card} grid gap-5 p-4 sm:p-6`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0"><h2 className="font-display text-2xl font-black leading-tight sm:text-3xl">{person.name}</h2><p className="mt-1 text-sm text-[var(--muted)]">{group ? `${group.title} · ${group.city}` : 'Turma removida'} · inscrito em {localDate(enrollment.joinedAt)}</p></div>

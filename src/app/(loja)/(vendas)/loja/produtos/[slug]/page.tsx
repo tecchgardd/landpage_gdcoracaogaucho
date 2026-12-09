@@ -1,4 +1,5 @@
 'use client';
+import { appHref } from '@/app/_shared/utils/hosts';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useState, use } from 'react';
@@ -30,7 +31,7 @@ export default function ProductPage(props: { params: Promise<{ slug: string }> }
 
   return <main className="min-h-screen bg-gaucho-paper text-gaucho-ink"><Header active="loja" />
     <section className="mx-auto max-w-6xl px-6 pb-24 pt-32">
-      <Link href="/loja?categoria=produtos" className="inline-flex items-center gap-2 text-sm font-bold text-black/55 hover:text-gaucho-green"><FontAwesomeIcon icon={faArrowLeft} />Produtos</Link>
+      <Link href={appHref('/loja?categoria=produtos')} className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-black/55 hover:text-gaucho-green"><FontAwesomeIcon icon={faArrowLeft} />Produtos</Link>
       <div className="mt-6 grid gap-10 md:grid-cols-2">
         <div><div className="relative aspect-square overflow-hidden rounded-3xl bg-white shadow-xl">{product.images[image] && <Image src={product.images[image]} alt={product.title} fill priority sizes="(max-width:768px) 90vw, 560px" className="object-cover" />}</div>{product.images.length > 1 && <div className="mt-3 flex gap-3">{product.images.map((src, index) => <button key={src} onClick={() => setImage(index)} aria-label={`Imagem ${index + 1}`} className={`relative h-20 w-20 overflow-hidden rounded-xl ring-2 ${index === image ? 'ring-gaucho-green' : 'ring-transparent'}`}><Image src={src} alt="" fill sizes="80px" className="object-cover" /></button>)}</div>}</div>
         <div>
@@ -48,4 +49,4 @@ export default function ProductPage(props: { params: Promise<{ slug: string }> }
     </section><Footer /></main>;
 }
 
-function State({ text }: { text: string }) { return <main className="min-h-screen bg-gaucho-paper"><Header active="loja" /><div className="px-6 pt-44 text-center"><h1 className="font-display text-4xl font-black">{text}</h1><Link href="/loja" className="mt-6 inline-block rounded-xl bg-gaucho-red px-6 py-3 font-black text-white">Voltar para a loja</Link></div></main>; }
+function State({ text }: { text: string }) { return <main className="min-h-screen bg-gaucho-paper"><Header active="loja" /><div className="px-6 pt-44 text-center"><h1 className="font-display text-4xl font-black">{text}</h1><Link href={appHref('/loja')} className="mt-6 inline-block rounded-xl bg-gaucho-red px-6 py-3 font-black text-white">Voltar para a loja</Link></div></main>; }

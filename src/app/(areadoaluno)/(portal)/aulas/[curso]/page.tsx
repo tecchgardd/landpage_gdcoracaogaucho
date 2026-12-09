@@ -1,4 +1,5 @@
 'use client';
+import { appHref } from '@/app/_shared/utils/hosts';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useRef, useState, use } from 'react';
@@ -22,7 +23,7 @@ function ClassroomGate({ slug }: { slug: string }) {
   useEffect(() => { if (user) courseAccessService.classroom(slug).then(setClassroom).catch((caught) => setError(caught instanceof Error ? caught.message : 'Não foi possível abrir o curso.')); }, [user, slug]);
   if (error) return <Shell><Notice title="Curso indisponível" text={error} action={<Link href="/minha-conta/cursos" className="rounded-xl bg-gaucho-gold px-6 py-3 font-black text-black">Ver meus cursos</Link>} /></Shell>;
   if (!user || !classroom) return <Shell><Skeleton /></Shell>;
-  if (classroom.access.status !== 'ATIVO') return <Shell><Notice title="Acesso expirado" text="O período de acesso a este curso terminou. Você pode renovar pela loja." action={<Link href={`/loja/cursos/${classroom.access.course.slug}`} className="rounded-xl bg-gaucho-gold px-6 py-3 font-black text-black">Renovar acesso</Link>} /></Shell>;
+  if (classroom.access.status !== 'ATIVO') return <Shell><Notice title="Acesso expirado" text="O período de acesso a este curso terminou. Você pode renovar pela loja." action={<Link href={appHref(`/loja/cursos/${classroom.access.course.slug}`)} className="rounded-xl bg-gaucho-gold px-6 py-3 font-black text-black">Renovar acesso</Link>} /></Shell>;
   return <Room classroom={classroom} email={user.email} />;
 }
 
@@ -41,7 +42,7 @@ function Room({ classroom, email }: { classroom: Classroom; email: string }) {
   return <Shell>
     <div className="mx-auto grid max-w-[1400px] gap-6 px-4 pb-16 pt-28 lg:grid-cols-[1fr_380px] lg:px-6">
       <div>
-        <Link href="/minha-conta/cursos" className="inline-flex items-center gap-2 text-sm font-bold text-white/55 hover:text-gaucho-gold"><FontAwesomeIcon icon={faArrowLeft} />Meus cursos</Link>
+        <Link href="/minha-conta/cursos" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-white/55 hover:text-gaucho-gold"><FontAwesomeIcon icon={faArrowLeft} />Meus cursos</Link>
         <div className="relative mt-4 aspect-video overflow-hidden rounded-2xl bg-black ring-1 ring-white/10">
           {session.status === 'active' && session.sessionId && lesson ? <Player key={lesson.id} lessonId={lesson.id} sessionId={session.sessionId} email={email} onEnded={() => complete(lesson)} />
             : session.status === 'limit' ? <DeviceLimit devices={session.devices ?? []} message={session.message} onFree={session.freeDevice} />

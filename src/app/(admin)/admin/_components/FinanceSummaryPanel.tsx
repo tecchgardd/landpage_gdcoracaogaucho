@@ -1,5 +1,6 @@
 'use client';
 
+import { appHref } from '@/app/_shared/utils/hosts';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { brl, Feedback, primary, secondary } from '@/app/_shared/components/local/LocalUi';
@@ -27,7 +28,7 @@ export function FinanceSummaryPanel({ data }: { data: LocalData }) {
   const due = financeReceivable(data, filter, now);
   const activities = Object.entries(financeSegments).filter(([key]) => !filter.segment || key === filter.segment).map(([key, label]) => ({ key, label, ...financeTotals(lines.filter(line => line.segment === key)) }));
   return <div className="grid gap-5">
-    <div className="flex flex-wrap items-center justify-between gap-3"><p className="max-w-2xl text-sm text-[var(--muted)]">Acompanhe vendas confirmadas, despesas e o saldo de caixa. Datas no horário de Brasília.</p><div className="flex flex-wrap gap-2">{canAccessAdminSection(profile, 'financeiro/lancamentos') && <Link href="/admin/financeiro/lancamentos" className={primary}>Lançar despesa ou receita</Link>}{canAccessAdminSection(profile, 'financeiro') && <Link href="/admin/financeiro" className={secondary}>Pedidos e pagamentos</Link>}{canAccessAdminSection(profile, 'solicitacoes-baixa') && <Link href="/admin/solicitacoes-baixa" className={secondary}>Baixas de cotas</Link>}</div></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><p className="max-w-2xl text-sm text-[var(--muted)]">Acompanhe vendas confirmadas, despesas e o saldo de caixa. Datas no horário de Brasília.</p><div className="flex flex-wrap gap-2">{canAccessAdminSection(profile, 'financeiro/lancamentos') && <Link href={appHref('/admin/financeiro/lancamentos')} className={primary}>Lançar despesa ou receita</Link>}{canAccessAdminSection(profile, 'financeiro') && <Link href={appHref('/admin/financeiro')} className={secondary}>Pedidos e pagamentos</Link>}{canAccessAdminSection(profile, 'solicitacoes-baixa') && <Link href={appHref('/admin/solicitacoes-baixa')} className={secondary}>Baixas de cotas</Link>}</div></div>
     {controls}
     <section aria-label="Vendas confirmadas por período" className="grid grid-cols-2 gap-3 xl:grid-cols-4">{([['HOJE', 'Vendido hoje'], ['SEMANA', 'Vendido na semana'], ['MES', 'Vendido no mês'], ['ANO', 'Vendido no ano']] as const).map(([key, label]) => {
       const window = financeRange(key, now)!;

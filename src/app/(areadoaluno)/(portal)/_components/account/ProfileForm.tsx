@@ -116,7 +116,7 @@ export function ProfileForm() {
             <fieldset className="sm:col-span-2">
               <legend className="mb-3 text-sm font-bold text-black/75">Sexo <Required /></legend>
               <div className="flex flex-wrap gap-6">
-                {[['MASCULINO', 'Masculino'], ['FEMININO', 'Feminino'], ['OUTRO', 'Outro'], ['NAO_INFORMADO', 'Prefiro não informar']].map(([value, label]) => <label key={value} className="flex items-center gap-2 text-sm font-bold"><input required type="radio" name="gender" value={value} checked={profile.gender === value} onChange={() => update('gender', value)} className="h-4 w-4 accent-gaucho-green" />{label}</label>)}
+                {[['MASCULINO', 'Masculino'], ['FEMININO', 'Feminino'], ['OUTRO', 'Outro'], ['NAO_INFORMADO', 'Prefiro não informar']].map(([value, label]) => <label key={value} className="flex min-h-11 items-center gap-2.5 text-sm font-bold"><input required type="radio" name="gender" value={value} checked={profile.gender === value} onChange={() => update('gender', value)} className="size-5 accent-gaucho-green" />{label}</label>)}
               </div>
             </fieldset>
             <ProfileField label="Celular / Telefone" type="tel" value={profile.phone} onChange={(value) => update('phone', value)} autoComplete="tel" placeholder="Informe seu telefone principal" className="sm:col-span-2" required />

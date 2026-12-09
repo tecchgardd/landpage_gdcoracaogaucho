@@ -63,6 +63,7 @@ const categoriesByAction = {
   'Acesso ao curso revogado': 'acessos',
   'Senha alterada': 'acessos',
   'Senha da equipe alterada': 'acessos',
+  'Perfil da equipe atualizado': 'acessos',
   'Acesso do aluno criado': 'acessos',
   'Conta cadastrada': 'cadastros',
   'Matrícula criada': 'cadastros',

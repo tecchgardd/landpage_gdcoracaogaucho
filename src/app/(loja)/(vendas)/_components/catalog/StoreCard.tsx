@@ -1,3 +1,4 @@
+import { appHref } from '@/app/_shared/utils/hosts';
 import Image from 'next/image';
 import Link from 'next/link';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -48,7 +49,7 @@ export function StoreCard({ item }: { item: StoreItem }) {
           </div>
           {item.kind === 'EVENT' ? <button type="button" aria-haspopup="dialog" aria-label={`${action} de ${item.title}`} onClick={() => open({ type: course ? 'turma' : 'baile', slug: item.slug, title: item.title })} className={actionStyle}>
             {action}<FontAwesomeIcon icon={faArrowRight} aria-hidden="true" className="text-xs" />
-          </button> : <Link href={item.href} aria-label={`${action} de ${item.title}`} className={actionStyle}>
+          </button> : <Link href={appHref(item.href)} aria-label={`${action} de ${item.title}`} className={actionStyle}>
             {action}<FontAwesomeIcon icon={faArrowRight} aria-hidden="true" className="text-xs" />
           </Link>}
         </div>

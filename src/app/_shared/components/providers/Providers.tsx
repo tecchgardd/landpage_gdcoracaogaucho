@@ -1,7 +1,8 @@
 'use client';
-import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { AppPathProvider, useAppPath } from './AppPath';
 import { AuthProvider } from './AuthProvider';
+import { MobileTabBar } from '../layout/MobileTabBar';
 import { CartProvider } from './CartProvider';
 import { ConsentProvider, useConsent } from '../consent/ConsentProvider';
 import { PromotionalCtaProvider } from '../promotional-cta/PromotionalCtaProvider';
@@ -11,7 +12,7 @@ import { WhatsAppButton } from '../site/WhatsAppButton';
 import { MAINTENANCE_PATH } from '@/app/_shared/utils/maintenance';
 
 function FloatingTools() {
-  const pathname = usePathname() ?? '/';
+  const pathname = useAppPath();
   const onHome = pathname === '/';
   const { consent } = useConsent();
   const [passedHero, setPassedHero] = useState(false);
@@ -56,10 +57,14 @@ function FloatingTools() {
 }
 
 export function Providers({ children, storeInMaintenance }: { children: React.ReactNode; storeInMaintenance: boolean }) {
-  const pathname = usePathname();
+  return <AppPathProvider><AppShell storeInMaintenance={storeInMaintenance}>{children}</AppShell></AppPathProvider>;
+}
+
+function AppShell({ children, storeInMaintenance }: { children: React.ReactNode; storeInMaintenance: boolean }) {
+  const pathname = useAppPath();
   if (pathname === MAINTENANCE_PATH) return <>{children}</>;
 
   return <ConsentProvider><AuthProvider><CartProvider><SiteModalsProvider storeInMaintenance={storeInMaintenance}><PromotionalCtaProvider>
-    {children}<FloatingTools />
+    {children}<FloatingTools /><MobileTabBar />
   </PromotionalCtaProvider></SiteModalsProvider></CartProvider></AuthProvider></ConsentProvider>;
 }

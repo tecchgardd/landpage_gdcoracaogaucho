@@ -6,7 +6,7 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals';
 const compilerRules = ['set-state-in-effect', 'refs', 'purity', 'immutability'];
 
 export default defineConfig([
-  globalIgnores(['.next/**', '.next-*/**', '.data/**', '.playwright-cli/**','out/**', '.agents/**', '.claude/**', 'public/**', 'src/generated/**', 'next-env.d.ts']),
+  globalIgnores(['.next/**', '.next-*/**', '.data/**', '.playwright-cli/**','out/**', '.agents/**', '.claude/**', 'public/**', 'src/generated/**', 'next-env.d.ts', 'scripts/auditoria-mobile/**']),
   ...nextCoreWebVitals,
   { rules: Object.fromEntries(compilerRules.map(rule => [`react-hooks/${rule}`, 'warn'])) }
 ]);

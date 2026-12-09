@@ -65,6 +65,8 @@ export type LocalOrder = {
   holders?: Record<string, TicketHolder[]>;
   // Pedido aberto pela equipe (inscrição com link ou avulsa) e inscrição fora do prazo.
   createdBy?: string; lateSignup?: boolean;
+  // Anotação feita na reserva (ex.: coluna PAG da planilha): vira anotação da inscrição quando o pagamento entra.
+  note?: { text: string; actor: Role; at: string };
   // Retirada dos produtos da loja e cobrança no gateway (Asaas).
   delivery?: OrderDelivery; gateway?: OrderGateway;
 };

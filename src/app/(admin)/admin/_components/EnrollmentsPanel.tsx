@@ -1,5 +1,6 @@
 'use client';
 
+import { appHref, absoluteUrl } from '@/app/_shared/utils/hosts';
 import Link from 'next/link';
 import { orderMessageEmail } from '@/app/_shared/services/local/course';
 import { useState } from 'react';
@@ -40,7 +41,7 @@ export function paymentMessage(data: LocalData, order: LocalOrder) {
   const hasAccount = !order.accountId.startsWith('equipe:');
   // Link do Asaas gerado: fatura pública (Pix ou cartão), sem precisar entrar na conta.
   const invoice = order.gateway?.provider === 'ASAAS' ? order.gateway.invoiceUrl : '';
-  const how = invoice ? `Pague por Pix ou cartão neste link: ${invoice}` : hasAccount ? `Pague pelo link (entre com seu usuário): ${siteUrl()}/checkout/local/${order.id}` : `Pague por Pix${company.pixKey ? ` (chave ${company.pixKey})` : ''} ou com a equipe na aula e envie o comprovante por aqui.`;
+  const how = invoice ? `Pague por Pix ou cartão neste link: ${invoice}` : hasAccount ? `Pague pelo link (entre com seu usuário): ${absoluteUrl(`/checkout/local/${order.id}`, siteUrl())}` : `Pague por Pix${company.pixKey ? ` (chave ${company.pixKey})` : ''} ou com a equipe na aula e envie o comprovante por aqui.`;
   return renderMessage(data, 'cobranca-inscricao', { nome: firstName(person?.name ?? ''), turma: order.items[0]?.name ?? 'turma', pedido: orderCode(order.id), valor: brl(order.total), como_pagar: how, validade: localDate(order.expiresAt) });
 }
 
@@ -85,7 +86,7 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
     {rows.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Inscrições" className="cg-mobile-table w-full min-w-[60rem] text-sm">
       <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Aluno</th><th className="px-3">Turma</th><th className="px-3">Data</th><th className="px-3">Pagamento</th><th className="px-3">Situação</th><th className="px-3 text-right">Valor</th><th className="pr-5 text-right">Ações</th></tr></thead>
       <tbody className="divide-y divide-[var(--line)]">{rows.map(({ key, order, person, enrollment, group }) => { const status = orderStatus(order); return <tr key={key} className="align-middle">
-        <td data-label="Aluno" className="py-3 pl-5">{enrollment ? <Link href={`/admin/alunos/${enrollment.id}`} className="font-bold text-[var(--accent)] hover:underline">{person.name}</Link> : <b>{person.name}</b>}
+        <td data-label="Aluno" className="py-3 pl-5">{enrollment ? <Link href={appHref(`/admin/alunos/${enrollment.id}`)} className="font-bold text-[var(--accent)] hover:underline">{person.name}</Link> : <b>{person.name}</b>}
           <span className="block text-xs text-[var(--muted)]">CPF {maskCpf(person.cpf)}{person.partner ? ` · par: ${person.partner}` : ''}</span>{enrollment?.lateSignup && <span className={`${chip} ${tones.warn} mt-1`}>Fora do prazo</span>}</td>
         <td data-label="Turma" className="px-3">{group?.title ?? '—'}<span className="block text-xs text-[var(--muted)]">{group?.city}</span></td>
         <td data-label="Data" className="px-3 text-xs">{localDate(order.createdAt)}<span className="block text-[var(--muted)]">{order.createdBy ? `Equipe · ${order.createdBy}` : order.accountId.startsWith('equipe:') ? 'Equipe' : 'Site'}</span></td>
@@ -94,7 +95,7 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
         <td data-label="Valor" className="px-3 text-right font-bold tabular-nums">{brl(order.total / order.participants!.length)}</td>
         <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2">
           {enrollment && status === 'PAGO' && <><PrintLink compact href={docHref('ficha', { id: enrollment.id })} label="Ficha" /><SendButtons compact phone={person.phone} email={person.email} {...enrollmentWelcome(data, enrollment)} target={{ enrollmentId: enrollment.id }} /></>}
-          {status === 'PENDENTE' && <><PaymentLinkButton order={order} onError={setLinkError} /><SendButtons compact phone={person.phone} email={orderMessageEmail(data, order)} {...paymentMessage(data, order)} target={{ orderId: order.id }} /><Link href={`/admin/financeiro?pedido=${order.id}`} className={small}><FontAwesomeIcon icon={faReceipt} aria-hidden="true" /><span className="max-sm:sr-only">Dar baixa</span></Link></>}
+          {status === 'PENDENTE' && <><PaymentLinkButton order={order} onError={setLinkError} /><SendButtons compact phone={person.phone} email={orderMessageEmail(data, order)} {...paymentMessage(data, order)} target={{ orderId: order.id }} /><Link href={appHref(`/admin/financeiro?pedido=${order.id}`)} className={small}><FontAwesomeIcon icon={faReceipt} aria-hidden="true" /><span className="max-sm:sr-only">Dar baixa</span></Link></>}
         </div></td>
       </tr>; })}</tbody>
     </table></section> : <Empty>{term || groupId || filter !== 'todas' ? 'Nenhuma inscrição com esses filtros.' : 'Nenhuma inscrição ainda. Use “Nova inscrição” ou divulgue o link da turma.'}</Empty>}

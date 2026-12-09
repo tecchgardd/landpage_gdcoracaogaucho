@@ -1,5 +1,6 @@
 'use client';
 
+import { absoluteUrl } from '@/app/_shared/utils/hosts';
 import { MediaForm } from '@/app/_shared/components/media/MediaForm';
 
 import Image from 'next/image';
@@ -245,7 +246,7 @@ function SignupLink({ group }: { group: Group }) {
   const [url, setUrl] = useState('');
   const [qr, setQr] = useState('');
   const [copied, setCopied] = useState(false);
-  useEffect(() => { const link = `${window.location.origin}/inscricao?turma=${group.id}`; setUrl(link); QRCode.toDataURL(link, { width: 240, margin: 1 }).then(setQr).catch(() => setQr('')); }, [group.id]);
+  useEffect(() => { const link = absoluteUrl(`/inscricao?turma=${group.id}`, window.location.origin); setUrl(link); QRCode.toDataURL(link, { width: 240, margin: 1 }).then(setQr).catch(() => setQr('')); }, [group.id]);
   return <div className="grid gap-4">
     {group.status === 'PUBLICADO' && signupExpired(group) && <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">As inscrições encerraram em {deadlineLabel(group)} ({signupLesson(group)}ª aula). O link não recebe mais inscrições: para um aluno fora do prazo, use Cadastrar aluno e libere com a sua senha.</p>}
     {group.status !== 'PUBLICADO' && <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">{group.status === 'ENCERRADO' ? 'A turma está finalizada.' : 'As inscrições pelo site estão fechadas.'} O link só recebe inscrições com “Inscrições abertas” ou “Em andamento”.</p>}

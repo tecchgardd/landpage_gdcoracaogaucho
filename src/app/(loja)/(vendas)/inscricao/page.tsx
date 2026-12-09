@@ -1,5 +1,6 @@
 'use client';
 
+import { appHref } from '@/app/_shared/utils/hosts';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useRef, useState } from 'react';
@@ -17,7 +18,7 @@ import { rememberCheckoutOrder } from '../_services/checkoutRecovery';
 export default function EnrollmentPage() {
   return <main className="min-h-screen bg-gaucho-paper text-gaucho-ink"><Header />
     <div className="mx-auto max-w-5xl space-y-6 px-5 pb-20 pt-36">
-      <Link href="/loja?categoria=cursos-presenciais" className="text-sm font-bold text-gaucho-green">Voltar às turmas</Link>
+      <Link href={appHref('/loja?categoria=cursos-presenciais')} className="inline-flex min-h-11 items-center text-sm font-bold text-gaucho-green">Voltar às turmas</Link>
       <h1 className="font-display text-4xl font-black sm:text-5xl">Inscrição na turma</h1>
       {localDataMode ? <Suspense fallback={<p>Carregando inscrição…</p>}><EnrollmentByQuery /></Suspense> : <p>Confira as inscrições disponíveis na loja.</p>}
     </div>
@@ -52,8 +53,8 @@ function EnrollmentForm({ initialGroupId }: { initialGroupId?: number }) {
   const late = groupId === undefined ? undefined : data.groups.find(item => item.id === groupId && item.status === 'PUBLICADO' && signupExpired(item));
   const group = groupId === undefined ? groups.find(item => groupAvailability(data, item) > 0) ?? groups[0] : groups.find(item => item.id === groupId);
   const account = currentAccount(data);
-  if (!group && late) return <Panel title="Inscrições encerradas"><p>As inscrições de {late.title} foram até a {signupLesson(late)}ª aula, em {deadlineLabel(late)}. Para entrar fora do prazo, fale com a equipe do grupo.</p><Link href="/loja?categoria=cursos-presenciais" className={primary}>Ver outras turmas</Link></Panel>;
-  if (!group) return <Panel title="Turma indisponível"><p>Confira outras turmas com inscrições abertas na Loja.</p><Link href="/loja?categoria=cursos-presenciais" className={primary}>Ver turmas</Link></Panel>;
+  if (!group && late) return <Panel title="Inscrições encerradas"><p>As inscrições de {late.title} foram até a {signupLesson(late)}ª aula, em {deadlineLabel(late)}. Para entrar fora do prazo, fale com a equipe do grupo.</p><Link href={appHref('/loja?categoria=cursos-presenciais')} className={primary}>Ver outras turmas</Link></Panel>;
+  if (!group) return <Panel title="Turma indisponível"><p>Confira outras turmas com inscrições abertas na Loja.</p><Link href={appHref('/loja?categoria=cursos-presenciais')} className={primary}>Ver turmas</Link></Panel>;
   const available = groupAvailability(data, group);
   const edit = () => { setReview(null); setAccept(false); key.current = ''; };
   const returnTo = `/inscricao?turma=${group.id}`;
@@ -80,7 +81,7 @@ function EnrollmentForm({ initialGroupId }: { initialGroupId?: number }) {
         </label>
         {group.description && <p className="whitespace-pre-line text-sm">{group.description}</p>}
         {group.program && <details className="border-t border-gaucho-ink/15 pt-3 text-sm">
-          <summary className="cursor-pointer font-bold text-gaucho-green">O que você vai aprender</summary>
+          <summary className="cursor-pointer py-3 font-bold text-gaucho-green">O que você vai aprender</summary>
           <p className="mt-2 whitespace-pre-line leading-relaxed">{group.program}</p>
         </details>}
       </Panel>

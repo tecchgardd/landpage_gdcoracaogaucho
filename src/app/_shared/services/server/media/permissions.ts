@@ -6,6 +6,9 @@ import { canAccessAdminSection } from '../../local/adminSections';
 
 export const canManageStaffPhotos = (data: LocalData) => !data.staff?.mustChangePassword && canAccessAdminSection(profileOf(data), 'configuracoes/usuarios');
 
+// Cada colaborador envia a própria foto pelo Meu perfil (o comando equipe/perfil só aceita o envio feito por ele).
+export const canUploadOwnStaffPhoto = (data: LocalData) => Boolean(data.staff?.userId && !data.staff.mustChangePassword && profileOf(data));
+
 export function canReadStaffPhoto(data: LocalData, url: string) {
   return Boolean(!data.staff?.mustChangePassword && profileOf(data) &&
     (canManageStaffPhotos(data) || data.staffUsers?.some(user => user.id === data.staff?.userId && user.photo === url)));

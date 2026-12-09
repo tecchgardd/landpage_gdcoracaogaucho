@@ -1,3 +1,4 @@
+import { appHref } from '@/app/_shared/utils/hosts';
 import Link from 'next/link';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faClock } from '@fortawesome/free-solid-svg-icons';
@@ -8,6 +9,6 @@ export function ModuleComingSoon({ title }: { title: string }) {
     <FontAwesomeIcon icon={faClock} aria-hidden="true" className="text-3xl text-[var(--accent)]" />
     <h2 id="module-coming-soon" className="font-display text-3xl font-black">Em breve</h2>
     <p className="max-w-xl text-[var(--muted)]">O módulo {title} está em preparação e será liberado em uma próxima atualização.</p>
-    <Link href="/admin" className={primary}>Voltar à visão geral</Link>
+    <Link href={appHref('/admin')} className={primary}>Voltar à visão geral</Link>
   </section>;
 }

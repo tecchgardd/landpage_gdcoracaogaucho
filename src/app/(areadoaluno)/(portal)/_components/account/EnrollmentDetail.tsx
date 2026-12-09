@@ -26,7 +26,7 @@ export function EnrollmentDetail({ id, section }: { id: string; section: string 
   const base = `/minha-conta/inscricoes/${id}`;
   const quotaVisible = enrollment.status === 'ATIVA' && studentTicketsEnabled(group);
   return <div className="grid gap-5">
-    <Link href="/minha-conta/inscricoes" className="text-sm font-bold text-gaucho-green">Voltar às inscrições</Link>
+    <Link href="/minha-conta/inscricoes" className="inline-flex min-h-11 items-center text-sm font-bold text-gaucho-green">Voltar às inscrições</Link>
     <nav aria-label="Etapas da matrícula" className="flex flex-wrap gap-2 print:hidden">
       {[['ficha', 'Ficha e frequência'], ['termo', 'Termo'], ['documentos', 'Documentos'], ...(quotaVisible ? [['cota', 'Ingressos e cotas']] : []), ['formatura', 'Formatura']].map(([key, label]) =>
         <Link key={key} aria-current={section === key ? 'page' : undefined} href={key === 'ficha' ? base : `${base}/${key}`} className={section === key ? primary : secondary}>{label}</Link>)}

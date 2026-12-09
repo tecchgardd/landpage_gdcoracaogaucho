@@ -1,5 +1,6 @@
 'use client';
 
+import { appHref } from '@/app/_shared/utils/hosts';
 import { useEffect, useId, useMemo, useState } from 'react';
 import Image from 'next/image';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -480,7 +481,7 @@ function SectionEditor({ section, label, anchor, content, company, edited, onDir
   const formId = useId();
   return <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,25rem)_minmax(0,1fr)]">
   <SettingsCard title={label} subtitle={dirty ? 'Alterações não salvas: confira na prévia e salve.' : edited ? 'Esta seção está com texto personalizado.' : 'Esta seção está com o texto original do site.'}
-    actions={<a href={`/${anchor}`} target="_blank" rel="noopener noreferrer" className={secondary + ' min-h-11 gap-2'}><FontAwesomeIcon icon={faArrowUpRightFromSquare} className="text-xs" aria-hidden="true" /><span className="sr-only">Abrir </span>No site</a>}
+    actions={<a href={appHref(`/${anchor}`, 'site')} target="_blank" rel="noopener noreferrer" className={secondary + ' min-h-11 gap-2'}><FontAwesomeIcon icon={faArrowUpRightFromSquare} className="text-xs" aria-hidden="true" /><span className="sr-only">Abrir </span>No site</a>}
     footer={<>
       <button form={formId} className={primary + ' min-h-11 gap-2'} disabled={action.busy || !dirty}><FontAwesomeIcon icon={faCheck} aria-hidden="true" />Salvar seção</button>
       {edited && <button type="button" disabled={action.busy} onClick={() => void action.run(() => resetSiteContent(section), 'Texto original restaurado.').then(restored => { if (restored) { const original = mergeSiteContent()[section] as Record<string, unknown>; setDraft(original); setSavedDraft(JSON.stringify(original)); } })} className={secondary + ' min-h-11 gap-2'}><FontAwesomeIcon icon={faRotateLeft} aria-hidden="true" />Voltar ao original</button>}

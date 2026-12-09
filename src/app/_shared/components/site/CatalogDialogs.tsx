@@ -1,5 +1,6 @@
 'use client';
 
+import { appHref } from '@/app/_shared/utils/hosts';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
@@ -105,7 +106,7 @@ function OnlineCourses({ storeInMaintenance, onClose }: { storeInMaintenance: bo
         {course.subtitle && <p className="mt-1 text-sm text-gaucho-ink/75">{course.subtitle}</p>}
         <p className="mt-2 text-sm font-bold">{course.lessonsCount} {course.lessonsCount === 1 ? 'aula' : 'aulas'} · {formatCurrency(course.price)}</p>
       </div>
-      {storeInMaintenance ? <WhatsAppCourse message={`Olá! Gostaria de informações sobre o curso online ${course.title}.`} /> : <Link href={`/loja/cursos/${encodeURIComponent(course.slug)}`} onClick={onClose} className={`${secondaryClass} justify-self-start`}>Ver curso<FontAwesomeIcon icon={faArrowRight} aria-hidden="true" /></Link>}
+      {storeInMaintenance ? <WhatsAppCourse message={`Olá! Gostaria de informações sobre o curso online ${course.title}.`} /> : <Link href={appHref(`/loja/cursos/${encodeURIComponent(course.slug)}`)} onClick={onClose} className={`${secondaryClass} justify-self-start`}>Ver curso<FontAwesomeIcon icon={faArrowRight} aria-hidden="true" /></Link>}
     </li>)}
   </ul>;
 }
@@ -168,7 +169,7 @@ function EventBySlug({ slug, storeInMaintenance, onClose }: { slug: string; stor
   ]}
     priceLabel={priceLabel} price={price}
     action={storeInMaintenance ? <WhatsAppCourse message={`Olá! Gostaria de informações sobre o evento ${event.title}.`} /> :
-      <Link href={detailsHref} onClick={onClose} className={styles.action}>{state === 'open' ? 'Continuar para os ingressos' : 'Ver detalhes do evento'}<FontAwesomeIcon icon={faArrowRight} aria-hidden="true" /></Link>}>
+      <Link href={appHref(detailsHref)} onClick={onClose} className={styles.action}>{state === 'open' ? 'Continuar para os ingressos' : 'Ver detalhes do evento'}<FontAwesomeIcon icon={faArrowRight} aria-hidden="true" /></Link>}>
     <Detail icon={faCalendarDays} label="Data" value={formatEventDate(event.date, eventTimeZone)} />
     <Detail icon={faClock} label="Horário" value={event.time ?? formatEventTime(event.date, eventTimeZone)} />
     <Detail icon={faLocationDot} label="Local" value={[event.place, event.city].filter(Boolean).join(' · ') || 'Local a confirmar'} />
@@ -189,7 +190,7 @@ function FlyerLayout({ image, title, sections, children, priceLabel, price, acti
       {sections.map(section => section.text?.trim() && <section key={section.title} className={styles.reading}>
         <h3>{section.title}</h3><p className={styles.description}>{section.text}</p>
       </section>)}
-      {detailsHref && booking && <p className={styles.reading}><Link href={detailsHref} onClick={onClose} className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-gaucho-green underline underline-offset-4">Ver página completa<FontAwesomeIcon icon={faArrowRight} aria-hidden="true" /></Link></p>}
+      {detailsHref && booking && <p className={styles.reading}><Link href={appHref(detailsHref)} onClick={onClose} className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-gaucho-green underline underline-offset-4">Ver página completa<FontAwesomeIcon icon={faArrowRight} aria-hidden="true" /></Link></p>}
     </div>
     <footer className={styles.booking}>
       {booking ?? <><p className={styles.price}><span>{priceLabel}</span><strong>{price}</strong></p>{action}</>}

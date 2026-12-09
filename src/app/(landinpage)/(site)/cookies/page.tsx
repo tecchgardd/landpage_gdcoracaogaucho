@@ -19,7 +19,7 @@ const cookies: Array<[string, string, string, string]> = [
 export default function CookiesPage() {
   return <LegalPage current="/cookies" title="Política de Cookies" updatedAt="31 de outubro de 2026" intro="Cookies são pequenos arquivos que o site guarda no seu navegador. Usamos o mínimo possível: os necessários para login, carrinho e compras funcionarem e, só com a sua permissão, alguns para preferências e mídia de terceiros.">
     <h2>Quais cookies usamos</h2>
-    <table><thead><tr><th>Cookie</th><th>Para que serve</th><th>Tipo</th><th>Duração</th></tr></thead><tbody>{cookies.map(([name, purpose, kind, duration]) => <tr key={name}><td><code>{name}</code></td><td>{purpose}</td><td>{kind}</td><td>{duration}</td></tr>)}</tbody></table>
+    <table className="cg-stack-table"><thead><tr><th>Cookie</th><th>Para que serve</th><th>Tipo</th><th>Duração</th></tr></thead><tbody>{cookies.map(([name, purpose, kind, duration]) => <tr key={name}><td data-label="Cookie"><code>{name}</code></td><td data-label="Para que serve">{purpose}</td><td data-label="Tipo">{kind}</td><td data-label="Duração">{duration}</td></tr>)}</tbody></table>
     <p>Os cookies de sessão, carrinho e aparelho são criados pelo nosso servidor com as proteções httpOnly, Secure e SameSite: o código da página não consegue lê-los. Na página de pagamento, o gateway usa cookies próprios, regidos pela política dele.</p>
     <p>Também usamos o armazenamento da sessão do navegador (apagado ao fechar a aba) para não repetir a animação de abertura e lembrar se você fechou o player de músicas.</p>
 

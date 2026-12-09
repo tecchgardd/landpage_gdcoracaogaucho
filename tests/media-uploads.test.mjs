@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, filename);
 const { isStaffPhotoKey, mediaLimits, mediaProblem, storedMediaUrl } = require('../src/app/_shared/services/media/policy.ts');
 const { mediaReferences, newMediaReferences, assertConfirmedMedia } = require('../src/app/_shared/services/media/references.ts');
-const { authorizeMedia, canReadStaffPhoto } = require('../src/app/_shared/services/server/media/permissions.ts');
+const { authorizeMedia, canReadStaffPhoto, canUploadOwnStaffPhoto } = require('../src/app/_shared/services/server/media/permissions.ts');
 const { mediaService, uploadLifetime } = require('../src/app/_shared/services/server/media/registry.ts');
 const { storageGateway } = require('../src/app/_shared/services/server/media/neonStorage.ts');
 delete require.extensions['.ts'];
@@ -81,6 +81,12 @@ test('fotos da equipe usam um destino privado e só podem ser lidas pelo titular
   assert.equal(canReadStaffPhoto({ staff: { role: 'professor', userId: 'titular', mustChangePassword: true }, staffUsers }, url), false);
   assert.equal(canReadStaffPhoto({ staff: { role: 'professor', userId: 'titular' }, staffUsers }, url), true);
   assert.equal(canReadStaffPhoto({ staff: { role: 'admin' }, staffUsers }, url), true);
+  const own = newMediaReferences(mediaReferences('equipe/perfil', [{ photo: url }], { staff: { role: 'professor', userId: 'colega' }, staffUsers }));
+  assert.equal(own[0].owner, 'colega');
+  assert.doesNotThrow(() => assertConfirmedMedia(own, [{ ...entry, owner: 'colega' }]));
+  assert.throws(() => assertConfirmedMedia(own, [{ ...entry, owner: 'titular' }]), /botão de upload/);
+  assert.equal(canUploadOwnStaffPhoto({ staff: { role: 'professor', userId: 'colega' }, staffUsers }), true);
+  assert.equal(canUploadOwnStaffPhoto({ staff: { role: 'professor', userId: 'colega', mustChangePassword: true }, staffUsers }), false);
 });
 
 test('1.000 vagas são compartilhadas e reservadas atomicamente, inclusive entre envios simultâneos', async () => {

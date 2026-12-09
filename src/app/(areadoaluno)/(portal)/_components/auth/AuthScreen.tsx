@@ -44,7 +44,7 @@ const SocialLogin = ({ returnTo, label, onError, divider = 'ou com e-mail' }: { 
     <div className="my-5 flex items-center gap-3 text-xs text-white/40"><span className="h-px flex-1 bg-white/10" />{divider}<span className="h-px flex-1 bg-white/10" /></div>
   </>;
 };
-const Switch = ({ text, label, onClick }: { text: string; label: string; onClick: () => void }) => <p className="mt-6 text-center text-sm text-white/60">{text} <button type="button" onClick={onClick} className="font-bold text-gaucho-gold underline-offset-4 hover:underline">{label}</button></p>;
+const Switch = ({ text, label, onClick }: { text: string; label: string; onClick: () => void }) => <p className="mt-6 text-center text-sm text-white/60">{text} <button type="button" onClick={onClick} className="inline-flex min-h-11 items-center px-1 font-bold text-gaucho-gold underline-offset-4 hover:underline">{label}</button></p>;
 
 // Volta do Google/Microsoft com erro (errorCallbackURL do gateway): motivo em português.
 function socialError(params: URLSearchParams | null) {
@@ -72,13 +72,13 @@ function LoginForm({ returnTo, onSwitch, initialError = '' }: { returnTo: string
       <ErrorBox text={error} />
       <Submit loading={loading} label="Entrar" busy="Entrando…" />
       {localDataMode && <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm font-bold text-gaucho-gold">
-        {serverDataMode ? <span /> : <button type="button" disabled={loading} className="underline underline-offset-4" onClick={async () => {
+        {serverDataMode ? <span /> : <button type="button" disabled={loading} className="inline-flex min-h-11 items-center underline underline-offset-4" onClick={async () => {
           setLoading(true); setError('');
           try { await enterDemo(); await refresh(); router.replace(returnTo); }
           catch (caught) { setError(message(caught, 'Não foi possível abrir a demonstração.')); }
           finally { setLoading(false); }
         }}>Usar conta de demonstração</button>}
-        <Link className="underline-offset-4 hover:underline" href={{ pathname: '/recuperar-senha', query: { returnTo } }}>Recuperar senha</Link>
+        <Link className="inline-flex min-h-11 items-center underline-offset-4 hover:underline" href={{ pathname: '/recuperar-senha', query: { returnTo } }}>Recuperar senha</Link>
       </div>}
       <Switch text="Ainda não possui conta?" label="Criar conta" onClick={onSwitch} />
     </form>

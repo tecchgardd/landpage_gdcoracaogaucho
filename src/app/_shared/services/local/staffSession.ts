@@ -112,7 +112,7 @@ async function changeStaffPasswordImpl(current: string, next: string) {
   if (!await checkCredential(user.password, String(current))) throw new LocalError('A senha atual não confere.', 401);
   const problem = passwordProblem(String(next));
   if (problem) throw new LocalError(problem);
-  if (String(next) === String(current)) throw new LocalError('A nova senha precisa ser diferente da senha temporária.');
+  if (String(next) === String(current)) throw new LocalError('A nova senha precisa ser diferente da senha atual.');
   const password = await makeCredential(String(next));
   return updateLocal(data => {
     const target = data.staffUsers?.find(item => item.id === user.id);

@@ -1,4 +1,5 @@
 'use client';
+import { appHref } from '@/app/_shared/utils/hosts';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -28,7 +29,7 @@ export default function CartPage() {
   return <CheckoutShell step={0} back={{ href: '/loja', label: 'Continuar comprando' }} eyebrow="Loja Coração Gaúcho" title="Seu carrinho">
     {cart.error && <p role="status" className="mt-6 rounded-xl border border-gaucho-red/20 bg-gaucho-red/10 p-4 text-sm font-bold text-gaucho-red">{cart.error}</p>}
     {!cart.ready ? <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]"><div className="h-64 animate-pulse rounded-3xl bg-black/10" /><div className="h-72 animate-pulse rounded-3xl bg-black/10" /></div>
-      : cart.items.length === 0 ? <div className="mt-8 rounded-3xl bg-white p-10 text-center shadow-[0_12px_35px_rgba(40,30,15,0.08)]"><span className="mx-auto flex size-16 items-center justify-center rounded-full bg-gaucho-paper text-2xl text-gaucho-green"><FontAwesomeIcon icon={faCartShopping} aria-hidden="true" /></span><h2 className="mt-5 text-2xl font-black">Seu carrinho está vazio</h2><p className="mt-2 text-black/60">Escolha um baile, uma turma ou um produto para começar.</p><Link href="/loja" className="mt-6 inline-block rounded-xl bg-gaucho-red px-7 py-3 font-black text-white">Explorar a loja</Link></div>
+      : cart.items.length === 0 ? <div className="mt-8 rounded-3xl bg-white p-10 text-center shadow-[0_12px_35px_rgba(40,30,15,0.08)]"><span className="mx-auto flex size-16 items-center justify-center rounded-full bg-gaucho-paper text-2xl text-gaucho-green"><FontAwesomeIcon icon={faCartShopping} aria-hidden="true" /></span><h2 className="mt-5 text-2xl font-black">Seu carrinho está vazio</h2><p className="mt-2 text-black/60">Escolha um baile, uma turma ou um produto para começar.</p><Link href={appHref('/loja')} className="mt-6 inline-block rounded-xl bg-gaucho-red px-7 py-3 font-black text-white">Explorar a loja</Link></div>
       : <>
         <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="rounded-3xl bg-white shadow-[0_12px_35px_rgba(40,30,15,0.08)]">
@@ -55,10 +56,10 @@ function CartLine({ item }: { item: CartItem }) {
   const href = item.snapshot.href ?? '/loja';
   const place = [item.snapshot.place, item.snapshot.city].filter(Boolean).join(' · ');
   return <li className="grid grid-cols-[72px_minmax(0,1fr)] gap-4 p-5 sm:grid-cols-[96px_minmax(0,1fr)_auto] sm:p-6">
-    <Link href={href} className="relative aspect-square overflow-hidden rounded-2xl bg-gaucho-paper">{item.snapshot.image && <Image src={item.snapshot.image} alt={item.snapshot.title} fill sizes="96px" className="object-cover" />}</Link>
+    <Link href={appHref(href)} className="relative aspect-square overflow-hidden rounded-2xl bg-gaucho-paper">{item.snapshot.image && <Image src={item.snapshot.image} alt={item.snapshot.title} fill sizes="96px" className="object-cover" />}</Link>
     <div className="min-w-0">
       <span className="text-[11px] font-black uppercase tracking-wider text-gaucho-green">{typeLabel(item)}</span>
-      <h3 className="mt-0.5 text-lg font-black leading-tight"><Link href={href} className="hover:text-gaucho-green">{item.snapshot.title}</Link></h3>
+      <h3 className="mt-0.5 text-lg font-black leading-tight"><Link href={appHref(href)} className="hover:text-gaucho-green">{item.snapshot.title}</Link></h3>
       <div className="mt-1 space-y-0.5 text-sm text-black/60">
         {item.kind === 'EVENT' && <p><FontAwesomeIcon icon={faCalendarDays} aria-hidden="true" className="mr-2 w-3.5 text-gaucho-green" />{itemDate(item.snapshot.date)}</p>}
         {item.kind === 'EVENT' && place && <p className="truncate"><FontAwesomeIcon icon={faLocationDot} aria-hidden="true" className="mr-2 w-3.5 text-gaucho-green" />{place}</p>}

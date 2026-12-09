@@ -15,7 +15,7 @@ export default function RecoveryPage() {
   const [sent, setSent] = useState(false);
   const action = useLocalAction();
   return <main className="min-h-screen bg-gaucho-paper"><Header /><div className="mx-auto max-w-lg space-y-5 px-5 pb-20 pt-36">
-    <Link href={loginHref} className="font-bold text-gaucho-green">Voltar ao login</Link>
+    <Link href={loginHref} className="inline-flex min-h-11 items-center font-bold text-gaucho-green">Voltar ao login</Link>
     <h1 className="font-display text-4xl font-black">Recuperar senha</h1>
     {!localDataMode ? <p>A recuperação depende da integração com o serviço de autenticação.</p> : !sent ?
       <Panel title="Solicitar código"><form className="grid gap-4" onSubmit={event => {

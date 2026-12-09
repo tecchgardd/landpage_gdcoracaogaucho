@@ -48,7 +48,20 @@ body {
   .cg-cart-menu-row > div:nth-child(2) > b { overflow: visible; white-space: normal; }
   .cg-cart-menu-row > div:last-child { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; text-align: left; }
   .cg-cart-menu-row > div:last-child > button { order: 1; margin-left: auto; }
+  /* Tabela empilhada (cg-stack-table): cada linha vira um card com os rótulos de data-label. */
+  .cg-stack-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cg-stack-table, .cg-stack-table tbody { display: grid; gap: .75rem; width: 100%; }
+  .cg-stack-table tr { display: grid; gap: .5rem; border: 1px solid rgb(11 26 18 / 12%); border-radius: .875rem; padding: .875rem 1rem; background: rgb(255 255 255 / 60%); }
+  .cg-stack-table td { display: grid; gap: .125rem; padding: 0 !important; border: 0 !important; min-width: 0; overflow-wrap: anywhere; }
+  .cg-stack-table td::before { content: attr(data-label); font-size: .75rem; font-weight: 700; opacity: .65; }
+  .cg-stack-table td:first-child { font-weight: 700; }
   body:has(.cg-checkout-mobile-bar) .cg-whatsapp-float { bottom: calc(7.5rem + env(safe-area-inset-bottom)); }
+  /* Navegação inferior (MobileTabBar): reserva o espaço no fim da página e sobe os botões flutuantes. */
+  body:has(.cg-tabbar) { padding-bottom: calc(3.5rem + env(safe-area-inset-bottom)); }
+  body:has(.cg-tabbar) :is(.cg-whatsapp-float, .cg-float-left) { bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+  html:has(.cg-tabbar) { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+  /* Com o teclado aberto, a barra sai do caminho do campo. */
+  body:has(:is(input:not([type=checkbox]):not([type=radio]), textarea, select):focus) .cg-tabbar { display: none; }
   .cg-mobile-content { padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right)); }
   .cg-account .cg-mobile-content { padding-top: calc(7rem + env(safe-area-inset-top)); padding-bottom: calc(3rem + env(safe-area-inset-bottom)); }
   .cg-checkout .cg-mobile-content { padding-top: calc(7rem + env(safe-area-inset-top)); padding-bottom: calc(9rem + env(safe-area-inset-bottom)); }

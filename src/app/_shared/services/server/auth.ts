@@ -1,4 +1,5 @@
 import { createNeonAuth } from '@neon/auth/next/server';
+import { areaUrls } from '../../utils/hosts';
 
 // Autenticação do modo servidor: Neon Auth (Better Auth gerenciado pelo Neon). Usuários, senhas (hash scrypt) e
 // sessões ficam no schema neon_auth do mesmo Postgres. Uma sessão por navegador vale para o site e para o painel:
@@ -13,6 +14,8 @@ export const siteUrl = clean(process.env.SITE_URL) ?? (process.env.VERCEL_URL ? 
 // (`neon neon-auth domain add <origem>`).
 export const trustedOrigins = [...new Set([
   siteUrl,
+  // Domínios separados (TASK 07): site, loja e painel chamam a mesma API.
+  areaUrls.site, areaUrls.loja, areaUrls.admin,
   ...(process.env.TRUSTED_ORIGINS ?? '').split(',').map(clean),
   process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
   process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined

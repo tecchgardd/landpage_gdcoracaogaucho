@@ -3,11 +3,12 @@ import { LocalError } from '../local/mode';
 import { defaultCompany, defaultSiteContent } from '../site/siteContent';
 import { storedMediaUrl, storedStaffPhotoUrl, type MediaKind, type MediaPurpose } from './policy';
 
-export type Reference = { value: unknown; before?: unknown; kind: MediaKind; purpose?: MediaPurpose };
+export type Reference = { value: unknown; before?: unknown; kind: MediaKind; purpose?: MediaPurpose; owner?: string };
 export function mediaReferences(name: string, args: unknown[], data: LocalData): Reference[] {
   const input = (args[0] ?? {}) as Record<string, unknown>;
   if (name === 'usuarios/criar') return [{ value: input.photo, kind: 'image', purpose: 'equipe' }];
   if (name === 'usuarios/atualizar') return [{ value: (args[1] as { photo?: unknown } | undefined)?.photo, before: data.staffUsers?.find(user => user.id === args[0])?.photo, kind: 'image', purpose: 'equipe' }];
+  if (name === 'equipe/perfil') return [{ value: input.photo, before: data.staffUsers?.find(user => user.id === data.staff?.userId)?.photo, kind: 'image', purpose: 'equipe', owner: data.staff?.userId ?? '-' }];
   if (name === 'empresa/salvar') return [{ value: input.logo, before: data.company?.logo ?? defaultCompany.logo, kind: 'image' }];
   if (name === 'configuracoes/certificado') return ['background', 'signatureImage'].map(key => ({ value: input[key], before: data.certificateTemplate?.[key as 'background' | 'signatureImage'], kind: 'image' }));
   if (name === 'turmas/salvar' || name === 'eventos/salvar') return [{ value: input.image, before: (name === 'turmas/salvar' ? data.groups : data.events).find(item => item.id === input.id)?.image, kind: 'image' }];
@@ -37,10 +38,10 @@ export function newMediaReferences(references: Reference[]) {
   });
 }
 
-export function assertConfirmedMedia(references: Reference[], entries: Array<{ status: string; kind: MediaKind; purpose?: MediaPurpose; asset?: { url: string } }>) {
+export function assertConfirmedMedia(references: Reference[], entries: Array<{ status: string; kind: MediaKind; purpose?: MediaPurpose; owner?: string; asset?: { url: string } }>) {
   for (const item of references) {
     const valid = item.purpose === 'equipe' ? storedStaffPhotoUrl(item.value as string) : storedMediaUrl(item.value as string, item.kind);
-    if (!valid || !entries.some(entry => entry.status === 'PRONTO' && entry.asset?.url === item.value && entry.kind === item.kind && (!item.purpose || entry.purpose === item.purpose))) throw new LocalError('Envie as novas fotos e vídeos pelo botão de upload antes de salvar.');
+    if (!valid || !entries.some(entry => entry.status === 'PRONTO' && entry.asset?.url === item.value && entry.kind === item.kind && (!item.purpose || entry.purpose === item.purpose) && (!item.owner || entry.owner === item.owner))) throw new LocalError('Envie as novas fotos e vídeos pelo botão de upload antes de salvar.');
   }
 }
 

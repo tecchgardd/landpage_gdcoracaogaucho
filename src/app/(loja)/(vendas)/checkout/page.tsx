@@ -1,5 +1,6 @@
 'use client';
 
+import { appHref } from '@/app/_shared/utils/hosts';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -129,7 +130,7 @@ export default function CheckoutPage() {
 
   const shell = (children: React.ReactNode) => <CheckoutShell step={paying || result ? 2 : 1} back={{ href: '/carrinho', label: 'Voltar ao carrinho' }} eyebrow="Finalização da compra" title="Revisão do pedido">{children}</CheckoutShell>;
   if (authLoading || !cart.ready || (!profile && loading)) return shell(<div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]"><div className="space-y-5"><div className="h-40 animate-pulse rounded-3xl bg-black/10" /><div className="h-64 animate-pulse rounded-3xl bg-black/10" /></div><div className="h-80 animate-pulse rounded-3xl bg-black/10" /></div>);
-  if (!cart.items.length && !result) return shell(<div className="mt-8 rounded-3xl bg-white p-10 text-center shadow-[0_12px_35px_rgba(40,30,15,0.08)]"><span className="mx-auto flex size-16 items-center justify-center rounded-full bg-gaucho-paper text-2xl text-gaucho-green"><FontAwesomeIcon icon={faCartShopping} aria-hidden="true" /></span><h2 className="mt-5 text-2xl font-black">Seu carrinho está vazio</h2><p className="mt-2 text-black/60">Escolha um baile, uma turma ou um produto para iniciar seu pedido.</p><Link href="/loja" className="mt-6 inline-block rounded-xl bg-gaucho-red px-7 py-3 font-black text-white">Explorar a loja</Link></div>);
+  if (!cart.items.length && !result) return shell(<div className="mt-8 rounded-3xl bg-white p-10 text-center shadow-[0_12px_35px_rgba(40,30,15,0.08)]"><span className="mx-auto flex size-16 items-center justify-center rounded-full bg-gaucho-paper text-2xl text-gaucho-green"><FontAwesomeIcon icon={faCartShopping} aria-hidden="true" /></span><h2 className="mt-5 text-2xl font-black">Seu carrinho está vazio</h2><p className="mt-2 text-black/60">Escolha um baile, uma turma ou um produto para iniciar seu pedido.</p><Link href={appHref('/loja')} className="mt-6 inline-block rounded-xl bg-gaucho-red px-7 py-3 font-black text-white">Explorar a loja</Link></div>);
 
   const totalLabel = validation ? money.format(validation.total) : '—';
   const action = { label: buttonLabel, onClick: () => void finish(), disabled: !canSubmit };

@@ -1,8 +1,9 @@
 'use client';
 
+import { appHref } from '@/app/_shared/utils/hosts';
 import Image from 'next/image';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { useAppPath } from '@/app/_shared/components/providers/AppPath';
 import { useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faInstagram, faYoutube } from '@fortawesome/free-brands-svg-icons';
@@ -24,7 +25,7 @@ const socialLinks = [
 ];
 
 export function SiteNavigation() {
-  const pathname = usePathname();
+  const pathname = useAppPath();
   const home = pathname === '/';
   const drawer = useRef<HTMLDialogElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -81,7 +82,7 @@ export function SiteNavigation() {
           {home && <span className={styles.position}>{current.label}</span>}
         </div>
 
-        <Link href={home ? '#inicio' : '/'} aria-label="Coração Gaúcho — início" className={styles.brand}>
+        <Link href={home ? '#inicio' : appHref('/')} aria-label="Coração Gaúcho — início" className={styles.brand}>
           <span className={styles.seal}><Image src="/assets/logo.jpg" alt="" width={54} height={54} /></span>
           <span className={styles.wordmark}>
             <span>Grupo de Danças</span>
@@ -91,7 +92,7 @@ export function SiteNavigation() {
 
         <div className={styles.end}>
           <div className={styles.headerShortcuts}>
-            <Link href="/loja" className={styles.headerShortcut} data-primary><FontAwesomeIcon icon={faBagShopping} aria-hidden="true" />Loja</Link>
+            <Link href={appHref('/loja')} className={styles.headerShortcut} data-primary><FontAwesomeIcon icon={faBagShopping} aria-hidden="true" />Loja</Link>
           </div>
           <div className={styles.headerSocials}><SocialLinks /></div>
         </div>
@@ -126,12 +127,12 @@ export function SiteNavigation() {
               };
               return home
                 ? <a key={section.id} href={`#${section.id}`} {...props} />
-                : <Link key={section.id} href={`/#${section.id}`} {...props} />;
+                : <Link key={section.id} href={appHref(`/#${section.id}`)} {...props} />;
             })}
           </nav>
 
           <div className={styles.shortcuts}>
-            <Link href="/loja" onClick={closeMenu}><FontAwesomeIcon icon={faBagShopping} aria-hidden="true" />Loja</Link>
+            <Link href={appHref('/loja')} onClick={closeMenu}><FontAwesomeIcon icon={faBagShopping} aria-hidden="true" />Loja</Link>
           </div>
 
           <div className={styles.drawerFooter}>

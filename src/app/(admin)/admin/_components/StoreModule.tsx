@@ -1,5 +1,6 @@
 'use client';
 
+import { appHref } from '@/app/_shared/utils/hosts';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
@@ -52,7 +53,7 @@ export function StoreDashboardPanel({ data }: { data: LocalData }) {
       </section>
       <section className={card} aria-label="Operação da loja"><h2 className="font-display text-lg font-black">Operação</h2>
         <dl className="mt-4 grid grid-cols-3 gap-2"><Stat label="A separar" value={report.toSeparate} tone={report.toSeparate ? 'warn' : undefined} /><Stat label="Prontos" value={report.ready} /><Stat label="Aguardando" value={report.pending} /></dl>
-        <Link href="/admin/loja/pedidos" className={`${secondary} mt-4 w-full`}>Abrir pedidos da loja</Link>
+        <Link href={appHref('/admin/loja/pedidos')} className={`${secondary} mt-4 w-full`}>Abrir pedidos da loja</Link>
       </section>
     </div>
     <div className="grid items-start gap-5 lg:grid-cols-2">
@@ -63,7 +64,7 @@ export function StoreDashboardPanel({ data }: { data: LocalData }) {
         {report.categories.length ? <ul className="mt-4 grid gap-3">{report.categories.map(item => <li key={item.name} className="grid gap-1 text-sm"><span className="flex justify-between"><span className="font-semibold">{item.name}</span><b className="tabular-nums">{brl(item.revenue)}</b></span><span className="h-2 rounded-full bg-[var(--soft)]"><span className="block h-2 rounded-full bg-gaucho-gold" style={{ width: `${(item.revenue / categoryPeak) * 100}%` }} /></span></li>)}</ul> : <div className="mt-3"><Empty>Sem vendas no período.</Empty></div>}
       </section>
     </div>
-    <section className={card} aria-label="Estoque"><div className="flex flex-wrap items-end justify-between gap-3"><h2 className="font-display text-lg font-black">Estoque agora</h2><Link href="/admin/loja/estoque" className={small}>Ver estoque</Link></div>
+    <section className={card} aria-label="Estoque"><div className="flex flex-wrap items-end justify-between gap-3"><h2 className="font-display text-lg font-black">Estoque agora</h2><Link href={appHref('/admin/loja/estoque')} className={small}>Ver estoque</Link></div>
       <dl className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4"><Stat label="Unidades" value={report.stockUnits} /><Stat label="Valor de venda" value={brl(report.stockValue)} /><Stat label="Custo" value={brl(report.stockCost)} /><Stat label="Alertas" value={report.alerts.length} tone={report.alerts.length ? 'warn' : undefined} /></dl>
       {report.withoutCost && <p className="mt-2 text-xs text-[var(--muted)]">Há produtos sem custo cadastrado: o custo do estoque fica menor que o real.</p>}
       <AlertList alerts={report.alerts.slice(0, 6)} />
@@ -105,8 +106,8 @@ export function StoreProductsPanel({ data }: { data: LocalData }) {
           <p className="mt-1 text-sm"><b className="font-display text-base">{brl(product.price)}</b>{product.compareAtPrice ? <s className="ml-2 text-[var(--muted)]">{brl(product.compareAtPrice)}</s> : null} · {units(forSale)} livres</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className={small} onClick={() => setEditing(product)}><FontAwesomeIcon icon={faPen} aria-hidden="true" />Editar</button>
-            <Link href={`/admin/loja/estoque?produto=${encodeURIComponent(product.id)}`} className={small}><FontAwesomeIcon icon={faRightLeft} aria-hidden="true" />Estoque</Link>
-            {status === 'PUBLICADO' && !product.archived && <Link href={`/loja/produtos/${encodeURIComponent(product.slug)}`} target="_blank" rel="noopener" className={small}><FontAwesomeIcon icon={faArrowUpRightFromSquare} aria-hidden="true" />Ver na loja</Link>}
+            <Link href={appHref(`/admin/loja/estoque?produto=${encodeURIComponent(product.id)}`)} className={small}><FontAwesomeIcon icon={faRightLeft} aria-hidden="true" />Estoque</Link>
+            {status === 'PUBLICADO' && !product.archived && <Link href={appHref(`/loja/produtos/${encodeURIComponent(product.slug)}`)} target="_blank" rel="noopener" className={small}><FontAwesomeIcon icon={faArrowUpRightFromSquare} aria-hidden="true" />Ver na loja</Link>}
             <button type="button" className={small} disabled={action.busy} onClick={() => void action.run(() => archiveStoreProduct(product.id, !product.archived), product.archived ? 'Produto restaurado.' : 'Produto arquivado. Ele saiu da loja; os pedidos antigos continuam.')}><FontAwesomeIcon icon={product.archived ? faRotateLeft : faBoxArchive} aria-hidden="true" />{product.archived ? 'Restaurar' : 'Arquivar'}</button>
           </div>
         </div>
@@ -256,7 +257,7 @@ export function StoreOrdersPanel({ data }: { data: LocalData }) {
           {back[delivery] && <button type="button" className={small} disabled={action.busy} onClick={() => void action.run(() => updateDelivery(order.id, back[delivery]!, 'Etapa desfeita'), 'Etapa desfeita.')}><FontAwesomeIcon icon={faRotateLeft} aria-hidden="true" />Voltar para {deliveryLabels[back[delivery]!].toLowerCase()}</button>}
           {order.delivery?.history.length ? <details className="text-xs text-[var(--muted)]"><summary className="cursor-pointer font-bold">Histórico</summary><ul className="mt-1 grid gap-0.5">{order.delivery.history.map((entry, index) => <li key={index}>{deliveryLabels[entry.status]} · {entry.actor} · {localDate(entry.at)}{entry.note ? ` · ${entry.note}` : ''}</li>)}</ul></details> : null}
         </div>}
-        {status === 'PENDENTE' && <p className="text-sm text-[var(--muted)]">As peças ficam reservadas até {localDate(order.expiresAt)}. A baixa manual fica em <Link className="font-bold text-gaucho-green underline" href="/admin/financeiro">Pedidos e pagamentos</Link>.</p>}
+        {status === 'PENDENTE' && <p className="text-sm text-[var(--muted)]">As peças ficam reservadas até {localDate(order.expiresAt)}. A baixa manual fica em <Link className="font-bold text-gaucho-green underline" href={appHref('/admin/financeiro')}>Pedidos e pagamentos</Link>.</p>}
       </li>;
     })}</ul> : <Empty>{orders.length ? 'Nenhum pedido nesta etapa.' : 'Os pedidos com produtos da loja aparecem aqui.'}</Empty>}
   </div>;

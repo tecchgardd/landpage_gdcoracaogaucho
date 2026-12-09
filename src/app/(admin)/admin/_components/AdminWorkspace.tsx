@@ -30,6 +30,7 @@ import { useEffect, useState } from 'react';
 import { attendanceCount, currentAcceptance, requestExpiry } from '@/app/_shared/services/local/workflow';
 import { CertificateTemplatePanel } from './CertificateTemplatePanel';
 import { StaffPasswordChange } from './StaffPasswordChange';
+import { StaffProfileDialog } from './StaffProfileDialog';
 import { pendingAdminModule } from './moduleAvailability';
 import { ModuleComingSoon } from './ModuleComingSoon';
 
@@ -82,6 +83,7 @@ export function AdminWorkspace({ section }: { section: string }) {
   const { data, error } = useLocalData();
   const action = useLocalAction();
   const [theme, toggleTheme] = useTheme();
+  const [editingProfile, setEditingProfile] = useState(false);
   if (!data || error) return <div className="mx-auto max-w-2xl p-8">{error ? <Feedback error={error} /> : <p>Carregando painel…</p>}</div>;
   const route = aliases[section] ?? section;
   const pending = pendingAdminModule(route);
@@ -91,7 +93,8 @@ export function AdminWorkspace({ section }: { section: string }) {
   if (!data.staff) return <AdminLogin />;
   if (data.staff.mustChangePassword) return <StaffPasswordChange name={data.staff.name} />;
   const profile = profileOf(data);
-  const info = { label: data.staff.name ? `${data.staff.name} · ${profile?.label ?? 'Sem acesso'}` : profile?.label ?? roles[data.staff.role].label };
+  const me = data.staff.userId ? data.staffUsers?.find(item => item.id === data.staff?.userId) : undefined;
+  const info = { label: me ? profile?.label ?? 'Sem acesso' : data.staff.name ? `${data.staff.name} · ${profile?.label ?? 'Sem acesso'}` : profile?.label ?? roles[data.staff.role].label };
   const allowed = target && canAccessAdminSection(profile, target.key, attendanceEntry ? 'frequencia' : undefined);
   const badges: Record<string, number> = {
     termos: data.enrollments.filter(item => item.status === 'ATIVA' && !currentAcceptance(data, item)).length,
@@ -123,7 +126,7 @@ export function AdminWorkspace({ section }: { section: string }) {
     ...(can('check-in') ? [{ href: '/admin/check-in', title: 'Check-in', icon: faQrcode }] : [])
   ];
   return <div className="cg-adm cg-admin-workspace min-h-dvh bg-[var(--adm-bg)] text-[var(--ink)] sm:flex" data-theme={theme}>
-    <AdminSidebar entries={entries} active={target?.key} roleLabel={info.label} theme={theme} onTheme={toggleTheme} busy={action.busy} onSignOut={() => void action.run(signOutStaff)} quick={quick} tabs={['', 'alunos', 'check-in']} />
+    <AdminSidebar entries={entries} active={target?.key} roleLabel={info.label} theme={theme} onTheme={toggleTheme} busy={action.busy} onSignOut={() => void action.run(signOutStaff)} me={me ? { name: me.name, photo: me.photo } : undefined} onProfile={me ? () => setEditingProfile(true) : undefined} quick={quick} tabs={['', 'alunos', 'check-in']} />
     <main className="cg-admin-content mx-auto w-full min-w-0 max-w-[1240px] flex-1 space-y-5 px-4 pb-28 pt-6 sm:px-6 sm:pb-12 sm:pt-9 xl:px-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div><h1 className="font-display text-3xl font-black tracking-tight sm:text-[2.1rem]">{pending?.title ?? (target?.key === '' ? 'Olá, equipe!' : target?.title ?? 'Página não encontrada')}</h1>{target && <p className="mt-1 text-[15px] text-[var(--muted)]">{pending ? 'Este módulo estará disponível em breve.' : target.subtitle}</p>}</div>
@@ -134,6 +137,7 @@ export function AdminWorkspace({ section }: { section: string }) {
         : <Section key={route} section={target!.key} studentId={studentId} data={data} />)
         : <Feedback error="Este perfil não tem acesso a esta página." />}
     </main>
+    {editingProfile && me && <StaffProfileDialog user={me} profileLabel={profile?.label} onClose={() => setEditingProfile(false)} />}
   </div>;
 }
 
