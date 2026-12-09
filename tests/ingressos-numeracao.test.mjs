@@ -371,3 +371,18 @@ test('entrega da cota já paga: devolver ou cancelar com motivo vira estorno, e 
   assert.equal(enrollment.quotaCanceled, undefined, 'a nova entrega limpa a marca');
   assert.equal(of(a.id).filter(ticket => ticket.finance === 'ABERTO').length, 2);
 });
+
+test('recibo de entrega: assinatura no quadro para os ingressos entregues, uma vez por ingresso', async () => {
+  const { a } = await twoStudents();
+  const { signTicketReceipt, closeQuotaTickets } = course;
+  await deliverQuotas(201, [a.id], { dueDate: due(), reminders: [], alertStudent: false, alertTeam: false, quantity: 3, price: 30, paper: { [a.id]: '081-083' } });
+  const png = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(300, 1)]).toString('base64')}`;
+  const [t1, t2, t3] = readLocal().tickets.filter(ticket => ticket.enrollmentId === a.id).sort((x, y) => x.number - y.number);
+  await assert.rejects(signTicketReceipt(a.id, [t1.code], '', ''), /assinatura/);
+  await signTicketReceipt(a.id, [t1.code, t2.code], png, 'Mãe do aluno');
+  const receipt = readLocal().enrollments.find(item => item.id === a.id).ticketReceipts[0];
+  assert.deepEqual([receipt.signer, receipt.codes.length, receipt.numbers], ['Mãe do aluno', 2, '081–082']);
+  await assert.rejects(signTicketReceipt(a.id, [t2.code], png), error => error.status === 409, 'não assina duas vezes');
+  await closeQuotaTickets(a.id, [t3.code], 'CANCELADO', 'Teste');
+  await assert.rejects(signTicketReceipt(a.id, [t3.code], png), /cancelado/);
+});

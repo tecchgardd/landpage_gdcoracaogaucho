@@ -11,6 +11,7 @@ import type { Capability, Certificate, CertificateTemplate, Enrollment, Group, L
 import { attendanceCount, currentAcceptance, detectBenefits, enqueue, findGroup, grantsOf, issueQuota, reconcileQuotas, requireStaff } from './workflow';
 import { emitPaperTickets, emitTickets, numberLegacyTickets, numberRanges, parseTicketNumbers, repeat, ticketLabel, ticketNumberLabel } from './tickets';
 import { isValidCpf, onlyDigits } from '../../utils/validators';
+import { signatureBytes } from './termSigning';
 
 // Módulo Curso: cadastro do aluno (a partir do cliente), termos em papel, cotas por turma, benefícios, contatos e formatura.
 export type StudentInput = { id?: string; clientId: string; partner?: string; sponsorOne?: string; sponsorTwo?: string };
@@ -210,6 +211,29 @@ function closeTickets(data: LocalData, actor: Role, enrollmentId: string, ticket
   audit(data, actor, outcome === 'DEVOLVIDO' ? 'Ingressos devolvidos' : 'Ingressos cancelados', enrollmentId, { after: `${tickets.length} ingresso(s)${paid.length ? ` (${paid.length} pago(s), estornados)` : ''}${numbers.length ? ` · nº ${numberRanges(numbers)}` : ''}`, reason: note || undefined });
   return tickets.length;
 }
+
+// Recibo da entrega: o aluno (ou quem retira por ele) assina no quadro os ingressos que recebeu agora.
+// Vale para ingressos ainda válidos e sem recibo; a assinatura fica na inscrição, como prova da entrega.
+export const receiptSignature = (data: LocalData, code: string) => data.enrollments.flatMap(item => item.ticketReceipts ?? []).find(item => item.codes.includes(code));
+export const signTicketReceipt = command('cotas/assinar-recebimento', (enrollmentId: string, codes: string[], signature: string, signer: string = '') => updateLocal(data => {
+  const actor = requireStaff(data, 'financeiro');
+  const enrollment = data.enrollments.find(item => item.id === enrollmentId && item.status === 'ATIVA');
+  if (!enrollment) throw new LocalError('Inscrição não encontrada ou cancelada.', 404);
+  const wanted = [...new Set(Array.isArray(codes) ? codes.map(String) : [])];
+  if (!wanted.length) throw new LocalError('Selecione os ingressos entregues.');
+  const tickets = data.tickets.filter(item => item.enrollmentId === enrollmentId && wanted.includes(item.code));
+  if (tickets.length !== wanted.length) throw new LocalError('Ingresso não encontrado nesta inscrição.', 404);
+  if (tickets.some(item => item.finance === 'CANCELADO')) throw new LocalError('Ingresso devolvido ou cancelado não entra no recibo.', 409);
+  const signed = tickets.filter(item => (enrollment.ticketReceipts ?? []).some(receipt => receipt.codes.includes(item.code)));
+  if (signed.length) throw new LocalError(`Já têm recibo assinado: ${signed.map(ticketLabel).join(', ')}.`, 409);
+  if (!signatureBytes(signature) || signature.length > 200_000) throw new LocalError('Peça a assinatura no quadro antes de confirmar.');
+  const name = text(signer).slice(0, 120) || enrollment.participant.name;
+  const list = tickets.flatMap(item => item.number ? [item.number] : []);
+  const receipt = { id: uid(), at: nowIso(), by: actor, signer: name, codes: tickets.map(item => item.code), ...(list.length ? { numbers: numberRanges(list) } : {}), signature };
+  (enrollment.ticketReceipts ??= []).push(receipt);
+  audit(data, actor, 'Recebimento de ingressos assinado', enrollmentId, { after: `${tickets.length} ingresso(s)${list.length ? ` · nº ${numberRanges(list)}` : ''} · ${name}` });
+  return receipt.id;
+}));
 
 // Desfaz a entrega da cota (erro ou teste): fecha todos os ingressos ainda válidos do aluno e volta a cota para "não entregue".
 // A entrega automática não refaz sozinha; só uma nova entrega da equipe (Entregar cotas, papel ou gerar da turma).
