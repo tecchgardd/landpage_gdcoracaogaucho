@@ -229,6 +229,7 @@ test('testes automatizados nunca enviam WhatsApp de verdade', () => {
   assert.equal(whatsappConfig({ ...credentials, WHATSAPP_ENVIO: 'false' }), null);
 });
 
+const withTs = load => { const previous = require.extensions['.ts']; require.extensions['.ts'] = (module, filename) => { const { outputText } = ts.transpileModule(readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }); module._compile(outputText, filename); }; try { return load(); } finally { if (previous) require.extensions['.ts'] = previous; else delete require.extensions['.ts']; } };
 const course = (() => { const previous = require.extensions['.ts']; require.extensions['.ts'] = (module, filename) => { const { outputText } = ts.transpileModule(readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }); module._compile(outputText, filename); }; try { return { ...require('../src/app/_shared/services/local/course.ts'), ...require('../src/app/_shared/services/local/tickets.ts') }; } finally { if (previous) require.extensions['.ts'] = previous; else delete require.extensions['.ts']; } })();
 
 test('faixas de números do papel: hífen, vírgula, "a", sem repetir e com limite', () => {
@@ -337,4 +338,51 @@ test('controle dos ingressos da cota: devolver, cancelar com motivo, só em aber
   assert.deepEqual([edited.price, edited.number, edited.holder], [35, 90, 'Convidada Teste']);
   await assert.rejects(editQuotaTicket(a.id, t4.code, { number: 65 }), error => error.code === 'NUMERO_OCUPADO');
   await assert.rejects(editQuotaTicket(a.id, t1.code, { price: 10 }), /não pode ser editado/);
+});
+
+test('entrega da cota já paga: devolver ou cancelar com motivo vira estorno, e desfazer a entrega não deixa a cota voltar sozinha', async () => {
+  const { a, b } = await twoStudents();
+  const { closeQuotaTickets, cancelQuotaDelivery } = course;
+  const { financialStatement } = withTs(() => require('../src/app/_shared/services/local/financeReporting.ts'));
+  const { reconcileQuotas } = withTs(() => require('../src/app/_shared/services/local/workflow.ts'));
+  await deliverQuotas(201, [a.id, b.id], { dueDate: due(), reminders: [], alertStudent: false, alertTeam: false, quantity: 3, price: 30, paper: { [a.id]: '071-073', [b.id]: '074-076' } });
+  const paidAt = new Date(Date.now() - 86_400_000).toISOString();
+  await updateLocal(data => { for (const ticket of data.tickets.filter(item => item.enrollmentId === a.id)) Object.assign(ticket, { finance: 'PAGO', paidAt }); });
+  const of = id => readLocal().tickets.filter(ticket => ticket.enrollmentId === id).sort((x, y) => x.number - y.number);
+  const [t1] = of(a.id);
+  await assert.rejects(closeQuotaTickets(a.id, [t1.code], 'DEVOLVIDO', ''), /motivo/, 'pago exige motivo');
+  assert.equal(await closeQuotaTickets(a.id, [t1.code], 'DEVOLVIDO', 'Aluno devolveu'), 1);
+  const lines = financialStatement(readLocal()).lines.filter(line => line.description.includes(t1.code));
+  assert.deepEqual(lines.map(line => [line.kind, line.origin, line.amount]).sort(), [['ENTRADA', 'Cota', 30], ['SAIDA', 'Estorno', 30]], 'a entrada fica e o estorno sai na data do cancelamento');
+  await updateLocal(data => { data.tickets.find(item => item.enrollmentId === b.id).access = 'UTILIZADO'; });
+  await assert.rejects(cancelQuotaDelivery(b.id, 'CANCELADO', 'Teste'), error => error.status === 409 && /portaria/.test(error.message));
+  await assert.rejects(cancelQuotaDelivery(a.id, 'CANCELADO', ''), /motivo/);
+  assert.equal(await cancelQuotaDelivery(a.id, 'CANCELADO', 'Entrega de teste'), 2);
+  let enrollment = readLocal().enrollments.find(item => item.id === a.id);
+  assert.equal(enrollment.quotaIssued, false);
+  assert.equal(enrollment.quotaCanceled.reason, 'Entrega de teste');
+  assert.equal(enrollment.quotaPlan, undefined);
+  assert.ok(of(a.id).every(ticket => ticket.finance === 'CANCELADO' && ticket.closed?.previous === 'PAGO'));
+  await updateLocal(data => reconcileQuotas(data));
+  assert.equal(of(a.id).length, 3, 'a entrega automática não refaz a cota desfeita');
+  await deliverQuotas(201, [a.id], { dueDate: due(), reminders: [], alertStudent: false, alertTeam: false, quantity: 2, price: 30 });
+  enrollment = readLocal().enrollments.find(item => item.id === a.id);
+  assert.equal(enrollment.quotaIssued, true);
+  assert.equal(enrollment.quotaCanceled, undefined, 'a nova entrega limpa a marca');
+  assert.equal(of(a.id).filter(ticket => ticket.finance === 'ABERTO').length, 2);
+});
+
+test('recibo de entrega: assinatura no quadro para os ingressos entregues, uma vez por ingresso', async () => {
+  const { a } = await twoStudents();
+  const { signTicketReceipt, closeQuotaTickets } = course;
+  await deliverQuotas(201, [a.id], { dueDate: due(), reminders: [], alertStudent: false, alertTeam: false, quantity: 3, price: 30, paper: { [a.id]: '081-083' } });
+  const png = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(300, 1)]).toString('base64')}`;
+  const [t1, t2, t3] = readLocal().tickets.filter(ticket => ticket.enrollmentId === a.id).sort((x, y) => x.number - y.number);
+  await assert.rejects(signTicketReceipt(a.id, [t1.code], '', ''), /assinatura/);
+  await signTicketReceipt(a.id, [t1.code, t2.code], png, 'Mãe do aluno');
+  const receipt = readLocal().enrollments.find(item => item.id === a.id).ticketReceipts[0];
+  assert.deepEqual([receipt.signer, receipt.codes.length, receipt.numbers], ['Mãe do aluno', 2, '081–082']);
+  await assert.rejects(signTicketReceipt(a.id, [t2.code], png), error => error.status === 409, 'não assina duas vezes');
+  await closeQuotaTickets(a.id, [t3.code], 'CANCELADO', 'Teste');
+  await assert.rejects(signTicketReceipt(a.id, [t3.code], png), /cancelado/);
 });

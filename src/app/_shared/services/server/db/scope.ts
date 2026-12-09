@@ -30,7 +30,7 @@ export function scopeState(data: LocalData): LocalData {
     accounts: accounts.filter(item => item.id === me) as LocalData['accounts'],
     carts: Object.fromEntries(Object.entries(data.carts).filter(([key]) => key === me || key === 'visitante')),
     orders: data.orders.map(order => ownOrders.has(order.id) ? order : { ...order, accountId: '', requestKey: '', participants: order.participants?.map(() => ({}) as never), holders: {}, gateway: undefined, delivery: undefined }),
-    enrollments: data.enrollments.map(item => mine.has(item.id) ? item : { ...item, qr: '', accountId: undefined, participant: { name: '' } as never, attendance: {}, terms: [], notes: [], contacts: [], graduation: undefined, certificate: undefined, claim: undefined }),
+    enrollments: data.enrollments.map(item => mine.has(item.id) ? item : { ...item, qr: '', accountId: undefined, participant: { name: '' } as never, attendance: {}, terms: [], notes: [], contacts: [], graduation: undefined, certificate: undefined, claim: undefined, ticketReceipts: undefined }),
     tickets: data.tickets.map((item, index) => item.accountId === me || (item.enrollmentId && mine.has(item.enrollmentId)) ? item : { ...item, code: `oculto-${index}`, holder: undefined, holderCpf: undefined, accountId: undefined }),
     quotaRequests: data.quotaRequests.filter(item => mine.has(item.enrollmentId)),
     notices: data.notices.filter(item => (item.enrollmentId && mine.has(item.enrollmentId)) || (item.orderId && ownOrders.has(item.orderId))),

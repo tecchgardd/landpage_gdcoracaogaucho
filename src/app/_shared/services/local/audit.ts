@@ -28,6 +28,8 @@ const categoriesByAction = {
   'Ingressos em papel registrados': 'ingressos',
   'Ingressos devolvidos': 'ingressos',
   'Ingressos cancelados': 'ingressos',
+  'Entrega da cota desfeita': 'ingressos',
+  'Recebimento de ingressos assinado': 'ingressos',
   'Ingresso editado': 'ingressos',
   'Ingressos antigos numerados': 'ingressos',
   'Cotas da turma geradas': 'ingressos',

@@ -74,12 +74,15 @@ export function financialStatement(data: LocalData): { lines: FinanceLine[]; und
   const manualDates = new Map(data.audit.filter(entry => entry.action === 'Baixa manual').map(entry => [entry.target, entry.at]));
   const enrollments = new Map(data.enrollments.map(enrollment => [enrollment.id, enrollment]));
   for (const ticket of data.tickets) {
-    if (!ticket.enrollmentId || ticket.orderId || ticket.finance !== 'PAGO' || ticket.kind === 'CORTESIA' || ticket.price <= 0) continue;
+    const refunded = ticket.finance === 'CANCELADO' && ticket.closed?.previous === 'PAGO';
+    if (!ticket.enrollmentId || ticket.orderId || (ticket.finance !== 'PAGO' && !refunded) || ticket.kind === 'CORTESIA' || ticket.price <= 0) continue;
     const request = requests.get(ticket.code);
-    const at = isDate(ticket.paidAt) ? ticket.paidAt : isDate(request?.paidAt) ? request.paidAt : manualDates.get(ticket.code);
+    const at = isDate(ticket.paidAt) ? ticket.paidAt : isDate(request?.paidAt) ? request.paidAt : refunded && isDate(ticket.closed?.paidAt) ? ticket.closed.paidAt : manualDates.get(ticket.code);
     if (!isDate(at)) { undatedTickets++; continue; }
     const enrollment = enrollments.get(ticket.enrollmentId);
-    lines.push({ id: `cota-${ticket.code}`, at, day: financeDay(at), kind: 'ENTRADA', origin: 'Cota', segment: 'INGRESSOS', category: 'Cotas de ingressos', description: `${ticket.kind === 'EXTRA' ? 'Ingresso adicional' : 'Cota'} · ${enrollment?.participant.name || 'Aluno'} · ${ticket.code}`, amount: ticket.price, method: request ? 'Baixa por solicitação' : 'Baixa manual', sale: true, quantity: 1, groupId: enrollment?.groupId, eventId: ticket.eventId });
+    const base = { segment: 'INGRESSOS' as const, category: 'Cotas de ingressos', description: `${ticket.kind === 'EXTRA' ? 'Ingresso adicional' : 'Cota'} · ${enrollment?.participant.name || 'Aluno'} · ${ticket.code}`, amount: ticket.price, method: request ? 'Baixa por solicitação' : 'Baixa manual', quantity: 1, groupId: enrollment?.groupId, eventId: ticket.eventId };
+    lines.push({ ...base, id: `cota-${ticket.code}`, at, day: financeDay(at), kind: 'ENTRADA', origin: 'Cota', sale: true });
+    if (refunded && ticket.closed) lines.push({ ...base, id: `estorno-cota-${ticket.code}`, at: ticket.closed.at, day: financeDay(ticket.closed.at), kind: 'SAIDA', origin: 'Estorno', sale: false, description: `Estorno · ${base.description}${ticket.closed.reason ? ` · ${ticket.closed.reason}` : ''}` });
   }
   for (const entry of data.ledger ?? []) {
     if (entry.removed || !validFinanceDay(entry.date)) continue;
