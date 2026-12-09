@@ -294,7 +294,8 @@ function emitEnrollments(data: LocalData, order: LocalOrder, actor: Audit['actor
     const enrollment: Enrollment = {
       id: uid(), qr: codeFor('MAT'), groupId: group.id, orderId: order.id, participant: person,
       accountId: person.cpf === payer?.profile.cpf ? payer.id : undefined,
-      joinedAt: nowIso(), attendance: {}, status: 'ATIVA', terms: [], quotaIssued: false, ...(order.lateSignup ? { lateSignup: true } : {})
+      joinedAt: nowIso(), attendance: {}, status: 'ATIVA', terms: [], quotaIssued: false, ...(order.lateSignup ? { lateSignup: true } : {}),
+      ...(order.note ? { notes: [{ id: uid(), at: order.note.at, actor: order.note.actor, text: order.note.text }] } : {})
     };
     data.enrollments.push(enrollment);
     created.push(enrollment);

@@ -14,7 +14,8 @@ process.env.NEXT_PUBLIC_DATA_MODE = 'local';
 const { enterDemo } = require('../src/app/_shared/services/local/accounts.ts');
 const { readLocal } = require('../src/app/_shared/services/local/storage.ts');
 const { signInStaff, staffDemoEmails, staffDemoPassword } = require('../src/app/_shared/services/local/staffSession.ts');
-const { importClients, importEnrollments, importStudents, parseCsv, planImport, rowsFromCsv, templateCsv } = require('../src/app/_shared/services/local/bulkImport.ts');
+const { importClients, importEnrollments, importStudents, nameCase, parseCsv, partnersOf, planImport, rowsFromCsv, templateCsv } = require('../src/app/_shared/services/local/bulkImport.ts');
+const { settleOrder } = require('../src/app/_shared/services/local/commerce.ts');
 if (original) require.extensions['.ts'] = original; else delete require.extensions['.ts'];
 
 const values = new Map();
@@ -109,4 +110,48 @@ test('CPF vindo do Excel: completa os zeros só quando fica válido e recusa a n
   assert.equal(ok.name, 'Paulo Zero Teste');
   assert.equal(broken.status, 'ERRO');
   assert.match(broken.detail, /notação científica/);
+});
+
+// CPF válido gerado a partir de 9 dígitos (sem usar CPF de pessoas reais nos testes).
+const cpf = base => { const d = [...String(base)].map(Number); for (const size of [9, 10]) { const sum = d.slice(0, size).reduce((acc, n, i) => acc + n * (size + 1 - i), 0); d.push((sum * 10) % 11 % 10); } return d.join(''); };
+
+test('planilha de inscrições colada do Excel: título no lugar de Nome, tabulação, PAG, PAR e nomes em caixa alta', async () => {
+  await staff();
+  const sheet = [
+    'INSCRIÇÕES PALHOÇA ÚLTIMA TURMA 2026\tCPF\tTELEFONE\tPAR\tPAG\t',
+    `KEYTH FRANCIELE DE SOUZA\t${cpf(123123123)}\t48984766915\tJOSE NELI\tOK\t`,
+    `JOSE  NELI MOMBACH CENTENO\t${cpf('032132132').slice(1)}\t48988770623\tKEYTH\tOK\t`,
+    `ALEXSANRO TAUBE\t${cpf(456456456)}\t48984465416\tRAQUEL\tINDICACAO\t`,
+    `RAQUEL ALFLEN\t${cpf(654654654)}\t48 998158476\tALEXSANDRO\t\t`,
+    'EDILAINE BINA\t\t48996243574\t\t\t'
+  ].join('\r\n');
+  const parsed = rowsFromCsv(sheet);
+  assert.deepEqual(parsed.missing, []);
+  assert.equal(parsed.assumedName, 'INSCRIÇÕES PALHOÇA ÚLTIMA TURMA 2026');
+  assert.equal(parsed.rows[0].paid, 'OK');
+  assert.deepEqual(partnersOf(parsed.rows), ['Jose Neli Mombach Centeno', 'Keyth Franciele de Souza', 'Raquel Alflen', 'Alexsanro Taube', '']);
+  assert.equal(nameCase('DJANIRA DE FATIMA DE OLIVEIRA'), 'Djanira de Fatima de Oliveira');
+  assert.equal(nameCase('Ana McDonald'), 'Ana McDonald');
+  const group = readLocal().groups.find(item => item.status === 'PUBLICADO');
+  const options = { groupId: group.id, payment: 'PIX', unpaid: 'LINK' };
+  const plans = planImport(readLocal(), 'inscricoes', parsed.rows, options);
+  assert.deepEqual(plans.map(item => item.status), ['NOVO', 'NOVO', 'NOVO', 'NOVO', 'ERRO']);
+  assert.deepEqual(plans.map(item => item.payment), ['PIX', 'PIX', 'LINK', 'LINK', 'LINK']);
+  // A equipe corrige o CPF na prévia: a linha passa a ser importada.
+  const fixed = parsed.rows.map(row => row.line === 6 ? { ...row, cpf: cpf(789789789) } : row);
+  const result = await importEnrollments(fixed, options);
+  assert.equal(result.created, 5);
+  const data = readLocal();
+  const keyth = data.enrollments.find(item => item.participant.cpf === cpf(123123123));
+  assert.equal(keyth.participant.name, 'Keyth Franciele de Souza');
+  assert.equal(data.students.find(item => item.cpf === cpf(123123123)).partner, 'Jose Neli Mombach Centeno');
+  assert.ok(data.enrollments.some(item => item.participant.cpf === cpf('032132132')), 'CPF sem o zero da frente é completado');
+  const pending = data.orders.filter(order => order.items[0]?.eventId === group.id && order.status === 'PENDENTE' && order.participants?.some(person => [cpf(456456456), cpf(654654654)].includes(person.cpf)));
+  assert.equal(pending.length, 2, 'quem não está OK fica aguardando pagamento pelo link');
+  const referred = pending.find(order => order.participants[0].cpf === cpf(456456456));
+  assert.equal(referred.note.text, 'Planilha (PAG): INDICACAO');
+  assert.equal(pending.find(order => order !== referred).note, undefined);
+  await settleOrder(referred.id, 'PAGO', 'Pix recebido', 'PIX');
+  const enrollment = readLocal().enrollments.find(item => item.orderId === referred.id);
+  assert.equal(enrollment.notes[0].text, 'Planilha (PAG): INDICACAO');
 });
