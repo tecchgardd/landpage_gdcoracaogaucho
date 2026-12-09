@@ -42,7 +42,7 @@ function Room({ classroom, email }: { classroom: Classroom; email: string }) {
   return <Shell>
     <div className="mx-auto grid max-w-[1400px] gap-6 px-4 pb-16 pt-28 lg:grid-cols-[1fr_380px] lg:px-6">
       <div>
-        <Link href="/minha-conta/cursos" className="inline-flex items-center gap-2 text-sm font-bold text-white/55 hover:text-gaucho-gold"><FontAwesomeIcon icon={faArrowLeft} />Meus cursos</Link>
+        <Link href="/minha-conta/cursos" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-white/55 hover:text-gaucho-gold"><FontAwesomeIcon icon={faArrowLeft} />Meus cursos</Link>
         <div className="relative mt-4 aspect-video overflow-hidden rounded-2xl bg-black ring-1 ring-white/10">
           {session.status === 'active' && session.sessionId && lesson ? <Player key={lesson.id} lessonId={lesson.id} sessionId={session.sessionId} email={email} onEnded={() => complete(lesson)} />
             : session.status === 'limit' ? <DeviceLimit devices={session.devices ?? []} message={session.message} onFree={session.freeDevice} />

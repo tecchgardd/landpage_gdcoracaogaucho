@@ -1,0 +1,37 @@
+// Estado fictício para a auditoria: alunos, inscrições, pedidos e ingressos (dados inventados).
+const path = require('path');
+const P = path.resolve(__dirname, '../..') + '/';
+const OUT = (process.env.AUDIT_OUT || path.join(require('os').tmpdir(), 'auditoria-mobile')) + '/';
+const { createRequire } = require('module');
+const req = createRequire(P + 'package.json');
+const ts = req('typescript'); const fs = require('fs');
+req.extensions['.ts'] = (m, f) => m._compile(ts.transpileModule(fs.readFileSync(f, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText, f);
+process.env.NEXT_PUBLIC_DATA_MODE = 'local';
+const values = new Map();
+globalThis.window = new EventTarget();
+globalThis.localStorage = { getItem: k => values.get(k) ?? null, setItem: (k, v) => values.set(k, v) };
+let lock = Promise.resolve();
+Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { locks: { request(_n, c) { const n = lock.then(c); lock = n.catch(() => {}); return n; } } } });
+const L = P + 'src/app/_shared/services/local/';
+const { enterDemo, normalizeParticipant, uid } = req(L + 'accounts.ts');
+const { createEnrollmentOrder, createCartOrder, selectPayment, settleOrder } = req(L + 'commerce.ts');
+const { signInStaff, staffDemoEmails, staffDemoPassword } = req(L + 'staffSession.ts');
+const { importEnrollments, rowsFromCsv } = req(L + 'bulkImport.ts');
+const { localKey, readLocal } = req(L + 'storage.ts');
+const cpf = (base) => { const d = base.split('').map(Number); for (const n of [9, 10]) { let s = 0; for (let i = 0; i < n; i++) s += d[i] * (n + 1 - i); const r = (s * 10) % 11 % 10; d.push(r); } return d.join(''); };
+const names = ['Ana Paula Ferreira', 'Bruno Henrique Costa', 'Carla Mendes Rocha', 'Diego Alves Martins', 'Eduarda Lima Santos', 'Felipe Andrade Nunes', 'Gabriela Teixeira Melo', 'Henrique Barbosa Dias', 'Isabela Cardoso Pinto', 'João Victor Ramos', 'Larissa Moreira Gomes', 'Marcelo Duarte Vieira', 'Natália Correia Freitas', 'Otávio Monteiro Lopes'];
+(async () => {
+  await enterDemo();
+  await signInStaff(staffDemoEmails.admin, staffDemoPassword);
+  const person = normalizeParticipant(readLocal().accounts[0].profile);
+  const order = await createEnrollmentOrder(201, [person], 30, uid());
+  await selectPayment(order, 'PIX', {}); await settleOrder(order, 'PAGO', 'Demonstração');
+  const purchase = await createCartOrder([{ eventId: 100, quantity: 2 }], uid());
+  await selectPayment(purchase.id, 'PIX', { '100': [{ name: person.name, cpf: person.cpf }, { name: 'Bruno Henrique Costa', cpf: cpf('987654321') }] });
+  await settleOrder(purchase.id, 'PAGO', 'Demonstração');
+  const csv = ['Nome;CPF;Telefone;E-mail;PAG', ...names.map((n, i) => `${n};${cpf(String(100200300 + i * 7919).slice(0, 9))};4899${String(1000000 + i * 3713).slice(0, 7)};${n.split(' ')[0].toLowerCase()}@example.test;${i % 3 ? 'OK' : ''}`)].join('\n');
+  const result = await importEnrollments(rowsFromCsv(csv).rows, { groupId: 201, payment: 'PIX', unpaid: 'LINK' });
+  const data = readLocal();
+  console.error('importados', result.created, 'erros', result.errors?.length, 'inscrições', data.enrollments.length, 'ingressos', data.tickets.length, 'pedidos', data.orders.length);
+  fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(OUT + 'estado-demo.json', values.get(localKey));
+})().catch(e => { console.error(e); process.exit(1); });

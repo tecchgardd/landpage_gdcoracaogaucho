@@ -70,7 +70,7 @@ export function SignatureSteps({ values, busy, error, onCancel, onConfirm, title
         <img src={image} alt="Sua assinatura" className="mx-auto h-28 w-full object-contain" />
         <figcaption className="mt-1 border-t border-gaucho-ink/60 pt-1 text-xs font-bold">Assinatura do(a) aluno(a) · {values.student.name}</figcaption>
       </figure>
-      <details className="rounded-lg border border-gaucho-ink/10 p-3 text-sm"><summary className="cursor-pointer font-bold text-gaucho-green">Ver a assinatura no documento</summary><div className="mt-3"><DocumentSheet doc={sheet} signature={image} /></div></details>
+      <details className="rounded-lg border border-gaucho-ink/10 p-3 text-sm"><summary className="cursor-pointer py-3 font-bold text-gaucho-green">Ver a assinatura no documento</summary><div className="mt-3"><DocumentSheet doc={sheet} signature={image} /></div></details>
     </div> : <div className="mt-4"><SignaturePad ref={pad} onChange={change} label="Quadro para assinatura" />
       <p className="mt-1 text-xs text-gaucho-ink/60">{valid ? 'Assinatura pronta. Continue para revisar.' : 'Assine dentro do quadro.'}</p></div>}
     {error && <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-900">{error}</p>}

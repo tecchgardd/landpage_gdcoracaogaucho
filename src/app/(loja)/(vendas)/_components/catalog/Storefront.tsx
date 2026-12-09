@@ -54,6 +54,8 @@ function Catalog() {
   const [catalog, setCatalog] = useState<CatalogResult>();
   const [search, setSearch] = useState('');
   const [attempt, setAttempt] = useState(0);
+  // Aba Buscar da navegação inferior (/loja#busca): abre a vitrine com o campo de busca em foco.
+  useEffect(() => { if (window.location.hash === '#busca') document.getElementById('busca')?.focus(); }, []);
 
   useEffect(() => {
     let active = true;
@@ -88,7 +90,7 @@ function Catalog() {
         <label className="relative block md:w-72">
           <span className="sr-only">Buscar na loja</span>
           <FontAwesomeIcon icon={faMagnifyingGlass} aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-gaucho-ink/50" />
-          <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar pelo nome ou cidade" className="w-full rounded-full border border-gaucho-ink/20 bg-white py-3 pl-11 pr-4 text-sm outline-none focus:border-gaucho-green focus:ring-2 focus:ring-gaucho-green/20" />
+          <input id="busca" type="search" enterKeyHint="search" aria-label="Buscar na loja" value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar pelo nome ou cidade" className="w-full rounded-full border border-gaucho-ink/20 bg-white py-3 pl-11 pr-4 text-sm outline-none focus:border-gaucho-green focus:ring-2 focus:ring-gaucho-green/20" />
         </label>
       </div>
     </div>

@@ -13,10 +13,17 @@ function line(context: CanvasRenderingContext2D, from: Point, to: Point) {
 
 export const SignaturePad = forwardRef<SignaturePadHandle, { onChange: (valid: boolean) => void; label: string }>(function SignaturePad({ onChange, label }, ref) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const state = useRef({ drawing: false, last: { x: 0, y: 0 }, length: 0, strokes: [] as Array<Array<{ x: number; y: number; p: number }>> });
+  const state = useRef({ drawing: false, last: { x: 0, y: 0 }, length: 0, size: { width: 0, height: 0 }, strokes: [] as Array<Array<{ x: number; y: number; p: number }>> });
   const setup = useCallback(() => {
     const element = canvas.current; if (!element) return;
     const ratio = Math.min(window.devicePixelRatio || 1, 3), { width, height } = element.getBoundingClientRect();
+    // Girou a tela ou mudou o tamanho: a assinatura acompanha o quadro, na mesma proporção.
+    const before = state.current.size;
+    if (before.width && before.height && width && height && (before.width !== width || before.height !== height)) {
+      const sx = width / before.width, sy = height / before.height;
+      state.current.strokes = state.current.strokes.map(stroke => stroke.map(p => ({ ...p, x: p.x * sx, y: p.y * sy })));
+    }
+    if (width && height) state.current.size = { width, height };
     element.width = Math.round(width * ratio); element.height = Math.round(height * ratio);
     const context = element.getContext('2d'); if (!context) return;
     context.setTransform(ratio, 0, 0, ratio, 0, 0); context.lineCap = 'round'; context.lineJoin = 'round'; context.strokeStyle = '#111111';

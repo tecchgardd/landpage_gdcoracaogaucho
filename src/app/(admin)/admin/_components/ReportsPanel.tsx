@@ -47,7 +47,7 @@ export function ReportsPanel({ data }: { data: LocalData }) {
       <label className={label}>Turma<select className={inputStyle} value={filter.groupId ?? ''} onChange={event => set({ groupId: Number(event.target.value) || undefined })}><option value="">Todas{filter.city ? ` de ${filter.city}` : ''}</option>{groups.map(group => <option key={group.id} value={group.id}>{group.title}{filter.city ? '' : ` · ${group.city}`}</option>)}</select></label>
       <label className={label}>De<input type="date" className={inputStyle} value={filter.from ?? ''} max={filter.to} onChange={event => set({ from: event.target.value || undefined })} /></label>
       <label className={label}>Até<input type="date" className={inputStyle} value={filter.to ?? ''} min={filter.from} onChange={event => set({ to: event.target.value || undefined })} /></label>
-      <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-4 accent-gaucho-green" checked={Boolean(filter.includeCanceled)} onChange={event => set({ includeCanceled: event.target.checked || undefined })} />Incluir canceladas</label>
+      <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5 accent-gaucho-green" checked={Boolean(filter.includeCanceled)} onChange={event => set({ includeCanceled: event.target.checked || undefined })} />Incluir canceladas</label>
     </SettingsCard>
 
     <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{kinds.map(kind => { const info = reportCatalog[kind], count = reports[kind].rows.length, active = selected === kind; return <li key={kind}>

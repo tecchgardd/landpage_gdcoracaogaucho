@@ -10,6 +10,9 @@
   color: #fdfaf3;
   border-bottom: 3px solid #f6c545;
 }
+/* Rótulos sr-only (position: absolute) dentro de tabelas roláveis não podem vazar a largura da página. */
+.cg-adm :is(.overflow-x-auto, .overflow-auto) { position: relative; }
+
 @media (min-width: 1024px) {
   .cg-admin-shell { grid-template-columns: auto minmax(0, 1fr); }
   .cg-admin-rail { border-bottom: 0; border-right: 3px solid #f6c545; }

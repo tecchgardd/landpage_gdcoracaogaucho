@@ -18,7 +18,7 @@ import { rememberCheckoutOrder } from '../_services/checkoutRecovery';
 export default function EnrollmentPage() {
   return <main className="min-h-screen bg-gaucho-paper text-gaucho-ink"><Header />
     <div className="mx-auto max-w-5xl space-y-6 px-5 pb-20 pt-36">
-      <Link href={appHref('/loja?categoria=cursos-presenciais')} className="text-sm font-bold text-gaucho-green">Voltar às turmas</Link>
+      <Link href={appHref('/loja?categoria=cursos-presenciais')} className="inline-flex min-h-11 items-center text-sm font-bold text-gaucho-green">Voltar às turmas</Link>
       <h1 className="font-display text-4xl font-black sm:text-5xl">Inscrição na turma</h1>
       {localDataMode ? <Suspense fallback={<p>Carregando inscrição…</p>}><EnrollmentByQuery /></Suspense> : <p>Confira as inscrições disponíveis na loja.</p>}
     </div>
@@ -81,7 +81,7 @@ function EnrollmentForm({ initialGroupId }: { initialGroupId?: number }) {
         </label>
         {group.description && <p className="whitespace-pre-line text-sm">{group.description}</p>}
         {group.program && <details className="border-t border-gaucho-ink/15 pt-3 text-sm">
-          <summary className="cursor-pointer font-bold text-gaucho-green">O que você vai aprender</summary>
+          <summary className="cursor-pointer py-3 font-bold text-gaucho-green">O que você vai aprender</summary>
           <p className="mt-2 whitespace-pre-line leading-relaxed">{group.program}</p>
         </details>}
       </Panel>

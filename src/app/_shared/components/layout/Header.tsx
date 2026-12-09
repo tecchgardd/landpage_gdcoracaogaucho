@@ -44,7 +44,7 @@ function AccountStoreHeader({ section, pathname }: { section: Section; pathname:
           </Link>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Link href={appHref(section === 'aluno' ? '/loja' : '/')} className="group flex h-12 items-center gap-2.5 rounded-full border border-white/15 bg-white/5 px-4 text-sm font-bold text-white/85 transition hover:border-white/40 hover:bg-white/10 hover:text-white sm:px-5"><FontAwesomeIcon icon={faArrowLeft} className="transition group-hover:-translate-x-0.5" /><span className="sm:hidden">{section === 'aluno' ? 'Loja' : 'Site'}</span><span className="hidden sm:inline">{section === 'aluno' ? 'Voltar para a loja' : 'Voltar para o site'}</span></Link>
-            {section === 'loja' && <CartMenu user={user} />}
+            {section === 'loja' && <div className="hidden sm:block"><CartMenu user={user} /></div>}
             {user && <ProfileMenu user={user} signOut={signOut} />}
             {section === 'loja' && !user && <Link href={`/login?returnTo=${encodeURIComponent(pathname)}`} className="flex h-12 items-center rounded-full border border-white/20 px-4 text-sm font-bold hover:border-white">Entrar</Link>}
           </div>

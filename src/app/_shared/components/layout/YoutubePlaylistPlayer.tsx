@@ -101,7 +101,7 @@ export function YoutubePlaylistPlayer({ visible }: { visible: boolean }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: reduceMotion ? 0 : 10 }}
             transition={{ duration: reduceMotion ? 0 : .2, ease: [.23, 1, .32, 1] }}
-            className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 z-[140] flex h-12 w-[min(17.5rem,calc(100vw-5.5rem))] items-center gap-1.5 rounded-full border border-white/15 bg-gaucho-night/95 pl-1 pr-1 text-white shadow-[0_8px_25px_rgba(0,0,0,.3)] backdrop-blur sm:left-6 sm:gap-2"
+            className="cg-float-left fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 z-[140] flex h-12 w-[min(17.5rem,calc(100vw-5.5rem))] items-center gap-1.5 rounded-full border border-white/15 bg-gaucho-night/95 pl-1 pr-1 text-white shadow-[0_8px_25px_rgba(0,0,0,.3)] backdrop-blur sm:left-6 sm:gap-2"
           >
             {ready ? <button type="button" onClick={togglePlay} aria-label={playing ? 'Pausar música' : 'Tocar música'} className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gaucho-gold text-gaucho-ink hover:bg-gaucho-snow">
               <FontAwesomeIcon icon={playing ? faPause : faPlay} className="text-sm" />

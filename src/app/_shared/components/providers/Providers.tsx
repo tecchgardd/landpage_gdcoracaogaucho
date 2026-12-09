@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { AppPathProvider, useAppPath } from './AppPath';
 import { AuthProvider } from './AuthProvider';
+import { MobileTabBar } from '../layout/MobileTabBar';
 import { CartProvider } from './CartProvider';
 import { ConsentProvider, useConsent } from '../consent/ConsentProvider';
 import { PromotionalCtaProvider } from '../promotional-cta/PromotionalCtaProvider';
@@ -64,6 +65,6 @@ function AppShell({ children, storeInMaintenance }: { children: React.ReactNode;
   if (pathname === MAINTENANCE_PATH) return <>{children}</>;
 
   return <ConsentProvider><AuthProvider><CartProvider><SiteModalsProvider storeInMaintenance={storeInMaintenance}><PromotionalCtaProvider>
-    {children}<FloatingTools />
+    {children}<FloatingTools /><MobileTabBar />
   </PromotionalCtaProvider></SiteModalsProvider></CartProvider></AuthProvider></ConsentProvider>;
 }
