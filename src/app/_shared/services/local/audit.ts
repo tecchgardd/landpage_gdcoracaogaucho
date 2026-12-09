@@ -40,6 +40,7 @@ const categoriesByAction = {
   'Contato registrado': 'acompanhamento',
   'Mensagem enviada': 'mensagens',
   'Termo em papel registrado': 'termos',
+  'Registro de termo em papel desfeito': 'termos',
   'Termo enviado com prazo': 'termos',
   'Cotas entregues com prazo': 'ingressos',
   'Certificados da turma emitidos': 'formatura',

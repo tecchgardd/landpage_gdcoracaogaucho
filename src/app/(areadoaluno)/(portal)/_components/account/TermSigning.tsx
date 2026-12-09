@@ -1,18 +1,18 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DocumentSheet } from '@/app/_shared/components/documents/DocumentSheet';
 import { downloadAcceptance, signatureSource } from '@/app/_shared/components/documents/documentFiles';
 import { SignaturePad, type SignaturePadHandle } from '@/app/_shared/components/documents/SignaturePad';
 import { Feedback, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { dueLabel } from '@/app/_shared/services/local/deadlines';
-import { signedTermDocument, termHash, termPreview } from '@/app/_shared/services/local/documents';
+import { signedTermDocument, termHash, termPreview, termSignatureOf } from '@/app/_shared/services/local/documents';
 import { submitTermSignature } from '@/app/_shared/services/local/termClient';
 import type { Acceptance, Enrollment, Group, LocalData } from '@/app/_shared/services/local/types';
 import { currentAcceptance, maySign } from '@/app/_shared/services/local/workflow';
-import { termIntro, type TermValues } from '@/app/_shared/services/documents/templates';
+import { termDocument, termIntro, type TermValues } from '@/app/_shared/services/documents/templates';
 
 const successText = 'Termo assinado com sucesso! Seu compromisso foi registrado. Estamos muito felizes em ter você fazendo parte da família Coração Gaúcho.';
 const declaration = 'Declaro que li, compreendi e concordo integralmente com as condições estabelecidas neste Termo de Compromisso.';
@@ -46,18 +46,21 @@ function TermViewer({ values, doc, signature }: { values?: TermValues; doc: Retu
   </div>;
 }
 
+// Duas etapas: desenhar no quadro e revisar a assinatura aplicada no termo. Só a confirmação na revisão registra.
 function SignatureModal({ values, busy, error, onCancel, onConfirm }: { values: TermValues; busy: boolean; error: string; onCancel: () => void; onConfirm: (signature: string) => void }) {
   const pad = useRef<SignaturePadHandle>(null), dialog = useRef<HTMLDivElement>(null);
   const [valid, setValid] = useState(false);
+  const [image, setImage] = useState('');
   const change = useCallback((value: boolean) => setValid(value), []);
+  const [today] = useState(() => new Date().toISOString());
+  const sheet = useMemo(() => termDocument(values, termSignatureOf(values, today)), [values, today]);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null, overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    dialog.current?.querySelector<HTMLElement>('h2')?.focus();
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !busy) onCancel();
       if (event.key !== 'Tab' || !dialog.current) return;
-      const items = [...dialog.current.querySelectorAll<HTMLElement>('button:not([disabled])')];
+      const items = [...dialog.current.querySelectorAll<HTMLElement>('button:not([disabled]), summary')];
       if (!items.length) return;
       if (event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items.at(-1)!.focus(); }
       else if (!event.shiftKey && document.activeElement === items.at(-1)) { event.preventDefault(); items[0].focus(); }
@@ -65,24 +68,38 @@ function SignatureModal({ values, busy, error, onCancel, onConfirm }: { values: 
     document.addEventListener('keydown', key);
     return () => { document.removeEventListener('keydown', key); document.body.style.overflow = overflow; previous?.focus(); };
   }, [busy, onCancel]);
+  // A cada troca de etapa o foco volta ao título, para o leitor de tela anunciar a etapa nova.
+  useEffect(() => { dialog.current?.querySelector<HTMLElement>('h2')?.focus(); dialog.current?.scrollTo({ top: 0 }); }, [image]);
+  const review = () => { const value = pad.current?.toDataUrl(); if (value) setImage(value); };
+  const redo = () => { setImage(''); setValid(false); };
   return createPortal(<div className="fixed inset-0 z-[200] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4">
     <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="assinatura-titulo" aria-describedby="assinatura-texto"
       className="max-h-[100dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl sm:p-6">
-      <h2 id="assinatura-titulo" tabIndex={-1} className="font-display text-xl font-black text-gaucho-ink outline-none">Assine seu Termo de Compromisso</h2>
-      <p id="assinatura-texto" className="mt-2 text-sm text-gaucho-ink/80">Utilize o espaço abaixo para realizar sua assinatura. Você pode utilizar o dedo na tela do celular ou o mouse no computador.</p>
+      <p className="font-label text-xs font-bold uppercase tracking-[.16em] text-gaucho-green">Etapa {image ? 2 : 1} de 2</p>
+      <h2 id="assinatura-titulo" tabIndex={-1} className="font-display text-xl font-black text-gaucho-ink outline-none">{image ? 'Confira sua assinatura' : 'Assine seu Termo de Compromisso'}</h2>
+      <p id="assinatura-texto" className="mt-2 text-sm text-gaucho-ink/80">{image ? 'É assim que sua assinatura vai aparecer no termo. Se não ficou como você queria, altere antes de confirmar. Depois de confirmada, ela não pode ser trocada.' : 'Utilize o espaço abaixo para realizar sua assinatura. Você pode utilizar o dedo na tela do celular ou o mouse no computador.'}</p>
       <dl className="mt-4 grid gap-1 rounded-lg bg-gaucho-paper/70 p-3 text-sm sm:grid-cols-3">
         <div className="min-w-0"><dt className="font-bold">Nome</dt><dd className="break-words">{values.student.name}</dd></div>
         <div><dt className="font-bold">CPF</dt><dd>{values.student.cpf}</dd></div>
-        <div><dt className="font-bold">Data</dt><dd>{new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</dd></div>
+        <div><dt className="font-bold">Data</dt><dd>{new Date(today).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</dd></div>
       </dl>
-      <div className="mt-4"><SignaturePad ref={pad} onChange={change} label="Quadro para assinatura" />
-        <p className="mt-1 text-xs text-gaucho-ink/60">{valid ? 'Assinatura pronta para confirmar.' : 'Assine dentro do quadro.'}</p></div>
+      {image ? <div className="mt-4 space-y-3">
+        <figure className="rounded-lg border border-gaucho-ink/15 bg-white px-4 pb-3 pt-4 text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={image} alt="Sua assinatura" className="mx-auto h-28 w-full object-contain" />
+          <figcaption className="mt-1 border-t border-gaucho-ink/60 pt-1 text-xs font-bold text-gaucho-ink">Assinatura do(a) aluno(a) · {values.student.name}</figcaption>
+        </figure>
+        <details className="rounded-lg border border-gaucho-ink/10 p-3 text-sm"><summary className="cursor-pointer font-bold text-gaucho-green">Ver a assinatura no documento</summary><div className="mt-3"><DocumentSheet doc={sheet} signature={image} /></div></details>
+      </div> : <div className="mt-4"><SignaturePad ref={pad} onChange={change} label="Quadro para assinatura" />
+        <p className="mt-1 text-xs text-gaucho-ink/60">{valid ? 'Assinatura pronta. Continue para revisar.' : 'Assine dentro do quadro.'}</p></div>}
       {error && <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-900">{error}</p>}
       <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
-        <button type="button" className={secondary} disabled={busy} onClick={() => pad.current?.clear()}>Limpar assinatura</button>
+        {image ? <button type="button" className={secondary} disabled={busy} onClick={redo}>Alterar assinatura</button>
+          : <button type="button" className={secondary} disabled={busy} onClick={() => pad.current?.clear()}>Limpar assinatura</button>}
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
           <button type="button" className={secondary} disabled={busy} onClick={onCancel}>Cancelar</button>
-          <button type="button" className={primary} disabled={!valid || busy} onClick={() => { const image = pad.current?.toDataUrl(); if (image) onConfirm(image); }}>{busy ? 'Registrando…' : 'Confirmar assinatura'}</button>
+          {image ? <button type="button" className={primary} disabled={busy} onClick={() => onConfirm(image)}>{busy ? 'Registrando…' : 'Confirmar assinatura'}</button>
+            : <button type="button" className={primary} disabled={!valid} onClick={review}>Revisar assinatura</button>}
         </div>
       </div>
     </div>
