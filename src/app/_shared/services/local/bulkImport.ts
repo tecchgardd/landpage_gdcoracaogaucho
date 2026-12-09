@@ -9,6 +9,7 @@ import { updateLocal } from './storage';
 import { staffPayments, type Account, type Audit, type LocalData, type Participant, type Student } from './types';
 import { isWelcome, queueAccountWelcome } from './welcome';
 import { requireStaff } from './workflow';
+import { isValidCpf } from '../../utils/validators';
 
 // Cadastro em massa por planilha (CSV) em Clientes, Alunos e Inscrições. A prévia (planImport) roda no navegador e
 // de novo no servidor, na mesma gravação: cada linha vira cliente, aluno e/ou inscrição com as regras do cadastro
@@ -81,6 +82,15 @@ function genderOf(value?: string) {
   return 'OUTRO';
 }
 
+// O Excel guarda o CPF como número: some o zero da frente (2670436005) ou vira notação científica (9,74791E+11).
+// Completa os zeros só quando o resultado é um CPF válido; a notação científica perdeu dígitos e não tem como recuperar.
+export const scientificCpf = (value?: string) => /^\d+([.,]\d+)?e\+?\d+$/i.test(text(value).replace(/\s/g, ''));
+export function cpfOf(value?: string) {
+  const digits = text(value).replace(/\D/g, '');
+  if (digits.length >= 8 && digits.length < 11 && isValidCpf(digits.padStart(11, '0'))) return digits.padStart(11, '0');
+  return digits;
+}
+
 type Prepared = { plan: RowPlan; person: Participant; birthDate: string; gender: string; client?: Account; student?: Student };
 
 function prepare(data: LocalData, kind: ImportKind, rows: ImportRow[], options: ImportOptions): Prepared[] {
@@ -94,10 +104,11 @@ function prepare(data: LocalData, kind: ImportKind, rows: ImportRow[], options: 
   let free = group ? groupAvailability(data, group) : Infinity;
   const seen = new Map<string, number>();
   return rows.map(row => {
-    const person = normalizeParticipant(row);
+    const person = normalizeParticipant({ ...row, cpf: cpfOf(row.cpf), name: text(row.name).replace(/\s+/g, ' ') });
     const birthDate = birthOf(row.birthDate), gender = genderOf(row.gender);
     const plan: RowPlan = { line: row.line, name: person.name || '—', cpf: person.cpf, status: 'ERRO', client: null, detail: '' };
     const fail = (detail: string) => ({ plan: { ...plan, detail }, person, birthDate, gender });
+    if (scientificCpf(row.cpf)) return fail(`O Excel converteu o CPF em notação científica (${text(row.cpf)}) e perdeu dígitos. Formate a coluna CPF como Texto e digite o número de novo.`);
     try { validatePerson(person, birthDate, 'da pessoa'); } catch (caught) { return fail((caught as Error).message); }
     if (seen.has(person.cpf)) return fail(`CPF repetido na planilha (linha ${seen.get(person.cpf)}).`);
     seen.set(person.cpf, row.line);
