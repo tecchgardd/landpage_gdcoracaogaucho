@@ -13,6 +13,7 @@
     "db:status": "prisma migrate status",
     "test:api": "node --test --test-concurrency=1 tests/api/*.test.mjs",
     "db:contagem": "node --env-file-if-exists=.env.local scripts/db-contagem.mjs",
+    "db:ingressos": "node --env-file-if-exists=.env.local scripts/ingressos-diagnostico.mjs",
     "docs:arte": "node scripts/documentos-arte.mjs",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",

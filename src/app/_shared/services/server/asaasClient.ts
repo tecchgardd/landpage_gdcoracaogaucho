@@ -2,7 +2,8 @@ import { timingSafeEqual } from 'node:crypto';
 import { LocalError } from '../local/mode';
 
 // Asaas (gateway de pagamento), só no servidor. A chave da API nunca vai ao navegador.
-// Ambiente: ASAAS_AMBIENTE=producao|sandbox; sem ele, vale o prefixo da chave ($aact_prod_ = produção).
+// Ambiente: o prefixo da chave manda ($aact_prod_ = produção, $aact_hmlg_ = sandbox), porque o Asaas recusa a chave no
+// outro ambiente (invalid_environment). ASAAS_AMBIENTE=producao|sandbox só vale para chave sem prefixo conhecido.
 export type AsaasConfig = { apiKey: string; baseUrl: string; production: boolean };
 const urls = { producao: 'https://api.asaas.com/v3', sandbox: 'https://api-sandbox.asaas.com/v3' };
 
@@ -10,7 +11,8 @@ export function asaasConfig(env: Record<string, string | undefined> = process.en
   const apiKey = env.ASAAS_API_KEY?.trim();
   if (!apiKey) return null;
   const choice = env.ASAAS_AMBIENTE?.trim().toLowerCase();
-  const production = choice ? choice === 'producao' || choice === 'production' : apiKey.includes('_prod_');
+  const production = apiKey.startsWith('$aact_prod_') ? true : apiKey.startsWith('$aact_hmlg_') ? false : choice === 'producao' || choice === 'production';
+  if (choice && (choice === 'sandbox') === production) console.warn(`[asaas] ASAAS_AMBIENTE=${choice} ignorado: a chave é de ${production ? 'produção' : 'sandbox'}.`);
   return { apiKey, production, baseUrl: (env.ASAAS_API_URL?.trim() || (production ? urls.producao : urls.sandbox)).replace(/\/$/, '') };
 }
 
@@ -36,7 +38,8 @@ async function call<T = Raw>(config: AsaasConfig, path: string, init: { method?:
   if (!response.ok) {
     const detail = payload.errors?.map(item => item.description).filter(Boolean).join(' ').slice(0, 300);
     console.warn(`[asaas] ${init.method ?? 'GET'} ${path.split('?')[0].replace(/\/(pay|cus)_[\w]+/g, '/:id')} respondeu ${response.status}`);
-    throw new LocalError(detail ? `O Asaas recusou a operação: ${detail}` : 'O Asaas recusou a operação.', response.status === 401 ? 503 : 502, 'ASAAS_ERRO');
+    if (response.status === 401) throw new LocalError('O pagamento online está com a chave do Asaas inválida. Fale com a equipe do Coração Gaúcho.', 503, 'ASAAS_CHAVE');
+    throw new LocalError(detail ? `O Asaas recusou a operação: ${detail}` : 'O Asaas recusou a operação.', 502, 'ASAAS_ERRO');
   }
   return payload as T;
 }

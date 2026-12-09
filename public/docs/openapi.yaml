@@ -486,6 +486,10 @@ paths:
     get:
       tags: [Conta do cliente]
       summary: Ingressos pagos do cliente (com QR code)
+      description: |
+        Cada ingresso tem um número sequencial por evento (`numero`, 001, 002 ... 999, 1000), compartilhado entre
+        cotas de alunos e ingressos avulsos, e um código de validação aleatório (`qrcode`). A entrada valida só o
+        código; o número serve para identificar o ingresso. Ingressos emitidos antes da numeração vêm sem `numero`.
       security: [{ cookieAuth: [] }]
       responses:
         "200":
@@ -497,6 +501,19 @@ paths:
                 properties:
                   data:
                     type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                      properties:
+                        id: { type: string, description: Código de validação do ingresso }
+                        numero: { type: string, example: '015', description: 'Número no evento, com no mínimo 3 dígitos (vazio nos antigos)' }
+                        qrcode: { type: string, description: Conteúdo do QR (o código de validação) }
+                        holder: { type: string }
+                        status: { type: string, enum: [DISPONIVEL, UTILIZADO, INVALIDO] }
+                        statusLabel: { type: string }
+                  quotas:
+                    type: array
+                    description: Cotas de ingressos das turmas do aluno; cada item de `tickets` também traz `numero`.
                     items: { type: object, additionalProperties: true }
 
   /api/me/enrollments:
@@ -1061,6 +1078,34 @@ paths:
         "404": { description: Pedido inexistente ou modo servidor desligado }
         "409": { description: Pedido não pago pelo Asaas }
         "502": { description: O Asaas recusou o estorno (por exemplo, saldo insuficiente) }
+        "503": { description: Asaas sem configuração }
+  /api/painel/asaas/link:
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Gera (ou reaproveita) o link de pagamento do Asaas de um pedido pendente
+      description: >
+        Modo servidor. Mesma origem, sessão da equipe com Financeiro ou Alunos e acesso a Inscrições ou Financeiro.
+        Vale para pedido sem conta no site (inscrição aberta pela equipe): quem paga é a conta do pedido ou o primeiro
+        participante, com CPF válido. A fatura (billingType UNDEFINED, Pix ou cartão) vence no fim da reserva e volta
+        para /pagamento-recebido. Reaproveita a cobrança pendente de mesmo valor. A baixa vem só pelo webhook.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId]
+              properties:
+                orderId: { type: integer }
+      responses:
+        "200": { description: "data.invoiceUrl: link público da fatura do Asaas" }
+        "400": { description: Pedido inválido }
+        "401": { description: Sessão da equipe ausente }
+        "403": { description: Origem recusada ou acesso insuficiente }
+        "404": { description: Pedido inexistente ou modo servidor desligado }
+        "409": { description: Pedido sem valor, já pago ou fora do prazo }
+        "422": { description: Pedido sem nome e CPF válido de quem paga }
+        "502": { description: O Asaas recusou a cobrança ou não respondeu }
         "503": { description: Asaas sem configuração }
   /api/painel/mensagens:
     get:

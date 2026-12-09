@@ -18,12 +18,12 @@ const { enterDemo, normalizeParticipant, uid } = require('../src/app/_shared/ser
 const { createEnrollmentOrder, selectPayment, settleOrder } = require('../src/app/_shared/services/local/commerce.ts');
 const { readLocal, updateLocal } = require('../src/app/_shared/services/local/storage.ts');
 const { signInStaff, staffDemoEmails, staffDemoPassword } = require('../src/app/_shared/services/local/staffSession.ts');
-const { changeLesson, currentAcceptance, publishTerm } = require('../src/app/_shared/services/local/workflow.ts');
+const { changeLesson, currentAcceptance, maySign, publishTerm } = require('../src/app/_shared/services/local/workflow.ts');
 const { signTerm, signatureBytes } = require('../src/app/_shared/services/local/termSigning.ts');
 const { defaultTermText, signedTermDocument, termHash, termPreview } = require('../src/app/_shared/services/local/documents.ts');
 const { termDocument } = require('../src/app/_shared/services/documents/templates.ts');
 const { renderPdf } = require('../src/app/_shared/services/documents/pdf.ts');
-const { registerPaperTerm, undoPaperTerm } = require('../src/app/_shared/services/local/course.ts');
+const { openOnlineTerm, registerPaperTerm, undoPaperTerm } = require('../src/app/_shared/services/local/course.ts');
 // Os módulos do servidor são carregados sob demanda, com o mesmo transpilador.
 const loader = require.extensions['.ts'];
 const require2 = path => { const previous = require.extensions['.ts']; require.extensions['.ts'] = loader; try { return require(path); } finally { if (previous) require.extensions['.ts'] = previous; else delete require.extensions['.ts']; } };
@@ -132,6 +132,47 @@ test('equipe desfaz o registro em papel com motivo e o aluno volta a assinar onl
   assert.equal(currentAcceptance(readLocal(), enrollmentOf(mine.id)).document.code, code);
   await assert.rejects(undoPaperTerm(mine.id, 'Tentativa sobre o online'), error => error.status === 409);
   assert.equal(currentAcceptance(readLocal(), enrollmentOf(mine.id)).channel, 'ONLINE');
+});
+
+test('antes da 1ª aula: desfazer o papel ou liberar online abre a assinatura, sem liberar cota antes da hora', async () => {
+  const { mine, other } = await couple();
+  await setStaff('admin');
+  assert.equal(await registerPaperTerm(mine.id), true);
+  assert.equal(await undoPaperTerm(mine.id, 'Aluno vai assinar online'), true);
+  const code = await sign(mine.id);
+  assert.match(code, /^TC-/, 'desfazer o papel cumpre o que promete: o aluno assina online');
+  const open = () => maySign(readLocal().groups.find(item => item.id === 201), enrollmentOf(other.id));
+  assert.equal(open(), false, 'sem aula encerrada nem liberação, fica fechado');
+  await setStaff('professor');
+  await assert.rejects(openOnlineTerm(other.id), error => error.status === 403);
+  await setStaff('admin');
+  assert.equal(await openOnlineTerm(other.id), true);
+  assert.equal(open(), true);
+  assert.equal(await openOnlineTerm(other.id), false, 'liberar de novo não repete');
+  assert.equal(readLocal().audit.filter(item => item.action === 'Assinatura online do termo liberada').length, 1);
+  assert.equal(readLocal().tickets.filter(ticket => ticket.enrollmentId === mine.id).length, 0, 'a cota continua esperando a 4ª aula');
+});
+
+test('professor coleta a assinatura na aula: antes da 1ª aula, com PDF e autor, sem duplicar nem liberar cota', async () => {
+  const { mine, other } = await couple();
+  await setStaff('financeiro');
+  await assert.rejects(sign(other.id, { inPerson: true }), error => error.status === 403, 'sem Frequência nem Termos não coleta');
+  await setStaff('professor');
+  await assert.rejects(sign(other.id, { inPerson: true, accepted: false }), /leu, compreendeu/);
+  await assert.rejects(sign(other.id, { inPerson: true, signature: '' }), /assinatura no quadro/);
+  const code = await sign(other.id, { inPerson: true });
+  assert.match(code, /^TC-/, 'o par assina no aparelho da equipe, mesmo sem ser da conta logada');
+  assert.equal(await sign(other.id, { inPerson: true }), code, 'repetir devolve o mesmo código');
+  const [acceptance] = enrollmentOf(other.id).terms;
+  assert.equal(enrollmentOf(other.id).terms.length, 1);
+  assert.equal(acceptance.channel, 'PRESENCIAL');
+  assert.ok(acceptance.registeredBy, 'guarda quem coletou');
+  assert.equal(acceptance.document.code, code);
+  assert.equal(readLocal().audit.filter(item => item.action === 'Termo assinado na aula' && item.target === other.id).length, 1);
+  assert.equal(enrollmentOf(mine.id).terms.length, 0, 'o termo do outro aluno continua pendente');
+  assert.equal(readLocal().tickets.filter(ticket => ticket.enrollmentId === other.id).length, 0, 'a cota continua esperando a 4ª aula');
+  await setStaff('admin');
+  await assert.rejects(undoPaperTerm(other.id, 'Tentativa sobre a assinatura na aula'), error => error.status === 409, 'assinatura na aula é definitiva');
 });
 
 test('ingressos só saem com o termo vigente assinado; assinar depois da 4ª aula libera na hora, sem duplicar', async () => {

@@ -1,4 +1,5 @@
 import type { Enrollment, Group, LocalData } from './types';
+import { ticketNumberLabel } from './tickets';
 import type { AccountEntitlements } from '../account/entitlements';
 
 export const studentTicketsEnabled = (group: Group) => group.rules.studentTicketsEnabled === true;
@@ -32,7 +33,7 @@ export function ticketsOf(data: LocalData, accountId: string) {
   const place = (eventId: number) => { const event = data.events.find(item => item.id === eventId); return { nome: event?.title, local: event?.place, cidade: event?.city, data: event?.date }; };
   const valid = (ticket: LocalData['tickets'][number]) => ticket.finance === 'PAGO' && ticket.access !== 'INVALIDO';
   const purchased = data.tickets.filter(ticket => !ticket.enrollmentId && ticket.accountId === accountId && ticket.finance === 'PAGO').map(ticket => ({
-    id: ticket.code, qrcode: ticket.code, holder: ticket.holder, status: ticket.access, statusLabel: ticketLabel(ticket), evento: place(ticket.eventId)
+    id: ticket.code, numero: ticketNumberLabel(ticket.number), qrcode: ticket.code, holder: ticket.holder, status: ticket.access, statusLabel: ticketLabel(ticket), evento: place(ticket.eventId)
   }));
   const quotas = studentQuotaEnrollments(data, accountId).flatMap(enrollment => {
     const group = data.groups.find(item => item.id === enrollment.groupId);
@@ -42,7 +43,7 @@ export function ticketsOf(data: LocalData, accountId: string) {
       enrollmentId: enrollment.id, turma: group.title, aluno: enrollment.participant.name, issued: Boolean(enrollment.quotaIssued), evento: place(group.rules.eventId),
       commitment: summary.commitment, delivered: summary.tickets.filter(ticket => ticket.finance !== 'CANCELADO').length, paid: summary.paid.length,
       pending: summary.pending.length, remaining: summary.remaining, balance: summary.balance,
-      tickets: summary.tickets.map(ticket => ({ id: ticket.code, kind: ticket.kind ?? 'VENDA', price: ticket.price, finance: ticket.finance, status: ticket.access, statusLabel: ticketLabel(ticket), holder: ticket.holder, qrcode: valid(ticket) ? ticket.code : undefined }))
+      tickets: summary.tickets.map(ticket => ({ id: ticket.code, numero: ticketNumberLabel(ticket.number), kind: ticket.kind ?? 'VENDA', price: ticket.price, finance: ticket.finance, status: ticket.access, statusLabel: ticketLabel(ticket), holder: ticket.holder, qrcode: valid(ticket) ? ticket.code : undefined }))
     }];
   });
   return { data: purchased, quotas };

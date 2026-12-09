@@ -13,7 +13,7 @@ require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileMo
 }).outputText, filename);
 process.env.NEXT_PUBLIC_DATA_MODE = 'local';
 const { enterDemo, uid } = require('../src/app/_shared/services/local/accounts.ts');
-const { createCartOrder, settleOrder, upsertCart } = require('../src/app/_shared/services/local/commerce.ts');
+const { createCartOrder, enrollByStaff, settleOrder, upsertCart } = require('../src/app/_shared/services/local/commerce.ts');
 const store = require('../src/app/_shared/services/local/store.ts');
 const gateway = require('../src/app/_shared/services/local/gateway.ts');
 const { readLocal, updateLocal } = require('../src/app/_shared/services/local/storage.ts');
@@ -142,6 +142,35 @@ test('Asaas: cobrança única por pedido, confirmação só com o valor certo, a
   assert.match(readLocal().audit.find(item => item.action === 'Pagamento confirmado pelo Asaas' && item.target === String(late.id)).reason, /fim da reserva/);
 });
 
+test('Asaas: link da equipe para inscrição sem conta, vencimento da reserva, permissão e confirmação pelo webhook', async () => {
+  values.clear();
+  await enterDemo();
+  await setStaff('admin');
+  const person = { name: 'Aluno Sem Conta Teste', cpf: '111.444.777-35', phone: '48988887777', email: 'aluno@example.test' };
+  const { orderId } = await enrollByStaff(201, person, 'LINK');
+  const order = readLocal().orders.find(item => item.id === orderId);
+  assert.match(order.accountId, /^equipe:/, 'pedido aberto pela equipe, sem conta');
+  const prepared = await updateLocal(data => gateway.staffChargeRequest(data, orderId));
+  assert.equal(prepared.customer.cpf, '11144477735', 'quem paga é o participante');
+  assert.equal(prepared.customer.email, 'aluno@example.test');
+  assert.equal(prepared.total, order.total);
+  const days = (Date.parse(prepared.dueDate) - Date.now()) / 86_400_000;
+  assert.ok(days > 5 && days < 8, 'a fatura vence com a reserva de 7 dias');
+  await assert.rejects(updateLocal(data => gateway.chargeRequest(data, orderId)), /não encontrado/, 'o cliente logado não gera link de pedido alheio');
+  await setStaff('evento');
+  await assert.rejects(updateLocal(data => gateway.staffChargeRequest(data, orderId)), error => error.status === 403);
+  await setStaff('financeiro');
+  await updateLocal(data => gateway.attachCharge(data, orderId, { id: 'pay_link', invoiceUrl: 'https://sandbox.asaas.com/i/link', status: 'PENDING' }, true));
+  const saved = readLocal().orders.find(item => item.id === orderId);
+  assert.equal(saved.gateway.invoiceUrl, 'https://sandbox.asaas.com/i/link');
+  assert.ok(Date.parse(saved.expiresAt) - Date.now() > 6 * 86_400_000, 'o link não encurta a reserva');
+  assert.ok(readLocal().audit.some(item => item.action === 'Link de pagamento gerado no Asaas' && item.target === String(orderId)));
+  assert.equal(await updateLocal(data => gateway.applyAsaasEvent(data, { id: 'evt_link', event: 'PAYMENT_RECEIVED', payment: { id: 'pay_link', value: saved.total, billingType: 'PIX', externalReference: gateway.asaasReference(orderId) } })), 'pago');
+  assert.equal(readLocal().orders.find(item => item.id === orderId).status, 'PAGO');
+  assert.ok(readLocal().enrollments.some(item => item.orderId === orderId && item.participant.cpf === '11144477735' && item.status === 'ATIVA'), 'a matrícula nasce na confirmação');
+  await assert.rejects(updateLocal(data => gateway.staffChargeRequest(data, orderId)), /não está aguardando/);
+});
+
 test('cliente não recebe custo, movimentos nem a cobrança de pedido alheio; configuração do Asaas pelo ambiente', async () => {
   values.clear();
   await enterDemo();
@@ -155,7 +184,9 @@ test('cliente não recebe custo, movimentos nem a cobrança de pedido alheio; co
   assert.equal(asaasConfig({}), null);
   assert.deepEqual(asaasConfig({ ASAAS_API_KEY: '$aact_prod_abc' }), { apiKey: '$aact_prod_abc', production: true, baseUrl: 'https://api.asaas.com/v3' });
   assert.equal(asaasConfig({ ASAAS_API_KEY: '$aact_hmlg_abc' }).baseUrl, 'https://api-sandbox.asaas.com/v3');
-  assert.equal(asaasConfig({ ASAAS_API_KEY: '$aact_prod_abc', ASAAS_AMBIENTE: 'sandbox' }).production, false);
+  assert.equal(asaasConfig({ ASAAS_API_KEY: '$aact_prod_abc', ASAAS_AMBIENTE: 'sandbox' }).production, true);
+  assert.equal(asaasConfig({ ASAAS_API_KEY: 'chave-sem-prefixo', ASAAS_AMBIENTE: 'producao' }).production, true);
+  assert.equal(asaasConfig({ ASAAS_API_KEY: 'chave-sem-prefixo' }).production, false);
   assert.equal(validAsaasWebhook('token-certo', { ASAAS_WEBHOOK_TOKEN: 'token-certo' }), true);
   assert.equal(validAsaasWebhook('token-errad', { ASAAS_WEBHOOK_TOKEN: 'token-certo' }), false);
   assert.equal(validAsaasWebhook('qualquer', {}), false);

@@ -11,6 +11,7 @@ import { TermSigning } from './TermSigning';
 import { EnrollmentDocuments } from './EnrollmentDocuments';
 import { dueLabel, noticeVisible } from '@/app/_shared/services/local/deadlines';
 import { quotaSummary, studentTicketsEnabled } from '@/app/_shared/services/local/studentTickets';
+import { ticketLabel } from '@/app/_shared/services/local/tickets';
 
 const attendanceLabel = { PRESENTE: 'Presente', FALTA: 'Falta', JUSTIFICADA: 'Justificada' };
 export const quotaStatus = { NOVA: 'Em fila', EM_ANALISE: 'Em análise', LINK_ENVIADO: 'Aguardando confirmação', PAGA: 'Paga', REJEITADA: 'Devolvida', EXPIRADA: 'Expirada' };
@@ -96,9 +97,9 @@ function QuotaView({ group, enrollment, data }: { group: Group; enrollment: Enro
           <div key={label}><dt>{label}</dt><dd className="text-lg font-bold">{value}</dd></div>)}
       </dl>
       <div className="divide-y divide-gaucho-ink/10">{tickets.map(ticket => <div key={ticket.code} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-        <div className="min-w-0"><label className="flex items-center gap-2"><input type="checkbox" aria-label={`Selecionar ${ticket.code}`}
+        <div className="min-w-0"><label className="flex items-center gap-2"><input type="checkbox" aria-label={`Selecionar ${ticketLabel(ticket)}`}
           disabled={!open(ticket) || enrollment.status !== 'ATIVA'} checked={open(ticket) && selected.includes(ticket.code)} onChange={event => setSelected(current => event.target.checked ? [...current, ticket.code] : current.filter(code => code !== ticket.code))} />
-          <b className="break-all">{ticket.code}</b></label><p className="ml-6 mt-1">{open(ticket) ? 'Em aberto' : ticket.finance === 'PAGO' ? 'Pago' : ticket.finance === 'CANCELADO' ? 'Cancelado' : 'Reservado'} · {brl(ticket.price)}{ticket.kind === 'CORTESIA' ? ' · Cortesia' : ticket.kind === 'EXTRA' ? ' · Adicional' : ''}{ticket.paidAt ? ` · Baixa em ${localDate(ticket.paidAt)}` : ''}</p></div>
+          <b className="break-all">{ticketLabel(ticket)}{ticket.number && <span className="ml-2 font-mono text-xs font-normal text-gaucho-ink/60">{ticket.code}</span>}</b></label><p className="ml-6 mt-1">{open(ticket) ? 'Em aberto' : ticket.finance === 'PAGO' ? 'Pago' : ticket.finance === 'CANCELADO' ? 'Cancelado' : 'Reservado'} · {brl(ticket.price)}{ticket.kind === 'CORTESIA' ? ' · Cortesia' : ticket.kind === 'EXTRA' ? ' · Adicional' : ''}{ticket.paidAt ? ` · Baixa em ${localDate(ticket.paidAt)}` : ''}</p></div>
         {ticket.finance === 'PAGO' && ticket.access === 'DISPONIVEL' && <button className={secondary} onClick={() => setQr(qr === ticket.code ? '' : ticket.code)}>{qr === ticket.code ? 'Ocultar QR' : 'Mostrar QR'}</button>}
         {ticket.access === 'UTILIZADO' && <span>Utilizado na entrada</span>}
         {qr === ticket.code && ticket.finance === 'PAGO' && ticket.access === 'DISPONIVEL' && <div className="w-full"><TicketQrCode value={ticket.code} /></div>}

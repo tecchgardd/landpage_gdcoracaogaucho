@@ -62,8 +62,11 @@ async function credential(password: string) {
 
 function checkUnique(data: LocalData, account: { id?: string; cpf: string; email: string; username?: string }) {
   const others = data.accounts.filter(item => item.id !== account.id);
-  if (others.some(item => item.profile.cpf === account.cpf)) throw new LocalError('Já existe um cliente com este CPF.', 409);
-  if (account.email && others.some(item => item.profile.email === account.email)) throw new LocalError('Já existe um cliente com este e-mail.', 409);
+  // Cita o cadastro existente para a equipe escolher a pessoa na busca, em vez de criar outra.
+  const sameCpf = others.find(item => item.profile.cpf === account.cpf);
+  if (sameCpf) throw new LocalError(`Este CPF já é de ${sameCpf.profile.name || 'um cliente cadastrado'}. Busque pelo CPF e use o cadastro existente.`, 409, 'CADASTRO_DUPLICADO');
+  const sameEmail = account.email ? others.find(item => item.profile.email === account.email) : undefined;
+  if (sameEmail) throw new LocalError(`Este e-mail já é de ${sameEmail.profile.name || 'um cliente cadastrado'}. Busque pelo e-mail e use o cadastro existente.`, 409, 'CADASTRO_DUPLICADO');
   if (account.email && (data.staffUsers ?? []).some(item => item.id !== account.id && item.email.toLowerCase() === account.email)) throw new LocalError('Este e-mail é de um usuário da equipe. Use outro e-mail para o cliente.', 409);
   if (account.username && others.some(item => item.username?.toLowerCase() === account.username || item.profile.email === account.username)) throw new LocalError('Este nome de usuário já está em uso. Escolha outro.', 409);
 }

@@ -9,6 +9,7 @@ import { deliverQuotas, dueLabel, openQuotaTickets, reminderOptions, sendTerms, 
 import { currentAcceptance } from '@/app/_shared/services/local/workflow';
 import { formatCpf } from '@/app/_shared/utils/validators';
 import type { DeadlinePlan, Enrollment, Group, LocalData } from '@/app/_shared/services/local/types';
+import { enrollmentMatches } from '@/app/_shared/services/local/search';
 import { AdminDialog } from './AdminDialog';
 import { chip, small, Stat, tones } from './CourseKit';
 
@@ -39,26 +40,22 @@ function DeadlineFields({ value, onChange, label }: { value: DeadlineInput; onCh
 }
 
 type Row = { enrollment: Enrollment; status: string; tone: keyof typeof tones; disabled: boolean; preset: boolean };
-const plain = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
-// Busca por nome (sem acento) ou pelos dígitos do CPF.
-const matches = (enrollment: Enrollment, query: string) => {
-  const words = plain(query).split(/\s+/).filter(Boolean), digits = query.replace(/\D/g, ''), name = plain(enrollment.participant.name);
-  return !words.length || words.every(word => name.includes(word)) || (digits.length >= 3 && (enrollment.participant.cpf ?? '').replace(/\D/g, '').includes(digits));
-};
+// Busca por nome (sem acento, em qualquer ordem), CPF, telefone, e-mail ou matrícula (services/local/search.ts).
+const matches = (enrollment: Enrollment, query: string) => enrollmentMatches(query, enrollment);
 function StudentChecklist({ rows, selected, onChange }: { rows: Row[]; selected: string[]; onChange: (ids: string[]) => void }) {
   const [query, setQuery] = useState('');
   const visible = rows.filter(row => matches(row.enrollment, query));
   const enabled = visible.filter(row => !row.disabled).map(row => row.enrollment.id);
   const all = enabled.length > 0 && enabled.every(id => selected.includes(id));
-  return <fieldset className="grid gap-2">
-    <legend className="flex w-full flex-wrap items-center justify-between gap-2 text-sm font-semibold"><span>Alunos ({selected.length} de {rows.length} selecionados)</span><span className="flex gap-2">
+  return <fieldset className="grid gap-3">
+    <legend className="mb-3 flex w-full flex-wrap items-center justify-between gap-2 text-sm font-semibold"><span>Alunos ({selected.length} de {rows.length} selecionados)</span><span className="flex gap-2">
       {!all && enabled.length > 0 && <button type="button" className={small} onClick={() => onChange([...new Set([...selected, ...enabled])])}>{query.trim() ? `Marcar encontrados (${enabled.length})` : 'Marcar todos'}</button>}
       {selected.length > 0 && <button type="button" className={small} onClick={() => onChange([])}>Limpar seleção</button>}</span></legend>
     {rows.length > 0 && <input type="search" aria-label="Buscar aluno por nome ou CPF" placeholder="Buscar aluno por nome ou CPF" className={inputStyle} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} />}
     {query.trim() && <p className="text-xs text-[var(--muted)]">{visible.length ? `${visible.length} aluno(s) encontrado(s). Os marcados fora da busca continuam selecionados.` : 'Nenhum aluno encontrado nesta turma.'}</p>}
-    <ul className="grid max-h-72 gap-1.5 overflow-y-auto pr-1">{visible.map(row => <li key={row.enrollment.id}><label className={`flex min-h-11 items-center gap-3 rounded-lg border border-[var(--line)] px-3 py-1.5 text-sm has-[:checked]:border-gaucho-green has-[:checked]:bg-green-50 ${row.disabled ? 'opacity-60' : 'cursor-pointer'}`}>
-      <input type="checkbox" className="size-4 accent-[#005b25]" disabled={row.disabled} checked={selected.includes(row.enrollment.id)} onChange={event => onChange(event.target.checked ? [...selected, row.enrollment.id] : selected.filter(id => id !== row.enrollment.id))} />
-      <span className="min-w-0 flex-1"><b className="block">{row.enrollment.participant.name}</b>{row.enrollment.participant.cpf && <span className="text-xs text-[var(--muted)]">CPF {formatCpf(row.enrollment.participant.cpf)}</span>}</span><span className={`${chip} ${tones[row.tone]}`}>{row.status}</span>
+    <ul className="grid max-h-80 gap-2 overflow-y-auto p-0.5 pr-1.5">{visible.map(row => <li key={row.enrollment.id}><label className={`flex min-h-14 items-center gap-x-3.5 gap-y-1.5 rounded-lg max-sm:flex-wrap border border-[var(--line)] px-4 py-2.5 text-sm has-[:checked]:border-gaucho-green has-[:checked]:bg-green-50 ${row.disabled ? 'opacity-60' : 'cursor-pointer'}`}>
+      <input type="checkbox" className="size-5 shrink-0 accent-[#005b25]" disabled={row.disabled} checked={selected.includes(row.enrollment.id)} onChange={event => onChange(event.target.checked ? [...selected, row.enrollment.id] : selected.filter(id => id !== row.enrollment.id))} />
+      <span className="min-w-0 flex-1"><b className="block leading-snug">{row.enrollment.participant.name}</b>{row.enrollment.participant.cpf && <span className="mt-0.5 block text-xs text-[var(--muted)]">CPF {formatCpf(row.enrollment.participant.cpf)}</span>}</span><span className={`${chip} ${tones[row.tone]} sm:shrink-0 max-sm:ml-[2.125rem]`}>{row.status}</span>
     </label></li>)}</ul>
   </fieldset>;
 }
@@ -111,7 +108,7 @@ export function QuotaDeliveryDialog({ data, groups, groupId, onClose, onDone }: 
       </div>
       <DeadlineFields label="Data limite para pagamento" value={form.deadline} onChange={deadline => setForm(value => ({ ...value, deadline }))} />
       <StudentChecklist rows={rows} selected={form.selected} onChange={selected => setForm(value => ({ ...value, selected }))} />
-      {fresh > 0 && <p className="rounded-lg bg-[var(--soft)] p-3 text-sm"><b>{fresh} aluno(s) × {form.quantity} ingressos = {fresh * form.quantity} ingressos</b> · {brl(fresh * form.quantity * form.price)} a receber{updates ? ` · ${updates} aluno(s) com cota só terão o prazo atualizado` : ''}.</p>}
+      {fresh > 0 && <p className="rounded-lg bg-[var(--soft)] px-4 py-3 text-sm leading-relaxed"><b>{fresh} aluno(s) × {form.quantity} ingressos = {fresh * form.quantity} ingressos</b> · {brl(fresh * form.quantity * form.price)} a receber{updates ? ` · ${updates} aluno(s) com cota só terão o prazo atualizado` : ''}.</p>}
       {short && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-800">O baile tem só {free} ingressos livres.</p>}
       <Feedback error={action.error} />
     </form>

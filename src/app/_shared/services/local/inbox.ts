@@ -203,3 +203,33 @@ export const startConversation = command('mensagens/iniciar', (contactId: string
   data.inbox!.conversations.push(conversation);
   return conversation.id;
 }));
+
+// Reenvio de um aviso automático cujo WhatsApp falhou (desconectado, número inválido corrigido, 3 tentativas
+// esgotadas). Volta para a fila com novas tentativas; a chave do aviso continua a mesma, então não duplica.
+// No modo servidor a fila é processada logo depois da gravação (server/whatsapp.ts).
+export const resendWhatsapp = command('mensagens/reenviar-whatsapp', (key: string) => updateLocal(data => {
+  const actor = requireStaff(data, 'automacoes');
+  const notice = data.notices.find(item => item.key === key);
+  if (!notice?.whatsapp) throw new LocalError('Aviso não encontrado.', 404);
+  if (notice.whatsapp.status !== 'FALHOU') throw new LocalError(notice.whatsapp.status === 'ENVIADA' ? 'Esta mensagem já foi enviada.' : 'Esta mensagem já está na fila de envio.', 409);
+  const { error, sentAt, ...delivery } = notice.whatsapp;
+  void error; void sentAt;
+  notice.whatsapp = { ...delivery, status: 'PENDENTE', attempts: 0 };
+  notice.at = new Date().toISOString();
+  audit(data, actor, 'WhatsApp reenviado', key, { before: 'FALHOU', after: 'PENDENTE' });
+  return true;
+}));
+
+// Reenvio de um e-mail automático que falhou (Gmail fora, senha de app trocada). Os anexos guardados continuam no aviso.
+export const resendEmail = command('mensagens/reenviar-email', (key: string) => updateLocal(data => {
+  const actor = requireStaff(data, 'automacoes');
+  const notice = data.notices.find(item => item.key === key);
+  if (!notice?.email) throw new LocalError('Aviso não encontrado.', 404);
+  if (notice.email.status !== 'FALHOU') throw new LocalError(notice.email.status === 'ENVIADA' ? 'Este e-mail já foi enviado.' : 'Este e-mail já está na fila de envio.', 409);
+  const { error, sentAt, ...delivery } = notice.email;
+  void error; void sentAt;
+  notice.email = { ...delivery, status: 'PENDENTE', attempts: 0 };
+  notice.at = new Date().toISOString();
+  audit(data, actor, 'E-mail reenviado', key, { before: 'FALHOU', after: 'PENDENTE' });
+  return true;
+}));

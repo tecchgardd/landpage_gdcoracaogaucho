@@ -6,7 +6,12 @@ import type { InboundMessage } from '../local/inbox';
 // PENDENTES e o painel cai no wa.me. Nada de telefone ou texto nos logs.
 export type WhatsappConfig = { url: string; clientToken?: string };
 
+// Testes nunca mandam mensagem de verdade: o schema `teste` (npm run test:api) e WHATSAPP_ENVIO=false desligam o envio,
+// e os avisos ficam PENDENTES como se a Z-API não estivesse conectada.
+export const whatsappSendingDisabled = (env: NodeJS.ProcessEnv = process.env) => env.WHATSAPP_ENVIO?.trim().toLowerCase() === 'false' || env.DATABASE_SCHEMA?.trim() === 'teste';
+
 export function whatsappConfig(env: NodeJS.ProcessEnv = process.env): WhatsappConfig | null {
+  if (whatsappSendingDisabled(env)) return null;
   const instance = env.ZAPI_INSTANCE_ID?.trim(), token = env.ZAPI_TOKEN?.trim();
   if (!instance || !token) return null;
   return { url: `https://api.z-api.io/instances/${encodeURIComponent(instance)}/token/${encodeURIComponent(token)}/send-text`, clientToken: env.ZAPI_CLIENT_TOKEN?.trim() || undefined };

@@ -1,3 +1,4 @@
+import type { OfficialDocument } from '../documents/layout';
 import type { Profile, ValidatedItem } from '../account/meService';
 import type { CartItem } from '../../components/providers/CartProvider';
 import type { TicketHolder } from '../store/types';
@@ -49,6 +50,8 @@ export type LocalEvent = {
   program?: string;
   image?: string;
   price: number; capacity: number; date: string; status: Publication;
+  // Último número de ingresso emitido para o evento (services/local/tickets.ts). Só avança.
+  ticketSeq?: number;
 };
 export type OrderStatus = 'PENDENTE' | 'PAGO' | 'FALHOU' | 'EXPIRADO' | 'CANCELADO' | 'ESTORNADO';
 // Pagamento avulso registrado pela equipe (sem link de pagamento): o valor é recebido na hora.
@@ -72,7 +75,7 @@ export type Term = { version: number; text: string; at: string };
 // demonstração local o snapshot e a imagem da assinatura ficam aqui mesmo.
 // signature: imagem (data URL) só na demonstração local; no servidor ficam as chaves privadas do Neon Storage.
 export type SignedTerm = { code: string; contentHash: string; pdfHash?: string; snapshot?: TermValues; signature?: string; signatureKey?: string; pdfKey?: string };
-export type Acceptance = Term & { signer: string; signedAt: string; channel?: 'ONLINE' | 'PAPEL'; registeredBy?: string; document?: SignedTerm };
+export type Acceptance = Term & { signer: string; signedAt: string; channel?: 'ONLINE' | 'PAPEL' | 'PRESENCIAL'; registeredBy?: string; document?: SignedTerm };
 // Prazo combinado pela equipe ao entregar a cota ou enviar o termo: lembretes (dias antes do prazo) e alertas.
 export type DeadlinePlan = { dueAt: string; reminders: number[]; alertStudent: boolean; alertTeam: boolean; at: string; by: string };
 export type Graduation = { certificateName: string; partner: string; sponsorOne: string; sponsorTwo: string };
@@ -92,6 +95,8 @@ export type Enrollment = {
   lateSignup?: boolean;
   quotaPlan?: DeadlinePlan & { quantity: number; price: number };
   termPlan?: DeadlinePlan & { version: number };
+  // Assinatura online liberada pela equipe antes do fim da primeira aula.
+  termOpenedAt?: string;
   contacts?: Array<{ id: string; at: string; channel: 'WHATSAPP' | 'EMAIL' | 'TELEFONE' | 'PRESENCIAL'; reason: string; note: string; by: string }>;
 };
 // Cadastro da pessoa (aluno). A inscrição liga o aluno a uma turma; a conta de acesso é opcional.
@@ -121,6 +126,11 @@ export type Ticket = {
   access: 'DISPONIVEL' | 'UTILIZADO' | 'INVALIDO'; usedAt?: string;
   // kind: COTA (entregue ao aluno), EXTRA (pedido a mais), CORTESIA (benefício). Ausente = venda do site.
   kind?: 'COTA' | 'EXTRA' | 'CORTESIA'; paidAt?: string;
+  // number: sequência do evento (001, 002...), igual para cotas e avulsos; o QR leva `code`, nunca o número.
+  // Ingressos emitidos antes da numeração não têm number nem issuedAt.
+  number?: number; issuedAt?: string;
+  // PAPEL: bloco impresso já numerado, registrado pela equipe; entra na portaria pelo número digitado.
+  origin?: 'PAPEL';
 };
 export type TableReservation = { id: string; name: string; guests: number; enrollmentId?: string };
 export type EventTable = { id: string; eventId: number; number: number; seats: number; reservation?: TableReservation };
@@ -134,6 +144,9 @@ export type Notice = {
   status: 'AGENDADA' | 'REGISTRADA' | 'CANCELADA'; calendar?: boolean;
   // Envio pelo WhatsApp da API (Z-API), no modo servidor.
   whatsapp?: { phone: string; status: 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU'; attempts: number; sentAt?: string; error?: string };
+  // E-mail automático (Gmail SMTP, modo servidor): o título é o assunto, o texto é o corpo e os documentos viram PDFs
+  // anexos na hora do envio (guardados como foram gerados; saem do registro depois de enviados, ficam só os nomes).
+  email?: { to: string; status: 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU'; attempts: number; sentAt?: string; error?: string; documents?: OfficialDocument[]; files: string[] };
 };
 export type Audit = { id: string; actor: Role | 'aluno' | 'sistema'; at: string; action: string; target: string; before?: string; after?: string; reason?: string; by?: string };
 export type Incident = { id: string; enrollmentId: string; reason: string; createdAt: string; decision?: 'ARQUIVADA' | 'ENCAMINHADA'; resolution?: string };
