@@ -67,7 +67,7 @@ function LoginForm({ returnTo, onSwitch, initialError = '' }: { returnTo: string
       <h2 className="font-display text-4xl font-black text-white">Entrar</h2>
       <p className="mt-1 text-sm text-white/55">Seu carrinho está salvo. Entre para continuar com segurança.</p>
       {serverDataMode ? <SocialLogin returnTo={returnTo} label="Entrar" onError={setError} divider="ou com usuário, e-mail ou CPF" /> : localDataMode ? <p className="my-5 rounded-lg bg-gaucho-gold/10 p-3 text-sm text-gaucho-gold">Demonstração local. Use dados fictícios.</p> : <SocialLogin returnTo={returnTo} label="Entrar" onError={setError} />}
-      <Field label={localDataMode ? 'Usuário, e-mail ou CPF' : 'E-mail'} icon={faUser}><input required type={localDataMode ? 'text' : 'email'} autoComplete="username" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} className={`${inputClass} pr-7`} /></Field>
+      <Field label={localDataMode || serverDataMode ? 'Usuário, e-mail ou CPF' : 'E-mail'} icon={faUser}><input required type={localDataMode || serverDataMode ? 'text' : 'email'} autoComplete="username" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} className={`${inputClass} pr-7`} /></Field>
       <Field label="Senha" icon={faLock} className="mt-6"><input required type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={`${inputClass} pr-7`} /></Field>
       <ErrorBox text={error} />
       <Submit loading={loading} label="Entrar" busy="Entrando…" />

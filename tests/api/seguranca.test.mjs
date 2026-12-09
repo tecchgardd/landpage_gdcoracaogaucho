@@ -39,7 +39,8 @@ test('rotas fechadas: só as rotas usadas pelo site existem', async () => {
     assert.equal(response.status, 404, `${method} ${path}`);
   }
   assert.equal((await anonymous.get('/api/auth/sign-in/email')).status, 405);
-  assert.equal((await anonymous.post('/api/auth/sign-in/social', { provider: 'google', callbackURL: '/minha-conta' })).status, 400, 'login social sem credenciais configuradas');
+  assert.equal((await anonymous.post('/api/auth/sign-in/social', { provider: 'github', callbackURL: '/minha-conta' })).status, 400, 'provedor social fora de AUTH_SOCIAL_PROVIDERS');
+  assert.equal((await anonymous.post('/api/auth/sign-in/social', { provider: 'google', callbackURL: '//evil.example' })).status, 400, 'retorno para outro site');
 });
 
 test('middleware: páginas logadas exigem a sessão e voltam para onde a pessoa estava', async () => {

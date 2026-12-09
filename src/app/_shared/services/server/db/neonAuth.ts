@@ -13,6 +13,12 @@ export const authRowsSql = [
   `select 1001::int, id::text, jsonb_build_object('email', email, 'name', name), 0::bigint from neon_auth."user"`
 ];
 
+// A sessão do cookie fica em cache por 60 s no navegador: a consulta do estado confere se ela ainda existe no banco,
+// para a troca de senha e a saída derrubarem os outros aparelhos na hora. O id é validado como UUID antes de entrar no SQL.
+export const liveSessionSql = (sessionId: string) => isAuthId(sessionId)
+  ? `select 1002::int, id::text, '{}'::jsonb, 0::bigint from neon_auth.session where id = '${sessionId}'::uuid and "expiresAt" > now()`
+  : null;
+
 export async function createAuthUser(tx: Tx, user: { id: string } & AuthUserRow) {
   await tx.$executeRaw`insert into neon_auth."user" (id, name, email, "emailVerified", "createdAt", "updatedAt") values (${user.id}::uuid, ${user.name}, ${user.email}, false, now(), now())`;
 }
