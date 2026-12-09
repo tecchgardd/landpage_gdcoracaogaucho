@@ -103,6 +103,7 @@ export function issueQuota(data: LocalData, group: Group, enrollment: Enrollment
   const count = group.details?.initialTickets ?? 10;
   emitTickets(data, event, repeat(count, { enrollmentId: enrollment.id, price: event.price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'COTA' }), { prefix: 'COTA' });
   enrollment.quotaIssued = true;
+  delete enrollment.quotaCanceled;
   audit(data, actor, 'Cota atribuída', enrollment.id, { after: `${count} ingressos · compromisso ${enrollment.commitment ?? group.rules.quotaSize}` });
   enqueue(data, { key: `cota:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, 'cota-disponivel', { turma: group.title, quantidade: count }) });
 }
@@ -147,7 +148,7 @@ export function detectBenefits(data: LocalData) {
 export function reconcileQuotas(data: LocalData) {
   linkStudents(data);
   for (const enrollment of data.enrollments) {
-    if (enrollment.quotaIssued) continue;
+    if (enrollment.quotaIssued || enrollment.quotaCanceled) continue;
     const group = findGroup(data, enrollment.groupId);
     const event = data.events.find(item => item.id === group.rules.eventId && item.status === 'PUBLICADO');
     const count = group.details?.initialTickets ?? 10;

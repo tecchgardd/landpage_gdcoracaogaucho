@@ -111,6 +111,7 @@ export const deliverQuotas = command('cotas/entregar', (groupId: number, enrollm
       if (numbers) emitPaperTickets(data, event, numbers, draft);
       else emitTickets(data, event, repeat(quantity, draft), { prefix: 'COTA' });
       enrollment.quotaIssued = true;
+      delete enrollment.quotaCanceled;
     }
     enrollment.quotaPlan = { ...stamp, quantity: isNew ? quantity : enrollment.quotaPlan?.quantity ?? openQuotaTickets(data, enrollment).length, price: isNew ? price : enrollment.quotaPlan?.price ?? price };
     const prazo = schedule(data, 'cota-prazo', enrollment, plan, { turma: group.title });

@@ -7,7 +7,7 @@ import { command } from './command';
 import { renderMessage } from './messages';
 import { LocalError } from './mode';
 import { updateLocal } from './storage';
-import type { Capability, Certificate, CertificateTemplate, Enrollment, Group, LocalData, Student } from './types';
+import type { Capability, Certificate, CertificateTemplate, Enrollment, Group, LocalData, Role, Student, Ticket } from './types';
 import { attendanceCount, currentAcceptance, detectBenefits, enqueue, findGroup, grantsOf, issueQuota, reconcileQuotas, requireStaff } from './workflow';
 import { emitPaperTickets, emitTickets, numberLegacyTickets, numberRanges, parseTicketNumbers, repeat, ticketLabel, ticketNumberLabel } from './tickets';
 import { isValidCpf, onlyDigits } from '../../utils/validators';
@@ -166,6 +166,7 @@ export const registerPaperQuota = command('cotas/registrar-papel', (enrollmentId
   const list = parseTicketNumbers(numbers);
   emitPaperTickets(data, event, list, { enrollmentId, price: value, finance: 'ABERTO', access: 'DISPONIVEL', kind: enrollment.quotaIssued ? 'EXTRA' : 'COTA' });
   enrollment.quotaIssued = true;
+  delete enrollment.quotaCanceled;
   audit(data, actor, 'Ingressos em papel registrados', enrollmentId, { after: `${list.length} ingresso(s) · nº ${numberRanges(list)} · ${event.title}` });
   return list.length;
 }));
@@ -181,13 +182,53 @@ export const closeQuotaTickets = command('cotas/devolver', (enrollmentId: string
   if (!wanted.length) throw new LocalError('Selecione os ingressos.');
   const tickets = data.tickets.filter(item => item.enrollmentId === enrollmentId && wanted.includes(item.code));
   if (tickets.length !== wanted.length) throw new LocalError('Ingresso não encontrado nesta inscrição.', 404);
-  const blocked = tickets.filter(item => item.finance !== 'ABERTO' || item.access !== 'DISPONIVEL');
-  if (blocked.length) throw new LocalError(`Só ingressos em aberto podem ser ${outcome === 'DEVOLVIDO' ? 'devolvidos' : 'cancelados'}: ${blocked.map(ticketLabel).join(', ')} já tem baixa, pagamento em análise ou foi usado.`, 409);
+  return closeTickets(data, actor, enrollmentId, tickets, outcome, note);
+}));
+
+export const ticketClosable = (ticket: Ticket) => ticket.access === 'DISPONIVEL' && (ticket.finance === 'ABERTO' || ticket.finance === 'PAGO');
+
+// Fecha ingressos da cota. Pago também sai (erro de entrega ou teste), com motivo: o financeiro registra o estorno na data do cancelamento.
+// Usado na portaria e com baixa em análise não saem; o número nunca volta.
+function closeTickets(data: LocalData, actor: Role, enrollmentId: string, tickets: Ticket[], outcome: 'DEVOLVIDO' | 'CANCELADO', note: string) {
+  const verb = outcome === 'DEVOLVIDO' ? 'devolvidos' : 'cancelados';
+  const used = tickets.filter(item => item.access === 'UTILIZADO');
+  if (used.length) throw new LocalError(`Ingresso já usado na portaria não pode ser ${outcome === 'DEVOLVIDO' ? 'devolvido' : 'cancelado'}: ${used.map(ticketLabel).join(', ')}.`, 409);
+  const review = tickets.filter(item => item.finance === 'RESERVADO');
+  if (review.length) throw new LocalError(`Conclua ou recuse antes a solicitação de baixa em análise: ${review.map(ticketLabel).join(', ')}.`, 409);
+  const blocked = tickets.filter(item => !ticketClosable(item));
+  if (blocked.length) throw new LocalError(`Já estão fora do saldo: ${blocked.map(ticketLabel).join(', ')}.`, 409);
+  const paid = tickets.filter(item => item.finance === 'PAGO');
+  if (paid.length && note.length < 3) throw new LocalError(`Informe o motivo: ${paid.length} ingresso(s) já pago(s) serão ${verb} e entram como estorno no financeiro.`);
   const at = nowIso();
-  for (const ticket of tickets) Object.assign(ticket, { finance: 'CANCELADO', access: 'INVALIDO', closed: { as: outcome, at, by: actor, ...(note ? { reason: note } : {}) } });
+  const requests = new Map(data.quotaRequests.filter(item => item.status === 'PAGA').flatMap(item => item.codes.map(code => [code, item.paidAt] as const)));
+  const manual = new Map(data.audit.filter(entry => entry.action === 'Baixa manual').map(entry => [entry.target, entry.at]));
+  for (const ticket of tickets) {
+    const paidAt = ticket.finance === 'PAGO' ? ticket.paidAt ?? requests.get(ticket.code) ?? manual.get(ticket.code) : undefined;
+    Object.assign(ticket, { finance: 'CANCELADO', access: 'INVALIDO', closed: { as: outcome, at, by: actor, ...(note ? { reason: note } : {}), ...(ticket.finance === 'PAGO' ? { previous: 'PAGO', ...(paidAt ? { paidAt } : {}) } : {}) } });
+  }
   const numbers = tickets.flatMap(item => item.number ? [item.number] : []);
-  audit(data, actor, outcome === 'DEVOLVIDO' ? 'Ingressos devolvidos' : 'Ingressos cancelados', enrollmentId, { after: `${tickets.length} ingresso(s)${numbers.length ? ` · nº ${numberRanges(numbers)}` : ''}`, reason: note || undefined });
+  audit(data, actor, outcome === 'DEVOLVIDO' ? 'Ingressos devolvidos' : 'Ingressos cancelados', enrollmentId, { after: `${tickets.length} ingresso(s)${paid.length ? ` (${paid.length} pago(s), estornados)` : ''}${numbers.length ? ` · nº ${numberRanges(numbers)}` : ''}`, reason: note || undefined });
   return tickets.length;
+}
+
+// Desfaz a entrega da cota (erro ou teste): fecha todos os ingressos ainda válidos do aluno e volta a cota para "não entregue".
+// A entrega automática não refaz sozinha; só uma nova entrega da equipe (Entregar cotas, papel ou gerar da turma).
+export const cancelQuotaDelivery = command('cotas/cancelar-entrega', (enrollmentId: string, outcome: 'DEVOLVIDO' | 'CANCELADO', reason: string = '') => updateLocal(data => {
+  const actor = requireStaff(data, 'financeiro');
+  if (outcome !== 'DEVOLVIDO' && outcome !== 'CANCELADO') throw new LocalError('Escolha devolver ou cancelar.');
+  const note = text(reason).slice(0, 300);
+  if (note.length < 3) throw new LocalError('Informe o motivo.');
+  const enrollment = data.enrollments.find(item => item.id === enrollmentId);
+  if (!enrollment) throw new LocalError('Inscrição não encontrada.', 404);
+  if (!enrollment.quotaIssued) throw new LocalError('A cota deste aluno não está entregue.', 409);
+  const tickets = data.tickets.filter(item => item.enrollmentId === enrollmentId && item.finance !== 'CANCELADO');
+  const total = tickets.length ? closeTickets(data, actor, enrollmentId, tickets, outcome, note) : 0;
+  enrollment.quotaIssued = false;
+  enrollment.quotaCanceled = { at: nowIso(), by: actor, reason: note };
+  delete enrollment.quotaPlan;
+  for (const notice of data.notices) if (notice.status === 'AGENDADA' && notice.key.startsWith(`cota-prazo:${enrollment.id}:`)) notice.status = 'CANCELADA';
+  audit(data, actor, 'Entrega da cota desfeita', enrollmentId, { after: `${total} ingresso(s) ${outcome === 'DEVOLVIDO' ? 'devolvido(s)' : 'cancelado(s)'}`, reason: note });
+  return total;
 }));
 
 // Correção de um ingresso da cota: valor (enquanto em aberto), número do papel (único no baile e na capacidade) e portador.

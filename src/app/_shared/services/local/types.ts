@@ -116,6 +116,8 @@ export type Enrollment = {
   graduation?: Graduation;
   certificate?: Graduation & { code: string; issuedAt: string; operator: Role; course: string; ceremony: string };
   quotaIssued: boolean;
+  // Entrega da cota desfeita pela equipe: a entrega automática não refaz; a próxima entrega manual limpa.
+  quotaCanceled?: { at: string; by: Role; reason: string };
   situation?: Situation;
   notes?: Array<{ id: string; at: string; actor: Role; text: string }>;
   commitment?: number;
@@ -165,7 +167,8 @@ export type Ticket = {
   // PAPEL: bloco impresso já numerado, registrado pela equipe; entra na portaria pelo número digitado.
   origin?: 'PAPEL';
   // Ingresso da cota devolvido pelo aluno ou cancelado pela equipe (fica CANCELADO/INVALIDO; o número não volta).
-  closed?: { as: 'DEVOLVIDO' | 'CANCELADO'; at: string; by: string; reason?: string };
+  // previous/paidAt: estava pago ao sair (o financeiro mostra a entrada na data da baixa e o estorno na data do cancelamento).
+  closed?: { as: 'DEVOLVIDO' | 'CANCELADO'; at: string; by: string; reason?: string; previous?: 'PAGO'; paidAt?: string };
 };
 export type TableReservation = { id: string; name: string; guests: number; enrollmentId?: string };
 export type EventTable = { id: string; eventId: number; number: number; seats: number; reservation?: TableReservation };
