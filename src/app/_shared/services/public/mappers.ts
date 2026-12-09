@@ -10,6 +10,7 @@ import {
   PublicEvent,
   PublicEventApi
 } from './types';
+import { imageFocus } from '../../utils/imageFocus';
 
 export function unwrapList<T>(response: ApiListResponse<T>): T[] {
   if (Array.isArray(response)) return response;
@@ -64,6 +65,7 @@ export function mapEventFromApi(item: PublicEventApi): PublicEvent {
     description: optionalString(item.description ?? item.descricao),
       program: optionalString(item.program ?? item.programacao),
     image: optionalString(item.banner ?? item.bannerUrl ?? item.image ?? item.imageUrl ?? item.coverImage),
+    imageFocus: imageFocus(item.imageFocus ?? item.enquadramento),
     date: optionalString(item.date ?? item.data ?? item.startsAt ?? item.startDate),
     time: optionalString(item.time ?? item.horario),
     place: optionalString(item.place ?? item.local ?? item.venue),
@@ -98,6 +100,7 @@ export function mapClassFromApi(item: PublicClassApi): PublicClass {
     occupied: optionalNumber(item.occupied ?? item.vagasOcupadas),
     availableSpots: optionalNumber(item.availableSpots ?? item.vagasDisponiveis ?? item.available),
     image: optionalString(item.image ?? item.imageUrl ?? item.banner ?? item.bannerUrl ?? item.coverImage),
+    imageFocus: imageFocus(item.imageFocus ?? item.enquadramento),
     status: optionalString(item.status),
     signupHref: optionalString(item.signupHref ?? item.registrationUrl ?? item.linkInscricao)
   };

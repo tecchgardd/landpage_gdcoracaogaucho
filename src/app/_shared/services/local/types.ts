@@ -1,6 +1,7 @@
 import type { OfficialDocument } from '../documents/layout';
 import type { Profile, ValidatedItem } from '../account/meService';
 import type { CartItem } from '../../components/providers/CartProvider';
+import type { ImageFocus } from '../../utils/imageFocus';
 import type { TicketHolder } from '../store/types';
 import type { CompanyProfile, SiteContent } from '../site/siteContent';
 import type { MessageTemplates } from './messages';
@@ -33,6 +34,8 @@ export type Group = {
   id: number; slug: string; title: string; city: string; place: string; description: string;
   program?: string;
   image?: string;
+  // Enquadramento do flyer nos cartões recortados (loja, site e painel).
+  imageFocus?: ImageFocus;
   price: number; capacity: number; status: Publication; lessons: Lesson[]; scheduleVersion: number;
   details?: GroupDetails;
   rules: {

@@ -9,6 +9,7 @@ import { reconcileQuotas, requireStaff, scheduleReminders } from './workflow';
 import { normalizeDetails } from './adminPeople';
 import { command } from './command';
 import { storedMediaUrl } from '../media/policy';
+import { imageFocus } from '../../utils/imageFocus';
 
 function slugFor(value: string, id: number) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + id;
@@ -82,7 +83,7 @@ export const saveGroup = command('turmas/salvar', (input: GroupInput) => updateL
   const id = previous?.id ?? Math.max(299, ...data.groups.map(group => group.id), ...data.events.map(event => event.id)) + 1;
   const { lessonCount, firstDate: unused, ...values } = input;
   const update = {
-    ...values, id, rules, slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), price: moneyTotal(input.price), details: normalizeDetails(input.details, previous?.details),
+    ...values, id, rules, slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), imageFocus: input.image ? imageFocus(input.imageFocus) : undefined, price: moneyTotal(input.price), details: normalizeDetails(input.details, previous?.details),
     lessons: previous?.lessons[0]?.date === firstDate && previous.lessons.length === lessonCount ? previous.lessons : lessonsFrom(firstDate, lessonCount, id),
     scheduleVersion: (previous?.scheduleVersion ?? 0) + (scheduleChanged ? 1 : 0)
   };
