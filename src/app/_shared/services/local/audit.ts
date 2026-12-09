@@ -91,6 +91,7 @@ const categoriesByAction = {
   'Turma arquivada': 'catalogo',
   'Turma reativada': 'catalogo',
   'Situação da turma alterada': 'catalogo',
+  'Inscrições reabertas': 'catalogo',
   'Produto salvo': 'catalogo',
   'Produto criado': 'catalogo',
   'Produto arquivado': 'catalogo',

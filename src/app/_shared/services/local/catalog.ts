@@ -14,6 +14,12 @@ export function signupDeadline(group: Group) {
   return new Date(`${day}T23:59:59-03:00`);
 }
 export const signupExpired = (group: Group, now = Date.now()) => { const deadline = signupDeadline(group); return Boolean(deadline && now > deadline.getTime()); };
+// Reabrir as inscrições: com o prazo vencido, a aula-limite passa a ser a próxima aula cujo dia ainda não acabou (null: não há).
+export function reopenLesson(group: Group, now = Date.now()) {
+  if (!signupExpired(group, now)) return signupLesson(group);
+  const index = group.lessons.findIndex((_, i) => !signupExpired({ ...group, rules: { ...group.rules, signupUntilLesson: i + 1 } }, now));
+  return index < 0 ? null : index + 1;
+}
 export const signupOpen = (group: Group) => group.status === 'PUBLICADO' && !group.details?.archived && !signupExpired(group);
 export const deadlineLabel = (group: Group) => signupDeadline(group)?.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' }) ?? '';
 

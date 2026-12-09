@@ -14,7 +14,7 @@ import { EventCard, type EventCardData } from '@/app/_shared/components/ui/Event
 import { formatShortDate } from '@/app/_shared/utils/publicFormatters';
 import { saveGroup } from '@/app/_shared/services/local/adminCatalog';
 import { archiveGroup, groupDetails, groupStageLabels, groupStageStatus, groupStarted, isCurrent, lessonsDone, setGroupStage, stageOf } from '@/app/_shared/services/local/adminPeople';
-import { deadlineLabel, defaultSignupLesson, groupAvailability, signupExpired, signupLesson } from '@/app/_shared/services/local/catalog';
+import { deadlineLabel, defaultSignupLesson, groupAvailability, reopenLesson, signupExpired, signupLesson } from '@/app/_shared/services/local/catalog';
 import { currentAcceptance } from '@/app/_shared/services/local/workflow';
 import { isDataImage } from '@/app/_shared/services/site/siteContent';
 import type { Group, GroupStage, LocalData } from '@/app/_shared/services/local/types';
@@ -57,6 +57,8 @@ export function ClassesPanel({ data }: { data: LocalData }) {
     .sort((a, b) => tab === 'atuais' ? firstDate(a) - firstDate(b) : firstDate(b) - firstDate(a));
   const changeStage = (group: Group, stage: GroupStage) => {
     if (stage === stageOf(group)) return;
+    const reopen = stage === 'INSCRICOES' && signupExpired(group) ? reopenLesson(group) : null;
+    if (reopen && !window.confirm(`Reabrir as inscrições de “${group.title}”? O prazo passa a ser a ${reopen}ª aula (${deadlineLabel({ ...group, rules: { ...group.rules, signupUntilLesson: reopen } })}). Para outra data, ajuste “Inscrições até a aula nº” em Editar.`)) return;
     if (groupStageStatus[stage] === 'ENCERRADO' && !window.confirm(`Marcar “${group.title}” como ${groupStageLabels[stage].toLowerCase()}? ${stageHints[stage]}`)) return;
     setNotice('');
     void action.run(() => setGroupStage(group.id, stage), `${group.title}: ${groupStageLabels[stage].toLowerCase()}.`);
@@ -109,7 +111,7 @@ function StageSelect({ group, busy, onStage }: { group: Group; busy: boolean; on
   const started = groupStarted(group);
   return <label className={`relative inline-flex min-h-10 min-w-0 items-center rounded-full border text-xs font-bold ${stageTones[stage]}`}><span className="sr-only">Situação da turma {group.title}</span>
     <select value={stage} disabled={busy} onChange={event => onStage(group, event.target.value as GroupStage)} className="min-h-10 w-full min-w-0 cursor-pointer appearance-none truncate rounded-full !border-0 !bg-transparent py-1.5 pl-3.5 pr-8 !text-inherit focus:outline-none focus-visible:ring-2 focus-visible:ring-gaucho-green/40 disabled:cursor-wait">
-      {stages.map(key => <option key={key} value={key} disabled={(started && key === 'PREPARACAO') || (key === 'INSCRICOES' && (started || signupExpired(group)))} className="bg-[var(--surface)] text-[var(--ink)]">{groupStageLabels[key]}</option>)}
+      {stages.map(key => <option key={key} value={key} disabled={(started && key === 'PREPARACAO') || (key === 'INSCRICOES' && reopenLesson(group) === null)} className="bg-[var(--surface)] text-[var(--ink)]">{groupStageLabels[key]}</option>)}
     </select><FontAwesomeIcon icon={faChevronDown} aria-hidden="true" className="pointer-events-none absolute right-3 text-[10px]" />
   </label>;
 }

@@ -1,5 +1,5 @@
 import { nowIso, text, uid } from './accounts';
-import { moneyTotal, signupExpired } from './catalog';
+import { deadlineLabel, moneyTotal, reopenLesson, signupExpired, signupLesson } from './catalog';
 import { LocalError } from './mode';
 
 import { updateLocal } from './storage';
@@ -16,11 +16,12 @@ export const isCurrent = (group: Group) => !isArchived(group) && group.status !=
 export const groupStageLabels: Record<GroupStage, string> = { PREPARACAO: 'Em preparação', INSCRICOES: 'Inscrições abertas', ANDAMENTO: 'Em andamento', CONCLUIDA: 'Concluída', ENCERRADA: 'Encerrada', CANCELADA: 'Cancelada' };
 export const groupStageStatus: Record<GroupStage, Publication> = { PREPARACAO: 'RASCUNHO', INSCRICOES: 'PUBLICADO', ANDAMENTO: 'PUBLICADO', CONCLUIDA: 'ENCERRADO', ENCERRADA: 'ENCERRADO', CANCELADA: 'ENCERRADO' };
 export const groupStarted = (group: Group) => group.lessons.some(lesson => lesson.status !== 'AGENDADA');
-// O status de publicação manda; a situação escolhida só desempata dentro dele. Aberta a primeira aula ou vencido o prazo de inscrição, a turma está em andamento.
+// O status de publicação manda; a situação escolhida só desempata dentro dele. Vencido o prazo de inscrição, a turma está em andamento;
+// antes disso, mesmo com aulas já abertas, as inscrições seguem abertas (a não ser que a equipe tenha escolhido "Em andamento").
 export function stageOf(group: Group): GroupStage {
   const stage = group.details?.stage;
   if (group.status === 'ENCERRADO') return stage && groupStageStatus[stage] === 'ENCERRADO' ? stage : 'ENCERRADA';
-  if (group.status === 'PUBLICADO') return stage === 'ANDAMENTO' || groupStarted(group) || signupExpired(group) ? 'ANDAMENTO' : 'INSCRICOES';
+  if (group.status === 'PUBLICADO') return stage === 'ANDAMENTO' || signupExpired(group) ? 'ANDAMENTO' : 'INSCRICOES';
   return 'PREPARACAO';
 }
 
@@ -96,8 +97,14 @@ export const setGroupStage = command('turmas/situacao', (id: number, stage: Grou
   const group = data.groups.find(item => item.id === id);
   if (!group) throw new LocalError('Turma não encontrada.', 404);
   if (!Object.hasOwn(groupStageStatus, stage)) throw new LocalError('Selecione a situação da turma.');
-  if (groupStarted(group) && (stage === 'PREPARACAO' || stage === 'INSCRICOES')) throw new LocalError('A primeira aula já foi aberta: a turma segue em andamento ou é finalizada.');
-  if (stage === 'INSCRICOES' && signupExpired(group)) throw new LocalError('O prazo de inscrição já passou. Para reabrir, aumente “Inscrições até a aula nº” na turma.');
+  if (groupStarted(group) && stage === 'PREPARACAO') throw new LocalError('A primeira aula já foi aberta: a turma não volta para a preparação.');
+  if (stage === 'INSCRICOES' && signupExpired(group)) {
+    const lesson = reopenLesson(group);
+    if (!lesson) throw new LocalError('Não há próxima aula para estender o prazo de inscrição. Acrescente aulas na turma.');
+    const before = signupLesson(group);
+    group.rules = { ...group.rules, signupUntilLesson: lesson };
+    audit(data, actor, 'Inscrições reabertas', String(id), { before: `até a ${before}ª aula`, after: `até a ${lesson}ª aula (${deadlineLabel(group)})` });
+  }
   const before = stageOf(group);
   const status = groupStageStatus[stage];
   const enrollments = data.enrollments.filter(item => item.groupId === id);
