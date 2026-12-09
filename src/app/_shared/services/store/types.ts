@@ -1,4 +1,5 @@
 import type { PublicEvent } from '../public/types';
+import type { ImageFocus } from '../../utils/imageFocus';
 
 export type StoreKind = 'EVENT' | 'PRODUCT' | 'COURSE';
 export type StoreCategory = 'ingressos' | 'cursos-presenciais' | 'cursos-online' | 'produtos';
@@ -22,7 +23,7 @@ export type OnlineCourse = {
 
 export type StoreItem = {
   key: string; kind: StoreKind; category: StoreCategory; refId: string; slug: string;
-  title: string; subtitle?: string; image?: string; price: number; compareAtPrice?: number;
+  title: string; subtitle?: string; image?: string; imageFocus?: ImageFocus; price: number; compareAtPrice?: number;
   date?: string; city?: string; place?: string; href: string; badge: string; soldOut: boolean;
   event?: PublicEvent; product?: Product; course?: OnlineCourse;
 };

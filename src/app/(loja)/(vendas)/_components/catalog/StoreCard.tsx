@@ -1,4 +1,5 @@
 import { appHref } from '@/app/_shared/utils/hosts';
+import { focusPosition, focusZoom } from '@/app/_shared/utils/imageFocus';
 import Image from 'next/image';
 import Link from 'next/link';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -30,7 +31,7 @@ export function StoreCard({ item }: { item: StoreItem }) {
 
   return <article className="group flex flex-col overflow-hidden rounded-xl border border-gaucho-ink/10 bg-white shadow-sm">
     <div className="relative aspect-[16/9] overflow-hidden bg-gaucho-ink">
-      <Image src={item.image ?? '/assets/bg-hero.png'} alt="" fill sizes="(max-width:719px) 100vw, (max-width:1023px) 45vw, 384px" className={`object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105 ${saleState !== 'open' ? 'grayscale' : ''}`} />
+      <div className="absolute inset-0" style={focusZoom(item.imageFocus)}><Image src={item.image ?? '/assets/bg-hero.png'} alt="" fill sizes="(max-width:719px) 100vw, (max-width:1023px) 45vw, 384px" style={focusPosition(item.imageFocus)} className={`object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105 ${saleState !== 'open' ? 'grayscale' : ''}`} /></div>
       <span className={`absolute left-3 top-3 rounded-md px-2.5 py-1 text-xs font-bold text-white ${course ? 'bg-gaucho-green' : 'bg-gaucho-ink'}`}>{item.badge}</span>
     </div>
     <div className="flex flex-1 flex-col p-4 sm:p-5">

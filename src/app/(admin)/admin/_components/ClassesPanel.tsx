@@ -21,6 +21,8 @@ import type { Group, GroupStage, LocalData } from '@/app/_shared/services/local/
 import { AdminDialog } from './AdminDialog';
 import { citiesOf } from './AdminScope';
 import { ImageField } from './ImageField';
+import { ImageFocusEditor } from './ImageFocusEditor';
+import { focusPosition, focusZoom, type ImageFocus } from '@/app/_shared/utils/imageFocus';
 
 const weekdays = ['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado', 'Domingo'];
 const flyerTypes = ['image/jpeg', 'image/png', 'image/webp'];
@@ -99,7 +101,7 @@ function summary(data: LocalData, group: Group) {
 }
 
 function Flyer({ group, className, sizes }: { group: Group; className: string; sizes: string }) {
-  return <span className={`relative flex shrink-0 items-center justify-center overflow-hidden bg-[var(--soft)] ${className}`}>{group.image ? <Image src={group.image} alt={`Flyer da turma ${group.title}`} fill sizes={sizes} unoptimized={isDataImage(group.image)} className="object-cover object-top" /> : <FontAwesomeIcon icon={faImage} aria-hidden="true" className="text-xl text-[var(--muted)]" />}</span>;
+  return <span className={`relative flex shrink-0 items-center justify-center overflow-hidden bg-[var(--soft)] ${className}`}>{group.image ? <Image src={group.image} alt={`Flyer da turma ${group.title}`} fill sizes={sizes} unoptimized={isDataImage(group.image)} style={{ ...focusPosition(group.imageFocus), ...focusZoom(group.imageFocus) }} className="object-cover object-top" /> : <FontAwesomeIcon icon={faImage} aria-hidden="true" className="text-xl text-[var(--muted)]" />}</span>;
 }
 
 function Bar({ part, whole }: { part: number; whole: number }) {
@@ -163,6 +165,7 @@ function GroupDialog({ data, group, onClose, onSaved }: { data: LocalData; group
   const [preview, setPreview] = useState<{ card: EventCardData; description: string } | null>(null);
   const details = group ? groupDetails(group) : undefined;
   const [image, setImage] = useState(group?.image ?? '');
+  const [focus, setFocus] = useState<ImageFocus | undefined>(group?.imageFocus);
   const [weekday, setWeekday] = useState(details?.weekday || weekdayOf(toInputDate(group?.lessons[0]?.date ?? '')));
   const [stage, setStage] = useState<GroupStage>(group ? stageOf(group) : 'PREPARACAO');
   const [first, setFirst] = useState(toInputDate(group?.lessons[0]?.date ?? ''));
@@ -175,7 +178,7 @@ function GroupDialog({ data, group, onClose, onSaved }: { data: LocalData; group
     const date = get(fields, 'date');
     void action.run(async () => {
       const id = await saveGroup({
-        id: group?.id ?? 0, title: get(fields, 'title'), city: get(fields, 'city'), place: get(fields, 'place'), description: get(fields, 'description'), program: group?.program ?? '', image,
+        id: group?.id ?? 0, title: get(fields, 'title'), city: get(fields, 'city'), place: get(fields, 'place'), description: get(fields, 'description'), program: group?.program ?? '', image, imageFocus: focus,
         price: num(fields, 'price'), capacity: num(fields, 'capacity'), status: group?.status ?? groupStageStatus[stage], firstDate: date, lessonCount: num(fields, 'lessonCount'), rules: { signupUntilLesson: until },
         details: { address: get(fields, 'address'), weekday, time: date.slice(11, 16) || '20:00', ...(group ? {} : { stage }) }
       });
@@ -192,14 +195,15 @@ function GroupDialog({ data, group, onClose, onSaved }: { data: LocalData; group
       <button type="button" className={`${secondary} sm:mr-auto`} disabled={action.busy} onClick={() => {
         const fields = new FormData(form.current ?? undefined);
         const short = formatShortDate(first ? `${first.slice(0, 16)}:00Z` : undefined);
-        setPreview({ description: get(fields, 'description'), card: { id: group?.id ?? 0, type: 'CURSO', title: get(fields, 'title') || 'Nome do curso', city: get(fields, 'city'), place: get(fields, 'place'), date: short.day, month: short.month, time: first.slice(11, 16), price: num(fields, 'price') || 0, remain: group ? groupAvailability(data, group) : num(fields, 'capacity') || undefined, image } });
+        setPreview({ description: get(fields, 'description'), card: { id: group?.id ?? 0, type: 'CURSO', title: get(fields, 'title') || 'Nome do curso', city: get(fields, 'city'), place: get(fields, 'place'), date: short.day, month: short.month, time: first.slice(11, 16), price: num(fields, 'price') || 0, remain: group ? groupAvailability(data, group) : num(fields, 'capacity') || undefined, image, imageFocus: focus } });
       }}><FontAwesomeIcon icon={faEye} className="mr-2" aria-hidden="true" />Ver como fica no site</button>
       {group && <button type="button" className={secondary} disabled={action.busy} onClick={archive}>{details?.archived ? 'Reativar turma' : 'Arquivar turma'}</button>}
       <button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button>
       <button form={formId} className={primary} disabled={action.busy || !weekday}>{group ? 'Salvar alterações' : 'Cadastrar turma'}</button>
     </>}>
     <MediaForm ref={form} id={formId} className="grid gap-4 sm:grid-cols-2" onSubmit={submit}>
-      <div className="sm:col-span-2"><ImageField purpose="catalogo" label="Flyer do curso" value={image} onChange={setImage} types={flyerTypes} tall removable hint="JPG, PNG ou WebP. Aparece na loja, no site e no cadastro do aluno." /></div>
+      <div className="sm:col-span-2"><ImageField purpose="catalogo" label="Flyer do curso" value={image} onChange={next => { setImage(next); if (next !== image) setFocus(undefined); }} types={flyerTypes} tall removable hint="JPG, PNG ou WebP. Aparece na loja, no site e no cadastro do aluno." /></div>
+      {image && <div className="sm:col-span-2"><ImageFocusEditor image={image} value={focus} onChange={setFocus} /></div>}
 
       <Section title="Curso e local" />
       <div className="sm:col-span-2"><Field name="title" label="Nome do curso" defaultValue={group?.title} placeholder="Ex.: Curso de dança Palhoça" required maxLength={100} /></div>

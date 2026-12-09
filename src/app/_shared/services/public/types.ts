@@ -1,3 +1,5 @@
+import type { ImageFocus } from '../../utils/imageFocus';
+
 export type ApiListResponse<T> = T[] | { data?: T[]; items?: T[]; results?: T[] };
 
 export type PublicAlbumApi = Record<string, unknown>;
@@ -40,6 +42,7 @@ export type PublicEvent = {
   description?: string;
   program?: string;
   image?: string;
+  imageFocus?: ImageFocus;
   date?: string;
   time?: string;
   place?: string;
@@ -78,6 +81,7 @@ export type PublicClass = {
   occupied?: number;
   availableSpots?: number;
   image?: string;
+  imageFocus?: ImageFocus;
   status?: string;
   signupHref?: string;
 };
