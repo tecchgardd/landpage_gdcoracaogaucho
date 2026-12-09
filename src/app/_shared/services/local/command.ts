@@ -18,7 +18,8 @@ async function remote(name: string, args: unknown[]) {
 }
 
 export function command<A extends unknown[], R>(name: string, impl: (...args: A) => R): (...args: A) => R {
-  if (registry.has(name) && registry.get(name) !== impl) throw new Error(`Comando duplicado: ${name}`);
+  // No `next dev`, a edição de um arquivo reavalia o módulo e registra a regra de novo: vale a versão nova.
+  if (registry.has(name) && registry.get(name) !== impl && process.env.NODE_ENV !== 'development') throw new Error(`Comando duplicado: ${name}`);
   registry.set(name, impl as Impl);
   if (serverDataMode && typeof window !== 'undefined') return ((...args: A) => remote(name, args)) as unknown as (...args: A) => R;
   return impl;
