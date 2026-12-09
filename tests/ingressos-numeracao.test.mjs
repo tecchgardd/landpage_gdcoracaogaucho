@@ -311,3 +311,30 @@ test('entrega de cotas em papel: faixa por aluno, com prazo, sem repetir número
   assert.ok(mine(a.id).every(ticket => ticket.origin === 'PAPEL' && ticket.kind === 'COTA' && ticket.finance === 'ABERTO'));
   assert.ok(data.enrollments.find(item => item.id === a.id).quotaPlan, 'a cota em papel também tem prazo de pagamento');
 });
+
+test('controle dos ingressos da cota: devolver, cancelar com motivo, só em aberto, e editar valor, número do papel e portador', async () => {
+  const { a, b } = await twoStudents();
+  const { closeQuotaTickets, editQuotaTicket } = course;
+  await deliverQuotas(201, [a.id, b.id], { dueDate: due(), reminders: [], alertStudent: false, alertTeam: false, quantity: 4, price: 30, paper: { [a.id]: '061-064', [b.id]: '065-068' } });
+  const of = id => readLocal().tickets.filter(ticket => ticket.enrollmentId === id).sort((x, y) => x.number - y.number);
+  const [t1, t2, t3, t4] = of(a.id);
+  const event = readLocal().events.find(item => item.id === readLocal().groups.find(group => group.id === 201).rules.eventId);
+  const free = () => require('../src/app/_shared/services/local/catalog.ts').eventAvailability(readLocal(), readLocal().events.find(item => item.id === event.id));
+  const before = free();
+  assert.equal(await closeQuotaTickets(a.id, [t1.code], 'DEVOLVIDO', ''), 1);
+  await assert.rejects(closeQuotaTickets(a.id, [t2.code], 'CANCELADO', ''), /motivo/);
+  assert.equal(await closeQuotaTickets(a.id, [t2.code], 'CANCELADO', 'Ingresso extraviado'), 1);
+  await assert.rejects(closeQuotaTickets(a.id, [t1.code], 'CANCELADO', 'De novo'), error => error.status === 409, 'devolvido não fecha de novo');
+  await assert.rejects(closeQuotaTickets(a.id, [of(b.id)[0].code], 'DEVOLVIDO'), error => error.status === 404, 'ingresso de outro aluno');
+  const after = of(a.id);
+  assert.equal(after[0].closed.as, 'DEVOLVIDO');
+  assert.equal(after[1].closed.reason, 'Ingresso extraviado');
+  assert.ok(after.slice(0, 2).every(ticket => ticket.finance === 'CANCELADO' && ticket.access === 'INVALIDO'));
+  assert.equal(free(), before + 2, 'devolvidos e cancelados liberam a vaga');
+  assert.equal(require('../src/app/_shared/services/local/deadlines.ts').openQuotaTickets(readLocal(), a).length, 2, 'saem do saldo em aberto');
+  await editQuotaTicket(a.id, t3.code, { price: 35, number: 90, holder: 'Convidada Teste', holderCpf: '' });
+  const edited = of(a.id).find(ticket => ticket.code === t3.code);
+  assert.deepEqual([edited.price, edited.number, edited.holder], [35, 90, 'Convidada Teste']);
+  await assert.rejects(editQuotaTicket(a.id, t4.code, { number: 65 }), error => error.code === 'NUMERO_OCUPADO');
+  await assert.rejects(editQuotaTicket(a.id, t1.code, { price: 10 }), /não pode ser editado/);
+});

@@ -136,6 +136,8 @@ export type Ticket = {
   number?: number; issuedAt?: string;
   // PAPEL: bloco impresso já numerado, registrado pela equipe; entra na portaria pelo número digitado.
   origin?: 'PAPEL';
+  // Ingresso da cota devolvido pelo aluno ou cancelado pela equipe (fica CANCELADO/INVALIDO; o número não volta).
+  closed?: { as: 'DEVOLVIDO' | 'CANCELADO'; at: string; by: string; reason?: string };
 };
 export type TableReservation = { id: string; name: string; guests: number; enrollmentId?: string };
 export type EventTable = { id: string; eventId: number; number: number; seats: number; reservation?: TableReservation };

@@ -9,8 +9,8 @@ import { LocalError } from './mode';
 import { updateLocal } from './storage';
 import type { Capability, Certificate, CertificateTemplate, Enrollment, Group, LocalData, Student } from './types';
 import { attendanceCount, currentAcceptance, detectBenefits, enqueue, findGroup, grantsOf, issueQuota, reconcileQuotas, requireStaff } from './workflow';
-import { emitPaperTickets, emitTickets, numberLegacyTickets, numberRanges, parseTicketNumbers, repeat } from './tickets';
-import { isValidCpf } from '../../utils/validators';
+import { emitPaperTickets, emitTickets, numberLegacyTickets, numberRanges, parseTicketNumbers, repeat, ticketLabel, ticketNumberLabel } from './tickets';
+import { isValidCpf, onlyDigits } from '../../utils/validators';
 
 // Módulo Curso: cadastro do aluno (a partir do cliente), termos em papel, cotas por turma, benefícios, contatos e formatura.
 export type StudentInput = { id?: string; clientId: string; partner?: string; sponsorOne?: string; sponsorTwo?: string };
@@ -168,6 +168,59 @@ export const registerPaperQuota = command('cotas/registrar-papel', (enrollmentId
   enrollment.quotaIssued = true;
   audit(data, actor, 'Ingressos em papel registrados', enrollmentId, { after: `${list.length} ingresso(s) · nº ${numberRanges(list)} · ${event.title}` });
   return list.length;
+}));
+
+// Devolução ou cancelamento de ingressos da cota: só os ainda em aberto (sem baixa, sem pagamento em análise e não usados).
+// O ingresso sai do saldo do aluno e libera a vaga do baile; o número não é reaproveitado. Pago se estorna pelo financeiro.
+export const closeQuotaTickets = command('cotas/devolver', (enrollmentId: string, codes: string[], outcome: 'DEVOLVIDO' | 'CANCELADO', reason = '') => updateLocal(data => {
+  const actor = requireStaff(data, 'financeiro');
+  if (outcome !== 'DEVOLVIDO' && outcome !== 'CANCELADO') throw new LocalError('Escolha devolver ou cancelar.');
+  const note = text(reason).slice(0, 300);
+  if (outcome === 'CANCELADO' && note.length < 3) throw new LocalError('Informe o motivo do cancelamento.');
+  const wanted = [...new Set(Array.isArray(codes) ? codes.map(String) : [])];
+  if (!wanted.length) throw new LocalError('Selecione os ingressos.');
+  const tickets = data.tickets.filter(item => item.enrollmentId === enrollmentId && wanted.includes(item.code));
+  if (tickets.length !== wanted.length) throw new LocalError('Ingresso não encontrado nesta inscrição.', 404);
+  const blocked = tickets.filter(item => item.finance !== 'ABERTO' || item.access !== 'DISPONIVEL');
+  if (blocked.length) throw new LocalError(`Só ingressos em aberto podem ser ${outcome === 'DEVOLVIDO' ? 'devolvidos' : 'cancelados'}: ${blocked.map(ticketLabel).join(', ')} já tem baixa, pagamento em análise ou foi usado.`, 409);
+  const at = nowIso();
+  for (const ticket of tickets) Object.assign(ticket, { finance: 'CANCELADO', access: 'INVALIDO', closed: { as: outcome, at, by: actor, ...(note ? { reason: note } : {}) } });
+  const numbers = tickets.flatMap(item => item.number ? [item.number] : []);
+  audit(data, actor, outcome === 'DEVOLVIDO' ? 'Ingressos devolvidos' : 'Ingressos cancelados', enrollmentId, { after: `${tickets.length} ingresso(s)${numbers.length ? ` · nº ${numberRanges(numbers)}` : ''}`, reason: note || undefined });
+  return tickets.length;
+}));
+
+// Correção de um ingresso da cota: valor (enquanto em aberto), número do papel (único no baile e na capacidade) e portador.
+export const editQuotaTicket = command('cotas/editar-ingresso', (enrollmentId: string, code: string, input: { price?: number; number?: number; holder?: string; holderCpf?: string }) => updateLocal(data => {
+  const actor = requireStaff(data, 'financeiro');
+  const ticket = data.tickets.find(item => item.enrollmentId === enrollmentId && item.code === code);
+  if (!ticket) throw new LocalError('Ingresso não encontrado nesta inscrição.', 404);
+  if (ticket.finance === 'CANCELADO') throw new LocalError('Ingresso cancelado ou devolvido não pode ser editado.', 409);
+  const event = data.events.find(item => item.id === ticket.eventId);
+  const before = `${ticketLabel(ticket)} · ${ticket.price} · ${ticket.holder ?? '—'}`;
+  if (input?.price !== undefined && Number(input.price) !== ticket.price) {
+    const price = Number(input.price);
+    if (!Number.isFinite(price) || price < 0 || price > 10_000) throw new LocalError('Valor do ingresso inválido.');
+    if (ticket.finance !== 'ABERTO') throw new LocalError('O valor só muda enquanto o ingresso está em aberto.', 409);
+    ticket.price = Math.round(price * 100) / 100;
+  }
+  if (input?.number !== undefined && Number(input.number) !== ticket.number) {
+    const number = Number(input.number);
+    if (ticket.origin !== 'PAPEL') throw new LocalError('Só o número do ingresso em papel pode ser corrigido; o da plataforma é fixo.', 409);
+    if (ticket.access === 'UTILIZADO') throw new LocalError('Ingresso já usado na portaria.', 409);
+    if (!Number.isInteger(number) || number < 1) throw new LocalError('Número inválido.');
+    if (event && number > event.capacity) throw new LocalError(`A capacidade do baile vai até o nº ${ticketNumberLabel(event.capacity)}.`);
+    if (data.tickets.some(item => item !== ticket && item.eventId === ticket.eventId && item.number === number)) throw new LocalError(`O nº ${ticketNumberLabel(number)} já está registrado neste baile.`, 409, 'NUMERO_OCUPADO');
+    ticket.number = number;
+  }
+  if (input?.holder !== undefined || input?.holderCpf !== undefined) {
+    const holder = text(input.holder ?? ticket.holder ?? '').slice(0, 120), cpf = onlyDigits(input.holderCpf ?? ticket.holderCpf ?? '');
+    if (cpf && !isValidCpf(cpf)) throw new LocalError('CPF do portador inválido.');
+    if (holder) ticket.holder = holder; else delete ticket.holder;
+    if (cpf) ticket.holderCpf = cpf; else delete ticket.holderCpf;
+  }
+  audit(data, actor, 'Ingresso editado', enrollmentId, { before, after: `${ticketLabel(ticket)} · ${ticket.price} · ${ticket.holder ?? '—'}` });
+  return true;
 }));
 
 // Ingressos em papel vendidos fora da plataforma (avulsos, já pagos): nome de quem comprou; valem na portaria pelo número.

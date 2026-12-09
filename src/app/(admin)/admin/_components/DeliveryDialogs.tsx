@@ -7,7 +7,7 @@ import { brl, Feedback, inputStyle, primary, secondary, useLocalAction } from '@
 import { eventAvailability } from '@/app/_shared/services/local/catalog';
 import { deliverQuotas, dueLabel, openQuotaTickets, reminderOptions, sendTerms, todayBrasilia, type DeadlineInput } from '@/app/_shared/services/local/deadlines';
 import { currentAcceptance } from '@/app/_shared/services/local/workflow';
-import { ticketNumberLabel } from '@/app/_shared/services/local/tickets';
+import { numberRanges, parseTicketNumbers, ticketNumberLabel, usedNumbers } from '@/app/_shared/services/local/tickets';
 import { formatCpf } from '@/app/_shared/utils/validators';
 import type { DeadlinePlan, Enrollment, Group, LocalData } from '@/app/_shared/services/local/types';
 import { enrollmentMatches } from '@/app/_shared/services/local/search';
@@ -95,15 +95,26 @@ export function QuotaDeliveryDialog({ data, groups, groupId, onClose, onDone }: 
   // Em papel: a partir do primeiro número do bloco, cada aluno novo (na ordem da lista) recebe uma faixa seguida.
   const [paper, setPaper] = useState(false);
   const [first, setFirst] = useState('');
+  const [ranges, setRanges] = useState<Record<string, string>>({});
   const start = Math.trunc(Number(first));
-  const blocks = paper && start > 0 && form.quantity > 0 ? rows.filter(row => row.preset && form.selected.includes(row.enrollment.id)).map((row, index) => ({ row, from: start + index * form.quantity, to: start + (index + 1) * form.quantity - 1 })) : [];
-  const submit = () => void action.run(() => deliverQuotas(group.id, form.selected, { ...form.deadline, quantity: form.quantity, price: form.price, ...(paper ? { paper: Object.fromEntries(blocks.map(block => [block.row.enrollment.id, `${block.from}-${block.to}`])) } : {}) })).then(result => {
+  // Faixa de cada aluno: sugerida a partir do primeiro número (na ordem da lista) e editável aluno a aluno.
+  const blocks = paper ? rows.filter(row => row.preset && form.selected.includes(row.enrollment.id)).map((row, index) => {
+    const auto = start > 0 && form.quantity > 0 ? `${ticketNumberLabel(start + index * form.quantity)}-${ticketNumberLabel(start + (index + 1) * form.quantity - 1)}` : '';
+    return { row, value: ranges[row.enrollment.id] ?? auto };
+  }) : [];
+  // Conferência antes de enviar: faixa legível, com a quantidade escolhida e sem número em dois alunos.
+  const parsed = blocks.map(block => { try { return block.value.trim() ? parseTicketNumbers(block.value) : null; } catch { return undefined; } });
+  const owners = new Map<number, number>(), taken0 = event ? usedNumbers(data, event.id) : new Set<number>();
+  parsed.forEach((list, index) => list?.forEach(value => owners.set(value, (owners.get(value) ?? 0) + 1)));
+  const problems = blocks.map((_, index) => { const list = parsed[index]; if (list === null) return ''; if (list === undefined) return 'Use números e faixas, como 001-010.'; if (list.length !== form.quantity) return `São ${list.length} números; precisa de ${form.quantity}.`; const twice = list.filter(value => (owners.get(value) ?? 0) > 1); if (twice.length) return `Nº ${numberRanges(twice)} também está com outro aluno.`; const taken = list.filter(value => taken0.has(value)); if (taken.length) return `Nº ${numberRanges(taken)} já está registrado neste baile.`; const over = event?.capacity ? list.filter(value => value > event.capacity) : []; return over.length ? `A capacidade do baile vai até o nº ${ticketNumberLabel(event!.capacity)}.` : ''; });
+  const missingRange = blocks.some((block, index) => !block.value.trim() || problems[index]);
+  const submit = () => void action.run(() => deliverQuotas(group.id, form.selected, { ...form.deadline, quantity: form.quantity, price: form.price, ...(paper ? { paper: Object.fromEntries(blocks.map(block => [block.row.enrollment.id, block.value])) } : {}) })).then(result => {
     if (!result) return;
-    onDone([result.delivered && `${result.delivered} cota(s) entregue(s) com ${form.quantity} ingressos de ${brl(form.price)}${paper && blocks.length ? ` em papel (nº ${ticketNumberLabel(blocks[0].from)} a ${ticketNumberLabel(blocks.at(-1)!.to)})` : ''}`, result.updated && `${result.updated} prazo(s) atualizado(s)`, result.skipped.length && `sem termo: ${result.skipped.join(', ')}`].filter(Boolean).join(' · ') + '.', group.id);
+    onDone([result.delivered && `${result.delivered} cota(s) entregue(s) com ${form.quantity} ingressos de ${brl(form.price)}${paper && blocks.length ? ' em papel' : ''}`, result.updated && `${result.updated} prazo(s) atualizado(s)`, result.skipped.length && `sem termo: ${result.skipped.join(', ')}`].filter(Boolean).join(' · ') + '.', group.id);
     onClose();
   });
   return <AdminDialog wide title="Entregar cotas de ingressos" subtitle="Escolha a turma, os alunos, o valor e o prazo de pagamento." busy={action.busy} onClose={onClose}
-    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button form={formId} className={primary} disabled={action.busy || !form.selected.length || !event || short || (paper && fresh > 0 && !blocks.length)}><FontAwesomeIcon icon={faTicket} className="mr-2" aria-hidden="true" />{fresh ? `Entregar a ${fresh} aluno(s) · ${fresh * form.quantity} ingressos` : updates ? `Atualizar prazo de ${updates} aluno(s)` : 'Entregar cotas'}</button></>}>
+    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button form={formId} className={primary} disabled={action.busy || !form.selected.length || !event || short || (paper && fresh > 0 && missingRange)}><FontAwesomeIcon icon={faTicket} className="mr-2" aria-hidden="true" />{fresh ? `Entregar a ${fresh} aluno(s) · ${fresh * form.quantity} ingressos` : updates ? `Atualizar prazo de ${updates} aluno(s)` : 'Entregar cotas'}</button></>}>
     <form id={formId} className="grid gap-5" onSubmit={submitEvent => { submitEvent.preventDefault(); submit(); }}>
       <GroupSelect groups={groups} value={group.id} onChange={pick} />
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4"><Stat label="Alunos ativos" value={rows.length} /><Stat label="A receber" value={rows.filter(row => row.preset).length} tone="ok" /><Stat label="Já com cota" value={rows.filter(row => row.enrollment.quotaIssued).length} /><Stat label="Sem termo" value={rows.filter(row => row.disabled && !row.enrollment.quotaIssued).length} tone={rows.some(row => row.disabled && !row.enrollment.quotaIssued) ? 'warn' : undefined} /></dl>
@@ -115,9 +126,11 @@ export function QuotaDeliveryDialog({ data, groups, groupId, onClose, onDone }: 
       <fieldset className="grid gap-2"><legend className="mb-1 text-sm font-semibold">Como os ingressos são entregues</legend>
         <div className="grid gap-2 sm:grid-cols-2">{([[false, faQrcode, 'Gerar na plataforma', 'Ingressos com QR na Minha Conta do aluno.'], [true, faTicketSimple, 'Em papel (bloco impresso)', 'Registre os números do bloco; na portaria entram pelo número.']] as const).map(([value, icon, title, hint]) => <label key={title} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-[var(--line)] p-3 text-sm has-[:checked]:border-gaucho-green has-[:checked]:bg-green-50"><input type="radio" name="entrega-modo" className="mt-0.5 size-5 accent-[#005b25]" checked={paper === value} onChange={() => setPaper(value)} /><span><b className="flex items-center gap-2"><FontAwesomeIcon icon={icon} aria-hidden="true" />{title}</b><span className="text-xs text-[var(--muted)]">{hint}</span></span></label>)}</div>
         {paper && <div className="grid gap-2 rounded-xl bg-[var(--soft)] p-3">
-          <label className="grid gap-1.5 text-sm font-semibold sm:max-w-xs">Primeiro número do bloco<input aria-label="Primeiro número do bloco" type="number" inputMode="numeric" min={1} required={fresh > 0} className={inputStyle} value={first} onChange={change => setFirst(change.target.value)} placeholder="Ex.: 1" /></label>
-          <p className="text-xs text-[var(--muted)]">Cada aluno recebe {form.quantity} números seguidos, na ordem da lista. Para blocos diferentes por aluno, use “Em papel” na linha do aluno.</p>
-          {blocks.length > 0 && <ul className="grid max-h-40 gap-1 overflow-auto text-sm">{blocks.map(block => <li key={block.row.enrollment.id} className="flex justify-between gap-3"><span className="truncate">{block.row.enrollment.participant.name}</span><b className="shrink-0 tabular-nums">{ticketNumberLabel(block.from)}–{ticketNumberLabel(block.to)}</b></li>)}</ul>}
+          <div className="flex flex-wrap items-end gap-3"><label className="grid gap-1.5 text-sm font-semibold sm:max-w-xs">Primeiro número (sugestão)<input aria-label="Primeiro número do bloco" type="number" inputMode="numeric" min={1} className={inputStyle} value={first} onChange={change => { setFirst(change.target.value); setRanges({}); }} placeholder="Ex.: 1" /></label>
+            {Object.keys(ranges).length > 0 && <button type="button" className={secondary} onClick={() => setRanges({})}>Refazer a sugestão</button>}</div>
+          <p className="text-xs text-[var(--muted)]">Selecione os alunos abaixo e confira a numeração de cada um: {form.quantity} números por aluno, como 001-010 ou 011-015, 021-025. O primeiro número preenche a sequência sozinho; depois é só ajustar quem recebeu outro bloco.</p>
+          {blocks.length > 0 ? <ul className="grid max-h-72 gap-2 overflow-auto pr-1 text-sm">{blocks.map((block, index) => <li key={block.row.enrollment.id} className="grid items-center gap-1.5 sm:grid-cols-[1fr_12rem] sm:gap-3"><span className="truncate font-semibold">{block.row.enrollment.participant.name}</span><input aria-label={`Números de ${block.row.enrollment.participant.name}`} aria-invalid={Boolean(problems[index])} className={`${inputStyle} tabular-nums ${problems[index] ? '!border-red-400' : ''}`} value={block.value} onChange={change => setRanges(current => ({ ...current, [block.row.enrollment.id]: change.target.value }))} placeholder="001-010" />{problems[index] && <span role="alert" className="text-xs font-semibold text-red-700 sm:col-start-2">{problems[index]}</span>}</li>)}</ul>
+            : <p className="text-sm text-[var(--muted)]">Selecione na lista de alunos quem recebe o bloco.</p>}
         </div>}
       </fieldset>
       <DeadlineFields label="Data limite para pagamento" value={form.deadline} onChange={deadline => setForm(value => ({ ...value, deadline }))} />
