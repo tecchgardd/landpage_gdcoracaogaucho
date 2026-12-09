@@ -1,10 +1,10 @@
-// Carteirinha do aluno em pé, 76 × 72 mm (justa na capa plástica do crachá), em grade de 2 colunas × 3 linhas no A4
+// Carteirinha do aluno em pé, 70 × 72 mm (justa na capa plástica do crachá), em grade de 2 colunas × 3 linhas no A4
 // (6 por folha) com linha de corte. Logo e cores do Coração Gaúcho, nome, o QR da matrícula (o mesmo que a chamada e o
 // check-in de aula leem, sem CPF) e o curso da cidade. Medidas em milímetros: imprima em "tamanho real" (100%).
 export type BadgeItem = { name: string; qr: string; group: string; footer: string };
-export const badgeSize = { width: 76, height: 72, columns: 2, rows: 3 } as const;
+export const badgeSize = { width: 70, height: 72, columns: 2, rows: 3 } as const;
 export const badgesPerSheet = badgeSize.columns * badgeSize.rows;
-const gap = 4, margin = 10, top = 25, qr = 22;
+const gap = 4, margin = 10, top = 25, qr = 21;
 
 function styles() {
   const { width, height, columns } = badgeSize;
@@ -25,7 +25,7 @@ function styles() {
   .info { width: 100%; }
   .label { font-size: 2.4mm; font-weight: 700; letter-spacing: .4mm; text-transform: uppercase; color: #cf1616; line-height: 1; }
   .name { margin-top: .8mm; width: 100%; font-size: 5.6mm; font-weight: 800; line-height: 1.12; padding-bottom: .3mm; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-  .name.long { font-size: 4.8mm; } .name.longer { font-size: 4mm; }
+  .name.long { font-size: 4.6mm; } .name.longer { font-size: 3.9mm; }
   .qr { display: flex; flex-direction: column; align-items: center; gap: .4mm; background: #fff; border-radius: 1.5mm; padding: .8mm .8mm .6mm; }
   .qr img { width: ${qr}mm; height: ${qr}mm; image-rendering: pixelated; }
   .qr i { font-style: normal; font-size: 2mm; font-weight: 700; letter-spacing: .3mm; text-transform: uppercase; line-height: 1; }
@@ -71,7 +71,7 @@ export async function printStudentBadges(items: BadgeItem[]) {
       top.append(badge, brand);
       const info = element(doc, 'div', 'info');
       const length = item.name.trim().length;
-      info.append(element(doc, 'div', 'label', 'Aluno(a)'), element(doc, 'div', `name${length > 34 ? ' longer' : length > 24 ? ' long' : ''}`, item.name.trim()));
+      info.append(element(doc, 'div', 'label', 'Aluno(a)'), element(doc, 'div', `name${length > 26 ? ' longer' : length > 18 ? ' long' : ''}`, item.name.trim()));
       const qr = element(doc, 'div', 'qr'), code = element(doc, 'img');
       code.alt = `QR de presença de ${item.name}`;
       // Margem de 2 módulos e correção M: lê bem na câmera do celular a partir de uns 15 mm.

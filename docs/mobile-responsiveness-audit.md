@@ -82,7 +82,7 @@ O zoom do navegador continua liberado. A meta viewport não tem `maximum-scale` 
 
 **Impressão (alteração pedida à parte, não para caber no celular)**
 
-O crachá do aluno (`printStudentBadges.ts`, `BadgesPanel.tsx`) passou a 76 × 72 mm, com 6 cartões por folha A4 (2 × 3), para ficar justo na capa plástica. O crachá do ingresso continua com 200 × 29 mm (`printTicketStrip.ts`, sem alteração). Os documentos oficiais (termo, ficha e comprovante) mantêm a arte e as medidas em A4.
+O crachá do aluno (`printStudentBadges.ts`, `BadgesPanel.tsx`) passou a 70 × 72 mm, com 6 cartões por folha A4 (2 × 3), para ficar justo na capa plástica. O crachá do ingresso continua com 200 × 29 mm (`printTicketStrip.ts`, sem alteração). Os documentos oficiais (termo, ficha e comprovante) mantêm a arte e as medidas em A4.
 
 ## 6. Testes
 
@@ -179,6 +179,6 @@ O botão redondo "N" no canto inferior esquerdo é o indicador do `next dev` e n
 
 **Impressão**
 
-- [ ] Crachás do aluno: 76 × 72 mm, seis por folha A4, encaixam na capa plástica (imprimir com escala 100%, sem "ajustar à página").
+- [ ] Crachás do aluno: 70 × 72 mm, seis por folha A4, encaixam na capa plástica (imprimir com escala 100%, sem "ajustar à página").
 - [ ] Crachá do ingresso: 200 × 29 mm, sem alteração.
 - [ ] Prévia do site (Configurações › Site) carrega no domínio do painel e no localhost.
