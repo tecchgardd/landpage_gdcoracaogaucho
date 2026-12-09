@@ -24,13 +24,13 @@ function styles() {
   .body { display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; gap: 1mm; padding: 1.4mm 3mm .6mm; min-height: 0; }
   .info { width: 100%; }
   .label { font-size: 2.4mm; font-weight: 700; letter-spacing: .4mm; text-transform: uppercase; color: #cf1616; line-height: 1; }
-  .name { margin-top: .8mm; width: 100%; font-size: 5.6mm; font-weight: 800; line-height: 1.12; padding-bottom: .3mm; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-  .name.long { font-size: 4.6mm; } .name.longer { font-size: 3.9mm; }
+  .name { margin-top: .8mm; width: 100%; font-size: 5.2mm; font-weight: 800; text-transform: uppercase; line-height: 1.12; padding-bottom: .3mm; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+  .name.long { font-size: 4.2mm; } .name.longer { font-size: 3.6mm; }
   .qr { display: flex; flex-direction: column; align-items: center; gap: .4mm; background: #fff; border-radius: 1.5mm; padding: .8mm .8mm .6mm; }
   .qr img { width: ${qr}mm; height: ${qr}mm; image-rendering: pixelated; }
   .qr i { font-style: normal; font-size: 2mm; font-weight: 700; letter-spacing: .3mm; text-transform: uppercase; line-height: 1; }
   .qr code { font-family: ui-monospace, Consolas, monospace; font-size: 1.5mm; max-width: 44mm; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.1; }
-  .footer { padding: 1mm 3mm 1.4mm; font-size: 4mm; font-weight: 800; line-height: 1.1; color: #005b25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .footer { padding: 1mm 3mm 1.4mm; font-size: 3.6mm; font-weight: 800; line-height: 1.1; color: #005b25; text-transform: uppercase; letter-spacing: .1mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .flag { display: grid; grid-template-columns: 1fr 1fr 1fr; } .flag em:nth-child(1) { background: #005b25; } .flag em:nth-child(2) { background: #cf1616; } .flag em:nth-child(3) { background: #f6c545; }
   @media screen { body { background: #d9d4c7; padding: 6mm 0; } .sheet { margin: 0 auto 6mm; background: #fff; box-shadow: 0 1mm 4mm #0003; } }
 `;
@@ -71,7 +71,7 @@ export async function printStudentBadges(items: BadgeItem[]) {
       top.append(badge, brand);
       const info = element(doc, 'div', 'info');
       const length = item.name.trim().length;
-      info.append(element(doc, 'div', 'label', 'Aluno(a)'), element(doc, 'div', `name${length > 26 ? ' longer' : length > 18 ? ' long' : ''}`, item.name.trim()));
+      info.append(element(doc, 'div', 'label', 'Aluno(a)'), element(doc, 'div', `name${length > 22 ? ' longer' : length > 16 ? ' long' : ''}`, item.name.trim()));
       const qr = element(doc, 'div', 'qr'), code = element(doc, 'img');
       code.alt = `QR de presença de ${item.name}`;
       // Margem de 2 módulos e correção M: lê bem na câmera do celular a partir de uns 15 mm.
