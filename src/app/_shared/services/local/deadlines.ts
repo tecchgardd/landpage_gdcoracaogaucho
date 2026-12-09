@@ -8,14 +8,15 @@ import { updateLocal } from './storage';
 import type { DeadlinePlan, Enrollment, LocalData, Notice } from './types';
 import { currentAcceptance, enqueue, findGroup, requireStaff } from './workflow';
 import { isWelcome } from './welcome';
-import { emitTickets, repeat } from './tickets';
+import { emitPaperTickets, emitTickets, numberRanges, parseTicketNumbers, repeat } from './tickets';
 
 // Entrega de cotas e envio do termo com prazo: a equipe escolhe a turma, os alunos, o prazo, os lembretes (dias
 // antes do prazo, às 9h de Brasília) e os alertas (aviso ao aluno no dia seguinte ao prazo; alerta à equipe no painel).
 // Lembretes e alertas deixam de valer sozinhos quando o aluno paga todos os ingressos ou assina o termo.
 export const reminderOptions = [7, 3, 1, 0] as const;
 export type DeadlineInput = { dueDate: string; reminders: number[]; alertStudent: boolean; alertTeam: boolean };
-export type QuotaDeliveryInput = DeadlineInput & { quantity: number; price: number };
+// paper: ingressos do bloco impresso, por inscrição ("011-020"); sem ele, a plataforma gera os ingressos com QR.
+export type QuotaDeliveryInput = DeadlineInput & { quantity: number; price: number; paper?: Record<string, string> };
 
 const zone = 'America/Sao_Paulo';
 export const todayBrasilia = () => new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(new Date());
@@ -91,12 +92,24 @@ export const deliverQuotas = command('cotas/entregar', (groupId: number, enrollm
   const skipped = enrollments.filter(item => !item.quotaIssued && group.rules.requireTerm && !currentAcceptance(data, item));
   const fresh = enrollments.filter(item => !item.quotaIssued && !skipped.includes(item));
   if (fresh.length && eventAvailability(data, event) < fresh.length * quantity) throw new LocalError(`O baile não tem ${fresh.length * quantity} ingressos livres para estas cotas.`, 409);
+  const paper = input?.paper && typeof input.paper === 'object' ? input.paper : null;
+  const paperNumbers = new Map(paper ? fresh.map(item => {
+    const list = parseTicketNumbers(String(paper[item.id] ?? ''));
+    if (list.length !== quantity) throw new LocalError(`${item.participant.name}: informe ${quantity} números do bloco (vieram ${list.length}).`);
+    return [item.id, list] as const;
+  }) : []);
+  const all = [...paperNumbers.values()].flat();
+  const twice = all.filter((value, index) => all.indexOf(value) !== index);
+  if (twice.length) throw new LocalError(`Número em mais de um aluno: ${numberRanges(twice)}.`);
   const stamp = planOf(data, actor, plan);
   let delivered = 0, updated = 0;
   for (const enrollment of enrollments.filter(item => !skipped.includes(item))) {
     const isNew = !enrollment.quotaIssued;
     if (isNew) {
-      emitTickets(data, event, repeat(quantity, { enrollmentId: enrollment.id, price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'COTA' }), { prefix: 'COTA' });
+      const draft = { enrollmentId: enrollment.id, price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'COTA' } as const;
+      const numbers = paperNumbers.get(enrollment.id);
+      if (numbers) emitPaperTickets(data, event, numbers, draft);
+      else emitTickets(data, event, repeat(quantity, draft), { prefix: 'COTA' });
       enrollment.quotaIssued = true;
     }
     enrollment.quotaPlan = { ...stamp, quantity: isNew ? quantity : enrollment.quotaPlan?.quantity ?? openQuotaTickets(data, enrollment).length, price: isNew ? price : enrollment.quotaPlan?.price ?? price };
@@ -104,7 +117,7 @@ export const deliverQuotas = command('cotas/entregar', (groupId: number, enrollm
     if (isNew) { enqueue(data, { key: `cota:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, 'cota-entregue', { turma: group.title, quantidade: quantity, valor: price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), prazo }) }); delivered += 1; }
     else updated += 1;
   }
-  if (delivered || updated) audit(data, actor, 'Cotas entregues com prazo', String(groupId), { after: `${delivered} entregue(s) · ${updated} prazo(s) atualizado(s) · ${quantity} ingressos de ${price} · prazo ${plan.day}` });
+  if (delivered || updated) audit(data, actor, 'Cotas entregues com prazo', String(groupId), { after: `${delivered} entregue(s) · ${updated} prazo(s) atualizado(s) · ${quantity} ingressos de ${price} · prazo ${plan.day}${all.length ? ` · em papel nº ${numberRanges(all)}` : ''}` });
   return { delivered, updated, skipped: skipped.map(item => item.participant.name) };
 }));
 

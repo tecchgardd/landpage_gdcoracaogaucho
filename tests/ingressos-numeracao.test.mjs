@@ -296,3 +296,18 @@ test('ingressos antigos (sem número) recebem os menores números livres na orde
   assert.deepEqual(numbers(readLocal().tickets.filter(item => item.holder?.startsWith('Convidado'))), ['012'], 'as novas continuam depois');
   assert.equal(readLocal().audit.filter(item => item.action === 'Ingressos antigos numerados').length, 1);
 });
+
+test('entrega de cotas em papel: faixa por aluno, com prazo, sem repetir número e com a quantidade certa', async () => {
+  const { a, b } = await twoStudents();
+  const paper = (extra = {}) => deliverQuotas(201, [a.id, b.id], { dueDate: due(), reminders: [3], alertStudent: false, alertTeam: false, quantity: 5, price: 30, paper: { [a.id]: '101-105', [b.id]: '106-110', ...extra } });
+  await assert.rejects(paper({ [b.id]: '105-109' }), /mais de um aluno/);
+  await assert.rejects(paper({ [b.id]: '106-109' }), /informe 5 números/);
+  assert.equal(readLocal().tickets.filter(ticket => ticket.enrollmentId === a.id).length, 0, 'erro não deixa nada pela metade');
+  const result = await paper();
+  assert.equal(result.delivered, 2);
+  const data = readLocal(), mine = id => data.tickets.filter(ticket => ticket.enrollmentId === id);
+  assert.deepEqual(numbers(mine(a.id)), ['101', '102', '103', '104', '105']);
+  assert.deepEqual(numbers(mine(b.id)), ['106', '107', '108', '109', '110']);
+  assert.ok(mine(a.id).every(ticket => ticket.origin === 'PAPEL' && ticket.kind === 'COTA' && ticket.finance === 'ABERTO'));
+  assert.ok(data.enrollments.find(item => item.id === a.id).quotaPlan, 'a cota em papel também tem prazo de pagamento');
+});
