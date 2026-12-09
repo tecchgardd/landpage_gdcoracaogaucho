@@ -19,7 +19,7 @@ export const storeBadgeRows = (rows: BadgeRows) => { try { window.localStorage.s
 
 function styles(height: number) {
   const compact = height < 78;
-  const top = compact ? 20 : 23;
+  const top = compact ? 21 : 24;
   const qr = Math.min(27, Math.max(12, height - top - 32));
   return `
   @page { size: A4; margin: 0; }
@@ -30,8 +30,8 @@ function styles(height: number) {
   .sheet:last-child { break-after: auto; page-break-after: auto; }
   .card { width: ${badgeWidth}mm; height: ${height}mm; overflow: hidden; background: #fff8ec; outline: .2mm dashed #06110b55; display: grid; grid-template-rows: ${top}mm minmax(0, 1fr) auto 1.6mm; text-align: center; }
   .top { background: #005b25; border-bottom: .9mm solid #f6c545; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: ${compact ? .5 : .9}mm; padding: 1.2mm 2mm; }
-  .top span { width: ${compact ? 7.6 : 10.5}mm; height: ${compact ? 7.6 : 10.5}mm; flex: none; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-  .top img { width: ${compact ? 7.2 : 10}mm; height: ${compact ? 7.2 : 10}mm; object-fit: contain; }
+  .top span { width: ${compact ? 10 : 13}mm; height: ${compact ? 10 : 13}mm; flex: none; display: flex; align-items: center; justify-content: center; }
+  .top img { width: 100%; height: 100%; object-fit: contain; transform: scale(1.55); }
   .top small { display: block; color: #fff8ec; font-size: 2.3mm; font-weight: 700; letter-spacing: .45mm; line-height: 1; text-transform: uppercase; }
   .top b { display: block; color: #f6c545; font-size: ${compact ? 3.7 : 4}mm; font-weight: 800; letter-spacing: .05mm; line-height: 1.05; text-transform: uppercase; white-space: nowrap; }
   .body { display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; gap: 1mm; padding: 1.6mm 2.5mm .8mm; min-height: 0; }
@@ -70,7 +70,8 @@ export async function printStudentBadges(items: BadgeItem[], rows: BadgeRows = s
   doc.head.append(style);
   try {
     const { default: QRCode } = await import('qrcode');
-    const logo = new URL('/assets/logo.jpg', window.location.origin).href;
+    // Logo sem fundo (traço branco e as cores da bandeira), que aparece sobre o verde do topo.
+    const logo = new URL('/assets/logo4.png', window.location.origin).href;
     const images: HTMLImageElement[] = [];
     let sheet: HTMLElement | undefined;
     for (const [index, item] of items.entries()) {
