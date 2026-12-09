@@ -86,7 +86,25 @@ export const messageCatalog = {
     fields: { ...nome, ...turma } },
   'ingressos-sem-baixa': { group: 'EQUIPE', label: 'Ingressos da cota sem baixa', description: 'Ocorrências, para quem tem ingressos sem baixa.',
     title: 'Ingressos sem baixa · Coração Gaúcho', text: 'Olá, {nome}! Você tem {quantidade} ingresso(s) da cota sem baixa ({valor}). Quando vender, envie o comprovante por aqui para registrarmos.',
-    fields: { ...nome, quantidade: 'Ingressos sem baixa', valor: 'Valor em aberto' } }
+    fields: { ...nome, quantidade: 'Ingressos sem baixa', valor: 'Valor em aberto' } },
+  'termo-solicitacao': { group: 'AUTOMATICA', label: 'Termo: solicitação de aceite (WhatsApp)', description: 'Primeiro envio do link individual de aceite eletrônico do termo.',
+    title: 'Termo de compromisso · Coração Gaúcho', text: 'Olá, {nome}! Tudo bem? ❤️💚\n\nAqui é a equipe do Grupo de Dança Coração Gaúcho!\n\nSeu termo de comprometimento referente ao curso {curso} está disponível para formalização.\n\nPara facilitar, você pode realizar o aceite eletrônico sem precisar desenhar sua assinatura.\n\nBasta acessar o link abaixo, ler o documento e confirmar sua concordância:\n\n{link}\n\nA regularização do termo é importante para a organização das aulas e para a liberação da sua cota de ingressos.\n\nGrupo de Dança Coração Gaúcho.',
+    fields: { ...nome, curso: 'Curso e turma', link: 'Link individual de aceite' } },
+  'termo-reenvio': { group: 'AUTOMATICA', label: 'Termo: reenvio da solicitação (WhatsApp)', description: 'Novo link individual (o anterior deixa de valer).',
+    title: 'Termo de compromisso · Coração Gaúcho', text: 'Olá, {nome}! Enviamos um novo link para o aceite eletrônico do seu termo de comprometimento do curso {curso}. O link anterior não vale mais.\n\n{link}\n\nGrupo de Dança Coração Gaúcho.',
+    fields: { ...nome, curso: 'Curso e turma', link: 'Link individual de aceite' } },
+  'termo-email-solicitacao': { group: 'AUTOMATICA', label: 'Termo: solicitação de aceite (e-mail)', description: 'E-mail com o link individual de aceite.',
+    title: 'Seu termo de comprometimento — Coração Gaúcho', text: 'Olá, {nome}!\n\nSeu termo de comprometimento referente ao curso {curso} está disponível.\n\nPara facilitar, você poderá realizar o aceite eletrônico diretamente pelo seu celular ou computador, sem precisar desenhar sua assinatura.\n\nAcesse o link abaixo para ler e confirmar o documento:\n{link}\n\nO link é individual e possui validade limitada.\n\nAtenciosamente,\nGrupo de Dança Coração Gaúcho.',
+    fields: { ...nome, curso: 'Curso e turma', link: 'Link individual de aceite' } },
+  'termo-codigo': { group: 'AUTOMATICA', label: 'Termo: código de validação', description: 'Código de segurança do aceite eletrônico (WhatsApp ou e-mail).',
+    title: 'Código de segurança · Coração Gaúcho', text: 'Olá, {nome}!\n\nSeu código de segurança para confirmar o aceite eletrônico do termo de comprometimento é:\n\n{codigo}\n\nO código vale por {minutos} minutos. Não compartilhe esse código com outras pessoas.',
+    fields: { ...nome, codigo: 'Código de 6 dígitos', minutos: 'Validade em minutos' } },
+  'termo-lembrete-aula': { group: 'AUTOMATICA', label: 'Termo: lembrete de pendência', description: 'Ao encerrar as aulas 1 a 4, para quem ainda não formalizou o termo.',
+    title: 'Termo de compromisso pendente · Coração Gaúcho', text: 'Olá, {nome}! {aviso}\n\nVocê pode aceitar o termo do curso {curso} sem desenhar assinatura, em {area}, ou pedir o link individual para a equipe.\n\nGrupo de Dança Coração Gaúcho.',
+    fields: { ...nome, curso: 'Curso e turma', aviso: 'Frase da etapa (1ª a 4ª aula)', area: 'Endereço da área do aluno' } },
+  'termo-confirmacao': { group: 'AUTOMATICA', label: 'Termo: confirmação da formalização', description: 'Depois do aceite, da assinatura ou da validação do termo físico.',
+    title: 'Termo formalizado · Coração Gaúcho', text: 'Olá, {nome}!\n\nSeu termo de comprometimento foi formalizado com sucesso! Protocolo {protocolo}.\n\nO documento está disponível na sua área do aluno.\n\n{area}\n\nAgradecemos pelo compromisso e por fazer parte do Coração Gaúcho! ❤️💚',
+    fields: { ...nome, protocolo: 'Protocolo do termo', area: 'Endereço da área do aluno' } }
 } satisfies Record<string, Definition>;
 
 export type MessageKey = keyof typeof messageCatalog;

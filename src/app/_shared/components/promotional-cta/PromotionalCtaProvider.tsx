@@ -26,7 +26,7 @@ function write(key: string, value: unknown, session = false) { try { if (!sessio
 
 // A home tem seus próprios CTAs. Navegação de compra, acesso e pagamento não abre promoções.
 function routeBlocksAll(pathname: string) {
-  return pathname === '/' || /^\/(loja|carrinho|checkout|pagamento|login|cadastro|recuperar-senha|inscricao|admin|minha-conta|aulas|pedido)(\/|$)/.test(pathname);
+  return pathname === '/' || /^\/(loja|carrinho|checkout|pagamento|login|cadastro|recuperar-senha|inscricao|admin|minha-conta|aulas|pedido|termo)(\/|$)/.test(pathname);
 }
 function allowedOnRoute(cta: PromotionalCta, pathname: string) {
   if (cta.id === 'new-events-classes' && pathname === '/curso') return false;

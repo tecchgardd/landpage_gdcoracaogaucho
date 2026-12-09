@@ -3,7 +3,7 @@ import { mergeCompany } from '../site/siteContent';
 import { fill, parseBlocks } from '../documents/layout';
 import { enrollmentFormDocument, receiptDocument, termDocument, type FormValues, type ReceiptValues, type TermSignature, type TermValues } from '../documents/templates';
 import { formatCpf, isValidCpf, onlyDigits } from '../../utils/validators';
-import { staffPaymentLabels, type Acceptance, type Enrollment, type Group, type LocalData, type LocalOrder, type Term } from './types';
+import { staffPaymentLabels, type Acceptance, type SignedTerm, type TermIdentity, type Enrollment, type Group, type LocalData, type LocalOrder, type Term } from './types';
 
 // Dados reais dos documentos oficiais (ficha, comprovante e termo), lidos do estado da plataforma. Nada aqui
 // vem do navegador: no modo servidor o mesmo cálculo roda no servidor antes de gravar a assinatura.
@@ -71,7 +71,11 @@ export function termValues(data: LocalData, enrollment: Enrollment, group: Group
     }
   };
 }
-export const termSignatureOf = (values: TermValues, signedAt: string, image = true): TermSignature => ({ signedAt, place: values.company.city, dateLabel: longDay(signedAt), image });
+export const termSignatureOf = (values: TermValues, signedAt: string, image = true, electronic?: SignedTerm['electronic'], protocol = values.code ?? ''): TermSignature => ({
+  signedAt, place: values.company.city, dateLabel: longDay(signedAt), image: image && !electronic,
+  ...(electronic ? { electronic: { name: values.student.name, cpf: values.student.cpf, at: `${dateTime(electronic.at)} (Brasília)`, method: electronic.identity === 'SESSAO' ? 'aceite eletrônico na área do aluno' : 'aceite eletrônico por link individual', identity: identityLabels[electronic.identity], version: values.version, protocol } } : {})
+});
+export const identityLabels: Record<TermIdentity, string> = { SESSAO: 'sessão autenticada na conta do(a) aluno(a)', OTP_WHATSAPP: 'código enviado ao WhatsApp cadastrado', OTP_EMAIL: 'código enviado ao e-mail cadastrado', DOCUMENTO: 'documento físico validado pela equipe' };
 
 // Hash do conteúdo apresentado (sem a data da assinatura): o servidor confere que é o mesmo que a pessoa leu.
 export async function termHash(values: TermValues) {
@@ -133,6 +137,6 @@ export function termPreview(data: LocalData, enrollment: Enrollment) {
 // Termo assinado: documento reconstruído do registro gravado (snapshot), nunca dos dados atuais.
 export function signedTermDocument(acceptance: Acceptance) {
   const snapshot = acceptance.document?.snapshot;
-  return snapshot ? termDocument(snapshot, termSignatureOf(snapshot, acceptance.signedAt, Boolean(acceptance.document?.signature || acceptance.document?.code))) : null;
+  return snapshot ? termDocument(snapshot, termSignatureOf(snapshot, acceptance.signedAt, Boolean(acceptance.document?.signature || acceptance.document?.code), acceptance.document?.electronic, acceptance.document?.code)) : null;
 }
 export const currentSignedAcceptance = (data: LocalData, enrollment: Enrollment) => enrollment.terms.find(item => item.version === data.terms.at(-1)?.version);

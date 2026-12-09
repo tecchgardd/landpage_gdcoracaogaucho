@@ -13,13 +13,17 @@ const publicCommands = new Set(['carrinho/adicionar', 'carrinho/editar', 'conta/
 // Cliente ou aluno logado (a regra confere se o pedido, a inscrição ou o ingresso é dele).
 const accountCommands = new Set([
   'conta/perfil', 'conta/trocar-senha', 'cotas/solicitar-baixa', 'formatura/dados', 'inscricoes/reservar', 'inscricoes/vincular',
-  'pedidos/criar', 'pagamentos/escolher-forma', 'pagamentos/simular', 'pagamentos/reabrir'
+  'pedidos/criar', 'pagamentos/escolher-forma', 'pagamentos/simular', 'pagamentos/reabrir', 'termos/recusar'
 ]);
 // Demonstração e sessão: no modo servidor, entrar e sair passam pelo BetterAuth.
 const blockedCommands = new Set([
   'conta/cadastrar', 'conta/entrar', 'conta/entrar-demonstracao', 'conta/sair', 'equipe/entrar', 'equipe/entrar-demonstracao', 'equipe/sair', 'mensagens/simular-recebida',
   // No servidor a assinatura do termo vai por POST /api/termos/assinar (PDF, armazenamento privado e registro de IP).
-  'termos/aceitar'
+  'termos/aceitar',
+  // Aceite por link (token e código só na memória da requisição): POST /api/termos/solicitacoes e /api/termos/aceite.
+  'termos/solicitar', 'termos/aceite-abrir', 'termos/aceite-codigo', 'termos/aceite-confirmar', 'termos/aceite-recusar',
+  // Termo físico: o arquivo vai por POST /api/termos/fisico.
+  'termos/anexar-fisico'
 ]);
 
 const commandSections: Record<string, readonly AdminSectionKey[]> = {

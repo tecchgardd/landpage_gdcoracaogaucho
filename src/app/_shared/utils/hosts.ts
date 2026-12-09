@@ -19,7 +19,7 @@ export const areaUrls: Record<Area, string | undefined> = {
 export const hostSplit = Boolean(areaUrls.site && areaUrls.loja && areaUrls.admin);
 
 // Primeiro segmento das rotas internas de cada ambiente. As páginas legais e a manutenção servem a qualquer domínio.
-const storeSegments = new Set(['loja', 'carrinho', 'checkout', 'pagamento', 'pagamento-recebido', 'inscricao', 'login', 'cadastro', 'recuperar-senha', 'minha-conta', 'aulas']);
+const storeSegments = new Set(['loja', 'carrinho', 'checkout', 'pagamento', 'pagamento-recebido', 'inscricao', 'login', 'cadastro', 'recuperar-senha', 'minha-conta', 'aulas', 'termo']);
 // Rotas da loja que ficam sob /loja na árvore interna e aparecem sem o prefixo no domínio da loja.
 const storeNested = new Set(['', 'cursos', 'eventos', 'produtos']);
 const sharedSegments = new Set(['cookies', 'privacidade', 'termos', 'manutencao']);

@@ -842,7 +842,9 @@ paths:
                 version: { type: integer }
                 contentHash: { type: string, description: SHA-256 dos dados do termo exibido }
                 accepted: { type: boolean, enum: [true] }
-                signature: { type: string, description: 'data:image/png;base64,... (até 400 KB)' }
+                signature: { type: string, description: 'data:image/png;base64,... (até 400 KB). Vazio com mode=ACEITE' }
+                mode: { type: string, enum: [ASSINATURA, ACEITE], description: 'ACEITE = aceite eletrônico sem desenho (identidade pela sessão); exige read=true' }
+                read: { type: boolean, description: 'Declaração de leitura integral (obrigatória no aceite eletrônico)' }
       responses:
         "200":
           description: Termo assinado
@@ -871,6 +873,917 @@ paths:
         "200": { description: PDF (application/pdf) ou PNG (image/png) }
         "401": { description: Sem sessão }
         "404": { description: Código inexistente ou sem acesso }
+  /api/termos/solicitacoes:
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Envia o link individual de aceite do termo (equipe)
+      description: >
+        Equipe com Termos ou Frequência. Cria uma solicitação por inscrição (token aleatório de 256 bits; o banco
+        guarda só o SHA-256; validade de 72 h; o link anterior é revogado), envia pela Z-API (WHATSAPP) ou Gmail
+        (EMAIL) e registra ENVIADA/FALHOU. Quem já regularizou, tem termo físico em validação, não tem contato ou
+        recebeu solicitação há menos de 10 minutos fica em skipped. O link só volta na resposta quando o envio é manual
+        (LINK, PRESENCIAL, canal não configurado ou falha).
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enrollmentIds, channel]
+              properties:
+                enrollmentIds: { type: array, maxItems: 300, items: { type: string } }
+                channel: { type: string, enum: [WHATSAPP, EMAIL, LINK, PRESENCIAL] }
+      responses:
+        "200": { description: '{ created: [{ requestId, enrollmentId, name, channel, delivered, error?, link?, message? }], skipped: [{ enrollmentId, name, reason }] }' }
+        "401": { description: Sem sessão }
+        "403": { description: Sem permissão ou origem não permitida }
+        "409": { description: Termo não publicado }
+  /api/termos/aceite:
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Página pública do aceite eletrônico por link (sem login)
+      description: >
+        O token vai no corpo. action=abrir devolve os dados do termo (CPF mascarado, contentHash) e marca VISUALIZADA;
+        action=codigo gera um código de 6 dígitos (HMAC no banco, 5 minutos, reenvio após 60 s) e envia ao telefone ou
+        e-mail do cadastro, sem devolver o código; action=confirmar confere declarações, versão, contentHash e código
+        (5 tentativas), registra o aceite (método ACEITE, identidade OTP_WHATSAPP/OTP_EMAIL), gera o PDF e grava
+        termos_assinados com IP e navegador; action=recusar (confirm=true) registra a recusa. Sem cache, sem Referer,
+        noindex e limite por IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, token]
+              properties:
+                action: { type: string, enum: [abrir, codigo, confirmar, recusar] }
+                token: { type: string, pattern: '^[A-Za-z0-9_-]{43}
+    get:
+      tags: [Painel e banco (Next.js)]
+      summary: Obtém um arquivo por sua chave
+      description: >
+        Arquivos sob public/ são públicos e têm cache imutável. Fotos sob
+        privado/<pasta>/equipe/ exigem sessão ativa do titular ou de quem gerencia Usuários,
+        sem troca de senha pendente, e usam Cache-Control private, no-store.
+      parameters:
+        - in: path
+          name: key
+          required: true
+          description: Chave completa, incluindo os segmentos separados por barras.
+          schema: { type: string }
+      responses:
+        "200": { description: Arquivo }
+        "206": { description: Parte do arquivo, para Range }
+        "404": { description: Arquivo indisponível ou sessão sem acesso à foto }
+
+  /api/painel/estado:
+    get:
+      tags: [Painel e banco (Next.js)]
+      summary: Estado das telas, recortado pela sessão
+      description: >
+        Implementado em src/app/api/painel/estado/route.ts. Lê o banco numa transação somente leitura e
+        devolve o estado recortado por scopeState: completo para a equipe (sem hashes de senha, sem
+        pedidos de recuperação nem liberações de inscrição) e só os dados próprios para aluno ou
+        visitante. Cria o cookie httpOnly cg_visitante quando ainda não existe.
+        Perfis com menus configurados expõem a lista opcional accessProfiles[].sections. Se Usuários e
+        Perfis de acesso estiverem fora dessa seleção, staffUsers e accessProfiles retornam somente
+        o registro da equipe e o perfil da sessão. O CPF da equipe só é incluído para quem
+        gerencia Usuários. Foto e nome de usuário também são incluídos para o próprio titular.
+        groups[].rules.studentTicketsEnabled (boolean, ausente = false) controla a exibição de
+        ingressos e cotas para as inscrições ATIVAS da conta na turma. Não altera ingressos comprados.
+        O aluno acompanha tickets por enrollmentId (finance, paidAt, access) e quotaRequests próprios;
+        somente PAGO libera o QR Code. As telas atualizam ao receber foco e a cada 30 segundos.
+      responses:
+        "200": { description: "Estado do painel/site (LocalData recortado). Nunca contém hashes de senha." }
+        "404": { description: Modo servidor desligado }
+  /api/painel/email:
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Envia por Gmail uma mensagem do painel para um destinatário cadastrado
+      description: >
+        Modo servidor. Exige sessão válida da equipe, mesma origem e acesso ao módulo do registro.
+        target aceita exatamente um de clientId, enrollmentId ou orderId. O servidor resolve o endereço
+        de e-mail, distinguindo comprador e inscrito. Mantém trava de um minuto para a mesma mensagem
+        por operador e limita a 20 tentativas por minuto. Usa SMTP_HOST, SMTP_PORT, SMTP_USER e
+        SMTP_APP_PASSWORD. Os padrões são smtp.gmail.com e porta 465 (TLS). A porta 587 exige STARTTLS.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target, subject, text]
+              properties:
+                target:
+                  type: object
+                  properties:
+                    clientId: { type: string }
+                    enrollmentId: { type: string }
+                    orderId: { type: integer }
+                subject: { type: string, minLength: 2, maxLength: 140 }
+                text: { type: string, minLength: 2, maxLength: 4000 }
+      responses:
+        "200": { description: "SMTP aceitou a mensagem. data.sent = true; data.registered indica se o histórico foi salvo." }
+        "400": { description: Corpo inválido }
+        "401": { description: Sessão da equipe ausente }
+        "403": { description: Origem recusada, acesso insuficiente ou senha temporária }
+        "404": { description: Registro inexistente ou modo servidor desligado }
+        "409": { description: Tentativa recente para a mesma mensagem }
+        "413": { description: Corpo acima de 12000 caracteres }
+        "415": { description: Content-Type incompatível }
+        "422": { description: Destinatário sem e-mail válido }
+        "429": { description: Limite de tentativas por minuto }
+        "502": { description: Gmail não confirmou o envio }
+        "503": { description: SMTP indisponível ou sem configuração }
+  /api/painel/whatsapp:
+    get:
+      tags: [Painel e banco (Next.js)]
+      summary: Informa se o WhatsApp do grupo está conectado (Z-API)
+      description: Modo servidor, sessão da equipe. data.configured = false faz os botões do painel abrirem o wa.me.
+      responses:
+        "200": { description: "data.configured: boolean" }
+        "401": { description: Sessão da equipe ausente }
+        "404": { description: Modo servidor desligado }
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Envia pelo WhatsApp do grupo uma mensagem do painel para um destinatário cadastrado
+      description: >
+        Modo servidor. Mesmas regras de /api/painel/email: sessão da equipe, mesma origem, acesso ao módulo do
+        registro, um único target, telefone resolvido pelo servidor (55 + DDD), trava de um minuto para a mesma
+        mensagem e 20 envios por minuto por operador. Z-API: ZAPI_INSTANCE_ID,
+        ZAPI_TOKEN e ZAPI_CLIENT_TOKEN.
+        As boas-vindas automáticas (cadastro e matrícula) usam a mesma conexão, pela fila de avisos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target, subject, text]
+              properties:
+                target:
+                  type: object
+                  properties:
+                    clientId: { type: string }
+                    enrollmentId: { type: string }
+                    orderId: { type: integer }
+                subject: { type: string, minLength: 2, maxLength: 140 }
+                text: { type: string, minLength: 2, maxLength: 4000 }
+      responses:
+        "200": { description: "O provedor confirmou o envio. data.sent = true; data.registered indica se o histórico foi salvo." }
+        "400": { description: Corpo inválido }
+        "401": { description: Sessão da equipe ausente }
+        "403": { description: Origem recusada, acesso insuficiente ou senha temporária }
+        "404": { description: Registro inexistente ou modo servidor desligado }
+        "409": { description: Mesma mensagem enviada há menos de um minuto }
+        "415": { description: Content-Type incompatível }
+        "422": { description: Destinatário sem celular válido }
+        "429": { description: Limite de envios por minuto }
+        "502": { description: O WhatsApp não respondeu ou não confirmou o envio }
+        "503": { description: WhatsApp do grupo não conectado (WHATSAPP_NAO_CONFIGURADO) }
+  /api/pagamentos/asaas:
+    get:
+      tags: [Pagamentos]
+      summary: Informa se o pagamento online pelo Asaas está ligado (modo servidor)
+      responses:
+        "200": { description: "data.configured: boolean" }
+    post:
+      tags: [Pagamentos]
+      summary: Abre a fatura do Asaas (Pix ou cartão) para um pedido pendente do cliente
+      description: >
+        Modo servidor. Mesma origem e sessão do cliente dono do pedido. Grava os portadores dos ingressos, busca ou cria o
+        cliente no Asaas pelo CPF do perfil e cria uma cobrança billingType UNDEFINED com externalReference pedido-<id> e
+        callback.successUrl /checkout/sucesso?orderId=<id>. Reaproveita a cobrança anterior se ainda estiver PENDING.
+        A reserva do pedido passa a valer por 2 horas. O pedido só é confirmado pelo webhook /api/webhooks/asaas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId]
+              properties:
+                orderId: { type: integer }
+                holders:
+                  type: object
+                  description: "Por id do evento: lista de { name, cpf } dos portadores"
+                  additionalProperties: { type: array, items: { type: object, properties: { name: { type: string }, cpf: { type: string } } } }
+      responses:
+        "200": { description: "data.invoiceUrl: link da fatura no Asaas" }
+        "400": { description: Pedido inválido }
+        "401": { description: Sem sessão do cliente }
+        "403": { description: Origem recusada }
+        "404": { description: Pedido de outra conta ou modo servidor desligado }
+        "409": { description: Pedido não está aguardando pagamento, ou o pagamento já foi recebido (PAGAMENTO_EM_CONFIRMACAO) }
+        "415": { description: Content-Type incompatível }
+        "422": { description: Portadores incompletos ou perfil sem nome e CPF }
+        "502": { description: O Asaas recusou ou não respondeu }
+        "503": { description: Asaas sem configuração (ASAAS_NAO_CONFIGURADO) }
+  /api/webhooks/asaas:
+    post:
+      tags: [Pagamentos]
+      summary: Webhook de cobranças do Asaas
+      description: >
+        Modo servidor. Exige o cabeçalho asaas-access-token igual a ASAAS_WEBHOOK_TOKEN. PAYMENT_CONFIRMED e
+        PAYMENT_RECEIVED confirmam o pedido se a cobrança e o valor conferem; PAYMENT_REFUNDED estorna;
+        PAYMENT_DELETED cancela o pedido pendente; contestações ficam no histórico. Eventos repetidos (mesmo id) e
+        desconhecidos respondem 200, para o Asaas não pausar a fila.
+      parameters:
+        - { name: asaas-access-token, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: "{ id, event, payment: { id, status, value, billingType, externalReference } }" }
+      responses:
+        "200": { description: "received: true; result: pago | estornado | cancelado | registrado | repetido | ignorado" }
+        "401": { description: Token inválido }
+        "404": { description: Modo servidor desligado }
+        "413": { description: Corpo acima de 256 KB }
+        "500": { description: Falha ao gravar (o Asaas reenvia) }
+  /api/painel/asaas/estorno:
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Estorna no Asaas um pedido pago por lá e estorna o pedido
+      description: Modo servidor. Mesma origem, sessão da equipe e permissão de pagamentos/baixa (Financeiro).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, reason]
+              properties:
+                orderId: { type: integer }
+                reason: { type: string, maxLength: 200 }
+      responses:
+        "200": { description: "data.refunded = true; data.registered indica se o pedido foi estornado agora" }
+        "400": { description: Pedido ou motivo ausente }
+        "401": { description: Sessão da equipe ausente }
+        "403": { description: Origem recusada ou acesso insuficiente }
+        "404": { description: Pedido inexistente ou modo servidor desligado }
+        "409": { description: Pedido não pago pelo Asaas }
+        "502": { description: O Asaas recusou o estorno (por exemplo, saldo insuficiente) }
+        "503": { description: Asaas sem configuração }
+  /api/painel/asaas/link:
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Gera (ou reaproveita) o link de pagamento do Asaas de um pedido pendente
+      description: >
+        Modo servidor. Mesma origem, sessão da equipe com Financeiro ou Alunos e acesso a Inscrições ou Financeiro.
+        Vale para pedido sem conta no site (inscrição aberta pela equipe): quem paga é a conta do pedido ou o primeiro
+        participante, com CPF válido. A fatura (billingType UNDEFINED, Pix ou cartão) vence no fim da reserva e volta
+        para /pagamento-recebido. Reaproveita a cobrança pendente de mesmo valor. A baixa vem só pelo webhook.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId]
+              properties:
+                orderId: { type: integer }
+      responses:
+        "200": { description: "data.invoiceUrl: link público da fatura do Asaas" }
+        "400": { description: Pedido inválido }
+        "401": { description: Sessão da equipe ausente }
+        "403": { description: Origem recusada ou acesso insuficiente }
+        "404": { description: Pedido inexistente ou modo servidor desligado }
+        "409": { description: Pedido sem valor, já pago ou fora do prazo }
+        "422": { description: Pedido sem nome e CPF válido de quem paga }
+        "502": { description: O Asaas recusou a cobrança ou não respondeu }
+        "503": { description: Asaas sem configuração }
+  /api/painel/mensagens:
+    get:
+      tags: [Painel e banco (Next.js)]
+      summary: Informa quais canais da central de Mensagens estão conectados
+      description: Modo servidor, sessão da equipe. Canal sem conexão aparece como aviso na central.
+      responses:
+        "200": { description: "data.whatsapp e data.instagram: boolean" }
+        "401": { description: Sessão da equipe ausente }
+        "404": { description: Modo servidor desligado }
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Responde uma conversa da central pelo canal dela (WhatsApp pela Z-API ou Instagram pela Meta)
+      description: >
+        Modo servidor. Mesma origem, sessão da equipe e a permissão de mensagens/enviar. O servidor resolve o
+        destinatário pela conversa; a mensagem sai primeiro pelo canal e depois entra no histórico com o id externo,
+        para o eco do webhook não duplicar. Instagram só aceita resposta até 24 h depois da última mensagem do contato.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conversationId, text]
+              properties:
+                conversationId: { type: string }
+                text: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        "200": { description: "data.sent = true; data.registered indica se o histórico foi salvo." }
+        "400": { description: Corpo inválido, conversa encerrada ou fora da janela de 24 h do Instagram }
+        "401": { description: Sessão da equipe ausente }
+        "403": { description: Origem recusada ou acesso insuficiente }
+        "404": { description: Conversa inexistente ou modo servidor desligado }
+        "415": { description: Content-Type incompatível }
+        "502": { description: O canal não confirmou o envio }
+        "503": { description: Canal não conectado }
+  /api/webhooks/whatsapp:
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Webhook "Ao receber" da Z-API (mensagens recebidas e, opcionalmente, as enviadas pelo celular)
+      description: >
+        Modo servidor. Autenticado pelo parâmetro token (ZAPI_WEBHOOK_TOKEN). Ignora grupos, status e reações com 200,
+        para a Z-API não reenviar. Deduplica pelo messageId.
+      parameters:
+        - { name: token, in: query, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: Payload ReceivedCallback da Z-API }
+      responses:
+        "200": { description: "data.recorded: boolean" }
+        "401": { description: Token inválido }
+        "404": { description: Modo servidor desligado }
+        "413": { description: Corpo acima de 256 KB }
+        "500": { description: Falha ao gravar }
+  /api/webhooks/instagram:
+    get:
+      tags: [Painel e banco (Next.js)]
+      summary: Verificação do webhook pela Meta
+      parameters:
+        - { name: hub.mode, in: query, required: true, schema: { type: string, enum: [subscribe] } }
+        - { name: hub.verify_token, in: query, required: true, schema: { type: string } }
+        - { name: hub.challenge, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Devolve hub.challenge em texto }
+        "403": { description: Token de verificação inválido ou Instagram sem configuração }
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Mensagens do Direct entregues pela Meta (campo messages)
+      description: >
+        Modo servidor. Exige X-Hub-Signature-256 (HMAC-SHA256 do corpo com INSTAGRAM_APP_SECRET). Busca nome e usuário
+        de contatos novos e deduplica pelo mid.
+      parameters:
+        - { name: X-Hub-Signature-256, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: "Payload object=instagram com entry[].messaging[]" }
+      responses:
+        "200": { description: "data.recorded: número de mensagens gravadas" }
+        "401": { description: Assinatura inválida }
+        "404": { description: Modo servidor desligado ou Instagram sem configuração }
+        "413": { description: Corpo acima de 512 KB }
+        "500": { description: Falha ao gravar }
+  /api/painel/comandos/{nome}:
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Executa uma operação de escrita numa transação do banco
+      description: >
+        Implementado em src/app/api/painel/comandos/[...nome]/route.ts. Cada função de domínio de
+        src/app/_shared/services/local/* registrada com command('dominio/acao', ...) vira uma operação.
+        A transação usa trava consultiva (7141) e grava só as linhas alteradas. Exige a mesma origem
+        (CSRF), corpo JSON com args (até 8 itens) e a sessão do BetterAuth (cookie cg-admin.session_token).
+        Cada operação tem um nível fixo em src/app/_shared/services/server/access.ts: publico (carrinho e
+        recuperação de senha), conta (cliente logado), equipe (todo o resto) ou bloqueado (404: login,
+        cadastro e atalhos de demonstração, que passam por /api/auth e /api/customer-auth). Sem sessão
+        responde 401; sessão sem permissão, 403. Bloqueia com 403 enquanto a senha temporária não for
+        trocada (exceto equipe/trocar-senha e conta/trocar-senha). Para perfis com seleção explícita
+        de menus, comandos associados a páginas exigem que uma das páginas respectivas esteja
+        liberada, além da permissão da operação.
+
+
+        Política de senha criada no painel e na troca: mínimo de 8 caracteres (máximo 64), pelo menos uma
+        letra e um número, sem espaços.
+
+
+        Operações do módulo Clientes (cadastro único da pessoa; permissão clientes ou alunos):
+
+        - clientes/salvar `(cliente, acesso?)` → `{ id, access: CRIADO|null }`. Cliente: nome completo, CPF
+          válido e único, WhatsApp, e-mail opcional e único, nascimento, gênero e endereço. Acesso:
+          `{ username, password, mustChange? }`; usuário de 3 a 30 caracteres (a-z, 0-9, ponto, hífen,
+          sublinhado), único. mustChange (padrão true) exige a troca no primeiro acesso. Sem e-mail, o
+          cliente entra pelo usuário ou CPF. Editar o cliente atualiza o aluno ligado a ele.
+
+        - clientes/redefinir-senha `(clienteId, novaSenha, mustChange = true)` → true. Encerra as outras sessões.
+
+
+        Operações do módulo Curso:
+
+        - turmas/combinado-ingressos `(turmaId, combinado)` exige permissão financeiro. O combinado
+          contém eventId, quotaSize, initialTickets, courtesyEvery, tableLimit, quotaLesson,
+          minimumAttendances, requireTerm e studentTicketsEnabled (boolean opcional). Quando omitido,
+          mantém a configuração anterior (false se ainda não existe). Desabilitar esconde os atalhos e
+          impede novas solicitações do aluno, preservando ingressos, baixas e análise pela equipe.
+          Turmas novas têm studentTicketsEnabled=false; os exemplos novos de demonstração têm true.
+
+        - cotas/solicitar-baixa `(inscricaoId, codigos[])` exige a conta vinculada à inscrição ATIVA,
+          cota entregue e studentTicketsEnabled=true na turma; desabilitado responde 403. Reserva
+          apenas ingressos ABERTO da inscrição. Solicitar não confirma pagamento; a equipe confirma
+          por cotas/atualizar-solicitacao ou cotas/baixa-manual, com referência obrigatória.
+
+        - alunos/salvar `({ id?, clientId, partner?, sponsorOne?, sponsorTwo? }, liberarPlataforma)` →
+          `{ id, access: LIBERADO|null }`. Os dados pessoais vêm do cliente (que precisa ter CPF, WhatsApp e
+          nome completo); um cliente vira no máximo um aluno (409). liberarPlataforma=true exige que o
+          cliente tenha usuário e senha e liga as inscrições do aluno à conta dele; false retira a ligação,
+          exceto das inscrições que o próprio cliente comprou no site.
+
+        - inscricoes/cadastrar-equipe `(turmaId, aluno|cpf, LINK|PIX|DEBITO|CREDITO|DINHEIRO|CORTESIA, liberacao?)` →
+          `{ orderId, enrollmentId|null }`. LINK deixa o pedido PENDENTE por 7 dias e a matrícula sai na baixa.
+
+        - inscricoes/liberar-fora-do-prazo `(turmaId, senhaDaEquipe)` → token de uso único (15 min)
+
+        - pagamentos/baixa `(pedidoId, PAGO|FALHOU|CANCELADO|ESTORNADO, motivo, forma?)`: a baixa de um pedido de inscrição cria a matrícula
+
+        - termos/assinatura-papel `(inscricaoId)` → true ou false (já assinado)
+
+        - cotas/gerar-turma `(turmaId)` → `{ issued, skipped }`. Gera 10 ingressos (`initialTickets`) para o
+          compromisso de 7 (`quotaSize`), ao preço do evento, e pula quem está sem termo.
+
+        - cotas/entregar `(turmaId, inscricaoIds[], { quantity 1..50, price, dueDate AAAA-MM-DD, reminders: [7|3|1|0],
+          alertStudent, alertTeam })` → `{ delivered, updated, skipped }` (permissão financeiro). Entrega a cota com
+          quantidade e valor escolhidos; quem já tem cota só recebe o novo prazo. Grava `inscricao.quotaPlan` e agenda
+          os avisos `cota-prazo:<inscricao>:<dia>:<dias antes|vencido>` (9h de Brasília), que deixam de valer quando
+          não há mais ingressos sem baixa
+
+        - termos/enviar `(turmaId, inscricaoIds[], { dueDate, reminders, alertStudent, alertTeam })` → `{ sent, skipped }`
+          (permissão termos). Libera o aceite do termo vigente na hora, grava `inscricao.termPlan` e agenda os avisos
+          `termo-prazo:...`, que deixam de valer com o aceite. Um novo prazo cancela os avisos do anterior
+
+        - cotas/adicionar `(inscricaoId, quantidade 1..30, motivo)`; cotas/baixa-manual `(inscricaoId, codigos[], comprovante)`
+
+        - cotas/beneficio `(beneficioId, CORTESIA|MESA|RECUSADO, nota)`: um benefício a cada 10 ingressos pagos
+
+        - inscricoes/contato `(inscricaoId, canal, motivo, nota)`; mensagens/registrar-envio `(alvo, WHATSAPP|EMAIL, titulo, texto)`
+
+        - formatura/emitir-turma `(turmaId)` → `{ students, sponsors, skipped }`: um certificado por aluno e
+          um por casal de padrinhos
+
+        - configuracoes/certificado `(modelo)`
+
+        - configuracoes/mensagens `({ [chave]: { title?, text? } })` → número de mensagens alteradas. Modelos dos
+          avisos automáticos e das mensagens de WhatsApp/e-mail da equipe (chaves em `local/messages.ts`). Título até
+          120 e texto até 2.000 caracteres; campo `{...}` que a mensagem não conhece dá 400. Só o que difere do
+          padrão é guardado; o estado devolve `messageTemplates` apenas para a equipe
+
+        - equipe/trocar-senha e conta/trocar-senha `(senhaAtual, novaSenha)`
+
+        Financeiro (permissão financeiro):
+
+        - financeiro/lancar `({ kind, category, description, amount, date, method, groupId?, eventId?, segment? })`
+          → id. segment aceita INSCRICOES, INGRESSOS, LOJA ou GERAL; omitido infere pela turma/evento.
+          amount é positivo, até 1000000; date é uma data existente até hoje em Brasília. O vínculo é com
+          turma ou evento, nunca ambos. Categorias de saída incluem Compra de mercadorias, Embalagens e Frete.
+
+        - financeiro/remover-lancamento `(id, motivo)` → true; exclusão lógica preserva histórico e auditoria.
+
+        - pagamentos/baixa `(pedidoId, ESTORNADO, motivo)` registra refundedAt. GET /api/painel/estado devolve
+          esse campo opcional em orders e segment opcional em ledger. Relatórios mantêm a entrada em paidAt
+          e a saída no estorno, rateiam pedidos mistos em centavos e não duplicam cotas por solicitação.
+          Cards contam pedidos/cotas pagos; receitas avulsas entram só no caixa. Períodos e comparações
+          usam Brasília (semana inicia segunda-feira); os últimos 90 dias incluem hoje.
+
+        Configurações (todas exigem permissão configuracoes):
+
+        - usuarios/criar `({ name, email, profileId, password, cpf?, username?, photo?, mustChange? })` → id.
+          A senha manual ou gerada segue a mesma política (8..64 caracteres, letra e número, sem espaços).
+          O padrão de mustChange é true. E-mail, CPF ou usuário em uso respondem 409. O e-mail é único
+          entre equipe e clientes. CPF e usuário são únicos dentro da equipe.
+
+        - usuarios/redefinir-senha `(id, senha, mustChange?)` → true; o padrão de mustChange é true.
+          Na própria sessão, atualiza a exigência de troca. usuarios/atualizar
+          `(id, { name, profileId, active, cpf?, username?, photo? })` impede remover o próprio acesso a
+          Configurações. Campo opcional omitido é preservado e string vazia remove o valor. Fotos novas
+          em criação e edição exigem upload confirmado para equipe.
+
+        - perfis/salvar `({ id?, label, description, grants, sections? })` → id. sections é opcional e lista chaves de páginas
+          sem /admin, como financeiro/resumo ou configuracoes/site. Se omitida, preserva a seleção
+          anterior. Um perfil antigo sem seleção usa as permissões de operação para liberar páginas.
+          A Administração mantém Usuários e Perfis de acesso. A própria sessão mantém seus acessos
+          de gestão. Perfis com seleção explícita só gerenciam usuários e perfis dentro dos seus acessos.
+          perfis/excluir (id) → true; perfis padrão ou
+          em uso não podem ser excluídos.
+
+        - empresa/salvar `(campos)` preserva os campos omitidos, aceita somente strings para campos
+          conhecidos e normaliza o WhatsApp. Links sociais exigem HTTPS completo. Logo e imagens do
+          site aceitam /assets/, HTTPS do Cloudinary ou data URLs JPG/PNG/WebP, até 1.400.000 caracteres.
+
+        - site/salvar `(secao, conteudo)` exige seção conhecida e os campos/listas no formato de
+          SiteContent. site/restaurar `(secao)` → true. Seção desconhecida responde 404. Valores
+          antigos malformados recebem os padrões na leitura para preservar a renderização do site.
+      parameters:
+        - { name: nome, in: path, required: true, schema: { type: string, example: alunos/salvar }, description: "dominio/acao (contém uma barra)" }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { args: { type: array, maxItems: 8, description: Parâmetros posicionais da operação } }
+      responses:
+        "200": { description: "{ data: <retorno da operação> | null }" }
+        "400": { description: "{ message } — validação (texto em português)" }
+        "401": { description: Sem sessão }
+        "403": { description: "Outra origem, perfil sem permissão ou senha temporária pendente (code TROCA_SENHA)" }
+        "404": { description: Operação desconhecida ou modo servidor desligado }
+        "409": { description: "Conflito: CPF, e-mail ou usuário já cadastrado; pedido pendente duplicado; sem ingressos livres" }
+
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+      description: >
+        UUID gerado pelo frontend por tentativa de compra. O backend guarda (chave + userId) -> resposta
+        por 24h; repetição com o mesmo corpo devolve a MESMA resposta sem criar outro pedido; corpo
+        diferente com a mesma chave -> 422; requisição ainda em andamento com a mesma chave -> 409.
+
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: cg-admin.session_token
+      description: >
+        Sessão first-party via cookie httpOnly (em produção `__Secure-cg-admin.session_token`),
+        propagada porque o navegador chama `/api/...` na mesma origem e o BFF do Next repassa
+        Cookie/Set-Cookie ao backend.
+
+  responses:
+    TooManyRequests:
+      description: Limite de requisições atingido — enviar header Retry-After (segundos)
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiErrorBody" }
+    Unauthorized:
+      description: Sessão expirada ou ausente
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiErrorBody" }
+    NotFound:
+      description: Recurso não encontrado
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiErrorBody" }
+
+  schemas:
+    MediaUsage:
+      type: object
+      required: [used, pending, limit, maxBytes, configured]
+      properties:
+        used: { type: integer, minimum: 0, maximum: 1000 }
+        pending: { type: integer, minimum: 0, maximum: 1000 }
+        limit: { type: integer, enum: [1000] }
+        maxBytes: { type: integer, enum: [5242880] }
+        configured: { type: boolean }
+
+    Product:
+      type: object
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        title: { type: string }
+        description: { type: string }
+        category: { type: string }
+        images: { type: array, items: { type: string } }
+        price: { type: number, description: Reais (o checkout recalcula) }
+        compareAtPrice: { type: number }
+        available: { type: integer, nullable: true }
+        soldOut: { type: boolean }
+        variants: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string, example: M }, available: { type: integer, nullable: true }, price: { type: number } } } }
+    OnlineCourse:
+      type: object
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        title: { type: string }
+        subtitle: { type: string }
+        description: { type: string }
+        image: { type: string }
+        trailerUrl: { type: string }
+        level: { type: string }
+        price: { type: number }
+        compareAtPrice: { type: number }
+        lessonsCount: { type: integer }
+        durationMinutes: { type: integer }
+        accessDays: { type: integer, nullable: true, description: null = vitalício }
+        maxDevices: { type: integer, default: 2 }
+        teachers: { type: array, items: { type: string } }
+        highlights: { type: array, items: { type: string } }
+        modules: { type: array, items: { type: object, properties: { id: { type: string }, title: { type: string }, lessons: { type: array, items: { type: object, properties: { id: { type: string }, title: { type: string }, durationMinutes: { type: integer }, preview: { type: boolean } } } } } } }
+    CourseAccess:
+      type: object
+      description: Matrícula/token de acesso vinculado ao cliente, gerado quando o pagamento é confirmado
+      properties:
+        id: { type: string }
+        code: { type: string, example: VAN3RA24 }
+        status: { type: string, enum: [ATIVO, EXPIRADO, REVOGADO] }
+        course: { $ref: '#/components/schemas/OnlineCourse' }
+        progressPercent: { type: integer }
+        lastLessonId: { type: string }
+        startedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, nullable: true }
+    ApiErrorBody:
+      type: object
+      description: >
+        Formato de erro tratado por `services/public/apiClient.ts`. Para os
+        status 401/404/409/422/429/503 o frontend substitui a mensagem por um
+        texto amigável fixo, independentemente do que o backend retornar.
+      properties:
+        message: { type: string }
+        error: { type: string }
+        details: {}
+
+    PublicEventApi:
+      type: object
+      description: Payload bruto do backend — todos os campos são opcionais e passam por `mapEventFromApi` (aceita variantes PT/EN de nome de campo).
+      additionalProperties: true
+      properties:
+        id: { type: string }
+        title: { type: string }
+        slug: { type: string }
+        type: { type: string, enum: [BAILE, EVENTO, CURSO, APRESENTAÇÃO] }
+        description: { type: string }
+        banner: { type: string }
+        date: { type: string, format: date-time }
+        time: { type: string }
+        place: { type: string }
+        city: { type: string }
+        startingPrice: { type: number }
+        status: { type: string, example: ATIVO }
+        available: { type: integer, nullable: true }
+        soldOut: { type: boolean }
+        free: { type: boolean }
+        capacity: { type: integer, nullable: true }
+        salesEndAt: { type: string, format: date-time }
+
+    PublicAlbumApi:
+      type: object
+      additionalProperties: true
+      properties:
+        id: { type: string }
+        title: { type: string }
+        slug: { type: string }
+        description: { type: string }
+        city: { type: string }
+        date: { type: string }
+        coverImage: { type: string }
+        photoCount: { type: integer }
+        status: { type: string }
+        images:
+          type: array
+          items: { $ref: "#/components/schemas/PublicAlbumImage" }
+
+    PublicAlbumImage:
+      type: object
+      properties:
+        id: { type: string }
+        url: { type: string }
+        thumbnailUrl: { type: string }
+        alt: { type: string }
+        width: { type: integer }
+        height: { type: integer }
+
+    PublicEmpresa:
+      type: object
+      required: [id, nome, imagemUrl]
+      properties:
+        id: { type: string }
+        nome: { type: string }
+        imagemUrl: { type: string }
+
+    SessionUser:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string }
+        image: { type: string, nullable: true }
+
+    SessionResponse:
+      type: object
+      nullable: true
+      properties:
+        user: { $ref: "#/components/schemas/SessionUser" }
+        session: {}
+
+    Profile:
+      type: object
+      properties:
+        userId: { type: string }
+        name: { type: string }
+        email: { type: string }
+        phone: { type: string }
+        cpf: { type: string }
+        birthDate: { type: string, format: date }
+        gender: { type: string, enum: [MASCULINO, FEMININO, OUTRO, NAO_INFORMADO] }
+        cep: { type: string }
+        address: { type: string }
+        number: { type: string }
+        complement: { type: string }
+        neighborhood: { type: string }
+        state: { type: string }
+        city: { type: string }
+        complete: { type: boolean, description: "True quando todos os campos obrigatórios estão preenchidos" }
+
+    CheckoutLine:
+      oneOf:
+        - type: object
+          required: [eventId, quantity]
+          properties:
+            eventId: { type: integer }
+            quantity: { type: integer, minimum: 1, maximum: 20 }
+            holders:
+              type: array
+              description: "Um portador por ingresso, na mesma ordem de quantity"
+              items: { $ref: "#/components/schemas/TicketHolder" }
+        - type: object
+          required: [productId, quantity]
+          properties:
+            productId: { type: string }
+            variantId: { type: string }
+            quantity: { type: integer, minimum: 1, maximum: 20 }
+        - type: object
+          required: [courseId, quantity]
+          properties:
+            courseId: { type: string }
+            quantity: { type: integer, enum: [1] }
+
+    CartItemsBody:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: >
+            Só identificadores e quantidades — nunca preço. O backend pode ignorar esta lista e
+            usar o carrinho do servidor (GET /api/cart), mas deve aceitá-la para compatibilidade.
+          items: { $ref: "#/components/schemas/CheckoutLine" }
+
+    CartLine:
+      type: object
+      required: [key, kind, refId, quantity, title]
+      properties:
+        key: { type: string, example: "EVENT:12" }
+        kind: { type: string, enum: [EVENT, PRODUCT, COURSE] }
+        refId: { type: string }
+        variantId: { type: string }
+        variantLabel: { type: string, example: M }
+        quantity: { type: integer }
+        holders:
+          type: array
+          description: "Portadores dos ingressos desta linha, na mesma ordem de quantity"
+          items: { $ref: "#/components/schemas/TicketHolder" }
+        title: { type: string }
+        type: { type: string, description: "BAILE | CURSO | PRODUTO | CURSO ONLINE ..." }
+        image: { type: string, format: uri }
+        unitPrice: { type: number, description: "Prévia do preço atual (o valor final é recalculado no checkout)" }
+        date: { type: string, format: date-time }
+        city: { type: string }
+        place: { type: string }
+        href: { type: string, example: /loja/eventos/baile-farroupilha }
+        available: { type: integer, nullable: true }
+
+    Cart:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/CartLine" } }
+        updatedAt: { type: string, format: date-time }
+
+    TicketHolder:
+      type: object
+      required: [name, cpf]
+      properties:
+        name: { type: string, minLength: 3, description: "Nome completo do portador" }
+        cpf: { type: string, description: "CPF normalizado do portador" }
+
+    ValidatedItem:
+      type: object
+      properties:
+        key: { type: string, description: "Opcional (planejado): EVENT:<id> | PRODUCT:<id>:<variantId> | COURSE:<id>" }
+        eventId: { type: integer }
+        productId: { type: string }
+        variantId: { type: string }
+        courseId: { type: string }
+        itemType: { type: string, enum: [EVENT, DANCE, COURSE, PRODUCT, ONLINE_COURSE] }
+        name: { type: string }
+        type: { type: string }
+        banner: { type: string }
+        startsAt: { type: string, format: date-time }
+        city: { type: string }
+        venue: { type: string }
+        requestedQuantity: { type: integer }
+        quantity: { type: integer }
+        quantityAdjusted: { type: boolean }
+        unitPrice: { type: number }
+        total: { type: number }
+        available: { type: integer, nullable: true }
+        free: { type: boolean }
+
+    CartValidation:
+      type: object
+      properties:
+        validItems:
+          type: array
+          items: { $ref: "#/components/schemas/ValidatedItem" }
+        invalidItems:
+          type: array
+          items:
+            type: object
+            properties:
+              eventId: { type: integer }
+              name: { type: string }
+              reason: { type: string }
+        subtotal: { type: number }
+        fee: { type: number }
+        total: { type: number }
+        changed: { type: boolean, description: "True quando preço/quantidade oficiais diferem do que o carrinho local tinha" }
+
+    CheckoutResult:
+      type: object
+      properties:
+        orderId: { type: integer }
+        paymentId: { type: integer, nullable: true }
+        checkoutSessionId: { type: string, nullable: true }
+        checkoutUrl: { type: string, nullable: true, description: "URL da Stripe Checkout Session; null quando o pedido é gratuito e já foi confirmado" }
+        status: { type: string, example: PAGO }
+
+    PaymentStatus:
+      type: object
+      properties:
+        orderId: { type: integer }
+        orderStatus: { type: string }
+        paymentStatus:
+          type: string
+          enum: [PENDENTE, PROCESSANDO, PAGO, FALHOU, CANCELADO, EXPIRADO, ESTORNADO, PARCIALMENTE_ESTORNADO, CONTESTADO, CONTESTACAO_PERDIDA]
+        checkoutStatus: { type: string, nullable: true }
+        paidAt: { type: string, format: date-time, nullable: true }
+        paymentId: { type: integer, nullable: true }
+
+    CustomerOrder:
+      type: object
+      additionalProperties: true
+      properties:
+        id: { type: integer }
+        code: { type: string }
+        status: { type: string }
+        paymentStatus: { type: string }
+        paymentMethod: { type: string }
+        total: { type: number }
+        createdAt: { type: string, format: date-time }
+        statusLabel: { type: string }
+        items:
+          type: array
+          items: { type: object, additionalProperties: true }
+ }
+                code: { type: string }
+                read: { type: boolean }
+                agree: { type: boolean }
+                version: { type: integer }
+                contentHash: { type: string }
+                reason: { type: string, maxLength: 300 }
+                confirm: { type: boolean }
+      responses:
+        "200": { description: Conforme a ação (dados do termo, destino mascarado do código ou protocolo TC-...) }
+        "400": { description: 'Declarações, código incorreto (CODIGO_INCORRETO) ou código ausente' }
+        "404": { description: Link inválido (LINK_INVALIDO) }
+        "409": { description: Já formalizado (LINK_CONCLUIDO) ou versão nova (TERMO_ATUALIZADO) }
+        "410": { description: Link expirado/revogado ou código expirado }
+        "422": { description: Sem contato para o código (SEM_CONTATO) ou cadastro incompleto }
+        "429": { description: Limite de tentativas (CODIGO_BLOQUEADO), reenvio cedo (CODIGO_AGUARDE) ou limite por IP }
+        "502": { description: O código não pôde ser enviado (CODIGO_NAO_ENVIADO) }
+  /api/termos/fisico:
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Anexa o termo físico assinado (equipe)
+      description: >
+        multipart/form-data com arquivo (PDF, JPG ou PNG, até 5 MB, tipo conferido pelo conteúdo), enrollmentId,
+        signedOn (AAAA-MM-DD) e note. O original vai para a área privada com SHA-256; fica AGUARDANDO e só libera a
+        cota depois de validado (comando termos/validar-fisico, permissão Termos).
+      security: [{ cookieAuth: [] }]
+      responses:
+        "200": { description: '{ id, sha256 }' }
+        "409": { description: Já regularizado ou outro físico aguardando validação }
+        "413": { description: Arquivo maior que 5 MB }
+  /api/termos/fisico/{id}:
+    get:
+      tags: [Painel e banco (Next.js)]
+      summary: Arquivo original do termo físico (equipe com Termos)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Arquivo original (PDF, JPG ou PNG), sem cache }
+        "403": { description: Sem a permissão Termos }
+        "404": { description: Não encontrado }
   /api/media/{key}:
     get:
       tags: [Painel e banco (Next.js)]

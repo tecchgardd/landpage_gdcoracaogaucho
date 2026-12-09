@@ -9,6 +9,7 @@ import { renderMessage } from './messages';
 import { noticeStillDue } from './deadlines';
 import { studentTicketsEnabled } from './studentTickets';
 import { emitTickets, repeat } from './tickets';
+import { queueTermReminder } from './termNotices';
 
 export const roles: Record<Role, { label: string; grants: Capability[] }> = {
   admin: { label: 'Administração', grants: ['catalogo', 'frequencia', 'financeiro', 'evento', 'alunos', 'clientes', 'formatura', 'termos', 'automacoes', 'auditoria', 'configuracoes'] },
@@ -86,7 +87,7 @@ export function ownEnrollment(data: LocalData, id: string) {
 
 export const attendanceCount = (enrollment: Enrollment, state: 'PRESENTE' | 'FALTA') =>
   Object.values(enrollment.attendance).filter(item => item.state === state).length;
-const lessonClosed = (group: Group, position: number) => group.lessons[position - 1]?.status === 'ENCERRADA';
+export const lessonClosed = (group: Group, position: number) => group.lessons[position - 1]?.status === 'ENCERRADA';
 // O termo libera no fim da primeira aula, quando a equipe envia o termo com prazo ou libera a assinatura online
 // (inclusive ao desfazer um registro em papel). Quem já assinou uma versão assina a nova sem esperar.
 export const maySign = (group: Group, enrollment: Enrollment) => enrollment.status === 'ATIVA' && (lessonClosed(group, 1) || Boolean(enrollment.termPlan || enrollment.termOpenedAt) || enrollment.terms.length > 0);
@@ -188,6 +189,7 @@ function changeLessonImpl(groupId: number, lessonId: string, transition: 'abrir'
           const present = enrollment.attendance[lesson.id].state === 'PRESENTE';
           enqueue(data, { key: `primeira-aula:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, present ? 'primeira-aula-presente' : 'primeira-aula-ausente', { turma: group.title }) });
         }
+        if (queueTermReminder(data, group, enrollment, index + 1)) audit(data, 'sistema', 'Lembrete do termo agendado', enrollment.id, { after: `${index + 1}ª aula` });
       }
       reconcileQuotas(data);
     }
