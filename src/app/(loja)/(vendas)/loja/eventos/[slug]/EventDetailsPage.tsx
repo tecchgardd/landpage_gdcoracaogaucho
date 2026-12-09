@@ -91,6 +91,10 @@ function TicketPurchase({ event, onShare }: { event: PublicEvent; onShare: () =>
     if (adding || !cart.ready || quantity < 1) return;
     if (!course && !holdersComplete(holders)) {
       setHolderError('Revise o nome completo e o CPF de cada portador.');
+      // O aviso fica no bloco dos portadores, que pode estar fora da tela: leva a pessoa até o primeiro campo pendente.
+      const box = document.getElementById(`portadores-${event.id}`);
+      box?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      [...(box?.querySelectorAll<HTMLInputElement>('input') ?? [])].find(input => !input.value.trim())?.focus({ preventScroll: true });
       return;
     }
     setHolderError('');
@@ -123,7 +127,7 @@ function TicketPurchase({ event, onShare }: { event: PublicEvent; onShare: () =>
         </div>}
       </div>
       {!course && max > 0 && <p className="mt-5 text-sm text-white/70">Os ingressos confirmados ficam na Área do Aluno, com um QR code por ingresso.</p>}
-      {!course && max > 0 && <fieldset className="mt-5 rounded-2xl border border-gaucho-gold/25 bg-white/5 p-4"><legend className="px-1 text-sm font-black text-gaucho-gold">Portadores dos ingressos</legend><p className="mt-1 text-sm text-white/70">Informe o nome e o CPF de quem usará cada ingresso.</p><div className="mt-4"><TicketHolderFields idPrefix={`evento-${event.id}`} holders={holders} onChange={next => { setHolders(next); setResult(undefined); }} dark showErrors={Boolean(holderError)} /></div>{holderError && <p role="alert" className="mt-3 text-sm font-bold text-red-200">{holderError}</p>}</fieldset>}
+      {!course && max > 0 && <fieldset id={`portadores-${event.id}`} className="mt-5 scroll-mt-28 rounded-2xl border border-gaucho-gold/25 bg-white/5 p-4"><legend className="px-1 text-sm font-black text-gaucho-gold">Portadores dos ingressos</legend><p className="mt-1 text-sm text-white/70">Informe o nome e o CPF de quem usará cada ingresso.</p><div className="mt-4"><TicketHolderFields idPrefix={`evento-${event.id}`} holders={holders} onChange={next => { setHolders(next); setResult(undefined); }} dark showErrors={Boolean(holderError)} /></div>{holderError && <p role="alert" className="mt-3 text-sm font-bold text-red-200">{holderError}</p>}</fieldset>}
     </div>
     <aside className="h-fit rounded-3xl border border-gaucho-gold/25 bg-[#07100b] p-6">
       <h2 className="text-xl font-black">Resumo da compra</h2>

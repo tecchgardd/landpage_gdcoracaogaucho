@@ -7,6 +7,7 @@ import { brl, Feedback, inputStyle, primary, secondary, useLocalAction } from '@
 import { eventAvailability } from '@/app/_shared/services/local/catalog';
 import { deliverQuotas, dueLabel, openQuotaTickets, reminderOptions, sendTerms, todayBrasilia, type DeadlineInput } from '@/app/_shared/services/local/deadlines';
 import { currentAcceptance } from '@/app/_shared/services/local/workflow';
+import { formatCpf } from '@/app/_shared/utils/validators';
 import type { DeadlinePlan, Enrollment, Group, LocalData } from '@/app/_shared/services/local/types';
 import { AdminDialog } from './AdminDialog';
 import { chip, small, Stat, tones } from './CourseKit';
@@ -38,14 +39,26 @@ function DeadlineFields({ value, onChange, label }: { value: DeadlineInput; onCh
 }
 
 type Row = { enrollment: Enrollment; status: string; tone: keyof typeof tones; disabled: boolean; preset: boolean };
+const plain = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+// Busca por nome (sem acento) ou pelos dígitos do CPF.
+const matches = (enrollment: Enrollment, query: string) => {
+  const words = plain(query).split(/\s+/).filter(Boolean), digits = query.replace(/\D/g, ''), name = plain(enrollment.participant.name);
+  return !words.length || words.every(word => name.includes(word)) || (digits.length >= 3 && (enrollment.participant.cpf ?? '').replace(/\D/g, '').includes(digits));
+};
 function StudentChecklist({ rows, selected, onChange }: { rows: Row[]; selected: string[]; onChange: (ids: string[]) => void }) {
-  const enabled = rows.filter(row => !row.disabled).map(row => row.enrollment.id);
+  const [query, setQuery] = useState('');
+  const visible = rows.filter(row => matches(row.enrollment, query));
+  const enabled = visible.filter(row => !row.disabled).map(row => row.enrollment.id);
   const all = enabled.length > 0 && enabled.every(id => selected.includes(id));
   return <fieldset className="grid gap-2">
-    <legend className="flex w-full items-center justify-between gap-2 text-sm font-semibold"><span>Alunos ({selected.length} de {rows.length})</span>{enabled.length > 0 && <button type="button" className={small} onClick={() => onChange(all ? [] : enabled)}>{all ? 'Limpar' : 'Marcar todos'}</button>}</legend>
-    <ul className="grid max-h-72 gap-1.5 overflow-y-auto pr-1">{rows.map(row => <li key={row.enrollment.id}><label className={`flex min-h-11 items-center gap-3 rounded-lg border border-[var(--line)] px-3 py-1.5 text-sm has-[:checked]:border-gaucho-green has-[:checked]:bg-green-50 ${row.disabled ? 'opacity-60' : 'cursor-pointer'}`}>
+    <legend className="flex w-full flex-wrap items-center justify-between gap-2 text-sm font-semibold"><span>Alunos ({selected.length} de {rows.length} selecionados)</span><span className="flex gap-2">
+      {!all && enabled.length > 0 && <button type="button" className={small} onClick={() => onChange([...new Set([...selected, ...enabled])])}>{query.trim() ? `Marcar encontrados (${enabled.length})` : 'Marcar todos'}</button>}
+      {selected.length > 0 && <button type="button" className={small} onClick={() => onChange([])}>Limpar seleção</button>}</span></legend>
+    {rows.length > 0 && <input type="search" aria-label="Buscar aluno por nome ou CPF" placeholder="Buscar aluno por nome ou CPF" className={inputStyle} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} />}
+    {query.trim() && <p className="text-xs text-[var(--muted)]">{visible.length ? `${visible.length} aluno(s) encontrado(s). Os marcados fora da busca continuam selecionados.` : 'Nenhum aluno encontrado nesta turma.'}</p>}
+    <ul className="grid max-h-72 gap-1.5 overflow-y-auto pr-1">{visible.map(row => <li key={row.enrollment.id}><label className={`flex min-h-11 items-center gap-3 rounded-lg border border-[var(--line)] px-3 py-1.5 text-sm has-[:checked]:border-gaucho-green has-[:checked]:bg-green-50 ${row.disabled ? 'opacity-60' : 'cursor-pointer'}`}>
       <input type="checkbox" className="size-4 accent-[#005b25]" disabled={row.disabled} checked={selected.includes(row.enrollment.id)} onChange={event => onChange(event.target.checked ? [...selected, row.enrollment.id] : selected.filter(id => id !== row.enrollment.id))} />
-      <span className="min-w-0 flex-1 font-semibold">{row.enrollment.participant.name}</span><span className={`${chip} ${tones[row.tone]}`}>{row.status}</span>
+      <span className="min-w-0 flex-1"><b className="block">{row.enrollment.participant.name}</b>{row.enrollment.participant.cpf && <span className="text-xs text-[var(--muted)]">CPF {formatCpf(row.enrollment.participant.cpf)}</span>}</span><span className={`${chip} ${tones[row.tone]}`}>{row.status}</span>
     </label></li>)}</ul>
   </fieldset>;
 }

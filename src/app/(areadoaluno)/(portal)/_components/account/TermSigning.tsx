@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { DocumentSheet } from '@/app/_shared/components/documents/DocumentSheet';
 import { downloadAcceptance, signatureSource } from '@/app/_shared/components/documents/documentFiles';
 import { SignaturePad, type SignaturePadHandle } from '@/app/_shared/components/documents/SignaturePad';
@@ -64,7 +65,7 @@ function SignatureModal({ values, busy, error, onCancel, onConfirm }: { values: 
     document.addEventListener('keydown', key);
     return () => { document.removeEventListener('keydown', key); document.body.style.overflow = overflow; previous?.focus(); };
   }, [busy, onCancel]);
-  return <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4">
+  return createPortal(<div className="fixed inset-0 z-[200] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4">
     <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="assinatura-titulo" aria-describedby="assinatura-texto"
       className="max-h-[100dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl sm:p-6">
       <h2 id="assinatura-titulo" tabIndex={-1} className="font-display text-xl font-black text-gaucho-ink outline-none">Assine seu Termo de Compromisso</h2>
@@ -85,7 +86,7 @@ function SignatureModal({ values, busy, error, onCancel, onConfirm }: { values: 
         </div>
       </div>
     </div>
-  </div>;
+  </div>, document.body);
 }
 
 function SignedCard({ acceptance, title }: { acceptance: Acceptance; title: string }) {

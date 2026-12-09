@@ -92,3 +92,21 @@ test('importa inscrições na turma escolhida, respeitando vagas e quem já est�
   const again = planImport(data, 'inscricoes', rows, { groupId: group.id, payment: 'DINHEIRO' });
   assert.equal(again.filter(item => item.status === 'EXISTENTE').length, 2);
 });
+
+test('CPF vindo do Excel: completa os zeros só quando fica válido e recusa a notação científica', async () => {
+  const { cpfOf, scientificCpf } = require('../src/app/_shared/services/local/bulkImport.ts');
+  assert.equal(cpfOf('1234567032'), '01234567032');
+  assert.equal(cpfOf('123456797'), '00123456797');
+  assert.equal(cpfOf('098.765.432-29'), '09876543229');
+  assert.equal(cpfOf('123456798'), '123456798', 'inválido mesmo com zeros: fica como veio e cai na validação');
+  assert.equal(scientificCpf('9,87654E+11'), true);
+  assert.equal(scientificCpf('98765432100'), false);
+  await staff();
+  const { rows } = rowsFromCsv(['Nome;CPF;Telefone', 'Paulo  Zero Teste;1234567032;48999990010', 'Rita Excel Teste;9,87654E+11;48999990011'].join('\r\n'));
+  const [ok, broken] = planImport(readLocal(), 'clientes', rows);
+  assert.equal(ok.status, 'NOVO');
+  assert.equal(ok.cpf, '01234567032');
+  assert.equal(ok.name, 'Paulo Zero Teste');
+  assert.equal(broken.status, 'ERRO');
+  assert.match(broken.detail, /notação científica/);
+});

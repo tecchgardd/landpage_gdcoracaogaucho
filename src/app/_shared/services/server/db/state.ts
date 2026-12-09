@@ -10,14 +10,14 @@ import { pendingWhatsapp } from '../../local/welcome';
 import { accessProfiles } from '../../local/workflow';
 import { scheduleWhatsapp } from '../whatsapp';
 import { prisma, qualified, type Db, type Tx } from './prisma';
-import { authRowsSql, createAuthUser, deleteAuthUsers, isAuthId, revokeOtherSessions, setAuthPassword, updateAuthUser, type AuthUserRow } from './neonAuth';
+import { authRowsSql, liveSessionSql, createAuthUser, deleteAuthUsers, isAuthId, revokeOtherSessions, setAuthPassword, updateAuthUser, type AuthUserRow } from './neonAuth';
 import { emptyState, intIdTables, models, tableSpecs } from './tables';
 
 // Cada requisição do painel/site roda as mesmas regras de services/local sobre o estado lido do banco (Prisma).
 // Escrita: transação com trava consultiva, grava só as linhas que mudaram e mantém o Neon Auth em dia (usuário,
 // hash da senha, sessões revogadas na troca). A sessão vem do cookie do Neon Auth, conferida no servidor.
 type Snapshot = Map<string, Map<string, string>>;
-type Loaded = { data: LocalData; snapshot: Snapshot; users: Map<string, AuthUserRow>; credentials: Map<string, string>; identities: Set<string> };
+type Loaded = { data: LocalData; snapshot: Snapshot; users: Map<string, AuthUserRow>; credentials: Map<string, string>; identities: Set<string>; liveSession: boolean };
 export type Identity = { userId?: string; sessionId?: string; sessionCreatedAt?: number; visitor?: string };
 export type CookieChange = { name: string; value: string; maxAge: number };
 export const visitorCookie = 'cg_visitante';
@@ -39,12 +39,14 @@ function install() {
 }
 
 // Uma consulta só para todo o estado (o banco fica longe do navegador em desenvolvimento: menos idas e voltas).
-async function loadState(db: Db | Tx): Promise<Loaded> {
+async function loadState(db: Db | Tx, sessionId?: string): Promise<Loaded> {
   const parts = tableSpecs.map((spec, index) => {
     const order = spec.idColumn ? '0::bigint' : spec.newestFirst ? '-seq' : 'seq';
     return `select ${index}::int as t, ${spec.idColumn ?? 'id'}::text as id, dados, ${order} as o from ${qualified(spec.table)}`;
   });
   parts.push(...authRowsSql);
+  const sessionSql = sessionId ? liveSessionSql(sessionId) : null;
+  if (sessionSql) parts.push(sessionSql);
   const rows = await db.$queryRawUnsafe<Array<{ t: number; id: string; dados: unknown }>>(`${parts.join(' union all ')} order by t, o`);
   const byTable = new Map<number, Array<{ id: string; value: unknown }>>();
   for (const row of rows) { const list = byTable.get(Number(row.t)) ?? []; list.push({ id: row.id, value: row.dados }); byTable.set(Number(row.t), list); }
@@ -58,7 +60,8 @@ async function loadState(db: Db | Tx): Promise<Loaded> {
   }
   const snapshot: Snapshot = new Map(tableSpecs.map(spec => [spec.table, new Map(spec.read(data).map(row => [String(row.id), JSON.stringify(row.value)]))]));
   const identities = new Set([...data.accounts, ...(data.staffUsers ?? [])].map(person => person.id));
-  return { data, snapshot, users, credentials, identities };
+  const liveSession = !sessionSql || Boolean(byTable.get(1002)?.length);
+  return { data, snapshot, users, credentials, identities, liveSession };
 }
 
 type Delegate = {
@@ -194,17 +197,21 @@ async function run<T>(loaded: Loaded, identity: Identity, work: () => T | Promis
 }
 
 // finalize: gravação extra na mesma transação (ex. registro de auditoria em termos_assinados).
-export async function withState<T>(identity: Identity, work: () => T | Promise<T>, options: { write: boolean; finalize?: (tx: Tx, result: T) => Promise<void> }) {
+export async function withState<T>(given: Identity, work: () => T | Promise<T>, options: { write: boolean; finalize?: (tx: Tx, result: T) => Promise<void> }) {
   install();
   await readyDatabase();
+  // Sessão revogada (troca de senha, saída) ainda pode chegar no cookie em cache: vale como visitante.
+  const live = (loaded: Loaded): Identity => loaded.liveSession ? given : { visitor: given.visitor };
   if (!options.write) {
-    const loaded = await loadState(prisma());
+    const loaded = await loadState(prisma(), given.sessionId);
+    const identity = live(loaded);
     const { result, cookies } = await run(loaded, identity, work);
     return { result, cookies, data: loaded.data, changed: 0 };
   }
   const outcome = await prisma().$transaction(async tx => {
     await tx.$queryRawUnsafe('select pg_advisory_xact_lock(7141)::text');
-    const loaded = await loadState(tx);
+    const loaded = await loadState(tx, given.sessionId);
+    const identity = live(loaded);
     const { result, cookies } = await run(loaded, identity, work);
     await syncAuth(tx, loaded, loaded.data, identity);
     const changed = await persist(tx, loaded.snapshot, loaded.data);
