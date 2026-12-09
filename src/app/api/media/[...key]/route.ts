@@ -6,6 +6,8 @@ import { readLocal } from '@/app/_shared/services/local/storage';
 import { identityOf } from '@/app/_shared/services/server/db/http';
 import { withState } from '@/app/_shared/services/server/db/state';
 import { canReadStaffPhoto } from '@/app/_shared/services/server/media/permissions';
+import { storageConfig } from '@/app/_shared/services/server/media/neonStorage';
+import { mediaStore } from '@/app/_shared/services/server/media/store';
 
 // Mídia pública tem cache imutável. Fotos da equipe dependem de sessão e são servidas sem cache.
 // Aceita Range para os vídeos.
@@ -26,7 +28,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ key
       const { identity } = await identityOf(request);
       if (!identity.userId) return missing();
       const { result: allowed } = await withState(identity, () => canReadStaffPhoto(readLocal(), mediaUrlFor(key)), { write: false });
-      if (!allowed) return missing();
+      // Foto recém-enviada pelo próprio colaborador (prévia antes de salvar o perfil).
+      const uploaded = !allowed && (await mediaStore(storageConfig()).read()).entries.some(entry => entry.owner === identity.userId && entry.purpose === 'equipe' && entry.status === 'PRONTO' && entry.asset?.url === mediaUrlFor(key));
+      if (!allowed && !uploaded) return missing();
     }
     const object = await getStorageObject(key, request.headers.get('range') ?? undefined);
     if (!object.Body) return missing();

@@ -7,7 +7,7 @@ import { withState } from '@/app/_shared/services/server/db/state';
 import { storageConfig } from '@/app/_shared/services/server/media/neonStorage';
 import { mediaService } from '@/app/_shared/services/server/media/registry';
 import { mediaStore } from '@/app/_shared/services/server/media/store';
-import { authorizeMedia, canManageStaffPhotos } from '@/app/_shared/services/server/media/permissions';
+import { authorizeMedia, canManageStaffPhotos, canUploadOwnStaffPhoto } from '@/app/_shared/services/server/media/permissions';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,7 +21,8 @@ async function handle(request: NextRequest, writing: boolean) {
     if (!identity.userId) throw new LocalError('Entre no painel para enviar arquivos.', 401);
     const { cookies, result: access } = await withState(identity, () => {
       const data = readLocal();
-      return { grants: authorizeMedia(data), staffPhotos: canManageStaffPhotos(data) };
+      const staffPhotos = canManageStaffPhotos(data) || canUploadOwnStaffPhoto(data);
+      try { return { grants: authorizeMedia(data), staffPhotos }; } catch (caught) { if (!staffPhotos) throw caught; return { grants: [] as string[], staffPhotos }; }
     }, { write: false });
     const canUpload = (purpose: MediaPurpose) => purpose === 'equipe' ? access.staffPhotos : access.grants.includes(purpose === 'catalogo' ? 'catalogo' : 'configuracoes');
     let config;

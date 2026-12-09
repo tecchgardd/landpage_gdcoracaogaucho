@@ -9,7 +9,7 @@ require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileMo
 process.env.NEXT_PUBLIC_DATA_MODE = 'local';
 const { readLocal } = require('../src/app/_shared/services/local/storage.ts');
 const { signInStaff, signOutStaff, changeStaffPassword } = require('../src/app/_shared/services/local/staffSession.ts');
-const { createStaffUser, resetStaffPassword, updateStaffUser, saveAccessProfile, deleteAccessProfile, restoreAccessProfile, saveCompany, saveSiteContent, resetSiteContent } = require('../src/app/_shared/services/local/settings.ts');
+const { createStaffUser, resetStaffPassword, updateStaffUser, updateOwnStaffProfile, saveAccessProfile, deleteAccessProfile, restoreAccessProfile, saveCompany, saveSiteContent, resetSiteContent } = require('../src/app/_shared/services/local/settings.ts');
 const { accessProfiles, grantsOf, profileOf, requireStaff } = require('../src/app/_shared/services/local/workflow.ts');
 const { adminSectionKeys, canAccessAdminSection } = require('../src/app/_shared/services/local/adminSections.ts');
 const { guardCommand } = require('../src/app/_shared/services/server/access.ts');
@@ -86,6 +86,29 @@ test('equipe usa CPF, usuário ou e-mail e pode manter uma senha definida manual
   await updateStaffUser(id, { name: input.name, profileId: 'professor', active: true, cpf: '', username: '', photo: '' });
   assert.equal(user().photo, undefined);
   await assert.rejects(signInStaff('clara.teste', 'SenhaManual8'), /incorretos/);
+});
+
+test('colaborador sem acesso a Usuários edita o próprio perfil, a foto e a senha', async () => {
+  values.clear(); await admin();
+  const id = await createStaffUser({ name: 'Rita Teste', email: 'rita@equipe.test', profileId: 'professor', password: 'Chimarrao7q' });
+  await createStaffUser({ name: 'Leo Teste', email: 'leo@equipe.test', username: 'leo.teste', profileId: 'professor', password: 'Chimarrao7q' });
+  await assert.rejects(updateOwnStaffProfile({ name: 'Admin Demo' }), /demonstração/);
+  await signOutStaff(); await signInStaff('rita@equipe.test', 'Chimarrao7q');
+  await assert.rejects(updateOwnStaffProfile({ name: 'Rita Nova' }), /Troque a senha/);
+  await changeStaffPassword('Chimarrao7q', 'Chimarrao8q');
+  await assert.rejects(updateStaffUser(id, { name: 'Rita Nova', profileId: 'professor', active: true }), /não tem acesso/);
+  await assert.rejects(updateOwnStaffProfile({ name: 'Rita Teste', username: 'leo.teste' }), { status: 409 });
+  const photo = 'data:image/png;base64,iVBORw0KGgo=';
+  await updateOwnStaffProfile({ name: 'Rita Nova Teste', username: 'rita.nova', cpf: '529.982.247-25', photo });
+  const user = readLocal().staffUsers.find(item => item.id === id);
+  assert.deepEqual([user.name, user.username, user.cpf, user.photo, user.profileId, user.email], ['Rita Nova Teste', 'rita.nova', '52998224725', photo, 'professor', 'rita@equipe.test']);
+  assert.equal(readLocal().staff.name, 'Rita Nova Teste');
+  assert.equal(readLocal().audit[0].action, 'Perfil da equipe atualizado');
+  assert.doesNotThrow(() => guardCommand('equipe/perfil', readLocal()));
+  await assert.rejects(changeStaffPassword('errada', 'Chimarrao9q'), /não confere/);
+  await changeStaffPassword('Chimarrao8q', 'Chimarrao9q');
+  await signOutStaff(); await signInStaff('rita.nova', 'Chimarrao9q');
+  assert.equal(readLocal().staff.userId, id);
 });
 
 test('perfis impedem perda do próprio acesso e exclusão de perfil em uso; demais perfis não alteram configurações', async () => {

@@ -4,13 +4,13 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowUpRightFromSquare, faChevronRight, faEllipsisVertical, faMoon, faPlus, faRightFromBracket, faSun, faUser, faXmark, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { faArrowUpRightFromSquare, faChevronRight, faEllipsisVertical, faMoon, faPlus, faRightFromBracket, faSun, faUser, faUserPen, faXmark, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
 
 export type NavLeaf = { key: string; title: string; icon: IconDefinition; badge?: number; external?: string; comingSoon?: boolean };
 export type NavEntry = NavLeaf | { group: string; title: string; icon: IconDefinition; children: NavLeaf[] } | { soon: string; title: string; icon: IconDefinition; text: string };
 export type QuickAction = { href: string; title: string; icon: IconDefinition };
 type Theme = 'light' | 'dark';
-type Common = { entries: NavEntry[]; active?: string; roleLabel: string; theme: Theme; onTheme: () => void; onSignOut: () => void; busy: boolean };
+type Common = { entries: NavEntry[]; active?: string; roleLabel: string; theme: Theme; onTheme: () => void; onSignOut: () => void; busy: boolean; me?: { name: string; photo?: string }; onProfile?: () => void };
 
 const isLeaf = (entry: NavEntry): entry is NavLeaf => 'key' in entry;
 const href = (key: string) => key ? `/admin/${key}` : '/admin';
@@ -110,21 +110,22 @@ function Soon({ entry }: { entry: Extract<NavEntry, { soon: string }> }) {
   </div>;
 }
 
-export function Avatar({ label, size = 'size-9' }: { label: string; size?: string }) {
-  return <span aria-hidden="true" className={`flex ${size} shrink-0 items-center justify-center rounded-full bg-[image:var(--grad)] font-display text-sm font-black text-white`}>{label.charAt(0)}</span>;
+export function Avatar({ label, photo, size = 'size-9' }: { label: string; photo?: string; size?: string }) {
+  return <span aria-hidden="true" className={`relative flex ${size} shrink-0 items-center justify-center overflow-hidden rounded-full bg-[image:var(--grad)] font-display text-sm font-black text-white`}>{photo ? <Image src={photo} alt="" fill sizes="48px" className="object-cover" unoptimized /> : label.charAt(0)}</span>;
 }
 
-function Account({ roleLabel, theme, onTheme, onSignOut, busy, open, setOpen }: Omit<Common, 'entries' | 'active'> & { open: boolean; setOpen: (value: string | null) => void }) {
+function Account({ roleLabel, theme, onTheme, onSignOut, busy, me, onProfile, open, setOpen }: Omit<Common, 'entries' | 'active'> & { open: boolean; setOpen: (value: string | null) => void }) {
   const close = () => setOpen(null);
   const { trigger, panel, style } = useFlyout(open, close);
   const item = 'flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium text-[var(--ink-2)] outline-none hover:bg-[var(--soft)] focus-visible:bg-[var(--soft)]';
   return <div className="border-t border-[var(--line)] pt-3">
     <button ref={trigger} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(open ? null : 'conta')} className={`flex w-full items-center gap-3 rounded-xl p-2 text-left outline-none transition-colors hover:bg-[var(--soft)] focus-visible:ring-2 focus-visible:ring-gaucho-green/40 ${open ? 'bg-[var(--soft)]' : ''}`}>
-      <Avatar label={roleLabel} /><span className="min-w-0 flex-1"><b className="block truncate text-sm text-[var(--ink)]">Equipe CG</b><span className="block truncate text-xs text-[var(--muted)]">{roleLabel}</span></span>
+      <Avatar label={me?.name ?? roleLabel} photo={me?.photo} /><span className="min-w-0 flex-1"><b className="block truncate text-sm text-[var(--ink)]">{me?.name.split(' ')[0] ?? 'Equipe CG'}</b><span className="block truncate text-xs text-[var(--muted)]">{roleLabel}</span></span>
       <FontAwesomeIcon icon={faEllipsisVertical} className="px-1 text-[var(--muted)]" />
     </button>
     {open && <div ref={panel} role="menu" aria-label="Sua conta" style={style} className={flyoutBox}>
-      <div className="mb-1 flex items-center gap-3 border-b border-[var(--line)] px-2 pb-3 pt-1"><Avatar label={roleLabel} size="size-10" /><span><b className="block text-sm">Equipe Coração Gaúcho</b><span className="text-xs text-[var(--muted)]">{roleLabel} · demonstração</span></span></div>
+      <div className="mb-1 flex items-center gap-3 border-b border-[var(--line)] px-2 pb-3 pt-1"><Avatar label={me?.name ?? roleLabel} photo={me?.photo} size="size-10" /><span className="min-w-0"><b className="block truncate text-sm">{me?.name ?? 'Equipe Coração Gaúcho'}</b><span className="block truncate text-xs text-[var(--muted)]">{roleLabel}</span></span></div>
+      {onProfile && <button role="menuitem" type="button" onClick={() => { close(); onProfile(); }} className={item}><FontAwesomeIcon icon={faUserPen} className="w-[18px]" />Meu perfil</button>}
       <Link role="menuitem" href="/minha-conta" onClick={close} className={item}><FontAwesomeIcon icon={faUser} className="w-[18px]" />Ver como aluno</Link>
       <button role="menuitem" type="button" onClick={onTheme} className={item}><FontAwesomeIcon icon={theme === 'dark' ? faSun : faMoon} className="w-[18px]" />{theme === 'dark' ? 'Tema claro' : 'Tema escuro'}</button>
       <a role="menuitem" href="/" target="_blank" rel="noopener noreferrer" onClick={close} className={item}><FontAwesomeIcon icon={faArrowUpRightFromSquare} className="w-[18px]" />Ver site</a>
@@ -161,7 +162,7 @@ export function AdminSidebar(props: Common & { quick: QuickAction[]; tabs: strin
 }
 
 // Celular: barra superior com a marca e barra inferior com atalhos, "Criar novo" e o menu completo.
-function MobileNav({ entries, active, roleLabel, theme, onTheme, onSignOut, busy, quick, tabs }: Common & { quick: QuickAction[]; tabs: string[] }) {
+function MobileNav({ entries, active, roleLabel, theme, onTheme, onSignOut, busy, me, onProfile, quick, tabs }: Common & { quick: QuickAction[]; tabs: string[] }) {
   const [sheet, setSheet] = useState<'criar' | 'menu' | null>(null);
   useEffect(() => setSheet(null), [active]);
   useEffect(() => { const desktop = window.matchMedia('(min-width: 720px)'); const close = () => { if (desktop.matches) setSheet(null); }; desktop.addEventListener('change', close); return () => desktop.removeEventListener('change', close); }, []);
@@ -175,13 +176,13 @@ function MobileNav({ entries, active, roleLabel, theme, onTheme, onSignOut, busy
       {tabItems.slice(0, 2).map(tab)}
       {quick.length > 0 && <button type="button" aria-label="Criar novo" aria-haspopup="dialog" aria-expanded={sheet === 'criar'} onClick={() => setSheet('criar')} className="flex min-w-0 flex-1 items-center justify-center rounded-xl"><span className="flex size-11 items-center justify-center rounded-xl bg-[image:var(--grad)] text-white"><FontAwesomeIcon icon={faPlus} /></span></button>}
       {tabItems.slice(2).map(tab)}
-      <button type="button" aria-label="Menu e perfil" aria-haspopup="dialog" aria-expanded={sheet === 'menu'} onClick={() => setSheet('menu')} className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold ${active && !tabItems.some(item => item.key === active) ? 'bg-[var(--soft)] text-[var(--accent)]' : 'text-[var(--muted)]'}`}><Avatar label={roleLabel} size="size-6" />Menu</button>
+      <button type="button" aria-label="Menu e perfil" aria-haspopup="dialog" aria-expanded={sheet === 'menu'} onClick={() => setSheet('menu')} className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold ${active && !tabItems.some(item => item.key === active) ? 'bg-[var(--soft)] text-[var(--accent)]' : 'text-[var(--muted)]'}`}><Avatar label={me?.name ?? roleLabel} photo={me?.photo} size="size-6" />Menu</button>
     </nav>
     <Sheet open={sheet === 'criar'} title="Criar novo" onClose={() => setSheet(null)}>
       <div className="grid grid-cols-3 gap-3">{quick.map(action => <Link key={action.title} href={action.href} onClick={() => setSheet(null)} className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--line)] p-3 text-center text-xs font-semibold"><span className="flex size-11 items-center justify-center rounded-xl bg-[var(--soft)] text-[var(--accent)]"><FontAwesomeIcon icon={action.icon} /></span>{action.title}</Link>)}</div>
     </Sheet>
     <Sheet open={sheet === 'menu'} title="Menu" onClose={() => setSheet(null)}>
-      <div className="mb-4 flex items-center gap-3 rounded-2xl bg-[var(--soft)] p-3"><Avatar label={roleLabel} size="size-11" /><span><b className="block">Equipe Coração Gaúcho</b><span className="text-xs text-[var(--muted)]">{roleLabel}</span></span></div>
+      <div className="mb-4 flex items-center gap-3 rounded-2xl bg-[var(--soft)] p-3"><Avatar label={me?.name ?? roleLabel} photo={me?.photo} size="size-11" /><span className="min-w-0 flex-1"><b className="block truncate">{me?.name ?? 'Equipe Coração Gaúcho'}</b><span className="block truncate text-xs text-[var(--muted)]">{roleLabel}</span></span>{onProfile && <button type="button" onClick={() => { setSheet(null); onProfile(); }} className="min-h-10 shrink-0 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-sm font-bold"><FontAwesomeIcon icon={faUserPen} className="mr-1.5" />Meu perfil</button>}</div>
       <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Geral</p>
       <div className="grid gap-1">{entries.filter(isLeaf).map(item => <Leaf key={item.key} item={item} active={active} onNavigate={() => setSheet(null)} />)}</div>
       {entries.map(entry => 'children' in entry ? <section key={entry.group} className="mt-4"><p className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">{entry.title}</p><div className="grid gap-1">{entry.children.map(item => <Leaf key={item.key} item={item} active={active} onNavigate={() => setSheet(null)} />)}</div></section> : null)}

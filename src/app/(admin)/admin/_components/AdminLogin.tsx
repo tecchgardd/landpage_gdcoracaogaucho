@@ -13,22 +13,13 @@ import { roles } from '@/app/_shared/services/local/workflow';
 
 // Login do painel no padrão do login da loja (cartão escuro, faixa vermelha em diagonal, campos sublinhados),
 // só com usuário, CPF ou e-mail e senha: sem login social e sem criar conta.
-const inputClass = 'peer mt-1 w-full rounded-none border-0 border-b-2 border-white/20 bg-transparent px-0 pb-2 pt-1.5 text-[15px] font-normal normal-case tracking-normal text-white placeholder:text-white/30 outline-none transition-colors duration-300 focus:border-gaucho-gold focus:ring-0 aria-[invalid=true]:border-red-400/70';
+export const inputClass = 'peer mt-1 w-full rounded-none border-0 border-b-2 border-white/20 bg-transparent px-0 pb-2 pt-1.5 text-[15px] font-normal normal-case tracking-normal text-white placeholder:text-white/30 outline-none transition-colors duration-300 focus:border-gaucho-gold focus:ring-0 aria-[invalid=true]:border-red-400/70';
 const labelClass = 'block text-xs font-bold uppercase tracking-wide text-white/55 transition-colors focus-within:text-gaucho-gold';
-const Field = ({ label, icon, htmlFor, className = '', children, trailing }: { label: string; icon: IconDefinition; htmlFor: string; className?: string; children: React.ReactNode; trailing?: React.ReactNode }) =>
+export const Field = ({ label, icon, htmlFor, className = '', children, trailing }: { label: string; icon: IconDefinition; htmlFor: string; className?: string; children: React.ReactNode; trailing?: React.ReactNode }) =>
   <div className={`${labelClass} ${className}`}><label htmlFor={htmlFor}>{label}</label><span className="relative block">{children}{trailing ?? <FontAwesomeIcon icon={icon} aria-hidden="true" className="pointer-events-none absolute bottom-3 right-0 text-sm text-white/35 transition-colors peer-focus:text-gaucho-gold" />}</span></div>;
 
-export function AdminLogin() {
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [demoRole, setDemoRole] = useState<Role>('admin');
-  const submit = useRef<HTMLButtonElement>(null);
-  const disclosure = useRef<HTMLDetailsElement>(null);
-  const action = useLocalAction();
-  const { refresh } = useAuth();
-  const invalid = Boolean(action.error);
-
+// Cartão do acesso da equipe: fundo escuro, faixa vermelha em diagonal e apresentação do painel; usado no login e na troca da senha temporária.
+export function AdminAuthShell({ children }: { children: React.ReactNode }) {
   return <main className="relative min-h-svh overflow-hidden bg-gaucho-night text-white">
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 bg-[radial-gradient(60%_50%_at_20%_10%,rgba(0,91,37,.35),transparent),radial-gradient(50%_45%_at_85%_90%,rgba(207,22,22,.22),transparent)]" />
     <section className="relative flex min-h-svh items-center justify-center px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(2.5rem,env(safe-area-inset-top))]">
@@ -45,6 +36,27 @@ export function AdminLogin() {
         </div>
 
         <div className="relative z-[3] flex flex-col px-6 py-10 sm:px-12 md:min-h-[600px] md:w-1/2 md:justify-center md:px-14">
+          {children}
+        </div>
+      </div>
+    </section>
+  </main>;
+}
+
+export const submitClass = 'mt-7 w-full rounded-full bg-gradient-to-r from-[#8f1d27] via-gaucho-red to-gaucho-brushred py-3.5 font-black uppercase tracking-wide text-white shadow-[0_10px_30px_rgba(207,22,22,.35)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_14px_36px_rgba(207,22,22,.5)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gaucho-gold disabled:translate-y-0 disabled:opacity-50';
+
+export function AdminLogin() {
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [demoRole, setDemoRole] = useState<Role>('admin');
+  const submit = useRef<HTMLButtonElement>(null);
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  const action = useLocalAction();
+  const { refresh } = useAuth();
+  const invalid = Boolean(action.error);
+
+  return <AdminAuthShell>
           <form aria-label="Acesso administrativo" className="cg-login-rise w-full" onSubmit={event => {
             event.preventDefault();
             void action.run(async () => {
@@ -69,7 +81,7 @@ export function AdminLogin() {
               </Field>
             </div>
             {action.error && <p id="admin-login-error" role="alert" className="mt-4 rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-200">{action.error}</p>}
-            <button ref={submit} disabled={action.busy} className="mt-7 w-full rounded-full bg-gradient-to-r from-[#8f1d27] via-gaucho-red to-gaucho-brushred py-3.5 font-black uppercase tracking-wide text-white shadow-[0_10px_30px_rgba(207,22,22,.35)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_14px_36px_rgba(207,22,22,.5)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gaucho-gold disabled:translate-y-0 disabled:opacity-50">{action.busy ? 'Entrando…' : 'Entrar no painel'}</button>
+            <button ref={submit} disabled={action.busy} className={submitClass}>{action.busy ? 'Entrando…' : 'Entrar no painel'}</button>
             <p className="mt-5 flex items-center justify-center gap-2 text-xs text-white/45 md:hidden"><span className="size-2 rounded-full bg-gaucho-gold" />{serverDataMode ? 'Acesso restrito à equipe' : 'Ambiente de demonstração'}</p>
 
             {!serverDataMode && <details ref={disclosure} className="group mt-6 rounded-xl border border-white/10 bg-white/[.03] text-sm">
@@ -91,8 +103,5 @@ export function AdminLogin() {
               </div>
             </details>}
           </form>
-        </div>
-      </div>
-    </section>
-  </main>;
+  </AdminAuthShell>;
 }

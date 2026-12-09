@@ -115,6 +115,19 @@ export const updateStaffUser = command('usuarios/atualizar', (id: string, input:
   audit(data, actor, 'Usuário atualizado', user.email, { before, after: `${user.name} · ${user.profileId} · ${user.active ? 'ativo' : 'inativo'}` });
 }));
 
+export const updateOwnStaffProfile = command('equipe/perfil', (input: StaffDetailsInput & { name: string }) => updateLocal(data => {
+  const user = data.staff?.userId ? data.staffUsers?.find(item => item.id === data.staff?.userId) : undefined;
+  if (!data.staff || !user) throw new LocalError('Seu acesso de demonstração não tem perfil para editar. Entre com um usuário da equipe.', 403);
+  if (data.staff.mustChangePassword) throw new LocalError('Troque a senha temporária antes de continuar.', 403);
+  const name = text(input?.name);
+  if (name.split(/\s+/).length < 2 && name !== user.name) throw new LocalError('Informe nome e sobrenome.');
+  const before = `${user.name} · ${user.username ?? '-'} · ${user.cpf ? 'CPF' : '-'} · ${user.photo ? 'foto' : '-'}`;
+  Object.assign(user, { name, ...staffDetails(data, input, user) });
+  data.staff = { ...data.staff, name: user.name };
+  audit(data, data.staff.role, 'Perfil da equipe atualizado', user.email, { before, after: `${user.name} · ${user.username ?? '-'} · ${user.cpf ? 'CPF' : '-'} · ${user.photo ? 'foto' : '-'}` });
+  return true;
+}));
+
 async function resetStaffPasswordImpl(id: string, value: string, mustChange?: boolean) {
   const mustChangePassword = passwordChangeRequired(mustChange);
   const problem = passwordProblem(String(value ?? ''));
