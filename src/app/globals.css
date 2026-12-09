@@ -148,6 +148,14 @@ select option {
 .loading-bar {
   animation: loading 2.4s ease-in-out infinite alternate;
 }
+@keyframes loader-beat {
+  0%, 60%, 100% { transform: scale(1); }
+  20% { transform: scale(1.06); }
+  40% { transform: scale(1.02); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .loader-beat { animation: loader-beat 1.6s ease-in-out infinite; }
+}
 div[role="menu"][aria-label="Resumo do carrinho"],
 div[role="menu"][aria-label="Menu da conta"] {
   background: #07130d !important;

@@ -33,6 +33,7 @@ import { StaffPasswordChange } from './StaffPasswordChange';
 import { StaffProfileDialog } from './StaffProfileDialog';
 import { pendingAdminModule } from './moduleAvailability';
 import { ModuleComingSoon } from './ModuleComingSoon';
+import { BrandLoader } from '@/app/_shared/components/brand/BrandLoader';
 
 const sectionIcons: Record<AdminSectionKey, IconDefinition> = {
   '': faHouse,
@@ -84,7 +85,8 @@ export function AdminWorkspace({ section }: { section: string }) {
   const action = useLocalAction();
   const [theme, toggleTheme] = useTheme();
   const [editingProfile, setEditingProfile] = useState(false);
-  if (!data || error) return <div className="mx-auto max-w-2xl p-8">{error ? <Feedback error={error} /> : <p>Carregando painel…</p>}</div>;
+  if (error) return <div className="mx-auto max-w-2xl p-8"><Feedback error={error} /></div>;
+  if (!data) return <BrandLoader label="Carregando o painel" />;
   const route = aliases[section] ?? section;
   const pending = pendingAdminModule(route);
   const studentId = route.startsWith('alunos/') ? decodeURIComponent(route.slice(7)) : '';
