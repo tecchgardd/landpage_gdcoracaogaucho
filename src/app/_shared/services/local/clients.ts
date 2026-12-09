@@ -83,6 +83,7 @@ async function saveClientImpl(input: ClientInput, access?: ClientAccess | null) 
     const current = input.id ? data.accounts.find(item => item.id === input.id) : undefined;
     if (input.id && !current) throw new LocalError('Cliente não encontrado. Atualize a lista e tente de novo.', 404);
     const username = access && !current?.password ? text(access.username).toLowerCase() : undefined;
+    if (username !== undefined && !details.email) throw new LocalError('Para criar o acesso ao site, informe o e-mail do cliente. O termo e a inscrição funcionam sem e-mail.');
     if (username !== undefined && !usernamePattern.test(username)) throw new LocalError('O usuário precisa ter de 3 a 30 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado.');
     checkUnique(data, { id: current?.id, cpf: details.cpf, email: details.email, username });
     const complete = Boolean(details.cep.length === 8 && details.address && details.number && details.neighborhood && details.city && details.state && birthDate && (gender || current?.profile.gender));

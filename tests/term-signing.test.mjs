@@ -236,3 +236,29 @@ test('servidor só aceita assinatura com traço e grava o PDF com a imagem', asy
   assert.match(loaded.getSubject() ?? '', /TC-AAAA-BBBB-CCCC/);
   assert.ok(Math.abs(loaded.getPage(0).getWidth() - 595.28) < 0.01, 'largura A4');
 });
+
+test('termo sem e-mail: aluno importado sem e-mail assina na aula, com a linha do e-mail em branco', async () => {
+  const { other } = await couple();
+  updateLocal(data => {
+    const enrollment = data.enrollments.find(item => item.id === other.id);
+    enrollment.participant.email = '';
+    for (const student of data.students ?? []) if (student.id === enrollment.studentId) student.email = '';
+  });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const preview = termPreview(readLocal(), enrollmentOf(other.id));
+  assert.deepEqual(preview.missing, [], 'o e-mail não bloqueia o termo');
+  assert.equal(preview.values.student.email, '');
+  await setStaff('professor');
+  assert.match(await sign(other.id, { inPerson: true }), /^TC-/);
+});
+
+test('acesso ao site exige e-mail; o cadastro sem e-mail continua permitido', async () => {
+  values.clear();
+  await enterDemo();
+  await setStaff('admin');
+  const { saveClient } = require2('../src/app/_shared/services/local/clients.ts');
+  const person = { name: 'Cliente Sem Email', cpf: '11144477735', phone: '48999990000', email: '' };
+  await assert.rejects(saveClient(person, { username: 'cliente.sem', password: 'Senha-forte-123', mustChange: true }), /informe o e-mail/);
+  const saved = await saveClient(person, null);
+  assert.ok(saved.id, 'cliente sem e-mail e sem acesso é salvo');
+});

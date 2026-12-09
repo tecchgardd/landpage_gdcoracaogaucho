@@ -2,7 +2,7 @@ import { absoluteUrl } from '../../utils/hosts';
 import { mergeCompany } from '../site/siteContent';
 import { fill, parseBlocks } from '../documents/layout';
 import { enrollmentFormDocument, receiptDocument, termDocument, type FormValues, type ReceiptValues, type TermSignature, type TermValues } from '../documents/templates';
-import { formatCpf, isValidCpf, isValidEmail, onlyDigits } from '../../utils/validators';
+import { formatCpf, isValidCpf, onlyDigits } from '../../utils/validators';
 import { staffPaymentLabels, type Acceptance, type Enrollment, type Group, type LocalData, type LocalOrder, type Term } from './types';
 
 // Dados reais dos documentos oficiais (ficha, comprovante e termo), lidos do estado da plataforma. Nada aqui
@@ -51,8 +51,10 @@ export function termFields(data: LocalData, enrollment: Enrollment, group: Group
     'turma.aulaCota': String(group.rules.quotaLesson || 4), 'turma.aulaFinal': String(group.lessons.length || 10),
     'grupo.nome': company.name, 'grupo.cidade': company.city
   };
+  // O e-mail é opcional no termo (alunos importados de planilha sem e-mail assinam do mesmo jeito; a linha fica em branco).
+  // O acesso à plataforma (conta do site) continua exigindo e-mail.
   const missing = [
-    person.name.split(/\s+/).length < 2 && 'o nome completo', !isValidCpf(formatCpf(person.cpf)) && 'o CPF', onlyDigits(person.phone).length < 10 && 'o telefone ou WhatsApp', !isValidEmail(person.email) && 'o e-mail'
+    person.name.split(/\s+/).length < 2 && 'o nome completo', !isValidCpf(formatCpf(person.cpf)) && 'o CPF', onlyDigits(person.phone).length < 10 && 'o telefone ou WhatsApp'
   ].filter(Boolean) as string[];
   return { fields, missing, person, company };
 }
