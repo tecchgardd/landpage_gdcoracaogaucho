@@ -13,7 +13,7 @@ export function smtpConfig(env: NodeJS.ProcessEnv = process.env) {
 
 export type EmailAttachment = { filename: string; content: Buffer; contentType: string };
 
-export async function sendGmailEmail(config: ReturnType<typeof smtpConfig>, message: { to: string; subject: string; text: string; attachments?: EmailAttachment[] }) {
+export async function sendGmailEmail(config: ReturnType<typeof smtpConfig>, message: { to: string; subject: string; text: string; html?: string; attachments?: EmailAttachment[] }) {
   const transport = nodemailer.createTransport({
     ...config,
     connectionTimeout: 5_000, greetingTimeout: 5_000, socketTimeout: 10_000,
@@ -22,7 +22,7 @@ export async function sendGmailEmail(config: ReturnType<typeof smtpConfig>, mess
   try {
     const result = await transport.sendMail({
       from: { name: 'Grupo de Danças Coração Gaúcho', address: config.auth.user },
-      to: { name: '', address: message.to }, subject: message.subject, text: message.text,
+      to: { name: '', address: message.to }, subject: message.subject, text: message.text, ...(message.html ? { html: message.html } : {}),
       ...(message.attachments?.length ? { attachments: message.attachments } : {})
     });
     if (!result.accepted.length) throw new Error('Destinatário recusado');

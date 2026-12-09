@@ -45,6 +45,8 @@ export type Group = {
     minimumCertificateAttendances: number; ceremony: string;
     // Inscrições (site e painel) vão até o fim do dia desta aula. Sem valor, vale a 3ª.
     signupUntilLesson?: number;
+    // Lembretes automáticos do termo ao encerrar as aulas 1 a 4 (padrão: ligados).
+    termReminders?: boolean;
   };
 };
 export type LocalEvent = {
@@ -79,8 +81,31 @@ export type Term = { version: number; text: string; at: string };
 // definitivo. O registro completo (snapshot, IP, navegador, chaves privadas) fica na tabela termos_assinados; na
 // demonstração local o snapshot e a imagem da assinatura ficam aqui mesmo.
 // signature: imagem (data URL) só na demonstração local; no servidor ficam as chaves privadas do Neon Storage.
-export type SignedTerm = { code: string; contentHash: string; pdfHash?: string; snapshot?: TermValues; signature?: string; signatureKey?: string; pdfKey?: string };
-export type Acceptance = Term & { signer: string; signedAt: string; channel?: 'ONLINE' | 'PAPEL' | 'PRESENCIAL'; registeredBy?: string; document?: SignedTerm };
+// electronic: aceite eletrônico (sem assinatura desenhada); o PDF traz o bloco de formalização eletrônica no lugar.
+// physicalId: termo físico validado (o arquivo original fica preservado no registro do termo físico).
+export type SignedTerm = { code: string; contentHash: string; pdfHash?: string; snapshot?: TermValues; signature?: string; signatureKey?: string; pdfKey?: string; electronic?: { identity: TermIdentity; at: string }; physicalId?: string };
+// method: ASSINATURA (desenhada), ACEITE (eletrônico, sem desenho) ou FISICO (papel anexado e validado). Registros
+// antigos sem method: PAPEL = físico, os demais = assinatura.
+export type TermMethod = 'ASSINATURA' | 'ACEITE' | 'FISICO';
+export type TermIdentity = 'SESSAO' | 'OTP_WHATSAPP' | 'OTP_EMAIL' | 'DOCUMENTO';
+export type Acceptance = Term & { signer: string; signedAt: string; channel?: 'ONLINE' | 'PAPEL' | 'PRESENCIAL'; registeredBy?: string; document?: SignedTerm; method?: TermMethod; identity?: TermIdentity; requestId?: string };
+// Solicitação de aceite remoto (link individual). O token e o código nunca são guardados: só o hash (SHA-256 do
+// token, HMAC do código). Estado da solicitação separado do estado do termo e do envio da mensagem.
+export type TermRequestStatus = 'CRIADA' | 'ENVIADA' | 'VISUALIZADA' | 'CONCLUIDA' | 'EXPIRADA' | 'REVOGADA' | 'FALHOU';
+export type TermRequestChannel = 'WHATSAPP' | 'EMAIL' | 'LINK' | 'PRESENCIAL';
+export type TermRequest = {
+  id: string; channel: TermRequestChannel; to: string; tokenHash: string; version: number; status: TermRequestStatus;
+  createdAt: string; createdBy: string; expiresAt: string; sentAt?: string; viewedAt?: string; completedAt?: string; revokedAt?: string; revokedBy?: string;
+  reason?: string; failure?: string; outcome?: 'ACEITO' | 'RECUSADO'; reminder?: number;
+  code?: { hash: string; channel: 'WHATSAPP' | 'EMAIL'; to: string; sentAt: string; expiresAt: string; attempts: number; verifiedAt?: string; consumedAt?: string };
+};
+// Termo assinado no papel e anexado: só libera depois de validado por quem tem a permissão Termos.
+export type PhysicalTerm = {
+  id: string; version: number; status: 'AGUARDANDO' | 'VALIDADO' | 'RECUSADO';
+  file: { name: string; type: string; size: number; sha256: string; key?: string; dataUrl?: string };
+  signedOn: string; uploadedAt: string; uploadedBy: string; note?: string; validatedAt?: string; validatedBy?: string; decision?: string;
+};
+export type TermRefusal = { version: number; at: string; reason: string; requestId?: string; via: 'LINK' | 'CONTA' };
 // Prazo combinado pela equipe ao entregar a cota ou enviar o termo: lembretes (dias antes do prazo) e alertas.
 export type DeadlinePlan = { dueAt: string; reminders: number[]; alertStudent: boolean; alertTeam: boolean; at: string; by: string };
 export type Graduation = { certificateName: string; partner: string; sponsorOne: string; sponsorTwo: string };
@@ -102,6 +127,9 @@ export type Enrollment = {
   termPlan?: DeadlinePlan & { version: number };
   // Assinatura online liberada pela equipe antes do fim da primeira aula.
   termOpenedAt?: string;
+  termRequests?: TermRequest[];
+  physicalTerms?: PhysicalTerm[];
+  termRefusal?: TermRefusal;
   contacts?: Array<{ id: string; at: string; channel: 'WHATSAPP' | 'EMAIL' | 'TELEFONE' | 'PRESENCIAL'; reason: string; note: string; by: string }>;
 };
 // Cadastro da pessoa (aluno). A inscrição liga o aluno a uma turma; a conta de acesso é opcional.

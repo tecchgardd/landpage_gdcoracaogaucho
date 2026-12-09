@@ -5,6 +5,7 @@ import { inflateSync } from 'node:zlib';
 import { renderPdf } from '../documents/pdf';
 import { termDocument, type TermValues } from '../documents/templates';
 import { termSignatureOf } from '../local/documents';
+import type { SignedTerm } from '../local/types';
 
 // Confere se a imagem enviada pelo quadro tem traço de verdade (não só fundo transparente ou branco).
 // PNG de 8 bits, RGBA ou RGB, sem entrelaçamento: o formato que o canvas do navegador gera.
@@ -47,7 +48,8 @@ const artFolder = join(process.cwd(), 'public', 'docs', 'modelos');
 export const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
 // PDF final do termo (A4), com a arte oficial, o conteúdo gravado e a assinatura. Mesmo conteúdo = mesmos bytes.
-export async function signedTermPdf(values: TermValues, signedAt: string, signature: Uint8Array) {
-  const doc = termDocument(values, termSignatureOf(values, signedAt));
+// electronic: aceite eletrônico (sem imagem): o bloco de formalização eletrônica ocupa o lugar da assinatura.
+export async function signedTermPdf(values: TermValues, signedAt: string, signature?: Uint8Array, electronic?: SignedTerm['electronic']) {
+  const doc = termDocument(values, termSignatureOf(values, signedAt, Boolean(signature), electronic, values.code));
   return renderPdf(doc, background => readFile(join(artFolder, `${background}.jpg`)).then(file => new Uint8Array(file)), signature, { subject: `Termo de Compromisso ${values.code ?? ''}`.trim(), keywords: [values.code ?? '', `versão ${values.version}`] });
 }

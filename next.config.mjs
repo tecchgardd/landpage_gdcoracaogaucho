@@ -46,6 +46,8 @@ const nextConfig = {
     const adminNoindex = adminHost ? [{ source: '/:path*', has: [{ type: 'host', value: adminHost }], headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] }] : [];
     return [
       { source: '/:path*', headers: securityHeaders },
+      // Aceite do termo por link individual: sem indexação, sem cache e sem Referer (o token está no caminho).
+      { source: '/termo/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }, { key: 'Referrer-Policy', value: 'no-referrer' }, { key: 'Cache-Control', value: 'private, no-store, max-age=0' }] },
       ...adminCamera,
       { source: '/assets/:path*', headers: staticAssetCache },
       { source: '/videos/:path*', headers: staticAssetCache },

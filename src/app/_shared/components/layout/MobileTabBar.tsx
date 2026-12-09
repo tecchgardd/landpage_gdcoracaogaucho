@@ -15,7 +15,7 @@ type Tab = { label: string; href: string; icon: IconDefinition; active: (path: s
 // Buscar na própria vitrine: foca o campo em vez de recarregar a página.
 const focusSearch = (event: React.MouseEvent) => { const field = document.getElementById('busca'); if (!field) return; event.preventDefault(); field.scrollIntoView({ block: 'center' }); field.focus({ preventScroll: true }); };
 
-const hidden = /^\/(admin|checkout|pagamento|inscricao|login|cadastro|recuperar-senha|manutencao|aulas)(\/|$)/;
+const hidden = /^\/(admin|termo|checkout|pagamento|inscricao|login|cadastro|recuperar-senha|manutencao|aulas)(\/|$)/;
 const inStore = /^\/(loja|carrinho|minha-conta)(\/|$)/;
 
 export function MobileTabBar() {

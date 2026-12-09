@@ -28,7 +28,18 @@ export type TermValues = {
   company: { name: string; whatsapp: string; instagram: string; site: string; city: string };
   blocks: Block[];
 };
-export type TermSignature = { signedAt: string; place: string; dateLabel: string; image?: boolean };
+// electronic: aceite eletrônico. No lugar da assinatura desenhada vai o bloco de formalização (nunca uma imagem de
+// assinatura artificial, nem a menção a certificado ICP-Brasil).
+export type TermSignature = { signedAt: string; place: string; dateLabel: string; image?: boolean; electronic?: { name: string; cpf: string; at: string; method: string; identity: string; version: number; protocol: string } };
+
+function electronicBlock(info: NonNullable<TermSignature['electronic']>): Item[] {
+  const x = 232, y = 1092, w = 596, h = 150;
+  const rows = [`Aluno(a): ${info.name} · CPF ${info.cpf}`, `Aceite em ${info.at} · ${info.method}`, `Identidade validada por ${info.identity} · versão ${info.version} do termo`, `Protocolo de formalização: ${info.protocol}`];
+  return [{ kind: 'box', x, y, w, h, stroke: wine, fill: '#fffdf8', radius: 10 },
+    ...inBox('DOCUMENTO ACEITO ELETRONICAMENTE', x, y + 6, w, 26, 15, { bold: true, align: 'center' }),
+    ...rows.flatMap((row, index) => inBox(row, x, y + 32 + index * 20, w, 20, 11.5, { align: 'center' })),
+    ...inBox('Compromisso formalizado eletronicamente pelo(a) participante; as evidências estão guardadas no sistema.', x, y + 116, w, 22, 10, { align: 'center' })];
+}
 
 // Seção 3 (texto da versão): fonte entre 14 e 12,5 px da arte; o que não couber continua na página seguinte.
 type Line = { runs: Run[]; x: number; type: Block['type']; first: boolean };
@@ -88,7 +99,8 @@ export function termDocument(values: TermValues, signature?: TermSignature): Off
   if (signature) {
     page.push({ kind: 'check', x: 80, y: 1030, size: 26, color: wine });
     page.push(...inBox(`${signature.place}, ${signature.dateLabel}`, 570, 1047, 418, 35, 15, { align: 'center' }));
-    if (signature.image) page.push({ kind: 'signature', x: 300, y: 1114, w: 460, h: 100 });
+    if (signature.electronic) page.push(...electronicBlock(signature.electronic));
+    else if (signature.image) page.push({ kind: 'signature', x: 300, y: 1114, w: 460, h: 100 });
   }
   page.push(...inBox(student.name, 262, 1266, 300, 29, 14), ...inBox(student.cpf, 693, 1266, 242, 29, 14));
   page.push(...footer(values));

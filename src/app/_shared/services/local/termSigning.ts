@@ -7,12 +7,14 @@ import { readLocal, updateLocal } from './storage';
 import type { Group, LocalData, SignedTerm } from './types';
 import { currentAcceptance, findGroup, grantsOf, maySign, ownEnrollment, quotaReady, reconcileQuotas, requireStaff } from './workflow';
 import type { TermValues } from '../documents/templates';
+import { queueTermConfirmation } from './termNotices';
 import { onlyDigits } from '../../utils/validators';
 
 // Assinatura eletrônica do Termo de Compromisso. As mesmas regras valem na demonstração (comando termos/aceitar)
 // e no servidor (POST /api/termos/assinar, que ainda gera o PDF e guarda tudo em área privada).
 // inPerson: a equipe coleta a assinatura na aula, no aparelho do painel (professor com Frequência ou equipe com Termos).
-export type TermSignInput = { enrollmentId: string; version: number; contentHash: string; accepted: boolean; signature: string; inPerson?: boolean };
+// mode ACEITE: aceite eletrônico pela Minha Conta, sem desenhar (a identidade é a sessão da conta do titular).
+export type TermSignInput = { enrollmentId: string; version: number; contentHash: string; accepted: boolean; signature: string; inPerson?: boolean; mode?: 'ASSINATURA' | 'ACEITE'; read?: boolean };
 export type PreparedSignature = { values: TermValues; contentHash: string; signedAt: string };
 
 const signatureLimit = 400_000;
@@ -61,7 +63,10 @@ export async function prepareTermSignature(data: LocalData, input: TermSignInput
   const existing = currentAcceptance(data, enrollment);
   if (existing) return { existing: existing.document };
   if (input.accepted !== true) throw new LocalError('Marque a declaração de que leu, compreendeu e concorda com o termo.', 400);
-  if (!signatureBytes(input.signature)) throw new LocalError('Faça a sua assinatura no quadro antes de confirmar.', 400);
+  if (input.mode === 'ACEITE') {
+    if (input.inPerson) throw new LocalError('Na aula, use o aceite com código de segurança (Coletar aceite presencial).', 400);
+    if (input.read !== true) throw new LocalError('Marque a declaração de que leu integralmente o termo.', 400);
+  } else if (!signatureBytes(input.signature)) throw new LocalError('Faça a sua assinatura no quadro antes de confirmar.', 400);
   const { values, missing } = termValues(data, enrollment, group, term);
   if (missing.length) throw new LocalError(`Atualize seu cadastro em Minha conta › Perfil antes de assinar: falta ${missing.join(', ')}.`, 422, 'CADASTRO_INCOMPLETO');
   const contentHash = await termHash(values);
@@ -75,8 +80,12 @@ export function recordTermSignature(data: LocalData, input: TermSignInput, prepa
   const existing = currentAcceptance(data, enrollment);
   if (existing) return { created: false, document: existing.document, enrollment, term };
   if (JSON.stringify(termValues(data, enrollment, group, term).values) !== JSON.stringify(prepared.values)) throw new LocalError('O termo mudou enquanto você assinava. Leia o documento atualizado e assine de novo.', 409, 'TERMO_ATUALIZADO');
-  enrollment.terms.push({ ...term, signer: prepared.values.student.name, signedAt: prepared.signedAt, ...(actor === 'aluno' ? { channel: 'ONLINE' as const } : { channel: 'PRESENCIAL' as const, registeredBy: data.staff?.name ?? actor }), document });
-  audit(data, actor, actor === 'aluno' ? 'Termo assinado' : 'Termo assinado na aula', enrollment.id, { after: `versão ${term.version} · ${document.code}` });
+  const accepted = input.mode === 'ACEITE' && actor === 'aluno';
+  enrollment.terms.push({ ...term, signer: prepared.values.student.name, signedAt: prepared.signedAt, ...(actor === 'aluno' ? { channel: 'ONLINE' as const } : { channel: 'PRESENCIAL' as const, registeredBy: data.staff?.name ?? actor }), method: accepted ? 'ACEITE' : 'ASSINATURA', ...(accepted ? { identity: 'SESSAO' as const } : {}), document });
+  delete enrollment.termRefusal;
+  for (const item of enrollment.termRequests ?? []) if (['CRIADA', 'ENVIADA', 'VISUALIZADA', 'FALHOU'].includes(item.status)) Object.assign(item, { status: 'REVOGADA', revokedAt: prepared.signedAt, revokedBy: 'sistema', reason: 'Termo formalizado' });
+  audit(data, actor, accepted ? 'Termo aceito eletronicamente' : actor === 'aluno' ? 'Termo assinado' : 'Termo assinado na aula', enrollment.id, { after: `versão ${term.version} · ${document.code}${accepted ? ' · sessão da conta' : ''}` });
+  queueTermConfirmation(data, enrollment, document.code);
   // Assinou depois da aula da cota: a elegibilidade é reavaliada na hora (sem duplicar a cota já entregue).
   reconcileQuotas(data);
   return { created: true, document, enrollment, term };
@@ -90,7 +99,8 @@ export const signTerm = command('termos/aceitar', async (input: TermSignInput) =
   const prepared = await prepareTermSignature(readLocal(), input);
   if ('existing' in prepared) return prepared.existing?.code ?? '';
   const code = termCode();
-  const result = await updateLocal(data => recordTermSignature(data, input, prepared, { code, contentHash: prepared.contentHash, snapshot: { ...prepared.values, code }, signature: input.signature }));
+  const document = input.mode === 'ACEITE' ? { code, contentHash: prepared.contentHash, snapshot: { ...prepared.values, code }, electronic: { identity: 'SESSAO' as const, at: prepared.signedAt } } : { code, contentHash: prepared.contentHash, snapshot: { ...prepared.values, code }, signature: input.signature };
+  const result = await updateLocal(data => recordTermSignature(data, input, prepared, document));
   return result.document?.code ?? code;
 });
 
