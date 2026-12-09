@@ -9,6 +9,8 @@ import { LocalError } from './mode';
 import { updateLocal } from './storage';
 import type { Capability, Certificate, CertificateTemplate, Enrollment, Group, LocalData, Student } from './types';
 import { attendanceCount, currentAcceptance, detectBenefits, enqueue, findGroup, grantsOf, issueQuota, reconcileQuotas, requireStaff } from './workflow';
+import { emitPaperTickets, emitTickets, numberLegacyTickets, numberRanges, parseTicketNumbers, repeat } from './tickets';
+import { isValidCpf } from '../../utils/validators';
 
 // Módulo Curso: cadastro do aluno (a partir do cliente), termos em papel, cotas por turma, benefícios, contatos e formatura.
 export type StudentInput = { id?: string; clientId: string; partner?: string; sponsorOne?: string; sponsorTwo?: string };
@@ -84,6 +86,18 @@ export const registerPaperTerm = command('termos/assinatura-papel', (enrollmentI
   return true;
 }));
 
+// Libera a assinatura online antes do fim da primeira aula, sem prazo (o "Enviar termo com prazo" também libera).
+export const openOnlineTerm = command('termos/liberar-online', (enrollmentId: string) => updateLocal(data => {
+  const actor = requireStaff(data, 'termos');
+  const enrollment = data.enrollments.find(item => item.id === enrollmentId && item.status === 'ATIVA');
+  if (!enrollment) throw new LocalError('Inscrição não encontrada ou cancelada.', 404);
+  if (!data.terms.at(-1)) throw new LocalError('Publique o termo antes de liberar a assinatura.');
+  if (currentAcceptance(data, enrollment) || enrollment.termOpenedAt) return false;
+  enrollment.termOpenedAt = nowIso();
+  audit(data, actor, 'Assinatura online do termo liberada', enrollment.id, { after: `versão ${data.terms.at(-1)!.version}` });
+  return true;
+}));
+
 // Desfaz um aceite em papel registrado por engano: o aluno volta a assinar online na Minha Conta. Só o papel pode
 // ser desfeito (o termo assinado online é definitivo). O motivo fica na auditoria; cotas já entregues continuam valendo.
 export const undoPaperTerm = command('termos/desfazer-papel', (enrollmentId: string, reason: string) => updateLocal(data => {
@@ -96,6 +110,7 @@ export const undoPaperTerm = command('termos/desfazer-papel', (enrollmentId: str
   if (!acceptance) return false;
   if (acceptance.channel !== 'PAPEL') throw new LocalError('Só o registro em papel pode ser desfeito. O termo assinado online é definitivo.', 409);
   enrollment.terms = enrollment.terms.filter(item => item !== acceptance);
+  enrollment.termOpenedAt ??= nowIso();
   audit(data, actor, 'Registro de termo em papel desfeito', enrollment.id, { before: `versão ${acceptance.version} · papel em ${acceptance.signedAt.slice(0, 10)}${acceptance.registeredBy ? ` por ${acceptance.registeredBy}` : ''}`, reason: motive });
   return true;
 }));
@@ -131,11 +146,52 @@ export const addExtraTickets = command('cotas/adicionar', (enrollmentId: string,
   if (!event) throw new LocalError('Escolha o baile das cotas no combinado de ingressos da turma.');
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 30) throw new LocalError('Informe de 1 a 30 ingressos.');
   if (eventAvailability(data, event) < quantity) throw new LocalError('O baile não tem ingressos livres suficientes.', 409);
-  for (let index = 0; index < quantity; index += 1) {
-    data.tickets.push({ code: codeFor('COTA'), eventId: event.id, enrollmentId, price: enrollment.quotaPlan?.price ?? event.price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'EXTRA' });
-  }
+  emitTickets(data, event, repeat(quantity, { enrollmentId, price: enrollment.quotaPlan?.price ?? event.price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'EXTRA' }), { prefix: 'COTA' });
   audit(data, actor, 'Ingressos adicionais entregues', enrollmentId, { after: `${quantity} ingresso(s)`, reason: text(reason) || 'Pedido do aluno' });
   return quantity;
+}));
+
+// Ingressos em papel entregues ao aluno (bloco impresso): entram na cota como os da plataforma, com os números do papel.
+// A primeira entrega é a cota; as seguintes, adicionais. Sem o termo vigente (quando a turma exige), não entrega.
+export const registerPaperQuota = command('cotas/registrar-papel', (enrollmentId: string, numbers: string, price?: number) => updateLocal(data => {
+  const actor = requireStaff(data, 'financeiro');
+  const enrollment = data.enrollments.find(item => item.id === enrollmentId && item.status === 'ATIVA');
+  if (!enrollment) throw new LocalError('Inscrição não encontrada ou cancelada.', 404);
+  const group = findGroup(data, enrollment.groupId);
+  const event = data.events.find(item => item.id === group.rules.eventId);
+  if (!event) throw new LocalError('Escolha o baile das cotas no combinado de ingressos da turma.');
+  if (group.rules.requireTerm && !currentAcceptance(data, enrollment)) throw new LocalError('Sem o termo assinado nenhum ingresso pode ser entregue.', 409);
+  const value = price === undefined || price === null || Number.isNaN(Number(price)) ? enrollment.quotaPlan?.price ?? event.price : Number(price);
+  if (value < 0 || value > 10000) throw new LocalError('Valor do ingresso inválido.');
+  const list = parseTicketNumbers(numbers);
+  emitPaperTickets(data, event, list, { enrollmentId, price: value, finance: 'ABERTO', access: 'DISPONIVEL', kind: enrollment.quotaIssued ? 'EXTRA' : 'COTA' });
+  enrollment.quotaIssued = true;
+  audit(data, actor, 'Ingressos em papel registrados', enrollmentId, { after: `${list.length} ingresso(s) · nº ${numberRanges(list)} · ${event.title}` });
+  return list.length;
+}));
+
+// Ingressos em papel vendidos fora da plataforma (avulsos, já pagos): nome de quem comprou; valem na portaria pelo número.
+export const registerPaperSale = command('ingressos/registrar-papel', (eventId: number, numbers: string, input: { holder: string; holderCpf?: string; price: number }) => updateLocal(data => {
+  const actor = requireStaff(data, 'financeiro');
+  const event = data.events.find(item => item.id === Number(eventId));
+  if (!event) throw new LocalError('Evento não encontrado.', 404);
+  const holder = text(input?.holder).replace(/\s+/g, ' ').slice(0, 120), cpf = text(input?.holderCpf).replace(/\D/g, '');
+  if (holder.split(' ').length < 2) throw new LocalError('Informe o nome completo de quem ficou com os ingressos.');
+  if (cpf && !isValidCpf(cpf)) throw new LocalError('CPF inválido.');
+  const price = Number(input?.price);
+  if (!Number.isFinite(price) || price < 0 || price > 10000) throw new LocalError('Valor do ingresso inválido.');
+  const list = parseTicketNumbers(numbers);
+  emitPaperTickets(data, event, list, { holder, holderCpf: cpf || undefined, price, finance: 'PAGO', access: 'DISPONIVEL', paidAt: nowIso() });
+  audit(data, actor, 'Ingressos em papel registrados', String(event.id), { after: `${list.length} ingresso(s) · nº ${numberRanges(list)} · ${holder} · pago` });
+  return list.length;
+}));
+
+// Numera os ingressos emitidos antes da numeração (menores números livres, na ordem de emissão), sem trocar o código.
+export const numberOldTickets = command('ingressos/numerar-antigos', (eventId: number) => updateLocal(data => {
+  const actor = requireStaff(data, 'financeiro');
+  const numbers = numberLegacyTickets(data, Number(eventId));
+  if (numbers.length) audit(data, actor, 'Ingressos antigos numerados', String(eventId), { after: `${numbers.length} ingresso(s) · nº ${numberRanges(numbers)}` });
+  return numbers.length;
 }));
 
 // Benefício por vendas: cortesia vira um ingresso pago de valor zero; mesa fica registrada para a reserva no baile.
@@ -150,9 +206,8 @@ export const decideBenefit = command('cotas/beneficio', (id: string, decision: '
     const group = findGroup(data, benefit.groupId);
     const event = data.events.find(item => item.id === group.rules.eventId);
     if (!event) throw new LocalError('A turma não tem baile vinculado para a cortesia.');
-    const code = codeFor('CORT');
-    data.tickets.push({ code, eventId: event.id, enrollmentId: benefit.enrollmentId, price: 0, finance: 'PAGO', access: 'DISPONIVEL', kind: 'CORTESIA', paidAt: nowIso() });
-    benefit.ticketCode = code;
+    const [ticket] = emitTickets(data, event, [{ enrollmentId: benefit.enrollmentId, price: 0, finance: 'PAGO', access: 'DISPONIVEL', kind: 'CORTESIA', paidAt: nowIso() }], { prefix: 'CORT' });
+    benefit.ticketCode = ticket.code;
   }
   Object.assign(benefit, { status: decision, decidedAt: nowIso(), decidedBy: data.staff?.name ?? actor, note: text(note) });
   enqueue(data, { key: `beneficio:${id}`, enrollmentId: benefit.enrollmentId, ...renderMessage(data, decision === 'CORTESIA' ? 'beneficio-cortesia' : decision === 'MESA' ? 'beneficio-mesa' : 'beneficio-recusado', { vendidos: benefit.milestone }) });

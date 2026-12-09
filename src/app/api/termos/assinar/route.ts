@@ -12,7 +12,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-// Assinatura do Termo de Compromisso pelo(a) aluno(a). Tudo é conferido aqui, com a sessão: a inscrição precisa ser
+// Assinatura do Termo de Compromisso pelo(a) aluno(a), na Minha Conta ou na aula (inPerson: a equipe coleta no painel). Tudo é conferido aqui, com a sessão: a inscrição precisa ser
 // da conta, a versão a vigente e o conteúdo o mesmo que foi lido. Assinatura e PDF vão para a área privada do
 // Neon Storage; a inscrição guarda o aceite e termos_assinados guarda a auditoria (IP, navegador, SHA-256).
 export async function POST(request: NextRequest) {
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
     if (!identity.userId) throw new LocalError('Entre na sua conta para assinar o termo.', 401);
     const body = await readJson(request, 600_000) as Record<string, unknown> | undefined;
     if (!body || Array.isArray(body)) throw new LocalError('Dados da assinatura inválidos.');
-    const input: TermSignInput = { enrollmentId: String(body.enrollmentId ?? '').slice(0, 100), version: Number(body.version), contentHash: String(body.contentHash ?? '').slice(0, 128), accepted: body.accepted === true, signature: typeof body.signature === 'string' ? body.signature : '' };
+    const input: TermSignInput = { enrollmentId: String(body.enrollmentId ?? '').slice(0, 100), version: Number(body.version), contentHash: String(body.contentHash ?? '').slice(0, 128), accepted: body.accepted === true, signature: typeof body.signature === 'string' ? body.signature : '', inPerson: body.inPerson === true };
     const { result: prepared } = await withState(identity, () => prepareTermSignature(readLocal(), input), { write: false });
     if ('existing' in prepared) return withCookies(NextResponse.json({ code: prepared.existing?.code ?? '', created: false }), [], setCookies);
     const image = signatureBytes(input.signature);

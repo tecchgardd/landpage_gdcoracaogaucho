@@ -1,4 +1,4 @@
-import { codeFor, nowIso } from './accounts';
+import { nowIso } from './accounts';
 import { audit } from './audit';
 import { eventAvailability } from './catalog';
 import { command } from './command';
@@ -8,6 +8,7 @@ import { updateLocal } from './storage';
 import type { DeadlinePlan, Enrollment, LocalData, Notice } from './types';
 import { currentAcceptance, enqueue, findGroup, requireStaff } from './workflow';
 import { isWelcome } from './welcome';
+import { emitTickets, repeat } from './tickets';
 
 // Entrega de cotas e envio do termo com prazo: a equipe escolhe a turma, os alunos, o prazo, os lembretes (dias
 // antes do prazo, às 9h de Brasília) e os alertas (aviso ao aluno no dia seguinte ao prazo; alerta à equipe no painel).
@@ -95,8 +96,8 @@ export const deliverQuotas = command('cotas/entregar', (groupId: number, enrollm
   for (const enrollment of enrollments.filter(item => !skipped.includes(item))) {
     const isNew = !enrollment.quotaIssued;
     if (isNew) {
+      emitTickets(data, event, repeat(quantity, { enrollmentId: enrollment.id, price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'COTA' }), { prefix: 'COTA' });
       enrollment.quotaIssued = true;
-      for (let index = 0; index < quantity; index += 1) data.tickets.push({ code: codeFor('COTA'), eventId: event.id, enrollmentId: enrollment.id, price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'COTA' });
     }
     enrollment.quotaPlan = { ...stamp, quantity: isNew ? quantity : enrollment.quotaPlan?.quantity ?? openQuotaTickets(data, enrollment).length, price: isNew ? price : enrollment.quotaPlan?.price ?? price };
     const prazo = schedule(data, 'cota-prazo', enrollment, plan, { turma: group.title });

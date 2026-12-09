@@ -50,7 +50,7 @@ export const saveEvent = command('eventos/salvar', (input: Omit<LocalEvent, 'slu
   if (type !== 'BAILE' && type !== 'EVENTO') throw new LocalError('Selecione o tipo do evento.');
   if (previous && input.capacity < previous.capacity - eventAvailability(data, previous)) throw new LocalError('A capacidade ficaria abaixo dos ingressos já atribuídos ou reservados.');
   const id = previous?.id ?? Math.max(299, ...data.groups.map(group => group.id), ...data.events.map(event => event.id)) + 1;
-  const event = { ...input, id, type, slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), price: moneyTotal(input.price), date: dateInSaoPaulo(input.date).toISOString() };
+  const event: LocalEvent = { ...input, id, type, ticketSeq: previous?.ticketSeq, slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), price: moneyTotal(input.price), date: dateInSaoPaulo(input.date).toISOString() };
   if (previous) data.events[data.events.indexOf(previous)] = event;
   else data.events.push(event);
   reconcileQuotas(data);

@@ -40,10 +40,23 @@ function ConsentUi({ consent, panel, setPanel, save }: { consent: Consent | null
   const [preferences, setPreferences] = useState(consent?.preferences ?? false);
   const [media, setMedia] = useState(consent?.media ?? false);
   const dialog = useRef<HTMLDivElement>(null);
+  const banner = useRef<HTMLElement>(null);
+  const showBanner = !consent && !panel;
+  // Enquanto o aviso está aberto, a página ganha espaço no fim para nenhum botão (ex. "Aceitar e assinar termo") ficar embaixo dele.
+  useEffect(() => {
+    const element = banner.current;
+    if (!showBanner || !element) return;
+    const body = document.body, previous = body.style.paddingBottom;
+    const fit = () => { body.style.paddingBottom = `${Math.ceil(element.getBoundingClientRect().height) + 24}px`; };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(element);
+    return () => { observer.disconnect(); body.style.paddingBottom = previous; };
+  }, [showBanner]);
   useEffect(() => { if (!panel) return; setPreferences(consent?.preferences ?? false); setMedia(consent?.media ?? false); const previous = document.activeElement as HTMLElement | null; dialog.current?.querySelector<HTMLElement>('button, input')?.focus(); const key = (event: KeyboardEvent) => { if (event.key === 'Escape') setPanel(false); }; document.addEventListener('keydown', key); return () => { document.removeEventListener('keydown', key); previous?.focus(); }; }, [panel, consent, setPanel]);
   const toggle = (label: string, description: string, checked: boolean, onChange?: (value: boolean) => void) => <label className="flex items-start justify-between gap-4 rounded-2xl border border-white/10 p-4"><span><b className="block">{label}</b><span className="mt-1 block text-sm text-white/60">{description}</span></span><input type="checkbox" checked={checked} disabled={!onChange} onChange={(event) => onChange?.(event.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-gaucho-brushgreen disabled:opacity-60" /></label>;
   return <AnimatePresence>
-    {!consent && !panel && <motion.section key="banner" role="region" aria-label="Aviso de cookies" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }} transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }} className="fixed inset-x-3 bottom-3 z-[180] mx-auto max-w-4xl rounded-3xl border border-white/10 bg-gaucho-ink/95 p-5 text-white shadow-[0_20px_60px_rgba(0,0,0,.45)] backdrop-blur-xl sm:bottom-5 sm:p-6">
+    {showBanner && <motion.section ref={banner} key="banner" role="region" aria-label="Aviso de cookies" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }} transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }} className="fixed inset-x-3 bottom-3 z-[180] mx-auto max-w-4xl rounded-3xl border border-white/10 bg-gaucho-ink/95 p-5 text-white shadow-[0_20px_60px_rgba(0,0,0,.45)] backdrop-blur-xl sm:bottom-5 sm:p-6">
       <div className="gap-6 md:flex md:items-center"><div className="flex-1"><p className="font-display text-lg font-black">Cookies, só os que fazem sentido</p><p className="mt-1 text-sm leading-relaxed text-white/70">Usamos cookies necessários para login, carrinho e compras. Com a sua permissão, também lembramos suas preferências e carregamos o player de músicas do YouTube. Veja a <Link href="/cookies" className="font-bold text-gaucho-brushgold underline-offset-2 hover:underline">Política de Cookies</Link> e a <Link href="/privacidade" className="font-bold text-gaucho-brushgold underline-offset-2 hover:underline">Política de Privacidade</Link>.</p></div>
         <div className="mt-4 flex flex-wrap gap-2 md:mt-0 md:shrink-0"><button onClick={() => setPanel(true)} className={`${btn} text-white/80 hover:bg-white/10`}>Personalizar</button><button onClick={() => save({ preferences: false, media: false })} className={`${btn} border border-white/25 hover:border-white`}>Só os necessários</button><button onClick={() => save({ preferences: true, media: true })} className={`${btn} bg-gaucho-brushgold text-gaucho-ink hover:bg-white`}>Aceitar todos</button></div></div>
     </motion.section>}

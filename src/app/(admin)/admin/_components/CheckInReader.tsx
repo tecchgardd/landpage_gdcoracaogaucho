@@ -37,8 +37,8 @@ export function CheckInReader({ scope, enrollments = [] }: { scope: CheckInScope
     <QrScanner busy={action.busy} onScan={code => submit(code, 'camera')}>
       {source === 'camera' && result}
     </QrScanner>
-    <Panel title="Digitar código">
-      <p className="text-sm text-[var(--muted)]">Cole o código abaixo ou use um leitor USB que envia Enter.</p>
+    <Panel title={isTicket ? 'Digitar código ou número' : 'Digitar código'}>
+      <p className="text-sm text-[var(--muted)]">{isTicket ? 'Ingresso da plataforma: cole o código do QR ou use um leitor USB que envia Enter. Ingresso em papel: digite o número impresso (ex.: 015).' : 'Cole o código abaixo ou use um leitor USB que envia Enter.'}</p>
       <form className="space-y-3" onSubmit={event => {
         event.preventDefault();
         const input = event.currentTarget.elements.namedItem('code');
@@ -47,7 +47,7 @@ export function CheckInReader({ scope, enrollments = [] }: { scope: CheckInScope
         input.value = '';
         input.focus();
       }}>
-        <Field name="code" label={isTicket ? 'Código do ingresso' : 'Código da matrícula'} className="text-base sm:text-sm" required maxLength={160} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
+        <Field name="code" label={isTicket ? 'Código do QR ou nº do ingresso em papel' : 'Código da matrícula'} className="text-base sm:text-sm" required maxLength={160} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
         <button type="submit" className={primary} disabled={action.busy}>{action.busy ? 'Registrando…' : isTicket ? 'Validar entrada' : 'Registrar presença'}</button>
       </form>
       {source === 'manual' && result}

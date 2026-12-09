@@ -5,7 +5,7 @@ import { orderMessageEmail } from '@/app/_shared/services/local/course';
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPix } from '@fortawesome/free-brands-svg-icons';
-import { faCircleCheck, faCreditCard, faFileCsv, faGift, faLink, faLock, faLockOpen, faMoneyBill, faPlus, faReceipt, faUserPlus, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { faCircleCheck, faCreditCard, faFileCsv, faGift, faLink, faLock, faLockOpen, faMoneyBill, faPlus, faReceipt, faUserPlus, faAddressCard, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { brl, Feedback, inputStyle, localDate, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { isCurrent } from '@/app/_shared/services/local/adminPeople';
 import { deadlineLabel, groupAvailability, orderStatus, signupExpired, signupLesson } from '@/app/_shared/services/local/catalog';
@@ -14,11 +14,13 @@ import { renderMessage } from '@/app/_shared/services/local/messages';
 import { mergeCompany } from '@/app/_shared/services/site/siteContent';
 import { enrollmentWelcome } from '@/app/_shared/services/local/welcome';
 import { staffPaymentLabels, type Enrollment, type LocalData, type LocalOrder, type OrderStatus, type Participant, type StaffPayment } from '@/app/_shared/services/local/types';
-import { onlyDigits } from '@/app/_shared/utils/validators';
+import { accountMatches, personMatches, studentMatches } from '@/app/_shared/services/local/search';
 import { AdminDialog } from './AdminDialog';
+import { PaymentLinkButton } from './PaymentLinkButton';
 import { BulkImportDialog } from './BulkImportDialog';
-import { card, chip, docHref, Empty, firstName, maskCpf, orderCode, plain, PrintLink, ReleaseDialog, Search, SendButtons, siteUrl, small, tones } from './CourseKit';
+import { card, chip, docHref, Empty, firstName, formatPhone, maskCpf, orderCode, PrintLink, ReleaseDialog, Search, SendButtons, siteUrl, small, tones } from './CourseKit';
 import { paymentLabel, StudentDialog } from './StudentsPanel';
+import { ClientDialog } from './ClientsPanel';
 
 const labels: Record<OrderStatus, string> = { PAGO: 'Confirmada', PENDENTE: 'Aguardando pagamento', EXPIRADO: 'Expirada', FALHOU: 'Pagamento falhou', CANCELADO: 'Cancelada', ESTORNADO: 'Estornada' };
 const statusTone: Record<OrderStatus, keyof typeof tones> = { PAGO: 'ok', PENDENTE: 'warn', EXPIRADO: 'off', FALHOU: 'bad', CANCELADO: 'off', ESTORNADO: 'bad' };
@@ -36,7 +38,9 @@ export function paymentMessage(data: LocalData, order: LocalOrder) {
   const person = order.participants?.[0];
   const company = mergeCompany(data.company);
   const hasAccount = !order.accountId.startsWith('equipe:');
-  const how = hasAccount ? `Pague pelo link (entre com seu usuário): ${siteUrl()}/checkout/local/${order.id}` : `Pague por Pix${company.pixKey ? ` (chave ${company.pixKey})` : ''} ou com a equipe na aula e envie o comprovante por aqui.`;
+  // Link do Asaas gerado: fatura pública (Pix ou cartão), sem precisar entrar na conta.
+  const invoice = order.gateway?.provider === 'ASAAS' ? order.gateway.invoiceUrl : '';
+  const how = invoice ? `Pague por Pix ou cartão neste link: ${invoice}` : hasAccount ? `Pague pelo link (entre com seu usuário): ${siteUrl()}/checkout/local/${order.id}` : `Pague por Pix${company.pixKey ? ` (chave ${company.pixKey})` : ''} ou com a equipe na aula e envie o comprovante por aqui.`;
   return renderMessage(data, 'cobranca-inscricao', { nome: firstName(person?.name ?? ''), turma: order.items[0]?.name ?? 'turma', pedido: orderCode(order.id), valor: brl(order.total), como_pagar: how, validade: localDate(order.expiresAt) });
 }
 
@@ -47,11 +51,12 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState('');
+  const [linkError, setLinkError] = useState('');
   const [done, setDone] = useState<{ orderId: number; enrollmentId: string | null } | null>(null);
   const all = rowsOf(data);
-  const term = plain(query);
+  const term = query.trim();
   const rows = all.filter(row => (!groupId || row.group?.id === groupId) && (filter === 'todas' || orderStatus(row.order) === filter)
-    && (!term || plain(`${row.person.name} ${row.person.email}`).includes(term) || (onlyDigits(query).length >= 3 && row.person.cpf.includes(onlyDigits(query)))));
+    && personMatches(query, { ...row.person, code: row.enrollment?.qr ?? orderCode(row.order.id) }));
   const pending = all.filter(row => orderStatus(row.order) === 'PENDENTE').length;
   const doneOrder = done ? data.orders.find(item => item.id === done.orderId) : undefined;
   const doneEnrollment = done?.enrollmentId ? data.enrollments.find(item => item.id === done.enrollmentId) : undefined;
@@ -60,19 +65,20 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
       <div role="tablist" aria-label="Situação" className="grid grid-cols-3 rounded-lg bg-[var(--soft)] p-1 text-sm font-bold max-sm:w-full">
         {([['todas', 'Todas', all.length], ['PAGO', 'Confirmadas', all.length - pending], ['PENDENTE', 'A pagar', pending]] as const).map(([key, label, count]) => <button key={key} role="tab" aria-selected={filter === key} onClick={() => setFilter(key)} className={`rounded-md px-3 py-2 ${filter === key ? 'bg-[var(--surface)] shadow-sm' : 'text-[var(--muted)]'}`}>{label} <span className="tabular-nums opacity-60">{count}</span></button>)}
       </div>
-      <Search value={query} onChange={setQuery} label="Buscar inscrição" placeholder="Nome, CPF ou e-mail" />
+      <Search value={query} onChange={setQuery} label="Buscar inscrição" placeholder="Nome, CPF, telefone, e-mail ou código" />
       <label className="min-w-0 basis-48 max-sm:flex-1"><span className="sr-only">Turma</span><select className={inputStyle} value={groupId} onChange={event => setGroupId(Number(event.target.value))}><option value={0}>Todas as turmas</option>{data.groups.map(group => <option key={group.id} value={group.id}>{group.title} · {group.city}</option>)}</select></label>
       <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setDone(null); setNotice(''); setImporting(true); }}><FontAwesomeIcon icon={faFileCsv} className="mr-2" aria-hidden="true" />Importar CSV</button>
       <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setDone(null); setNotice(''); setCreating(true); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Nova inscrição</button>
     </section>
     {notice && <Feedback message={notice} />}
+    {linkError && <Feedback error={linkError} />}
     {importing && <BulkImportDialog data={data} kind="inscricoes" onClose={() => setImporting(false)} onDone={message => { setImporting(false); setNotice(message); }} />}
 
     {doneOrder && <section role="status" className={`${card} grid gap-3 border-gaucho-green/30 p-4 sm:p-5`}>
       <p className="flex items-start gap-2 font-bold text-gaucho-green"><FontAwesomeIcon icon={faCircleCheck} className="mt-1" aria-hidden="true" />{doneEnrollment ? `${doneEnrollment.participant.name} inscrito em ${doneOrder.items[0]?.name}. Pagamento registrado.` : `Inscrição de ${doneOrder.participants?.[0]?.name} reservada. Envie o link de pagamento; a matrícula é confirmada na baixa em Financeiro.`}</p>
       <div className="flex flex-wrap items-center gap-2">
         {doneEnrollment ? <><PrintLink href={docHref('ficha', { id: doneEnrollment.id })} label="Ficha de inscrição" /><SendButtons phone={doneEnrollment.participant.phone} email={doneEnrollment.participant.email} {...enrollmentWelcome(data, doneEnrollment)} target={{ enrollmentId: doneEnrollment.id }} /><PrintLink href={docHref('recibo', { id: doneOrder.id })} label="Recibo" /></>
-          : <SendButtons phone={doneOrder.participants?.[0]?.phone} email={orderMessageEmail(data, doneOrder)} {...paymentMessage(data, doneOrder)} target={{ orderId: doneOrder.id }} />}
+          : <><PaymentLinkButton order={doneOrder} onError={setLinkError} /><SendButtons phone={doneOrder.participants?.[0]?.phone} email={orderMessageEmail(data, doneOrder)} {...paymentMessage(data, doneOrder)} target={{ orderId: doneOrder.id }} /></>}
       </div>
     </section>}
 
@@ -88,7 +94,7 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
         <td data-label="Valor" className="px-3 text-right font-bold tabular-nums">{brl(order.total / order.participants!.length)}</td>
         <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2">
           {enrollment && status === 'PAGO' && <><PrintLink compact href={docHref('ficha', { id: enrollment.id })} label="Ficha" /><SendButtons compact phone={person.phone} email={person.email} {...enrollmentWelcome(data, enrollment)} target={{ enrollmentId: enrollment.id }} /></>}
-          {status === 'PENDENTE' && <><SendButtons compact phone={person.phone} email={orderMessageEmail(data, order)} {...paymentMessage(data, order)} target={{ orderId: order.id }} /><Link href={`/admin/financeiro?pedido=${order.id}`} className={small}><FontAwesomeIcon icon={faReceipt} aria-hidden="true" /><span className="max-sm:sr-only">Dar baixa</span></Link></>}
+          {status === 'PENDENTE' && <><PaymentLinkButton order={order} onError={setLinkError} /><SendButtons compact phone={person.phone} email={orderMessageEmail(data, order)} {...paymentMessage(data, order)} target={{ orderId: order.id }} /><Link href={`/admin/financeiro?pedido=${order.id}`} className={small}><FontAwesomeIcon icon={faReceipt} aria-hidden="true" /><span className="max-sm:sr-only">Dar baixa</span></Link></>}
         </div></td>
       </tr>; })}</tbody>
     </table></section> : <Empty>{term || groupId || filter !== 'todas' ? 'Nenhuma inscrição com esses filtros.' : 'Nenhuma inscrição ainda. Use “Nova inscrição” ou divulgue o link da turma.'}</Empty>}
@@ -106,21 +112,29 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
   const [release, setRelease] = useState<{ groupId: number; token: string } | null>(null);
   const [asking, setAsking] = useState(false);
   const [newStudent, setNewStudent] = useState<string | false>(false);
+  const [newClient, setNewClient] = useState(false);
   const [note, setNote] = useState('');
   const group = groups.find(item => item.id === groupId);
   const student = data.students?.find(item => item.id === studentId);
   const late = group ? signupExpired(group) : false;
   const token = late && release?.groupId === group?.id ? release?.token : undefined;
   const enrolledHere = (id: string) => data.enrollments.some(item => item.studentId === id && item.groupId === groupId && item.status === 'ATIVA');
-  const term = plain(query);
   // Busca alunos e também clientes que ainda não são alunos (o cadastro da pessoa começa em Clientes).
-  const digits = onlyDigits(query);
-  const matches = (name: string, email: string, cpf: string) => !term || plain(`${name} ${email}`).includes(term) || (digits.length >= 3 && cpf.includes(digits));
   const students = data.students ?? [];
-  const options = [
-    ...students.filter(item => matches(item.name, item.email, item.cpf)).map(item => ({ key: item.id, name: item.name, cpf: item.cpf, student: item.id, client: '' })),
-    ...data.accounts.filter(item => !students.some(other => other.clientId === item.id || (item.profile.cpf && other.cpf === item.profile.cpf)) && matches(item.profile.name, item.profile.email, item.profile.cpf)).map(item => ({ key: item.id, name: item.profile.name || 'Sem nome', cpf: item.profile.cpf, student: '', client: item.id }))
-  ].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).slice(0, 8);
+  const found = [
+    ...students.filter(item => studentMatches(query, item)).map(item => ({ key: item.id, name: item.name, cpf: item.cpf, phone: item.phone, email: item.email, city: item.city, student: item.id, client: '' })),
+    ...data.accounts.filter(item => !students.some(other => other.clientId === item.id || (item.profile.cpf && other.cpf === item.profile.cpf)) && accountMatches(query, item)).map(item => ({ key: item.id, name: item.profile.name || 'Sem nome', cpf: item.profile.cpf, phone: item.profile.phone, email: item.profile.email, city: item.profile.city, student: '', client: item.id }))
+  ].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  const [limit, setLimit] = useState(8);
+  const [active, setActive] = useState(0);
+  const options = found.slice(0, limit);
+  const pick = (item: typeof found[number]) => item.student ? setStudentId(item.student) : setNewStudent(item.client);
+  // Teclado na lista: ↑ ↓ escolhem, Enter seleciona.
+  const keys = (event: React.KeyboardEvent) => {
+    if (!options.length) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setActive(current => (current + (event.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length); }
+    if (event.key === 'Enter') { event.preventDefault(); pick(options[Math.min(active, options.length - 1)]); }
+  };
   const total = !group || payment === 'CORTESIA' ? 0 : group.price;
   const formId = 'nova-inscricao';
   const submit = (event: React.FormEvent) => {
@@ -147,9 +161,11 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
           <button type="button" className={small} onClick={() => setStudentId('')}>Trocar aluno</button>
           {enrolledHere(student.id) && <p className="w-full font-bold text-red-700">Este aluno já está inscrito nesta turma.</p>}
         </div> : <>
-          <div className="flex flex-wrap gap-3"><Search value={query} onChange={setQuery} label="Buscar aluno" placeholder="Nome, CPF ou e-mail do aluno ou cliente" /><button type="button" className={secondary} onClick={() => setNewStudent('')}><FontAwesomeIcon icon={faUserPlus} className="mr-2" aria-hidden="true" />Cadastrar novo aluno</button></div>
-          {options.length ? <ul role="listbox" aria-label="Alunos" className="divide-y divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)]">{options.map(item => <li key={item.key}><button type="button" role="option" aria-selected={false} onClick={() => item.student ? setStudentId(item.student) : setNewStudent(item.client)} className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-sm hover:bg-[var(--soft)]"><span><b>{item.name}</b><span className="block text-xs text-[var(--muted)]">CPF {maskCpf(item.cpf)}</span></span>{item.client ? <span className={`${chip} ${tones.warn}`}>Cliente · cadastrar como aluno</span> : groupId > 0 && enrolledHere(item.student) && <span className={`${chip} ${tones.off}`}>Já inscrito</span>}</button></li>)}</ul>
-            : <Empty>{students.length || data.accounts.length ? 'Nenhum aluno ou cliente com esse nome, CPF ou e-mail.' : 'Nenhum aluno cadastrado ainda.'} Use “Cadastrar novo aluno”.</Empty>}
+          <div className="flex flex-wrap gap-3" onKeyDown={keys}><Search value={query} onChange={value => { setQuery(value); setActive(0); setLimit(8); }} label="Buscar aluno ou cliente" placeholder="Nome, CPF, telefone ou e-mail" /><button type="button" className={secondary} onClick={() => setNewStudent('')}><FontAwesomeIcon icon={faUserPlus} className="mr-2" aria-hidden="true" />Novo aluno</button><button type="button" className={secondary} onClick={() => setNewClient(true)}><FontAwesomeIcon icon={faAddressCard} className="mr-2" aria-hidden="true" />Novo cliente</button></div>
+          {query.trim() && <p role="status" className="text-xs text-[var(--muted)]">{found.length === 1 ? '1 cadastro encontrado' : `${found.length} cadastros encontrados`}{found.length > options.length ? ` · mostrando ${options.length}` : ''}{options.length ? '. Use ↑ ↓ e Enter para escolher.' : ''}</p>}
+          {options.length ? <ul role="listbox" aria-label="Alunos e clientes" className="divide-y divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)]">{options.map((item, index) => <li key={item.key}><button type="button" role="option" aria-selected={index === active} onMouseEnter={() => setActive(index)} onClick={() => pick(item)} className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-sm hover:bg-[var(--soft)] ${index === active ? 'bg-[var(--soft)]' : ''}`}><span className="min-w-0"><b>{item.name}</b><span className="block text-xs text-[var(--muted)]">CPF {maskCpf(item.cpf)} · {item.phone ? formatPhone(item.phone) : 'sem WhatsApp'}{item.email && !item.email.endsWith('.invalid') ? ` · ${item.email}` : ''}{item.city ? ` · ${item.city}` : ''}</span></span>{item.client ? <span className={`${chip} ${tones.warn}`}>Cliente · cadastrar como aluno</span> : groupId > 0 && enrolledHere(item.student) && <span className={`${chip} ${tones.off}`}>Já inscrito</span>}</button></li>)}</ul>
+            : <Empty>{students.length || data.accounts.length ? 'Nenhum aluno ou cliente com esse nome, CPF, telefone ou e-mail.' : 'Nenhum aluno cadastrado ainda.'} Use “Novo aluno” ou “Novo cliente”.</Empty>}
+          {found.length > options.length && <button type="button" className={`${small} w-fit`} onClick={() => setLimit(current => current + 8)}>Mostrar mais {Math.min(8, found.length - options.length)}</button>}
         </>}
       </fieldset>
 
@@ -168,6 +184,7 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
     </form>
   </AdminDialog>
   {asking && group && <ReleaseDialog group={group} onClose={() => setAsking(false)} onReleased={value => { setRelease({ groupId: group.id, token: value }); setAsking(false); }} />}
+  {newClient && <ClientDialog data={data} onClose={() => setNewClient(false)} onSaved={(message, id) => { setNewClient(false); setNote(`${message} Confirme o cadastro como aluno (par e padrinhos são opcionais).`); setNewStudent(id); }} />}
   {newStudent !== false && <StudentDialog data={data} clientId={newStudent || undefined} onClose={() => setNewStudent(false)} onSaved={(message, id) => { setNewStudent(false); setStudentId(id); setNote(message); }} />}
   </>;
 }

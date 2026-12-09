@@ -1,0 +1,298 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import ts from 'typescript';
+
+// Numeração dos ingressos (cotas e avulsos na mesma sequência do evento), busca do painel e WhatsApp da inscrição.
+const require = createRequire(import.meta.url);
+const original = require.extensions['.ts'];
+require.extensions['.ts'] = (module, filename) => {
+  const { outputText } = ts.transpileModule(readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
+  module._compile(outputText, filename);
+};
+process.env.NEXT_PUBLIC_DATA_MODE = 'local';
+const { enterDemo, normalizeParticipant, uid } = require('../src/app/_shared/services/local/accounts.ts');
+const { createCartOrder, createEnrollmentOrder, selectPayment, settleOrder } = require('../src/app/_shared/services/local/commerce.ts');
+const { saveEvent } = require('../src/app/_shared/services/local/adminCatalog.ts');
+const { addExtraTickets } = require('../src/app/_shared/services/local/course.ts');
+const { deliverQuotas } = require('../src/app/_shared/services/local/deadlines.ts');
+const { readLocal, updateLocal } = require('../src/app/_shared/services/local/storage.ts');
+const { signInStaff, staffDemoEmails, staffDemoPassword } = require('../src/app/_shared/services/local/staffSession.ts');
+const { checkIn } = require('../src/app/_shared/services/local/workflow.ts');
+const { emitTickets, lastTicketNumber, repeat, ticketDiagnosis, ticketLabel, ticketNumberLabel } = require('../src/app/_shared/services/local/tickets.ts');
+const { accountMatches, matchesQuery, personMatches, ticketMatches } = require('../src/app/_shared/services/local/search.ts');
+const { enrollmentWelcome, pendingWhatsapp } = require('../src/app/_shared/services/local/welcome.ts');
+const { resendWhatsapp } = require('../src/app/_shared/services/local/inbox.ts');
+const { saveClient } = require('../src/app/_shared/services/local/clients.ts');
+const { ticketsOf } = require('../src/app/_shared/services/local/studentTickets.ts');
+const { whatsappConfig } = require('../src/app/_shared/services/server/whatsappClient.ts');
+if (original) require.extensions['.ts'] = original;
+else delete require.extensions['.ts'];
+
+const values = new Map();
+globalThis.window = new EventTarget();
+globalThis.localStorage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+let lock = Promise.resolve();
+Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { locks: { request(_name, commit) { const next = lock.then(commit); lock = next.catch(() => {}); return next; } } } });
+const setStaff = role => signInStaff(staffDemoEmails[role], staffDemoPassword);
+const due = () => new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
+const numbers = list => list.map(item => ticketNumberLabel(item.number));
+// CPF válido para os portadores (o pagamento exige nome completo e CPF de cada um).
+function cpf(seed) {
+  const base = String(100000000 + seed * 7919).slice(0, 9).split('').map(Number);
+  const digit = list => { const rest = list.reduce((sum, value, index) => sum + value * (list.length + 1 - index), 0) % 11; return rest < 2 ? 0 : 11 - rest; };
+  const first = digit(base), second = digit([...base, first]);
+  return [...base, first, second].join('');
+}
+const holders = count => Array.from({ length: count }, (_, index) => ({ name: `Convidado Teste ${String.fromCharCode(65 + index)}`, cpf: cpf(index + 1) }));
+async function buy(quantity) {
+  const order = await createCartOrder([{ eventId: 100, quantity }], uid());
+  await selectPayment(order.id, 'PIX', { '100': holders(quantity) });
+  await setStaff('financeiro');
+  await settleOrder(order.id, 'PAGO', 'Avulso');
+  return order;
+}
+
+// Duas alunas na turma 201 (baile 100), com termo assinado: prontas para receber a cota.
+async function twoStudents() {
+  values.clear();
+  await enterDemo();
+  const person = normalizeParticipant(readLocal().accounts[0].profile);
+  const partner = { ...person, name: 'Bruna Parceira Teste', cpf: '11144477735', email: 'par@example.test', phone: '48988887777' };
+  const order = await createEnrollmentOrder(201, [person, partner], 30, uid());
+  await selectPayment(order, 'PIX', {});
+  await setStaff('financeiro');
+  await settleOrder(order, 'PAGO', 'Teste da numeração');
+  await updateLocal(data => { for (const enrollment of data.enrollments) enrollment.terms.push({ ...data.terms.at(-1), signer: enrollment.participant.name, signedAt: new Date().toISOString(), channel: 'PAPEL' }); });
+  const [a, b] = readLocal().enrollments;
+  return { a, b };
+}
+const deliver = (ids, quantity = 7) => deliverQuotas(201, ids, { dueDate: due(), reminders: [], alertStudent: false, alertTeam: false, quantity, price: 30 });
+
+test('número com no mínimo três dígitos, sem cortar a partir de 1000', () => {
+  assert.deepEqual([1, 2, 99, 100, 999, 1000, 1500].map(ticketNumberLabel), ['001', '002', '099', '100', '999', '1000', '1500']);
+  assert.equal(ticketNumberLabel(undefined), '');
+  assert.equal(ticketLabel({ number: 15, code: 'ING-X' }), 'Nº 015');
+  assert.equal(ticketLabel({ code: 'ING-ANTIGO' }), 'ING-ANTIGO', 'ingresso anterior à numeração mostra o código');
+});
+
+test('cotas e avulsos dividem a sequência do evento: A 001–007, B 008–014, avulso 015–017, depois 018', async () => {
+  const { a, b } = await twoStudents();
+  await deliver([a.id]);
+  await deliver([b.id]);
+  const order = await buy(3);
+  const data = readLocal();
+  assert.deepEqual(numbers(data.tickets.filter(item => item.enrollmentId === a.id)), ['001', '002', '003', '004', '005', '006', '007']);
+  assert.deepEqual(numbers(data.tickets.filter(item => item.enrollmentId === b.id)), ['008', '009', '010', '011', '012', '013', '014']);
+  assert.deepEqual(numbers(data.tickets.filter(item => item.orderId === order.id)), ['015', '016', '017']);
+  assert.equal(lastTicketNumber(data, 100), 17);
+  await addExtraTickets(a.id, 1, 'Pedido na aula');
+  assert.equal(readLocal().tickets.at(-1).number, 18, 'a emissão seguinte continua do 018');
+  // Identificação individual: código de validação único, que não é o número, e data de emissão.
+  const all = readLocal().tickets;
+  assert.equal(new Set(all.map(item => item.code)).size, all.length);
+  for (const ticket of all) { assert.ok(ticket.issuedAt); assert.doesNotMatch(ticket.code, new RegExp(`^${ticket.number}$`)); assert.ok(ticket.code.length >= 20, 'código longo e aleatório'); }
+  assert.deepEqual(ticketDiagnosis(readLocal()).duplicatedNumbers, []);
+});
+
+test('pedido pago repetido (webhook ou baixa refeita) não emite de novo', async () => {
+  await twoStudents();
+  const order = await buy(2);
+  const { fulfillPaidOrder } = require('../src/app/_shared/services/local/commerce.ts');
+  await updateLocal(data => fulfillPaidOrder(data, data.orders.find(item => item.id === order.id), 'sistema'));
+  assert.equal(readLocal().tickets.filter(item => item.orderId === order.id).length, 2);
+});
+
+test('emissões simultâneas não repetem número', async () => {
+  const { a, b } = await twoStudents();
+  await Promise.all([deliver([a.id]), deliver([b.id]), addExtraTickets(a.id, 2, 'a').catch(() => null)]);
+  const tickets = readLocal().tickets.filter(item => item.eventId === 100);
+  const used = tickets.map(item => item.number);
+  assert.equal(new Set(used).size, used.length);
+  assert.deepEqual([...used].sort((x, y) => x - y), Array.from({ length: used.length }, (_, index) => index + 1), 'sequência contínua, sem buracos nem repetição');
+});
+
+test('transição de 999 para 1000 e limite configurado por evento', async () => {
+  await twoStudents();
+  await updateLocal(data => { const event = data.events.find(item => item.id === 100); event.capacity = 1500; event.ticketSeq = 998; });
+  await updateLocal(data => emitTickets(data, data.events.find(item => item.id === 100), repeat(3, { price: 0, finance: 'PAGO', access: 'DISPONIVEL' }), { prefix: 'ING' }));
+  assert.deepEqual(numbers(readLocal().tickets.slice(-3)), ['999', '1000', '1001']);
+  // Capacidade: emitir além do configurado é recusado, sem gravar nada.
+  await updateLocal(data => { data.events.find(item => item.id === 100).capacity = 4; });
+  const before = readLocal().tickets.length;
+  await assert.rejects(updateLocal(data => emitTickets(data, data.events.find(item => item.id === 100), repeat(2, { price: 0, finance: 'PAGO', access: 'DISPONIVEL' }), { prefix: 'ING' })), /1 ingresso\(s\) livre/);
+  assert.equal(readLocal().tickets.length, before);
+});
+
+test('ingresso cancelado não devolve o número e salvar o evento não reinicia a sequência', async () => {
+  const { a } = await twoStudents();
+  await deliver([a.id], 3);
+  await updateLocal(data => { const last = data.tickets.at(-1); last.finance = 'CANCELADO'; last.access = 'INVALIDO'; });
+  await setStaff('admin');
+  const event = readLocal().events.find(item => item.id === 100);
+  await saveEvent({ ...event, title: `${event.title} (editado)`, ticketSeq: 0 });
+  assert.equal(readLocal().events.find(item => item.id === 100).ticketSeq, 3, 'a edição do evento não mexe no contador');
+  await setStaff('financeiro');
+  await addExtraTickets(a.id, 1, 'Reposição');
+  assert.equal(readLocal().tickets.at(-1).number, 4, 'o 003 cancelado não é reaproveitado');
+});
+
+test('ingressos antigos, sem número, ficam como estão e a numeração segue depois deles', async () => {
+  const { a } = await twoStudents();
+  await updateLocal(data => { data.tickets.push({ code: 'COTA-ANTIGO-1', eventId: 100, enrollmentId: a.id, price: 30, finance: 'PAGO', access: 'DISPONIVEL', kind: 'COTA' }); });
+  await deliver([readLocal().enrollments[1].id], 2);
+  const data = readLocal();
+  const old = data.tickets.find(item => item.code === 'COTA-ANTIGO-1');
+  assert.equal(old.number, undefined, 'nada é renumerado sem autorização');
+  assert.deepEqual(numbers(data.tickets.filter(item => item.number)), ['001', '002']);
+  assert.deepEqual(ticketDiagnosis(data).withoutNumber, [{ eventId: 100, title: data.events.find(item => item.id === 100).title, count: 1 }]);
+});
+
+test('QR valida pelo código: número sozinho não entra e o mesmo ingresso não entra duas vezes', async () => {
+  await twoStudents();
+  const order = await buy(1);
+  const ticket = readLocal().tickets.find(item => item.orderId === order.id);
+  await setStaff('evento');
+  await assert.rejects(checkIn(100, '001'), /leia o QR/);
+  await assert.rejects(checkIn(100, String(ticket.number)), /leia o QR/);
+  await checkIn(100, ticket.code);
+  await assert.rejects(checkIn(100, ticket.code), /já foi utilizado/);
+  const mine = ticketsOf(readLocal(), readLocal().accounts[0].id);
+  assert.equal(mine.data[0].numero, '001');
+  assert.equal(mine.data[0].qrcode, ticket.code);
+});
+
+test('busca: nome em qualquer ordem e sem acento, CPF com ou sem pontos, telefone, ingresso e cota', async () => {
+  const person = { name: 'Maria José da Silva', cpf: '52998224725', phone: '48999991234', email: 'maria@example.test' };
+  for (const query of ['maria silva', 'MARIA JOSE', 'silva maria', '529.982', '52998224725', '99999-1234', '(48) 99999', 'maria@exa']) assert.ok(personMatches(query, person), query);
+  for (const query of ['joao', 'maria souza', '111.222']) assert.equal(personMatches(query, person), false, query);
+  assert.ok(matchesQuery('', ['x']), 'busca vazia mostra tudo');
+  assert.equal(accountMatches('sem-email', { profile: { name: 'Fulano Tal', email: 'id@sem-email.invalid', cpf: '', phone: '' } }), false, 'e-mail interno não entra na busca');
+  const { a } = await twoStudents();
+  await deliver([a.id], 7);
+  // Código fixo: o aleatório pode conter "008" e fazer a última conferência falhar por acaso.
+  await updateLocal(data => { data.tickets[4].code = 'COTA-ABCDEFGHJK'; });
+  const data = readLocal(), fifth = data.tickets[4];
+  assert.ok(ticketMatches('005', data, fifth) && ticketMatches('nº 005', data, fifth) && ticketMatches('5', data, fifth));
+  assert.ok(ticketMatches(fifth.code.slice(0, 10), data, fifth), 'código de validação');
+  assert.ok(ticketMatches(a.participant.name.split(' ')[0], data, fifth), 'aluno responsável');
+  assert.ok(ticketMatches('529.982.247-25', data, fifth), 'CPF do aluno responsável');
+  assert.ok(ticketMatches('baile', data, fifth), 'evento');
+  assert.equal(ticketMatches('008', data, fifth), false);
+});
+
+test('cadastro duplicado pela inscrição é recusado e indica a pessoa já cadastrada', async () => {
+  await twoStudents();
+  await setStaff('admin');
+  const existing = readLocal().accounts[0].profile;
+  await assert.rejects(saveClient({ name: 'Outra Pessoa Nome', cpf: existing.cpf, phone: '48977776666', email: '' }), error => error.status === 409 && error.message.includes(existing.name));
+});
+
+test('WhatsApp da inscrição traz turma, primeira aula, ficha e acesso; uma vez por matrícula; falha pode ser reenviada', async () => {
+  const { a } = await twoStudents();
+  const data = readLocal();
+  const message = enrollmentWelcome(data, a);
+  assert.match(message.text, /Dança gaúcha em Palhoça/);
+  assert.match(message.text, new RegExp(`/minha-conta/inscricoes/${a.id}`));
+  assert.match(message.text, /\/minha-conta(\s|$)/);
+  assert.doesNotMatch(message.text, /\{[a-z_]+\}/, 'nenhum campo sem valor');
+  const welcomes = data.notices.filter(item => item.key.startsWith('boas-vindas:inscricao:'));
+  assert.equal(welcomes.length, 2, 'uma por matrícula');
+  assert.ok(welcomes.every(item => item.whatsapp.status === 'PENDENTE' && item.whatsapp.attempts === 0));
+  assert.ok(data.enrollments.every(item => item.status === 'ATIVA'), 'a inscrição vale mesmo sem a API do WhatsApp');
+  // Falha registrada pelo envio (Z-API fora do ar): a equipe reenvia e a mensagem volta para a fila, sem duplicar.
+  const key = welcomes[0].key;
+  await updateLocal(state => { state.notices.find(item => item.key === key).whatsapp = { phone: '5548999999999', status: 'FALHOU', attempts: 3, error: 'O WhatsApp não respondeu.' }; });
+  await setStaff('admin');
+  await resendWhatsapp(key);
+  const after = readLocal().notices.filter(item => item.key === key);
+  assert.equal(after.length, 1);
+  assert.deepEqual({ status: after[0].whatsapp.status, attempts: after[0].whatsapp.attempts, error: after[0].whatsapp.error }, { status: 'PENDENTE', attempts: 0, error: undefined });
+  assert.ok(pendingWhatsapp(readLocal()));
+  await assert.rejects(resendWhatsapp(key), /já está na fila/);
+});
+
+test('ingressos avulsos pagos geram um WhatsApp com evento e números, uma vez por pedido', async () => {
+  await twoStudents();
+  const order = await buy(2);
+  const notices = readLocal().notices.filter(item => item.key.startsWith(`boas-vindas:pedido:${order.id}:`));
+  assert.equal(notices.length, 1);
+  assert.match(notices[0].text, /Nº 001, 002/);
+  assert.match(notices[0].text, /\/minha-conta\/ingressos/);
+});
+
+test('testes automatizados nunca enviam WhatsApp de verdade', () => {
+  const credentials = { ZAPI_INSTANCE_ID: 'inst', ZAPI_TOKEN: 'tok' };
+  assert.ok(whatsappConfig(credentials));
+  assert.equal(whatsappConfig({ ...credentials, DATABASE_SCHEMA: 'teste' }), null);
+  assert.equal(whatsappConfig({ ...credentials, WHATSAPP_ENVIO: 'false' }), null);
+});
+
+const course = (() => { const previous = require.extensions['.ts']; require.extensions['.ts'] = (module, filename) => { const { outputText } = ts.transpileModule(readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }); module._compile(outputText, filename); }; try { return { ...require('../src/app/_shared/services/local/course.ts'), ...require('../src/app/_shared/services/local/tickets.ts') }; } finally { if (previous) require.extensions['.ts'] = previous; else delete require.extensions['.ts']; } })();
+
+test('faixas de números do papel: hífen, vírgula, "a", sem repetir e com limite', () => {
+  const { parseTicketNumbers, numberRanges } = course;
+  assert.deepEqual(parseTicketNumbers('011-013, 025 30 a 31'), [11, 12, 13, 25, 30, 31]);
+  assert.deepEqual(parseTicketNumbers('011 - 012'), [11, 12]);
+  assert.equal(numberRanges([1, 2, 3, 7, 1000, 1001]), '001–003, 007, 1000–1001');
+  assert.throws(() => parseTicketNumbers('20-10'), /inválida/);
+  assert.throws(() => parseTicketNumbers('5, 5'), /duas vezes/);
+  assert.throws(() => parseTicketNumbers('abc'), /Não entendi/);
+  assert.throws(() => parseTicketNumbers('1-301'), /no máximo 300/);
+});
+
+test('ingresso em papel: número único no baile, na capacidade, e a plataforma pula os números do papel', async () => {
+  const { a, b } = await twoStudents();
+  await setStaff('financeiro');
+  await updateLocal(data => { data.events.find(item => item.id === 100).capacity = 1500; });
+  assert.equal(await course.registerPaperQuota(a.id, '003-005'), 3);
+  const paperA = readLocal().tickets.filter(item => item.enrollmentId === a.id);
+  assert.deepEqual(numbers(paperA), ['003', '004', '005']);
+  assert.ok(paperA.every(item => item.origin === 'PAPEL' && item.kind === 'COTA' && item.finance === 'ABERTO'));
+  assert.equal(readLocal().enrollments.find(item => item.id === a.id).quotaIssued, true, 'conta como a cota entregue');
+  await assert.rejects(course.registerPaperQuota(b.id, '005-006'), error => error.code === 'NUMERO_OCUPADO' && /005/.test(error.message));
+  await assert.rejects(course.registerPaperSale(100, '1501', { holder: 'Fulano de Tal', price: 30 }), /capacidade/);
+  await deliver([b.id], 4);
+  assert.deepEqual(numbers(readLocal().tickets.filter(item => item.enrollmentId === b.id)), ['001', '002', '006', '007'], 'a plataforma pula 003–005');
+  assert.equal(await course.registerPaperSale(100, '1500', { holder: 'Comprador Do Papel', holderCpf: '529.982.247-25', price: 40 }), 1);
+  const [sold] = readLocal().tickets.filter(item => item.number === 1500);
+  assert.equal(sold.finance, 'PAGO');
+  assert.equal(sold.holder, 'Comprador Do Papel');
+  await buy(1);
+  assert.deepEqual(numbers(readLocal().tickets.filter(item => !item.enrollmentId && item.origin !== 'PAPEL')), ['008'], 'o papel no 1500 não empurra a sequência da plataforma');
+  await setStaff('professor');
+  await assert.rejects(course.registerPaperSale(100, '900', { holder: 'Sem Permissao Teste', price: 30 }), error => error.status === 403);
+});
+
+test('portaria: papel entra pelo número digitado, uma vez; ingresso da plataforma só pelo QR', async () => {
+  await twoStudents();
+  await setStaff('financeiro');
+  await course.registerPaperSale(100, '050', { holder: 'Comprador Do Papel', price: 40 });
+  await buy(1);
+  const platform = readLocal().tickets.find(item => item.origin !== 'PAPEL' && !item.enrollmentId);
+  await setStaff('evento');
+  assert.equal(await checkIn(100, '050'), 'Comprador Do Papel');
+  await assert.rejects(checkIn(100, 'Nº 050'), /já foi utilizado/);
+  await assert.rejects(checkIn(100, String(platform.number)), /leia o QR/);
+  assert.equal(await checkIn(100, platform.code), platform.holder);
+  await assert.rejects(checkIn(100, '777'), /inválido/);
+});
+
+test('ingressos antigos (sem número) recebem os menores números livres na ordem de emissão, sem trocar o código', async () => {
+  await twoStudents();
+  await updateLocal(data => {
+    for (let index = 0; index < 10; index += 1) data.tickets.push({ code: `ANTIGO-${index}`, eventId: 100, price: 30, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'COTA' });
+    delete data.events.find(item => item.id === 100).ticketSeq;
+  });
+  await setStaff('financeiro');
+  await course.registerPaperSale(100, '004', { holder: 'Comprador Do Papel', price: 40 });
+  assert.equal(await course.numberOldTickets(100), 10);
+  const old = readLocal().tickets.filter(item => item.code.startsWith('ANTIGO-'));
+  assert.deepEqual(old.map(item => item.code), Array.from({ length: 10 }, (_, index) => `ANTIGO-${index}`), 'códigos preservados, mesma ordem');
+  assert.deepEqual(numbers(old), ['001', '002', '003', '005', '006', '007', '008', '009', '010', '011'], 'pula o 004 do papel');
+  assert.equal(await course.numberOldTickets(100), 0, 'repetir não muda nada');
+  await buy(1);
+  assert.deepEqual(numbers(readLocal().tickets.filter(item => item.holder?.startsWith('Convidado'))), ['012'], 'as novas continuam depois');
+  assert.equal(readLocal().audit.filter(item => item.action === 'Ingressos antigos numerados').length, 1);
+});

@@ -38,7 +38,7 @@ export const tableSpecs: TableSpec[] = [
   list<LocalEvent>('eventos', 'events', row => row.id, row => ({ slug: row.slug, titulo: row.title, status: row.status, data: iso(row.date) })),
   list<LocalOrder>('pedidos', 'orders', row => row.id, row => ({ conta_id: row.accountId || null, status: row.status, total: row.total ?? 0, turma_id: row.participants?.length ? row.items[0]?.eventId ?? null : null })),
   list<Enrollment>('inscricoes', 'enrollments', row => row.id, row => ({ turma_id: row.groupId, aluno_id: row.studentId ?? null, pedido_id: row.orderId || null, conta_id: row.accountId ?? null, status: row.status })),
-  list<Ticket>('ingressos', 'tickets', row => row.code, row => ({ evento_id: row.eventId, inscricao_id: row.enrollmentId ?? null, pedido_id: row.orderId ?? null, financeiro: row.finance, acesso: row.access, tipo: row.kind ?? null })),
+  list<Ticket>('ingressos', 'tickets', row => row.code, row => ({ evento_id: row.eventId, numero: row.number ?? null, inscricao_id: row.enrollmentId ?? null, pedido_id: row.orderId ?? null, financeiro: row.finance, acesso: row.access, tipo: row.kind ?? null })),
   list<{ id: string; eventId: number }>('mesas', 'eventTables', row => row.id, row => ({ evento_id: row.eventId })),
   list<LedgerEntry>('lancamentos', 'ledger', row => row.id, row => ({ tipo: row.kind, valor: row.amount ?? 0, data: day(row.date) })),
   list<{ id: string }>('perfis_acesso', 'accessProfiles', row => row.id),

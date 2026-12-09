@@ -9,6 +9,7 @@ import { adminMenuLabels, adminSections, canAccessAdminSection, type AdminMenu, 
 import { EventsPanel } from './EventsPanel';
 import { AuditPanel } from './AuditPanel';
 import { GraduationPanel, TermPanel, TermTextEditor, IncidentPanel } from './OperationsPanels';
+import { BadgesPanel } from './BadgesPanel';
 import { ReportsPanel } from './ReportsPanel';
 import { MessageTemplatesPanel } from './MessageTemplatesPanel';
 import { CheckInPanel } from './CheckInPanel';
@@ -24,7 +25,7 @@ import { CompanyPanel, ProfilesPanel, SiteContentPanel, UsersPanel } from './Set
 import { EnrollmentsPanel } from './EnrollmentsPanel';
 import { FinanceSummaryPanel, LedgerPanel } from './FinanceModule';
 import { AdminSidebar, type NavEntry, type NavLeaf, type QuickAction } from './AdminSidebar';
-import { faAddressBook, faEnvelopeOpenText, faBagShopping, faCalendarDays, faChair, faArrowRightArrowLeft, faBuilding, faCertificate, faChartColumn, faGear, faGlobe, faUserShield, faUsersGear, faChartPie, faWallet, faClipboardList, faSchool, faComments, faFileSignature, faGraduationCap, faHouse, faPeopleGroup, faQrcode, faReceipt, faShieldHalved, faStore, faBoxesStacked, faTicket, faTriangleExclamation, faUserGraduate, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { faIdCard, faAddressBook, faEnvelopeOpenText, faBagShopping, faCalendarDays, faChair, faArrowRightArrowLeft, faBuilding, faCertificate, faChartColumn, faGear, faGlobe, faUserShield, faUsersGear, faChartPie, faWallet, faClipboardList, faSchool, faComments, faFileSignature, faGraduationCap, faHouse, faPeopleGroup, faQrcode, faReceipt, faShieldHalved, faStore, faBoxesStacked, faTicket, faTriangleExclamation, faUserGraduate, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { useEffect, useState } from 'react';
 import { attendanceCount, currentAcceptance, requestExpiry } from '@/app/_shared/services/local/workflow';
 import { CertificateTemplatePanel } from './CertificateTemplatePanel';
@@ -38,6 +39,7 @@ const sectionIcons: Record<AdminSectionKey, IconDefinition> = {
   'turmas': faPeopleGroup,
   'inscricoes': faClipboardList,
   'alunos': faUserGraduate,
+  'crachas': faIdCard,
   'termos': faFileSignature,
   'solicitacoes-baixa': faTicket,
   'ocorrencias': faTriangleExclamation,
@@ -155,6 +157,7 @@ function Section({ section, studentId, data }: { section: string; studentId: str
     case 'financeiro/lancamentos': return <LedgerPanel data={data} />;
     case 'solicitacoes-baixa': return <QuotaPanel data={data} />;
     case 'formaturas': return <GraduationPanel data={data} />;
+    case 'crachas': return <BadgesPanel data={data} />;
     case 'automacoes': return <NoticesPanel data={data} />;
     case 'configuracoes/usuarios': return <UsersPanel data={data} />;
     case 'configuracoes/perfis': return <ProfilesPanel data={data} />;

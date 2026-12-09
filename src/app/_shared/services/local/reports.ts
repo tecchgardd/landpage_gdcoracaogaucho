@@ -79,7 +79,7 @@ export function buildReport(data: LocalData, kind: ReportKind, filter: ReportFil
         const accepted = currentAcceptance(data, item) ?? item.terms.at(-1);
         return { item, accepted };
       }).filter(({ accepted }) => !(filter.from || filter.to) || inPeriod(accepted?.signedAt, filter)).map(({ item, accepted }) => [item.participant.name, cpf(item.participant.cpf), groupOf(item).title,
-        !accepted ? 'Pendente' : accepted.version === latest ? 'Assinado (versão vigente)' : 'Assinou versão antiga', accepted ? String(accepted.version) : '', day(accepted?.signedAt), accepted ? (accepted.channel === 'PAPEL' ? 'Papel' : 'Online') : '', accepted?.document?.code ?? '']) };
+        !accepted ? 'Pendente' : accepted.version === latest ? 'Assinado (versão vigente)' : 'Assinou versão antiga', accepted ? String(accepted.version) : '', day(accepted?.signedAt), accepted ? (accepted.channel === 'PAPEL' ? 'Papel' : accepted.channel === 'PRESENCIAL' ? 'Na aula' : 'Online') : '', accepted?.document?.code ?? '']) };
   }
   if (kind === 'ingressos') {
     return { ...base, columns: ['Nome', 'Turma', 'Cota entregue', 'Pagos', 'Em aberto', 'Reservados', 'Cortesias', 'Utilizados', 'Valor pago', 'Valor em aberto'],

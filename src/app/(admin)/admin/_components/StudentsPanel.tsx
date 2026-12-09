@@ -3,9 +3,9 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import QRCode from 'qrcode';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCheck, faFileCsv, faIdCard, faPen, faPlus, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
+import { faCheck, faFileCsv, faIdCard, faPen, faPlus, faPrint, faSignature, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
 import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { addNote, adjustCommitment, commitmentOf, lessonsDone, setSituation, situationLabels, situationOf } from '@/app/_shared/services/local/adminPeople';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
@@ -15,10 +15,15 @@ import { clientHasAccess } from '@/app/_shared/services/local/clients';
 import { attendanceCount, currentAcceptance, issueClaim } from '@/app/_shared/services/local/workflow';
 import { situations, staffPaymentLabels, type Enrollment, type LocalData, type LocalOrder, type Situation, type Student } from '@/app/_shared/services/local/types';
 import { formatCpf, onlyDigits } from '@/app/_shared/utils/validators';
+import { accountMatches, queryReady, studentMatches } from '@/app/_shared/services/local/search';
 import { AdminDialog } from './AdminDialog';
+import { InPersonTermDialog } from './InPersonTermDialog';
+import { SettingsCard } from './SettingsCard';
 import { BulkImportDialog } from './BulkImportDialog';
+import { badgeOf } from './BadgesPanel';
+import { printStudentBadges } from './printStudentBadges';
 import { AccessChip, accessLabel, ClientDialog } from './ClientsPanel';
-import { card, chip, docHref, Empty, formatPhone, maskCpf, plain, PrintLink, Search, SendButtons, small, tones } from './CourseKit';
+import { card, chip, docHref, Empty, formatPhone, maskCpf, orderCode, plain, PrintLink, Search, SendButtons, small, Stat, tones } from './CourseKit';
 
 const tone: Record<Situation, string> = { INSCRITO: 'bg-gaucho-cream text-gaucho-leather ring-1 ring-gaucho-leather/25', ATIVO: 'bg-gaucho-green text-white', ACOMPANHAMENTO: 'bg-gaucho-red/10 text-gaucho-red ring-1 ring-gaucho-red/25', DESISTENTE: 'bg-gaucho-ink/10 text-gaucho-ink/70', TRANSFERIDO: 'bg-gaucho-leather/15 text-gaucho-leather', FORMADO: 'bg-gaucho-gold text-gaucho-ink' };
 const digits = (value: string) => value.replace(/\D/g, '');
@@ -30,14 +35,13 @@ export function StudentsPanel({ data }: { data: LocalData }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [importing, setImporting] = useState(false);
-  const term = plain(query);
-  const students = (data.students ?? []).filter(item => !term || plain(`${item.name} ${item.email}`).includes(term) || (onlyDigits(query).length >= 3 && item.cpf.includes(onlyDigits(query))))
+  const students = (data.students ?? []).filter(item => studentMatches(query, item))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   const enrollmentsOf = (student: Student) => data.enrollments.filter(item => item.studentId === student.id);
   const accountOf = (student: Student) => student.accountId ? data.accounts.find(item => item.id === student.accountId) : undefined;
   return <div className="grid gap-4">
     <section className={`${card} flex flex-wrap items-center gap-3 p-3 sm:p-4`}>
-      <Search value={query} onChange={setQuery} label="Buscar aluno" placeholder="Nome, CPF ou e-mail" />
+      <Search value={query} onChange={setQuery} label="Buscar aluno" placeholder="Nome, CPF, telefone ou e-mail" />
       <span className="text-sm text-[var(--muted)]"><FontAwesomeIcon icon={faUsers} className="mr-1.5" aria-hidden="true" />{(data.students ?? []).length} aluno(s)</span>
       <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setImporting(true); }}><FontAwesomeIcon icon={faFileCsv} className="mr-2" aria-hidden="true" />Importar CSV</button>
       <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setEditing(''); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar aluno</button>
@@ -58,7 +62,7 @@ export function StudentsPanel({ data }: { data: LocalData }) {
           <SendButtons compact phone={student.phone} email={student.email} {...renderMessage(data, 'saudacao', { nome: student.name.split(' ')[0] })} target={latest ? { enrollmentId: latest.id } : { clientId: student.clientId }} />
         </div></td>
       </tr>; })}</tbody>
-    </table></section> : <Empty>{term ? 'Nenhum aluno encontrado nessa busca.' : 'Nenhum aluno cadastrado ainda. Cadastre aqui ou inscreva pelo site: a inscrição cria o cadastro do aluno.'}</Empty>}
+    </table></section> : <Empty>{query.trim() ? 'Nenhum aluno encontrado nessa busca.' : 'Nenhum aluno cadastrado ainda. Cadastre aqui ou inscreva pelo site: a inscrição cria o cadastro do aluno.'}</Empty>}
     {editing !== null && <StudentDialog data={data} student={(data.students ?? []).find(item => item.id === editing)} onClose={() => setEditing(null)} onSaved={message => { setEditing(null); setNotice(message); }} />}
   </div>;
 }
@@ -76,8 +80,10 @@ export function StudentDialog({ data, student, clientId: preset, onClose, onSave
   const client = data.accounts.find(item => item.id === clientId);
   const hasAccess = clientHasAccess(client);
   const taken = new Set((data.students ?? []).filter(item => item.id !== student?.id && item.clientId).map(item => item.clientId));
-  const term = plain(query);
-  const options = term.length >= 2 || onlyDigits(query).length >= 3 ? data.accounts.filter(item => !taken.has(item.id) && (plain(`${item.profile.name} ${item.profile.email} ${item.username ?? ''}`).includes(term) || (onlyDigits(query).length >= 3 && item.profile.cpf.includes(onlyDigits(query))))).slice(0, 8) : [];
+  const ready = queryReady(query);
+  const options = ready ? data.accounts.filter(item => !taken.has(item.id) && accountMatches(query, item)).slice(0, 8) : [];
+  // Quem já é aluno não aparece na lista: avisa em vez de "nenhum resultado", para não duplicar a pessoa.
+  const alreadyStudent = ready && !options.length ? data.accounts.find(item => taken.has(item.id) && accountMatches(query, item)) : undefined;
   const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement>) => setForm(current => ({ ...current, [key]: event.target.value }));
   const choose = (id: string) => { setClientId(id); setQuery(''); setPlatform(current => current && clientHasAccess(data.accounts.find(item => item.id === id))); };
   const profile = client?.profile;
@@ -99,9 +105,9 @@ export function StudentDialog({ data, student, clientId: preset, onClose, onSave
           <div className="flex flex-wrap gap-2"><button type="button" className={small} onClick={() => setCreating('editar')}><FontAwesomeIcon icon={faPen} aria-hidden="true" />Editar dados do cliente</button>{!student && <button type="button" className={small} onClick={() => setClientId('')}>Trocar cliente</button>}</div>
         </div> : <div className="grid gap-2">
           {student && <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">Este aluno ainda não está ligado a um cliente. Escolha o cliente dele ou cadastre um com os dados do aluno.</p>}
-          <div className="flex flex-wrap gap-3"><Search value={query} onChange={setQuery} label="Buscar cliente" placeholder="Nome, CPF, e-mail ou usuário do cliente" /><button type="button" className={`${secondary} whitespace-nowrap`} onClick={() => setCreating('novo')}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar novo cliente</button></div>
+          <div className="flex flex-wrap gap-3"><Search value={query} onChange={setQuery} label="Buscar cliente" placeholder="Nome, CPF, telefone, e-mail ou usuário" /><button type="button" className={`${secondary} whitespace-nowrap`} onClick={() => setCreating('novo')}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar novo cliente</button></div>
           {options.length ? <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">{options.map(item => <li key={item.id}><button type="button" className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-left text-sm hover:bg-[var(--soft)]" onClick={() => choose(item.id)}><span><b>{item.profile.name || 'Sem nome'}</b><span className="block text-xs text-[var(--muted)]">CPF {maskCpf(item.profile.cpf)} · {item.profile.phone ? formatPhone(item.profile.phone) : 'sem WhatsApp'}</span></span><AccessChip account={item} /></button></li>)}</ul>
-            : query && <p className="text-sm text-[var(--muted)]">{term.length < 2 && onlyDigits(query).length < 3 ? 'Digite ao menos 2 letras ou 3 números.' : 'Nenhum cliente disponível com essa busca. Quem já é aluno não aparece.'}</p>}
+            : query && <p className="text-sm text-[var(--muted)]">{!ready ? 'Digite ao menos 2 letras ou 3 números.' : alreadyStudent ? `${alreadyStudent.profile.name} já é aluno. Feche e escolha o aluno na busca da inscrição.` : 'Nenhum cliente disponível com essa busca. Quem já é aluno não aparece.'}</p>}
         </div>}
       </fieldset>
       <fieldset className="grid gap-3 sm:grid-cols-3"><legend className="mb-2 font-display text-lg font-black">Par e padrinhos <span className="text-sm font-normal text-[var(--muted)]">(opcional)</span></legend>
@@ -122,111 +128,169 @@ export function StudentDialog({ data, student, clientId: preset, onClose, onSave
 
 export const paymentLabel = (order?: LocalOrder) => !order ? '—' : order.payment ? staffPaymentLabels[order.payment] : order.total === 0 ? 'Gratuita' : order.method === 'PIX' ? 'Pix (site)' : order.method === 'CARTAO' ? 'Cartão (site)' : 'A definir';
 
+const muted = 'text-xs text-[var(--muted)]';
+const channelLabel = { ONLINE: 'Online', PAPEL: 'Papel', PRESENCIAL: 'Na aula' } as const;
+const statusLabel: Record<string, [string, keyof typeof tones]> = { PAGO: ['Paga', 'ok'], PENDENTE: ['Aguardando', 'warn'], PROCESSANDO: ['Processando', 'warn'], EXPIRADO: ['Expirada', 'bad'], CANCELADO: ['Cancelada', 'bad'], FALHOU: ['Falhou', 'bad'], ESTORNADO: ['Estornada', 'off'] };
+const statusOf = (order: LocalOrder) => statusLabel[orderStatus(order)] ?? [orderStatus(order), 'off'] as [string, keyof typeof tones];
+const lessonTone = { PRESENTE: 'bg-gaucho-green text-white', FALTA: 'bg-red-100 text-red-800', JUSTIFICADA: 'bg-amber-100 text-amber-900' } as const;
+const legend: Array<[string, string]> = [['bg-gaucho-green', 'Presente'], ['bg-red-200', 'Falta'], ['bg-amber-200', 'Justificada'], ['bg-[var(--soft)] ring-1 ring-[var(--line)]', 'Sem registro']];
+// Antes → depois só quando os dois existem; senão, o valor que houver.
+const change = (before?: string, after?: string) => before && after ? `${before} → ${after}` : before ?? after ?? '';
+
+// Ficha do aluno: resumo no topo; à esquerda o acompanhamento do curso, à direita cadastro, termo e situação (no celular, primeiro).
+// As colunas são independentes, para cartões de alturas diferentes não deixarem buracos na grade.
 export function StudentFile({ data, id }: { data: LocalData; id: string }) {
   const enrollment = data.enrollments.find(item => item.id === id);
-  if (!enrollment) return <Panel title="Aluno não encontrado"><Link href="/admin/alunos" className={secondary}>Voltar para alunos</Link></Panel>;
+  if (!enrollment) return <div className="grid gap-4"><Link href="/admin/alunos" className="text-sm font-bold text-gaucho-green">← Todos os alunos</Link><Empty>Aluno não encontrado.</Empty></div>;
   const group = data.groups.find(item => item.id === enrollment.groupId);
   const person = enrollment.participant;
-  const situation = situationOf(enrollment);
   const acceptance = currentAcceptance(data, enrollment);
   const tickets = data.tickets.filter(item => item.enrollmentId === enrollment.id);
+  const paid = tickets.filter(item => item.finance === 'PAGO').length;
   const order = data.orders.find(item => item.id === enrollment.orderId);
-  const history = data.audit.filter(item => item.target === enrollment.id);
-  return <div className="grid gap-4">
-    <div className="flex flex-wrap items-center justify-between gap-3"><Link href="/admin/alunos" className="text-sm font-bold text-gaucho-green">← Todos os alunos</Link></div>
-    <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-gaucho-ink/10 bg-white p-5 sm:p-6">
-      <div><h2 className="font-display text-2xl font-black">{person.name}</h2><p className="text-sm text-gaucho-ink/70">{group ? `${group.title} · ${group.city}` : 'Turma removida'} · inscrito em {localDate(enrollment.joinedAt)}</p></div>
-      <Badge situation={situation} />
+  const present = attendanceCount(enrollment, 'PRESENTE');
+  return <div className="grid gap-4 sm:gap-5">
+    <Link href="/admin/alunos" className="w-fit text-sm font-bold text-gaucho-green hover:underline">← Todos os alunos</Link>
+    <section className={`${card} grid gap-5 p-4 sm:p-6`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0"><h2 className="font-display text-2xl font-black leading-tight sm:text-3xl">{person.name}</h2><p className="mt-1 text-sm text-[var(--muted)]">{group ? `${group.title} · ${group.city}` : 'Turma removida'} · inscrito em {localDate(enrollment.joinedAt)}</p></div>
+        <div className="flex flex-wrap gap-1.5"><Badge situation={situationOf(enrollment)} />{enrollment.status !== 'ATIVA' && <span className={`${chip} ${tones.bad}`}>Inscrição cancelada</span>}</div>
+      </div>
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Stat label="Presenças" value={group ? `${present}/${group.lessons.length}` : '—'} />
+        <Stat label="Termo" value={acceptance ? 'Assinado' : 'Pendente'} tone={acceptance ? 'ok' : 'warn'} />
+        <Stat label="Ingressos pagos" value={`${paid}/${tickets.length}`} tone={tickets.length && paid === tickets.length ? 'ok' : undefined} />
+        <Stat label="Inscrição" value={order ? statusOf(order)[0] : '—'} tone={order ? statusOf(order)[1] : undefined} />
+      </dl>
     </section>
-    <div className="grid items-start gap-4 xl:grid-cols-2">
-      <PersonalData enrollment={enrollment} />
-      <Card qr={enrollment.qr} name={person.name} />
-      <Panel title="Presença">{group ? <><p className="text-sm">{attendanceCount(enrollment, 'PRESENTE')} presenças · {attendanceCount(enrollment, 'FALTA')} faltas · {lessonsDone(group)} de {group.lessons.length} aulas realizadas</p>
-        <ol className="grid grid-cols-5 gap-2 sm:grid-cols-10">{group.lessons.map((lesson, index) => { const mark = enrollment.attendance[lesson.id]?.state; return <li key={lesson.id} title={`Aula ${index + 1} · ${localDate(lesson.date)}${mark ? ` · ${mark}` : ''}`} className={`flex aspect-square items-center justify-center rounded-lg text-xs font-black ${mark === 'PRESENTE' ? 'bg-gaucho-green text-white' : mark === 'FALTA' ? 'bg-red-100 text-red-800' : mark === 'JUSTIFICADA' ? 'bg-amber-100 text-amber-900' : 'bg-gaucho-paper text-gaucho-ink/50'}`}>{index + 1}</li>; })}</ol>
-        <p className="text-xs text-gaucho-ink/60">Verde: presente · vermelho: falta · amarelo: justificada. Só a equipe registra presença, em Frequência.</p></> : <p>Sem turma.</p>}</Panel>
-      <Panel title="Termo de compromisso">{acceptance ? <p className="text-sm"><b className="text-gaucho-green">Assinado</b> · versão {acceptance.version} · {localDate(acceptance.signedAt)} por {acceptance.signer}</p> : <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">Pendente. Sem o termo assinado nenhum ingresso pode ser entregue.</p>}
-        {enrollment.terms.length > 1 && <p className="text-xs text-gaucho-ink/60">{enrollment.terms.length} aceites registrados no histórico.</p>}</Panel>
-      <Commitment data={data} enrollment={enrollment} ticketsCount={tickets.length} paid={tickets.filter(item => item.finance === 'PAGO').length} />
-      <Panel title="Pagamentos">{order ? <p className="text-sm">Inscrição · pedido CG-{String(order.id).padStart(4, '0')} · {brl(order.total)} · <b>{orderStatus(order)}</b> · {paymentLabel(order)}</p> : <p className="text-sm">Nenhum pagamento vinculado.</p>}
-        <p className="text-xs text-gaucho-ink/60">Ingressos e mesas entram aqui quando os módulos de ingressos e mesas forem ativados.</p></Panel>
-      <Panel title="Formatura">{enrollment.graduation ? <dl className="grid gap-2 text-sm"><div><dt className="text-xs text-gaucho-ink/60">Nome no certificado</dt><dd className="font-bold">{enrollment.graduation.certificateName}</dd></div><div><dt className="text-xs text-gaucho-ink/60">Par ou convidado</dt><dd>{enrollment.graduation.partner || '—'}</dd></div><div><dt className="text-xs text-gaucho-ink/60">Padrinhos</dt><dd>{[enrollment.graduation.sponsorOne, enrollment.graduation.sponsorTwo].filter(Boolean).join(' e ') || '—'}</dd></div></dl> : <p className="text-sm">Dados da formatura ainda não enviados.</p>}
-        {enrollment.certificate && <p className="text-sm font-bold text-gaucho-green">Certificado emitido em {localDate(enrollment.certificate.issuedAt)}.</p>}</Panel>
-      <SituationForm enrollment={enrollment} />
-      <Notes enrollment={enrollment} />
-      <AccessPanel enrollment={enrollment} />
-      <Panel title="Auditoria">{history.length ? <ul className="divide-y divide-gaucho-ink/10 text-sm">{history.slice(0, 30).map(item => <li key={item.id} className="py-2"><b>{item.action}</b><p className="text-xs text-gaucho-ink/60">{localDate(item.at)} · {item.actor}{item.before || item.after ? ` · ${item.before ?? '—'} → ${item.after ?? '—'}` : ''}{item.reason ? ` · ${item.reason}` : ''}</p></li>)}</ul> : <p className="text-sm">Sem alterações registradas.</p>}</Panel>
+    <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
+      <div className="grid min-w-0 content-start gap-4 sm:gap-5">
+        <SettingsCard title="Presença" subtitle={group ? `${present} presença(s) · ${attendanceCount(enrollment, 'FALTA')} falta(s) · ${lessonsDone(group)} de ${group.lessons.length} aulas realizadas` : 'Sem turma.'}>
+          {group && <div className="grid gap-4">
+            <ol className="grid grid-cols-5 gap-2 sm:grid-cols-10">{group.lessons.map((lesson, index) => { const mark = enrollment.attendance[lesson.id]?.state; return <li key={lesson.id} title={`Aula ${index + 1} · ${localDate(lesson.date)}${mark ? ` · ${mark}` : ''}`} className={`flex h-11 items-center justify-center rounded-lg text-sm font-black tabular-nums ${mark ? lessonTone[mark] : 'bg-[var(--soft)] text-[var(--muted)] ring-1 ring-inset ring-[var(--line)]'}`}>{index + 1}</li>; })}</ol>
+            <ul className={`flex flex-wrap gap-x-4 gap-y-1 ${muted}`}>{legend.map(([color, label]) => <li key={label} className="flex items-center gap-1.5"><span aria-hidden className={`size-2.5 rounded-full ${color}`} />{label}</li>)}<li>A presença é registrada em Frequência.</li></ul>
+          </div>}
+        </SettingsCard>
+        <Commitment data={data} enrollment={enrollment} ticketsCount={tickets.length} paid={paid} />
+        <SettingsCard title="Pagamentos">{order ? <div className="flex flex-wrap items-center justify-between gap-3 text-sm"><div><b>Inscrição · {orderCode(order.id)}</b><p className={muted}>{paymentLabel(order)}</p></div><span className="flex items-center gap-3"><b className="tabular-nums">{brl(order.total)}</b><span className={`${chip} ${tones[statusOf(order)[1]]}`}>{statusOf(order)[0]}</span></span></div> : <Empty>Nenhum pagamento vinculado.</Empty>}</SettingsCard>
+        <SettingsCard title="Formatura" actions={enrollment.certificate && <span className={`${chip} ${tones.ok}`}>Certificado em {localDate(enrollment.certificate.issuedAt)}</span>}>{enrollment.graduation ? <dl className="grid gap-4 text-sm sm:grid-cols-3"><Info label="Nome no certificado"><b>{enrollment.graduation.certificateName}</b></Info><Info label="Par ou convidado">{enrollment.graduation.partner || '—'}</Info><Info label="Padrinhos">{[enrollment.graduation.sponsorOne, enrollment.graduation.sponsorTwo].filter(Boolean).join(' e ') || '—'}</Info></dl> : <Empty>Dados da formatura ainda não enviados.</Empty>}</SettingsCard>
+        <Notes enrollment={enrollment} />
+        <History data={data} enrollment={enrollment} />
+      </div>
+      <div className="grid min-w-0 content-start gap-4 max-lg:order-first sm:gap-5">
+        <PersonalData enrollment={enrollment} />
+        <TermCard data={data} enrollment={enrollment} />
+        <Card qr={enrollment.qr} name={person.name} onPrint={group ? () => printStudentBadges([{ ...badgeOf(group, enrollment), name: person.name }]) : undefined} />
+        <AccessPanel enrollment={enrollment} />
+        <SituationForm enrollment={enrollment} />
+      </div>
     </div>
   </div>;
+}
+
+function Info({ label, children, wide = false }: { label: string; children: ReactNode; wide?: boolean }) {
+  return <div className={`min-w-0 ${wide ? 'sm:col-span-2' : ''}`}><dt className={muted}>{label}</dt><dd className="mt-0.5 break-words">{children}</dd></div>;
 }
 
 function PersonalData({ enrollment }: { enrollment: Enrollment }) {
   const [showCpf, setShowCpf] = useState(false);
   const person = enrollment.participant;
   const address = [[person.address, person.number].filter(Boolean).join(', '), person.complement, person.neighborhood, [person.city, person.state].filter(Boolean).join('/')].filter(Boolean).join(' · ');
-  return <Panel title="Dados cadastrais"><dl className="grid gap-3 text-sm sm:grid-cols-2">
-    <div><dt className="text-xs text-gaucho-ink/60">CPF</dt><dd className="flex items-center gap-2 font-mono">{showCpf ? formatCpf(person.cpf) : maskCpf(person.cpf)}<button type="button" className="text-xs font-bold text-gaucho-green" onClick={() => setShowCpf(value => !value)}>{showCpf ? 'Ocultar' : 'Mostrar'}</button></dd></div>
-    <div><dt className="text-xs text-gaucho-ink/60">WhatsApp</dt><dd>{person.phone ? <a className="font-bold text-gaucho-green" href={`https://wa.me/55${digits(person.phone)}`} target="_blank" rel="noreferrer">{formatPhone(person.phone)}</a> : '—'}</dd></div>
-    <div><dt className="text-xs text-gaucho-ink/60">E-mail</dt><dd className="break-all">{person.email || '—'}</dd></div>
-    <div><dt className="text-xs text-gaucho-ink/60">Par</dt><dd>{person.partner || 'Sem par informado'}</dd></div>
-    <div className="sm:col-span-2"><dt className="text-xs text-gaucho-ink/60">Endereço</dt><dd>{address || '—'}</dd></div>
-  </dl></Panel>;
+  return <SettingsCard title="Dados cadastrais"><dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+    <Info label="CPF"><span className="flex items-center gap-2"><span className="tabular-nums">{showCpf ? formatCpf(person.cpf) : maskCpf(person.cpf)}</span><button type="button" className="text-xs font-bold text-gaucho-green hover:underline" onClick={() => setShowCpf(value => !value)}>{showCpf ? 'Ocultar' : 'Mostrar'}</button></span></Info>
+    <Info label="WhatsApp">{person.phone ? <a className="font-bold text-gaucho-green hover:underline" href={`https://wa.me/55${digits(person.phone)}`} target="_blank" rel="noreferrer">{formatPhone(person.phone)}</a> : '—'}</Info>
+    <Info label="E-mail"><span className="break-all">{person.email || '—'}</span></Info>
+    <Info label="Par">{person.partner || 'Sem par informado'}</Info>
+    <Info label="Endereço" wide>{address || '—'}</Info>
+  </dl></SettingsCard>;
 }
 
-function Card({ qr, name }: { qr: string; name: string }) {
+function TermCard({ data, enrollment }: { data: LocalData; enrollment: Enrollment }) {
+  const [collecting, setCollecting] = useState(false);
+  const acceptance = currentAcceptance(data, enrollment);
+  return <SettingsCard title="Termo de compromisso" actions={<span className={`${chip} ${acceptance ? tones.ok : tones.warn}`}>{acceptance ? `Assinado · ${channelLabel[acceptance.channel ?? 'ONLINE']}` : enrollment.terms.length ? 'Versão nova pendente' : 'Pendente'}</span>}
+    footer={<><PrintLink compact href={docHref('termo', { id: enrollment.id })} label={acceptance ? 'Ver termo' : 'Gerar termo'} />{!acceptance && enrollment.status === 'ATIVA' && data.terms.length > 0 && <button type="button" className={small} onClick={() => setCollecting(true)}><FontAwesomeIcon icon={faSignature} aria-hidden="true" />Coletar assinatura</button>}</>}>
+    {acceptance ? <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2"><Info label="Versão">{acceptance.version}</Info><Info label="Assinado em">{localDate(acceptance.signedAt)}</Info><Info label="Por">{acceptance.signer}{acceptance.registeredBy ? ` · registrado por ${acceptance.registeredBy}` : ''}</Info>{acceptance.document?.code && <Info label="Código"><span className="font-mono text-xs">{acceptance.document.code}</span></Info>}</dl>
+      : <p className="rounded-lg border border-amber-300/60 bg-amber-50 p-3 text-sm font-semibold text-amber-900">Sem o termo assinado nenhum ingresso pode ser entregue.</p>}
+    {enrollment.terms.length > 1 && <p className={`mt-3 ${muted}`}>{enrollment.terms.length} aceites registrados no histórico.</p>}
+    {collecting && <InPersonTermDialog data={data} enrollment={enrollment} onClose={() => setCollecting(false)} />}
+  </SettingsCard>;
+}
+
+function Card({ qr, name, onPrint }: { qr: string; name: string; onPrint?: () => Promise<void> }) {
+  const action = useLocalAction();
   const [src, setSrc] = useState('');
-  useEffect(() => { QRCode.toDataURL(qr, { width: 200, margin: 1 }).then(setSrc).catch(() => setSrc('')); }, [qr]);
-  return <Panel title="Carteirinha"><div className="flex items-center gap-4">{src ? <Image src={src} alt={`QR da carteirinha de ${name}`} width={128} height={128} unoptimized className="rounded-lg border border-gaucho-ink/10" /> : <div className="size-32 animate-pulse rounded-lg bg-gaucho-ink/10" />}<div className="text-sm"><p>QR individual e permanente durante o curso, sem CPF.</p><p className="mt-2 break-all font-mono text-xs text-gaucho-ink/60">{qr}</p></div></div></Panel>;
+  useEffect(() => { QRCode.toDataURL(qr, { width: 240, margin: 1 }).then(setSrc).catch(() => setSrc('')); }, [qr]);
+  return <SettingsCard title="Carteirinha" subtitle="QR individual e permanente durante o curso, sem CPF." actions={onPrint && <button type="button" className={small} disabled={action.busy} onClick={() => void action.run(onPrint)}><FontAwesomeIcon icon={faPrint} aria-hidden="true" />Imprimir</button>}><div className="flex items-center gap-4">
+    {src ? <Image src={src} alt={`QR da carteirinha de ${name}`} width={112} height={112} unoptimized className="shrink-0 rounded-lg border border-[var(--line)] bg-white p-1" /> : <div className="size-28 shrink-0 animate-pulse rounded-lg bg-[var(--soft)]" />}
+    <div className="min-w-0 text-sm"><p className={muted}>Código</p><p className="mt-0.5 break-all font-mono text-xs">{qr}</p><Feedback error={action.error} /></div>
+  </div></SettingsCard>;
 }
 
 function Commitment({ data, enrollment, ticketsCount, paid }: { data: LocalData; enrollment: Enrollment; ticketsCount: number; paid: number }) {
   const action = useLocalAction();
   const group = data.groups.find(item => item.id === enrollment.groupId);
   const value = commitmentOf(group, enrollment);
-  return <Panel title="Ingressos e compromisso">
-    <dl className="grid grid-cols-3 gap-3 text-center text-sm"><div className="rounded-lg bg-gaucho-paper p-3"><dt className="text-xs text-gaucho-ink/60">Compromisso</dt><dd className="font-display text-2xl font-black">{value}</dd></div><div className="rounded-lg bg-gaucho-paper p-3"><dt className="text-xs text-gaucho-ink/60">Atribuídos</dt><dd className="font-display text-2xl font-black">{ticketsCount}</dd></div><div className="rounded-lg bg-gaucho-paper p-3"><dt className="text-xs text-gaucho-ink/60">Pagos</dt><dd className="font-display text-2xl font-black">{paid}</dd></div></dl>
-    <p className="text-xs text-gaucho-ink/60">Padrão da turma: {group?.rules.quotaSize ?? 0}. O ajuste vale só para este aluno; o par mantém o próprio compromisso.</p>
+  return <SettingsCard title="Ingressos e compromisso" subtitle={`Padrão da turma: ${group?.rules.quotaSize ?? 0}. O ajuste vale só para este aluno; o par mantém o próprio compromisso.`}><div className="grid gap-4">
+    <dl className="grid grid-cols-3 gap-2"><Stat label="Compromisso" value={value} /><Stat label="Atribuídos" value={ticketsCount} /><Stat label="Pagos" value={paid} tone={ticketsCount && paid >= value ? 'ok' : undefined} /></dl>
     <form className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)_auto] sm:items-end" onSubmit={event => { event.preventDefault(); const form = event.currentTarget; const fields = new FormData(form); void action.run(async () => { await adjustCommitment(enrollment.id, Number(fields.get('value')), String(fields.get('reason'))); form.reset(); }, 'Compromisso ajustado.'); }}>
       <Field name="value" label="Novo compromisso" type="number" min={0} max={200} defaultValue={value} required />
       <Field name="reason" label="Motivo interno (o aluno não vê)" required minLength={3} />
       <button className={secondary} disabled={action.busy}>Ajustar</button>
     </form>
     <Feedback {...action} />
-    {enrollment.commitmentHistory?.length ? <ul className="divide-y divide-gaucho-ink/10 text-sm">{enrollment.commitmentHistory.map(item => <li key={item.at} className="py-2">{item.before} → <b>{item.after}</b><span className="block text-xs text-gaucho-ink/60">{localDate(item.at)} · {item.actor} · {item.reason}</span></li>)}</ul> : null}
-  </Panel>;
+    {enrollment.commitmentHistory?.length ? <ul className="divide-y divide-[var(--line)] text-sm">{enrollment.commitmentHistory.map(item => <li key={item.at} className="py-2.5"><span className="tabular-nums">{item.before} → <b>{item.after}</b></span><span className={`block ${muted}`}>{localDate(item.at)} · {item.actor} · {item.reason}</span></li>)}</ul> : null}
+  </div></SettingsCard>;
 }
 
 function SituationForm({ enrollment }: { enrollment: Enrollment }) {
   const action = useLocalAction();
-  return <Panel title="Situação">
-    <form className="grid gap-3 sm:grid-cols-2" onSubmit={event => { event.preventDefault(); const form = event.currentTarget; const fields = new FormData(form); void action.run(async () => { await setSituation(enrollment.id, fields.get('situation') as Situation, String(fields.get('reason'))); form.reset(); }, 'Situação atualizada.'); }}>
-      <label className="grid gap-1.5 text-sm font-semibold">Situação<select className={inputStyle} name="situation" defaultValue={situationOf(enrollment)}>{situations.map(item => <option key={item} value={item}>{situationLabels[item]}</option>)}</select></label>
-      <Field name="reason" label="Motivo" required minLength={3} />
-      <p className="text-xs text-gaucho-ink/60 sm:col-span-2">Faltas nunca mudam a situação sozinhas. Use “Em acompanhamento” para quem precisa de atenção.</p>
+  return <SettingsCard title="Situação" subtitle="Faltas nunca mudam a situação sozinhas. Use “Em acompanhamento” para quem precisa de atenção.">
+    <form className="grid gap-3" onSubmit={event => { event.preventDefault(); const form = event.currentTarget; const fields = new FormData(form); void action.run(async () => { await setSituation(enrollment.id, fields.get('situation') as Situation, String(fields.get('reason'))); form.reset(); }, 'Situação atualizada.'); }}>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+        <label className="grid min-w-0 gap-1.5 text-sm font-semibold">Situação<select className={inputStyle} name="situation" defaultValue={situationOf(enrollment)}>{situations.map(item => <option key={item} value={item}>{situationLabels[item]}</option>)}</select></label>
+        <Field name="reason" label="Motivo" required minLength={3} />
+      </div>
       <button className={`${primary} w-fit`} disabled={action.busy}>Salvar situação</button>
+      <Feedback {...action} />
     </form>
-    <Feedback {...action} />
-  </Panel>;
+  </SettingsCard>;
 }
 
 function Notes({ enrollment }: { enrollment: Enrollment }) {
   const action = useLocalAction();
-  return <Panel title="Notas privadas de acompanhamento">
+  return <SettingsCard title="Notas de acompanhamento" subtitle="Visíveis só para a equipe."><div className="grid gap-4">
     <form className="grid gap-3" onSubmit={event => { event.preventDefault(); const form = event.currentTarget; const fields = new FormData(form); void action.run(async () => { await addNote(enrollment.id, String(fields.get('note'))); form.reset(); }, 'Nota registrada.'); }}>
-      <label className="grid gap-1.5 text-sm font-semibold">Nova nota (visível só para a equipe)<textarea className={inputStyle} name="note" rows={3} required minLength={2} maxLength={1000} /></label>
+      <label className="grid gap-1.5 text-sm font-semibold">Nova nota<textarea className={inputStyle} name="note" rows={3} required minLength={2} maxLength={1000} /></label>
       <button className={`${secondary} w-fit`} disabled={action.busy}>Adicionar nota</button>
+      <Feedback {...action} />
     </form>
-    <Feedback {...action} />
-    {enrollment.notes?.length ? <ul className="divide-y divide-gaucho-ink/10 text-sm">{enrollment.notes.map(note => <li key={note.id} className="py-2"><p className="whitespace-pre-line">{note.text}</p><p className="text-xs text-gaucho-ink/60">{localDate(note.at)} · {note.actor}</p></li>)}</ul> : <p className="text-sm text-gaucho-ink/60">Nenhuma nota ainda.</p>}
-  </Panel>;
+    {enrollment.notes?.length ? <ul className="divide-y divide-[var(--line)] border-t border-[var(--line)] text-sm">{enrollment.notes.map(note => <li key={note.id} className="py-2.5"><p className="whitespace-pre-line">{note.text}</p><p className={`mt-0.5 ${muted}`}>{localDate(note.at)} · {note.actor}</p></li>)}</ul> : <p className={muted}>Nenhuma nota ainda.</p>}
+  </div></SettingsCard>;
 }
 
 function AccessPanel({ enrollment }: { enrollment: Enrollment }) {
   const action = useLocalAction();
   const [code, setCode] = useState('');
-  return <Panel title="Acesso à Central do Aluno">{enrollment.accountId ? <p className="text-sm"><b className="text-gaucho-green">Conta vinculada.</b> O aluno acessa a Central com o próprio login.</p> : <>
-    <p className="text-sm">Esta inscrição ainda não está ligada a uma conta. Gere um convite de vínculo para enviar ao aluno.</p>
-    {enrollment.status === 'ATIVA' && <button className={`${secondary} w-fit`} disabled={action.busy} onClick={() => void action.run(async () => setCode(await issueClaim(enrollment.id)))}>Gerar convite de vínculo</button>}
-    {code && <p className="break-all font-mono text-sm font-bold">Convite simulado: {code}</p>}
-    <Feedback {...action} />
-  </>}</Panel>;
+  return <SettingsCard title="Acesso à Central do Aluno" actions={<span className={`${chip} ${enrollment.accountId ? tones.ok : tones.off}`}>{enrollment.accountId ? 'Conta vinculada' : 'Sem conta'}</span>}>
+    {enrollment.accountId ? <p className="text-sm text-[var(--muted)]">O aluno acessa a Central com o próprio login.</p> : <div className="grid gap-3">
+      <p className="text-sm">Esta inscrição ainda não está ligada a uma conta. Gere um convite de vínculo para enviar ao aluno.</p>
+      {enrollment.status === 'ATIVA' && <button className={`${secondary} w-fit`} disabled={action.busy} onClick={() => void action.run(async () => setCode(await issueClaim(enrollment.id)))}>Gerar convite de vínculo</button>}
+      {code && <p className="break-all rounded-lg bg-[var(--soft)] p-3 font-mono text-sm font-bold">Convite: {code}</p>}
+      <Feedback {...action} />
+    </div>}
+  </SettingsCard>;
+}
+
+function History({ data, enrollment }: { data: LocalData; enrollment: Enrollment }) {
+  const [all, setAll] = useState(false);
+  const history = data.audit.filter(item => item.target === enrollment.id);
+  const shown = all ? history.slice(0, 100) : history.slice(0, 8);
+  return <SettingsCard title="Histórico" subtitle="Alterações feitas nesta inscrição, da mais recente para a mais antiga." footer={history.length > shown.length && <button type="button" className={small} onClick={() => setAll(true)}>Mostrar todo o histórico ({history.length})</button>}>
+    {history.length ? <ol className="grid gap-0">{shown.map(item => { const detail = change(item.before, item.after); return <li key={item.id} className="relative border-l-2 border-[var(--line)] pb-4 pl-4 last:pb-0">
+      <span aria-hidden className="absolute -left-[5px] top-1.5 size-2 rounded-full bg-gaucho-green" />
+      <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm"><b>{item.action}</b><time className={`${muted} tabular-nums`}>{localDate(item.at)}</time></p>
+      <p className={`mt-0.5 ${muted}`}>{item.actor}{detail ? ` · ${detail}` : ''}{item.reason ? ` · motivo: ${item.reason}` : ''}</p>
+    </li>; })}</ol> : <Empty>Sem alterações registradas.</Empty>}
+  </SettingsCard>;
 }

@@ -22,7 +22,7 @@ const nextConfig = {
   // Banco e autenticação rodam como pacotes do Node, fora do bundle (Prisma + driver pg, BetterAuth).
   serverExternalPackages: ['pg', '@prisma/adapter-pg', '@prisma/client', 'better-auth'],
   // A rota de assinatura lê as artes do termo do disco para montar o PDF.
-  outputFileTracingIncludes: { '/api/termos/assinar': ['./public/docs/modelos/**'] },
+  outputFileTracingIncludes: Object.fromEntries(['/api/termos/assinar', '/api/painel/comandos/[...nome]', '/api/webhooks/asaas', '/api/pagamentos/asaas', '/api/painel/asaas/link'].map(route => [route, ['./public/docs/modelos/**']])),
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: 'res.cloudinary.com' },

@@ -8,6 +8,7 @@ import { command } from './command';
 import { renderMessage } from './messages';
 import { noticeStillDue } from './deadlines';
 import { studentTicketsEnabled } from './studentTickets';
+import { emitTickets, repeat } from './tickets';
 
 export const roles: Record<Role, { label: string; grants: Capability[] }> = {
   admin: { label: 'Administração', grants: ['catalogo', 'frequencia', 'financeiro', 'evento', 'alunos', 'clientes', 'formatura', 'termos', 'automacoes', 'auditoria', 'configuracoes'] },
@@ -86,8 +87,9 @@ export function ownEnrollment(data: LocalData, id: string) {
 export const attendanceCount = (enrollment: Enrollment, state: 'PRESENTE' | 'FALTA') =>
   Object.values(enrollment.attendance).filter(item => item.state === state).length;
 const lessonClosed = (group: Group, position: number) => group.lessons[position - 1]?.status === 'ENCERRADA';
-// O termo libera no fim da primeira aula ou quando a equipe envia o termo com prazo.
-export const maySign = (group: Group, enrollment: Enrollment) => enrollment.status === 'ATIVA' && (lessonClosed(group, 1) || Boolean(enrollment.termPlan));
+// O termo libera no fim da primeira aula, quando a equipe envia o termo com prazo ou libera a assinatura online
+// (inclusive ao desfazer um registro em papel). Quem já assinou uma versão assina a nova sem esperar.
+export const maySign = (group: Group, enrollment: Enrollment) => enrollment.status === 'ATIVA' && (lessonClosed(group, 1) || Boolean(enrollment.termPlan || enrollment.termOpenedAt) || enrollment.terms.length > 0);
 export const mayGraduate = (group: Group, enrollment: Enrollment) => enrollment.status === 'ATIVA' && lessonClosed(group, group.rules.graduationLesson);
 export const currentAcceptance = (data: LocalData, enrollment: Enrollment) => enrollment.terms.find(item => item.version === data.terms.at(-1)?.version);
 export const quotaReady = (data: LocalData, group: Group, enrollment: Enrollment) =>
@@ -98,10 +100,8 @@ export const quotaReady = (data: LocalData, group: Group, enrollment: Enrollment
 // Entrega da cota: `initialTickets` ingressos (padrão 10) para o compromisso de `quotaSize` (padrão 7).
 export function issueQuota(data: LocalData, group: Group, enrollment: Enrollment, event: LocalData['events'][number], actor: Audit['actor'] = 'sistema') {
   const count = group.details?.initialTickets ?? 10;
+  emitTickets(data, event, repeat(count, { enrollmentId: enrollment.id, price: event.price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'COTA' }), { prefix: 'COTA' });
   enrollment.quotaIssued = true;
-  for (let index = 0; index < count; index += 1) {
-    data.tickets.push({ code: codeFor('COTA'), eventId: event.id, enrollmentId: enrollment.id, price: event.price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'COTA' });
-  }
   audit(data, actor, 'Cota atribuída', enrollment.id, { after: `${count} ingressos · compromisso ${enrollment.commitment ?? group.rules.quotaSize}` });
   enqueue(data, { key: `cota:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, 'cota-disponivel', { turma: group.title, quantidade: count }) });
 }
@@ -303,7 +303,11 @@ export const settleQuotaManually = command('cotas/baixa-manual', (id: string, co
 
 export const checkIn = command('ingressos/check-in', (eventId: number, code: string) => updateLocal(data => {
   const actor = requireStaff(data, 'evento');
-  const ticket = data.tickets.find(item => item.code === code.trim().toUpperCase() && item.eventId === eventId);
+  const typed = code.trim().toUpperCase().replace(/^N[ºO°]?\s*/, '');
+  // Só número: vale para o ingresso em papel (sem QR). Ingresso da plataforma entra só pelo código do QR.
+  const byNumber = /^\d{1,5}$/.test(typed) ? data.tickets.find(item => item.eventId === eventId && item.number === Number(typed)) : undefined;
+  if (byNumber && byNumber.origin !== 'PAPEL') throw new LocalError('Este número é de um ingresso emitido pela plataforma: leia o QR code do ingresso.');
+  const ticket = byNumber ?? data.tickets.find(item => item.code === code.trim().toUpperCase() && item.eventId === eventId);
   if (!ticket || ticket.finance !== 'PAGO' || ticket.access === 'INVALIDO') throw new LocalError('Ingresso inválido ou sem pagamento para este evento.');
   if (ticket.access === 'UTILIZADO') throw new LocalError('Este ingresso já foi utilizado.', 409);
   ticket.access = 'UTILIZADO';

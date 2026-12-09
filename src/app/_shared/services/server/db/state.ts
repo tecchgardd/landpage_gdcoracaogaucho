@@ -9,6 +9,8 @@ import type { LocalData } from '../../local/types';
 import { pendingWhatsapp } from '../../local/welcome';
 import { accessProfiles } from '../../local/workflow';
 import { scheduleWhatsapp } from '../whatsapp';
+import { scheduleEmails } from '../email';
+import { pendingEmail } from '../../local/emails';
 import { prisma, qualified, type Db, type Tx } from './prisma';
 import { authRowsSql, liveSessionSql, createAuthUser, deleteAuthUsers, isAuthId, revokeOtherSessions, setAuthPassword, updateAuthUser, type AuthUserRow } from './neonAuth';
 import { emptyState, intIdTables, models, tableSpecs } from './tables';
@@ -220,5 +222,6 @@ export async function withState<T>(given: Identity, work: () => T | Promise<T>, 
   }, { timeout: 60_000, maxWait: 20_000 });
   // Boas-vindas e outros avisos com WhatsApp: saem depois da gravação, fora da transação.
   if (pendingWhatsapp(outcome.data)) scheduleWhatsapp();
+  if (pendingEmail(outcome.data)) scheduleEmails();
   return outcome;
 }

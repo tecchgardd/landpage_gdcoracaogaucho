@@ -5,6 +5,8 @@ import { Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useL
 import type { Group, LocalData } from '@/app/_shared/services/local/types';
 import { changeLesson, currentAcceptance, registerAttendance } from '@/app/_shared/services/local/workflow';
 import { CheckInReader } from './CheckInReader';
+import { InPersonTermDialog } from './InPersonTermDialog';
+import type { Enrollment } from '@/app/_shared/services/local/types';
 
 const selectStyle = `${inputStyle} text-base sm:text-sm`;
 const lessonStatus = { AGENDADA: 'Agendada', ABERTA: 'Aberta', ENCERRADA: 'Encerrada' };
@@ -27,6 +29,7 @@ function ClassAttendance({ group, data, groupPicker }: { group: Group; data: Loc
   const action = useLocalAction();
   const [feedbackSection, setFeedbackSection] = useState<'setup' | 'roster'>('setup');
   const [selected, select] = useState('');
+  const [collecting, setCollecting] = useState<Enrollment>();
   const lesson = group.lessons.find(item => item.id === selected)
     ?? group.lessons.find(item => item.status !== 'ENCERRADA')
     ?? group.lessons.at(-1);
@@ -64,7 +67,7 @@ function ClassAttendance({ group, data, groupPicker }: { group: Group; data: Loc
       {students.length > 0 ? <ul className="divide-y divide-[var(--line)]">{students.map(item => {
         const state = item.attendance[lesson.id]?.state;
         return <li key={item.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
-          <span className="min-w-0">{item.participant.name}{group.rules.requireTerm && <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-bold ${currentAcceptance(data, item) ? 'bg-green-50 text-gaucho-green' : 'bg-amber-50 text-amber-900'}`}>{currentAcceptance(data, item) ? 'Termo assinado' : item.terms.length ? 'Termo desatualizado' : 'Termo pendente'}</span>}</span><b>{state ? attendanceStatus[state] : 'Sem registro'}</b>
+          <span className="min-w-0">{item.participant.name}{group.rules.requireTerm && <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-bold ${currentAcceptance(data, item) ? 'bg-green-50 text-gaucho-green' : 'bg-amber-50 text-amber-900'}`}>{currentAcceptance(data, item) ? 'Termo assinado' : item.terms.length ? 'Termo desatualizado' : 'Termo pendente'}</span>}{group.rules.requireTerm && !currentAcceptance(data, item) && data.terms.length > 0 && <button type="button" className="ml-2 rounded-full border border-gaucho-green/40 px-2.5 py-0.5 text-[11px] font-bold text-gaucho-green hover:bg-gaucho-green/10" onClick={() => setCollecting(item)}>Assinar agora</button>}</span><b>{state ? attendanceStatus[state] : 'Sem registro'}</b>
         </li>;
       })}</ul> : <p className="text-sm text-[var(--muted)]">Nenhuma matrícula ativa nesta turma.</p>}
       {canCorrect && <details key={lesson.id} className="border-t border-[var(--line)] pt-3">
@@ -94,5 +97,6 @@ function ClassAttendance({ group, data, groupPicker }: { group: Group; data: Loc
       }, 'Aula encerrada. Frequência e liberações atualizadas.')}>Encerrar aula</button>}
       {feedbackSection === 'roster' && feedback}
     </Panel>
+    {collecting && <InPersonTermDialog data={data} enrollment={collecting} onClose={() => setCollecting(undefined)} />}
   </>;
 }

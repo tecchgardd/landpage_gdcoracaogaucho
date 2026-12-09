@@ -11,6 +11,7 @@ import { clientHasAccess, resetClientPassword, saveClient, studentOfClient, type
 import { passwordProblem, temporaryPassword } from '@/app/_shared/services/local/password';
 import type { Account, LocalData } from '@/app/_shared/services/local/types';
 import { formatCpf, onlyDigits } from '@/app/_shared/utils/validators';
+import { accountMatches } from '@/app/_shared/services/local/search';
 import { AdminDialog } from './AdminDialog';
 import { BulkImportDialog } from './BulkImportDialog';
 import { PasswordChoice, type PasswordState } from './PasswordChoice';
@@ -31,12 +32,11 @@ export function ClientsPanel({ data }: { data: LocalData }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [importing, setImporting] = useState(false);
-  const term = plain(query);
-  const clients = data.accounts.filter(item => !term || plain(`${item.profile.name} ${item.profile.email} ${item.username ?? ''}`).includes(term) || (onlyDigits(query).length >= 3 && item.profile.cpf.includes(onlyDigits(query))))
+  const clients = data.accounts.filter(item => accountMatches(query, item))
     .sort((a, b) => (a.profile.name || '').localeCompare(b.profile.name || '', 'pt-BR'));
   return <div className="grid gap-4">
     <section className={`${card} flex flex-wrap items-center gap-3 p-3 sm:p-4`}>
-      <Search value={query} onChange={setQuery} label="Buscar cliente" placeholder="Nome, CPF, e-mail ou usuário" />
+      <Search value={query} onChange={setQuery} label="Buscar cliente" placeholder="Nome, CPF, telefone, e-mail ou usuário" />
       <span className="text-sm text-[var(--muted)]"><FontAwesomeIcon icon={faUsers} className="mr-1.5" aria-hidden="true" />{data.accounts.length} cliente(s)</span>
       <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setImporting(true); }}><FontAwesomeIcon icon={faFileCsv} className="mr-2" aria-hidden="true" />Importar CSV</button>
       <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setEditing(''); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar cliente</button>
@@ -55,7 +55,7 @@ export function ClientsPanel({ data }: { data: LocalData }) {
           <SendButtons compact phone={profile.phone} email={profile.email.endsWith('.invalid') ? '' : profile.email} {...accountWelcome(data, client)} target={{ clientId: client.id }} />
         </div></td>
       </tr>; })}</tbody>
-    </table></section> : <Empty>{term ? 'Nenhum cliente encontrado nessa busca.' : 'Nenhum cliente cadastrado ainda. Cadastre aqui ou pelo site: quem cria a conta no site já aparece nesta lista.'}</Empty>}
+    </table></section> : <Empty>{query.trim() ? 'Nenhum cliente encontrado nessa busca.' : 'Nenhum cliente cadastrado ainda. Cadastre aqui ou pelo site: quem cria a conta no site já aparece nesta lista.'}</Empty>}
     {editing !== null && <ClientDialog data={data} client={data.accounts.find(item => item.id === editing)} onClose={() => setEditing(null)} onSaved={message => { setEditing(null); setNotice(message); }} />}
   </div>;
 }

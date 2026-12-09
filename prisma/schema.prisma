@@ -133,6 +133,7 @@ model Ingresso {
   financeiro    String
   acesso        String
   tipo          String?
+  numero        Int?
   dados         Json
   seq           BigInt   @default(autoincrement())
   criado_em     DateTime @default(now()) @db.Timestamptz(6)
@@ -141,6 +142,7 @@ model Ingresso {
   @@index([inscricao_id])
   @@index([evento_id])
   @@index([pedido_id])
+  @@unique([evento_id, numero])
 
   @@map("ingressos")
 }
