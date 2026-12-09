@@ -23,6 +23,7 @@ const { signTerm, signatureBytes } = require('../src/app/_shared/services/local/
 const { defaultTermText, signedTermDocument, termHash, termPreview } = require('../src/app/_shared/services/local/documents.ts');
 const { termDocument } = require('../src/app/_shared/services/documents/templates.ts');
 const { renderPdf } = require('../src/app/_shared/services/documents/pdf.ts');
+const { registerPaperTerm, undoPaperTerm } = require('../src/app/_shared/services/local/course.ts');
 // Os módulos do servidor são carregados sob demanda, com o mesmo transpilador.
 const loader = require.extensions['.ts'];
 const require2 = path => { const previous = require.extensions['.ts']; require.extensions['.ts'] = loader; try { return require(path); } finally { if (previous) require.extensions['.ts'] = previous; else delete require.extensions['.ts']; } };
@@ -110,6 +111,27 @@ test('assinar é idempotente, gera código e snapshot, e o termo do par continua
   const signed = signedTermDocument(enrollmentOf(mine.id).terms[0]);
   assert.match(JSON.stringify(signed.pages), new RegExp(acceptance[0].signer.split(' ')[0]));
   assert.doesNotMatch(JSON.stringify(signed.pages), /Nome Alterado Depois/);
+});
+
+test('equipe desfaz o registro em papel com motivo e o aluno volta a assinar online; o termo online não se desfaz', async () => {
+  const { mine, group } = await couple();
+  await closeLessons(group, 0, 1);
+  await setStaff('admin');
+  assert.equal(await registerPaperTerm(mine.id), true);
+  assert.equal(currentAcceptance(readLocal(), enrollmentOf(mine.id)).channel, 'PAPEL');
+  await sign(mine.id).catch(() => {});
+  assert.equal(currentAcceptance(readLocal(), enrollmentOf(mine.id)).channel, 'PAPEL', 'com o papel registrado a assinatura online não substitui');
+  await assert.rejects(undoPaperTerm(mine.id, '  '), /motivo/);
+  assert.equal(await undoPaperTerm(mine.id, 'Registrado por engano no aluno errado'), true);
+  assert.equal(currentAcceptance(readLocal(), enrollmentOf(mine.id)), undefined, 'termo volta a ficar pendente');
+  const entry = readLocal().audit.find(item => item.action === 'Registro de termo em papel desfeito');
+  assert.equal(entry.target, mine.id);
+  assert.equal(entry.reason, 'Registrado por engano no aluno errado');
+  assert.equal(await undoPaperTerm(mine.id, 'De novo, sem registro'), false, 'nada para desfazer');
+  const code = await sign(mine.id);
+  assert.equal(currentAcceptance(readLocal(), enrollmentOf(mine.id)).document.code, code);
+  await assert.rejects(undoPaperTerm(mine.id, 'Tentativa sobre o online'), error => error.status === 409);
+  assert.equal(currentAcceptance(readLocal(), enrollmentOf(mine.id)).channel, 'ONLINE');
 });
 
 test('ingressos só saem com o termo vigente assinado; assinar depois da 4ª aula libera na hora, sem duplicar', async () => {

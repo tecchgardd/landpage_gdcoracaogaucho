@@ -84,6 +84,22 @@ export const registerPaperTerm = command('termos/assinatura-papel', (enrollmentI
   return true;
 }));
 
+// Desfaz um aceite em papel registrado por engano: o aluno volta a assinar online na Minha Conta. Só o papel pode
+// ser desfeito (o termo assinado online é definitivo). O motivo fica na auditoria; cotas já entregues continuam valendo.
+export const undoPaperTerm = command('termos/desfazer-papel', (enrollmentId: string, reason: string) => updateLocal(data => {
+  const actor = requireStaff(data, 'termos');
+  const enrollment = data.enrollments.find(item => item.id === enrollmentId);
+  if (!enrollment) throw new LocalError('Inscrição não encontrada.', 404);
+  const motive = text(reason).replace(/\s+/g, ' ').slice(0, 300);
+  if (motive.length < 5) throw new LocalError('Informe o motivo para desfazer o registro em papel.');
+  const acceptance = currentAcceptance(data, enrollment);
+  if (!acceptance) return false;
+  if (acceptance.channel !== 'PAPEL') throw new LocalError('Só o registro em papel pode ser desfeito. O termo assinado online é definitivo.', 409);
+  enrollment.terms = enrollment.terms.filter(item => item !== acceptance);
+  audit(data, actor, 'Registro de termo em papel desfeito', enrollment.id, { before: `versão ${acceptance.version} · papel em ${acceptance.signedAt.slice(0, 10)}${acceptance.registeredBy ? ` por ${acceptance.registeredBy}` : ''}`, reason: motive });
+  return true;
+}));
+
 // Entrega a cota (10 ingressos para o compromisso de 7) a todos os inscritos ativos da turma. Quem ainda não assinou
 // o termo fica de fora quando a turma exige o termo.
 export const issueGroupQuotas = command('cotas/gerar-turma', (groupId: number) => updateLocal(data => {

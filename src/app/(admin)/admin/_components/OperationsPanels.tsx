@@ -3,11 +3,11 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCertificate, faCommentDots, faFileSignature, faGear, faGraduationCap, faPenNib, faTicket, faTriangleExclamation, faUserClock } from '@fortawesome/free-solid-svg-icons';
+import { faCertificate, faCommentDots, faFileSignature, faGear, faGraduationCap, faPenNib, faRotateLeft, faTicket, faTriangleExclamation, faUserClock } from '@fortawesome/free-solid-svg-icons';
 import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { isCurrent, situationOf } from '@/app/_shared/services/local/adminPeople';
 import { signupDeadline } from '@/app/_shared/services/local/catalog';
-import { graduates, issueGroupCertificates, registerContact, registerPaperTerm, type ContactChannel } from '@/app/_shared/services/local/course';
+import { graduates, issueGroupCertificates, registerContact, registerPaperTerm, undoPaperTerm, type ContactChannel } from '@/app/_shared/services/local/course';
 import { attendanceCount, currentAcceptance, fileIncident, publishTerm, resolveIncident } from '@/app/_shared/services/local/workflow';
 import { termOverview } from '@/app/_shared/services/local/termSigning';
 import { defaultTermText } from '@/app/_shared/services/local/documents';
@@ -42,6 +42,13 @@ export function TermPanel({ data }: { data: LocalData }) {
   const [summary, setSummary] = useState('');
   const late = active(data).filter(item => item.termPlan?.alertTeam && termOverdue(data, item));
   const paper = (enrollment: Enrollment) => { if (window.confirm(`Registrar que ${enrollment.participant.name} assinou o termo (versão ${current?.version}) no papel?`)) void action.run(() => registerPaperTerm(enrollment.id), `Assinatura em papel de ${firstName(enrollment.participant.name)} registrada.`); };
+  const undo = (enrollment: Enrollment) => {
+    const reason = window.prompt(`Desfazer o registro em papel de ${enrollment.participant.name}? O termo volta a ficar pendente e o aluno poderá assinar online na Minha Conta.
+
+Informe o motivo (fica na auditoria):`);
+    if (reason === null) return;
+    void action.run(() => undoPaperTerm(enrollment.id, reason), `Registro em papel de ${firstName(enrollment.participant.name)} desfeito. O aluno já pode assinar online.`);
+  };
   return <div className="grid gap-4">
     {missingLate.length > 0 && <section role="alert" className={`${card} grid gap-3 border-amber-300/70 bg-amber-50/70 p-4 sm:p-5`}>
       <p className="flex items-start gap-2 font-bold text-amber-900"><FontAwesomeIcon icon={faTriangleExclamation} className="mt-1" aria-hidden="true" />{missingLate.length === 1 ? '1 aluno inscrito fora do prazo ainda não tem termo de compromisso.' : `${missingLate.length} alunos inscritos fora do prazo ainda não têm termo de compromisso.`}</p>
@@ -62,7 +69,7 @@ export function TermPanel({ data }: { data: LocalData }) {
           <td data-label="Aluno" className="py-3 pl-5"><b>{item.participant.name}</b></td>
           <td data-label="Inscrição" className="px-3 text-xs">{dateOnly(item.joinedAt)}{late && <span className={`${chip} ${tones.warn} ml-2`}><FontAwesomeIcon icon={faUserClock} aria-hidden="true" />Fora do prazo</span>}</td>
           <td data-label="Termo" className="px-3">{acceptance ? <span className={`${chip} ${tones.ok}`}>{acceptance.channel === 'PAPEL' ? 'Papel' : 'Assinado online'} · {dateOnly(acceptance.signedAt)}{acceptance.document?.code ? ` · ${acceptance.document.code}` : ''}</span> : <span className="flex flex-wrap gap-1.5"><span className={`${chip} ${late ? tones.bad : tones.warn}`}>{item.terms.length ? 'Aguardando atualização' : item.termPlan ? 'Enviado' : 'Pendente'}</span><DueChip plan={item.termPlan} /></span>}</td>
-          <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2"><PrintLink compact href={docHref('termo', { id: item.id })} label="Gerar termo" />{!acceptance && <><button type="button" className={small} disabled={action.busy || !current} onClick={() => paper(item)}><FontAwesomeIcon icon={faPenNib} aria-hidden="true" /><span className="max-sm:sr-only">Assinou no papel</span></button><SendButtons compact phone={item.participant.phone} email={item.participant.email} {...renderMessage(data, 'termo-pendente', { nome: firstName(item.participant.name), turma: group.title, prazo: item.termPlan ? dueLabel(item.termPlan) : 'a combinar' })} target={{ enrollmentId: item.id }} /></>}</div></td>
+          <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2"><PrintLink compact href={docHref('termo', { id: item.id })} label="Gerar termo" />{acceptance?.channel === 'PAPEL' && <button type="button" className={small} disabled={action.busy} onClick={() => undo(item)}><FontAwesomeIcon icon={faRotateLeft} aria-hidden="true" /><span className="max-sm:sr-only">Desfazer papel</span></button>}{!acceptance && <><button type="button" className={small} disabled={action.busy || !current} onClick={() => paper(item)}><FontAwesomeIcon icon={faPenNib} aria-hidden="true" /><span className="max-sm:sr-only">Assinou no papel</span></button><SendButtons compact phone={item.participant.phone} email={item.participant.email} {...renderMessage(data, 'termo-pendente', { nome: firstName(item.participant.name), turma: group.title, prazo: item.termPlan ? dueLabel(item.termPlan) : 'a combinar' })} target={{ enrollmentId: item.id }} /></>}</div></td>
         </tr>; })}</tbody>
       </table></div> : <Empty>Nenhum aluno inscrito nesta turma.</Empty>}
     </section> : <Empty>Nenhuma turma em andamento.</Empty>}
