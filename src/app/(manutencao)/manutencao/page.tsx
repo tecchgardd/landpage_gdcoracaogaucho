@@ -1,3 +1,4 @@
+import { appHref } from '@/app/_shared/utils/hosts';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -57,7 +58,7 @@ export default async function MaintenancePage(props: { searchParams: Promise<{ a
         <h1 id="maintenance-title" className={styles.title}>{notice.title}</h1>
         <p className={styles.description}>{notice.description}</p>
         <div className={styles.actions}>
-          <Link href="/" className={styles.home}>
+          <Link href={appHref('/')} className={styles.home}>
             <FontAwesomeIcon icon={faArrowLeft} aria-hidden="true" /> Voltar ao início
           </Link>
           <a

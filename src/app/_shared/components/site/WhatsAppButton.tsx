@@ -1,5 +1,5 @@
 'use client';
-import { usePathname } from 'next/navigation';
+import { useAppPath } from '@/app/_shared/components/providers/AppPath';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
@@ -9,7 +9,7 @@ const hiddenOn = ['/admin', '/aulas', '/checkout', '/inscricao'];
 
 // Botão único do WhatsApp (assistente que encaminha para a pessoa certa do grupo).
 export function WhatsAppButton({ visible }: { visible: boolean }) {
-  const pathname = usePathname() ?? '/';
+  const pathname = useAppPath();
   const { open } = useSiteModals();
   const reduceMotion = useReducedMotion();
   const show = visible && !hiddenOn.some(route => pathname.startsWith(route));

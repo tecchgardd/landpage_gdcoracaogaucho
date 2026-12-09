@@ -1,3 +1,4 @@
+import { absoluteUrl } from '../../utils/hosts';
 import { mergeCompany } from '../site/siteContent';
 import { fill, parseBlocks } from '../documents/layout';
 import { enrollmentFormDocument, receiptDocument, termDocument, type FormValues, type ReceiptValues, type TermSignature, type TermValues } from '../documents/templates';
@@ -111,7 +112,7 @@ export function receiptValues(data: LocalData, order: LocalOrder, origin = ''): 
     qr: validationLink(origin, orderLabel(order.id))
   };
 }
-export const validationLink = (origin: string, code: string) => `${origin.replace(/\/$/, '')}/admin/documentos?tipo=validar&codigo=${encodeURIComponent(code)}`;
+export const validationLink = (origin: string, code: string) => absoluteUrl(`/admin/documentos?tipo=validar&codigo=${encodeURIComponent(code)}`, origin);
 
 // Documentos prontos para a tela e o PDF.
 export function enrollmentForm(data: LocalData, enrollment: Enrollment) {

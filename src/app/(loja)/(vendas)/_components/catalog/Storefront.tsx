@@ -1,5 +1,6 @@
 'use client';
 
+import { appHref } from '@/app/_shared/utils/hosts';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense, useEffect, useState } from 'react';
@@ -78,7 +79,7 @@ function Catalog() {
         <nav aria-label="Categorias da loja" className="flex flex-wrap gap-1">
           {filters.map(id => <Link
             key={id ?? 'tudo'}
-            href={id ? `/loja?categoria=${id}` : '/loja'}
+            href={appHref(id ? `/loja?categoria=${id}` : '/loja')}
             scroll={false}
             aria-current={category === id ? 'page' : undefined}
             className={`inline-flex min-h-11 items-center rounded-full px-3.5 text-sm font-bold ${category === id ? 'bg-gaucho-ink text-white' : 'text-gaucho-ink/80 hover:bg-gaucho-paper'}`}

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { appHref, hostSplit } from '../../utils/hosts';
 
 export const siteName = 'Coração Gaúcho';
 export const homeTitle = 'Coração Gaúcho | Bailes e cursos de dança gaúcha';
@@ -18,6 +19,9 @@ function publicOrigin(value: string | undefined) {
 const productionDomain = process.env.VERCEL_PROJECT_PRODUCTION_URL;
 export const siteOrigin = publicOrigin(process.env.SITE_URL) ?? publicOrigin(productionDomain ? `https://${productionDomain}` : undefined);
 
+// Endereço canônico: com os domínios separados, o domínio dono da página (a vitrine fica na raiz da loja).
+export const canonicalUrl = (path: string) => hostSplit ? new URL(appHref(path)) : siteOrigin ? new URL(path, siteOrigin) : undefined;
+
 const shareImage = siteOrigin ? {
   url: new URL('/assets/compartilhamento.jpg', siteOrigin),
   width: 1200,
@@ -33,7 +37,7 @@ export function pageSocial(title: string, description: string, path?: string): M
       siteName,
       title,
       description,
-      url: siteOrigin && path ? new URL(path, siteOrigin) : undefined,
+      url: path ? canonicalUrl(path) : undefined,
       images: shareImage ? [shareImage] : undefined
     },
     twitter: {
@@ -51,6 +55,6 @@ export function publicPageMetadata(path: string, title: string, description: str
     ...pageSocial(pageTitle, description, path),
     title: pageTitle,
     description,
-    alternates: siteOrigin ? { canonical: new URL(path, siteOrigin) } : undefined
+    alternates: canonicalUrl(path) ? { canonical: canonicalUrl(path) } : undefined
   };
 }

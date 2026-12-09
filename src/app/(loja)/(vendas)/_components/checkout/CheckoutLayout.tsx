@@ -1,5 +1,6 @@
 'use client';
 
+import { appHref } from '@/app/_shared/utils/hosts';
 import Link from 'next/link';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowLeft, faCheck, faLock } from '@fortawesome/free-solid-svg-icons';
@@ -12,7 +13,7 @@ export function CheckoutShell({ step, back, eyebrow, title, children }: { step: 
   return <main className="cg-mobile-layout cg-checkout min-h-screen bg-gaucho-paper text-black"><Header active="loja" />
     <section className="cg-mobile-content mx-auto max-w-6xl px-4 pb-36 pt-28 sm:px-6 sm:pt-36 lg:pb-24">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <Link href={back.href} className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-black/60 hover:text-gaucho-green"><FontAwesomeIcon icon={faArrowLeft} aria-hidden="true" />{back.label}</Link>
+        <Link href={appHref(back.href)} className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-black/60 hover:text-gaucho-green"><FontAwesomeIcon icon={faArrowLeft} aria-hidden="true" />{back.label}</Link>
         <CheckoutSteps current={step} />
       </div>
       <p className="eyebrow mt-4 text-gaucho-red">{eyebrow}</p>

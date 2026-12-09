@@ -1,5 +1,6 @@
 'use client';
 
+import { appHref } from '@/app/_shared/utils/hosts';
 import Image from 'next/image';
 import { useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -63,7 +64,7 @@ export function AdminLogin() {
               await signInStaff(identifier, password);
               if (isDemoAdminUsername(identifier)) await refresh();
               const back = new URLSearchParams(window.location.search).get('returnTo');
-              if (back && /^\/admin\/[\w\-/?=&%.]*$/.test(back)) { window.location.assign(back); return; }
+              if (back && /^\/admin\/[\w\-/?=&%.]*$/.test(back)) { window.location.assign(appHref(back)); return; }
             });
           }}>
             <span className="font-script text-3xl text-gaucho-gold md:hidden">Coração Gaúcho</span>

@@ -1,5 +1,6 @@
 'use client';
 
+import { appHref } from '@/app/_shared/utils/hosts';
 import Link from 'next/link';
 import { useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -104,14 +105,14 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
       <dd className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-[var(--muted)]">{item.delta && <Delta now={item.delta[0]} before={item.delta[1]} vs={vs} />}<span>{item.detail}</span></dd>
       {item.trend && <dd className="-mx-5 -mb-5 mt-auto pt-3"><Spark values={running(item.trend.slice(0, cutoff))} length={item.trend.length} color={item.color} /></dd>}
       {item.meter && <dd className="mt-auto pt-4"><Bar parts={[{ value: item.meter[0], color: 'var(--c1)' }]} max={item.meter[1]} label={`${percent(item.meter[0], item.meter[1])}% ${item.meterLabel}`} /><span className="mt-1.5 block text-[11px] text-[var(--muted)]">{percent(item.meter[0], item.meter[1])}% {item.meterLabel}</span></dd>}
-      <Link href={item.href} aria-label={`${item.label}: abrir`} className="absolute inset-0 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]" />
+      <Link href={appHref(item.href)} aria-label={`${item.label}: abrir`} className="absolute inset-0 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]" />
     </motion.div>)}</dl>
 
     <div className="grid gap-4 xl:grid-cols-3">
       {showRevenue && <div className="min-w-0 xl:col-span-2 [&>section]:h-full"><RevenueChart now={now} before={before} month={month} cutoff={cutoff} /></div>}
       {todo.length > 0 && <section className={`${card} flex flex-col xl:h-[27rem] ${showRevenue ? '' : 'xl:col-span-3'}`}>
         <div className="mb-3 flex items-center justify-between gap-3"><h2 className="font-display text-lg font-black">Para resolver</h2>{open.length > 0 && <span className="rounded-full bg-gaucho-red px-2.5 py-0.5 text-xs font-black text-white tabular-nums">{sum(open.map(item => item.count))}</span>}</div>
-        {open.length ? <ul className="-mr-2 grid min-h-0 flex-1 content-start gap-2 overflow-y-auto pr-2">{open.map(item => <li key={item.title}><Link href={item.href} className="flex items-center gap-3 rounded-xl border border-[var(--line)] p-3 transition hover:border-gaucho-red/40 hover:bg-[var(--soft)]">
+        {open.length ? <ul className="-mr-2 grid min-h-0 flex-1 content-start gap-2 overflow-y-auto pr-2">{open.map(item => <li key={item.title}><Link href={appHref(item.href)} className="flex items-center gap-3 rounded-xl border border-[var(--line)] p-3 transition hover:border-gaucho-red/40 hover:bg-[var(--soft)]">
           <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gaucho-red/10 text-gaucho-red"><FontAwesomeIcon icon={item.icon} /></span>
           <span className="min-w-0 flex-1"><b className="block text-sm">{item.title}</b><span className="block text-xs text-[var(--muted)]">{item.text}</span></span>
           <b className="font-display text-xl tabular-nums">{item.count}</b>
@@ -123,11 +124,11 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
 
     <div className="grid gap-4 xl:grid-cols-3">
       {can('catalogo') && canOpen('turmas') && <section className={`${card} flex min-w-0 flex-col xl:h-[24rem] ${(can('financeiro') && canOpen('financeiro')) ? 'xl:col-span-2' : 'xl:col-span-3'}`}>
-        <Head title="Turmas em andamento" href="/admin/turmas" link="Gerenciar turmas" />
+        <Head title="Turmas em andamento" href={appHref('/admin/turmas')} link="Gerenciar turmas" />
         {current.length ? <div className="-mx-5 min-h-0 flex-1 overflow-auto sm:-mx-6"><table aria-label="Turmas em andamento" className="cg-mobile-table w-full min-w-[46rem] text-sm">
           <thead className="sticky top-0 z-[1] bg-[var(--surface)] text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-2.5 pl-5 sm:pl-6">Turma</th><th className="px-3">Alunos</th><th className="px-3">Presença</th><th className="px-3">Aulas</th><th className="px-3">Termos</th><th className="pr-5 sm:pr-6">Próxima aula</th></tr></thead>
           <tbody className="divide-y divide-[var(--line)]">{current.map((group, index) => { const list = activeIn(group); const rate = rates[index]; const signed = list.filter(item => currentAcceptance(data, item)).length; const next = group.lessons.filter(lesson => lesson.status !== 'ENCERRADA').sort((a, b) => Date.parse(a.date) - Date.parse(b.date))[0]; const done = lessonsDone(group); return <tr key={group.id} className="align-middle">
-            <td data-label="Turma" className="py-3.5 pl-5 sm:pl-6"><Link href="/admin/turmas" className="font-bold hover:underline">{group.title}</Link><span className="block text-xs text-[var(--muted)]">{group.city}{group.details?.teacher ? ` · ${group.details.teacher}` : ''}</span></td>
+            <td data-label="Turma" className="py-3.5 pl-5 sm:pl-6"><Link href={appHref('/admin/turmas')} className="font-bold hover:underline">{group.title}</Link><span className="block text-xs text-[var(--muted)]">{group.city}{group.details?.teacher ? ` · ${group.details.teacher}` : ''}</span></td>
             <td data-label="Alunos" className="w-36 px-3"><Cell value={`${list.length}/${group.capacity}`} part={list.length} whole={group.capacity} /></td>
             <td data-label="Presença" className="w-36 px-3">{rate.marked ? <Cell value={`${percent(rate.present, rate.marked)}%`} part={rate.present} whole={rate.marked} /> : <span className="text-xs text-[var(--muted)]">Sem chamadas</span>}</td>
             <td data-label="Aulas" className="w-32 px-3"><Cell value={`${done}/${group.lessons.length}`} part={done} whole={group.lessons.length} /></td>
@@ -138,7 +139,7 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
       </section>}
 
       {can('financeiro') && canOpen('financeiro') && <section className={`${card} flex flex-col xl:h-[24rem]`}>
-        <Head title="Pedidos do site" href="/admin/financeiro" link="Ver pedidos" />
+        <Head title="Pedidos do site" href={appHref('/admin/financeiro')} link="Ver pedidos" />
         {created.length || now.paid.length ? <>
           <p className="text-sm text-[var(--muted)]"><b className="font-display text-3xl font-black text-[var(--ink)]">{percent(funnel.paid, created.length)}%</b> dos pedidos de <span className="capitalize">{monthShort(month)}</span> foram pagos</p>
           <Bar parts={[{ value: funnel.paid, color: 'var(--c1)' }, { value: funnel.waiting, color: 'var(--c2)' }, { value: lost, color: 'var(--c3)' }]} max={created.length} label={`${funnel.paid} pagos, ${funnel.waiting} aguardando e ${lost} não concluídos de ${created.length} pedidos`} />
@@ -153,7 +154,7 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
 
     <div className="grid gap-4 xl:grid-cols-3">
       {(can('catalogo') || can('evento')) && canOpen('eventos') && <section className={`${card} flex min-w-0 flex-col xl:h-[24rem] ${(can('alunos') && canOpen('alunos')) ? 'xl:col-span-2' : 'xl:col-span-3'}`}>
-        <Head title="Próximos bailes" href="/admin/eventos" link="Gerenciar eventos" />
+        <Head title="Próximos bailes" href={appHref('/admin/eventos')} link="Gerenciar eventos" />
         {upcoming.length ? <>
           <Legend items={[{ label: 'Pagos', color: 'var(--c1)' }, { label: 'Reservados ou em cotas', color: 'var(--c2)' }, { label: 'Livres', color: 'var(--track)' }]} />
           <ul className="-mx-1 mt-3 flex min-h-0 flex-1 snap-x gap-3 overflow-x-auto px-1 pb-2">{upcoming.map(event => { const tickets = data.tickets.filter(ticket => ticket.eventId === event.id); const sold = tickets.filter(ticket => ticket.finance === 'PAGO').length; const taken = event.capacity - eventAvailability(data, event); const held = Math.max(0, taken - sold); const used = tickets.filter(ticket => ticket.access === 'UTILIZADO').length; const date = new Date(event.date); return <li key={event.id} className="flex w-[17rem] shrink-0 snap-start flex-col rounded-xl border border-[var(--line)] bg-[var(--soft)] p-4">
@@ -171,7 +172,7 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
       </section>}
 
       {can('alunos') && canOpen('alunos') && <section className={`${card} flex flex-col xl:h-[24rem]`}>
-        <Head title="Alunos por situação" href="/admin/alunos" link="Ver alunos" />
+        <Head title="Alunos por situação" href={appHref('/admin/alunos')} link="Ver alunos" />
         {situationTotal ? <>
           <p className="mb-3 text-sm text-[var(--muted)]"><b className="font-display text-3xl font-black text-[var(--ink)]">{situationTotal}</b> {situationTotal === 1 ? 'aluno cadastrado' : 'alunos cadastrados'}</p>
           <ul className="grid min-h-0 flex-1 content-between gap-2">{bySituation.map(({ item, count }) => <li key={item} className="text-sm">

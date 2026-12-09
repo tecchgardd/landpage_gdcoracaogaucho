@@ -1,4 +1,5 @@
 'use client';
+import { appHref } from '@/app/_shared/utils/hosts';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, use } from 'react';
@@ -32,7 +33,7 @@ export default function CoursePage(props: { params: Promise<{ slug: string }> })
   useEffect(() => { storeService.course(params.slug).then(setCourse).catch(() => setError(true)); }, [params.slug]);
   useEffect(() => { if (user && course) courseAccessService.myCourses().then((list) => setOwned(list.some((access) => access.course.id === course.id && access.status === 'ATIVO'))).catch(() => undefined); }, [user, course]);
 
-  if (error) return <main className="min-h-screen bg-gaucho-paper"><Header active="loja" /><div className="px-6 pt-44 text-center"><h1 className="font-display text-4xl font-black">Curso não encontrado.</h1><Link href="/loja?categoria=cursos-online" className="mt-6 inline-block rounded-xl bg-gaucho-red px-6 py-3 font-black text-white">Ver cursos online</Link></div></main>;
+  if (error) return <main className="min-h-screen bg-gaucho-paper"><Header active="loja" /><div className="px-6 pt-44 text-center"><h1 className="font-display text-4xl font-black">Curso não encontrado.</h1><Link href={appHref('/loja?categoria=cursos-online')} className="mt-6 inline-block rounded-xl bg-gaucho-red px-6 py-3 font-black text-white">Ver cursos online</Link></div></main>;
   if (!course) return <main className="min-h-screen bg-gaucho-night"><Header active="loja" /><div className="mx-auto max-w-6xl px-6 pt-40"><div className="h-96 animate-pulse rounded-3xl bg-white/10" /></div></main>;
   const inCart = cart.has(cartKey.course(course.id));
   const buy = () => { if (!inCart) cart.addCourse(course); router.push('/carrinho'); };
@@ -44,7 +45,7 @@ export default function CoursePage(props: { params: Promise<{ slug: string }> })
       <div className="absolute inset-0 bg-gradient-to-r from-gaucho-night via-gaucho-night/85 to-gaucho-night/30" />
       <FlagSash className="absolute -left-20 bottom-10 h-16 w-[380px] rotate-[18deg] opacity-80" delay={0.5} />
       <div className="relative mx-auto max-w-6xl px-6">
-        <Link href="/loja?categoria=cursos-online" className="inline-flex items-center gap-2 text-sm font-bold text-white/60 hover:text-gaucho-gold"><FontAwesomeIcon icon={faArrowLeft} />Cursos online</Link>
+        <Link href={appHref('/loja?categoria=cursos-online')} className="inline-flex items-center gap-2 text-sm font-bold text-white/60 hover:text-gaucho-gold"><FontAwesomeIcon icon={faArrowLeft} />Cursos online</Link>
         <motion.div initial={{ opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }} className="mt-6 max-w-3xl">
           <p className="eyebrow text-gaucho-gold">Curso online {course.level && `• ${course.level}`}</p>
           <h1 className="mt-3 font-display text-5xl font-black leading-[0.95] md:text-7xl">{course.title}</h1>

@@ -1,4 +1,5 @@
 'use client';
+import { appHref } from '@/app/_shared/utils/hosts';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -38,7 +39,7 @@ export function Journey() {
           <h3 className="mt-6 font-display text-3xl font-extrabold">{step.title}</h3><p className="mt-2 max-w-xs text-white/80">{step.text}</p>
         </motion.li>)}</ol>
       </div>
-      <p className="mt-16 text-white/80">{journey.note} <Link href="/loja?categoria=cursos-online" className="font-bold text-gaucho-brushgold underline-offset-4 hover:underline">Conheça as aulas online</Link>.</p>
+      <p className="mt-16 text-white/80">{journey.note} <Link href={appHref('/loja?categoria=cursos-online')} className="font-bold text-gaucho-brushgold underline-offset-4 hover:underline">Conheça as aulas online</Link>.</p>
     </div>
   </section>;
 }
@@ -127,7 +128,7 @@ export function Social() {
   ];
   return <section id="redes" className="grain scroll-mt-16 bg-[#c91f17] py-24 text-white md:py-28">
     <div className="mx-auto max-w-[1400px] px-4 md:px-8"><p className="font-script text-5xl text-gaucho-brushgold">{social.script}</p>
-      <div className="mt-6 divide-y-2 divide-white/40 border-y-2 border-white/40">{links.map((link) => <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" className="group relative flex items-center gap-6 overflow-hidden py-8 md:py-10">
+      <div className="mt-6 divide-y-2 divide-white/40 border-y-2 border-white/40">{links.map((link) => <a key={link.label} href={appHref(link.href)} target="_blank" rel="noopener noreferrer" className="group relative flex items-center gap-6 overflow-hidden py-8 md:py-10">
         <span className={`absolute inset-y-2 left-0 w-full origin-left scale-x-0 transition-transform duration-700 ease-out group-hover:scale-x-100 ${link.color}`} style={{ clipPath: 'polygon(0 12%, 6% 4%, 30% 9%, 55% 2%, 80% 8%, 100% 3%, 98% 92%, 70% 97%, 45% 90%, 20% 98%, 2% 90%)' }} />
         <FontAwesomeIcon icon={link.icon} className="relative text-4xl md:text-6xl" />
         <span className="relative flex-1"><span className="block font-display text-4xl font-extrabold uppercase tracking-tight md:text-7xl">{link.label}</span><span className="opacity-85">{link.handle} — {link.text}</span></span>

@@ -1,5 +1,6 @@
 'use client';
 
+import { appHref } from '@/app/_shared/utils/hosts';
 import Link from 'next/link';
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -65,7 +66,7 @@ Informe o motivo (fica na auditoria):`);
     {group ? <section className={`${card} grid gap-4 p-4 sm:p-6`}>
       <GroupPicker groups={groups} value={group.id} onChange={setPicked}><button type="button" className={primary} disabled={!students.length || !current} onClick={() => { setSummary(''); setSending(true); }}><FontAwesomeIcon icon={faFileSignature} className="mr-2" aria-hidden="true" />Enviar termo com prazo</button><PrintLink href={docHref('termo', { turma: group.id })} label={`Gerar termos da turma (${students.length})`} /></GroupPicker>
       {(() => { const view = termOverview(data, group); return <dl aria-label="Situação do termo na turma" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"><Stat label="Inscritos" value={view.enrolled} /><Stat label="Assinados" value={view.signed} tone="ok" /><Stat label="Pendentes" value={view.pending} tone={view.pending ? 'warn' : undefined} /><Stat label="Aguardando atualização" value={view.outdated} tone={view.outdated ? 'warn' : undefined} /><Stat label="Aptos aos ingressos" value={view.apt} tone={view.apt ? 'ok' : undefined} /><Stat label="Com pendência" value={view.blocked} tone={view.blocked ? 'bad' : undefined} /></dl>; })()}
-      {!current && <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">Publique o texto do termo em <Link href="/admin/configuracoes/termo" className="underline">Configurações › Termo de compromisso</Link> antes de enviar, gerar e registrar assinaturas.</p>}
+      {!current && <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">Publique o texto do termo em <Link href={appHref('/admin/configuracoes/termo')} className="underline">Configurações › Termo de compromisso</Link> antes de enviar, gerar e registrar assinaturas.</p>}
       {students.length ? <div className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-0"><table aria-label="Termos por aluno" className="cg-mobile-table w-full min-w-[48rem] text-sm">
         <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Aluno</th><th className="px-3">Inscrição</th><th className="px-3">Termo</th><th className="pr-5 text-right">Ações</th></tr></thead>
         <tbody className="divide-y divide-[var(--line)]">{students.map(item => { const acceptance = currentAcceptance(data, item); const late = lateJoin(data, item); return <tr key={item.id} className="align-middle">
@@ -78,7 +79,7 @@ Informe o motivo (fica na auditoria):`);
     </section> : <Empty>Nenhuma turma em andamento.</Empty>}
     {collecting && <InPersonTermDialog data={data} enrollment={collecting} onClose={() => setCollecting(undefined)} />}
     {sending && group && <TermSendDialog data={data} groups={groups} groupId={group.id} onClose={() => setSending(false)} onDone={(text, id) => { setPicked(id); setSummary(text); }} />}
-    <section className={`${card} flex flex-wrap items-center justify-between gap-3 p-4`}><p className="text-sm text-[var(--muted)]"><b className="text-[var(--ink)]">Texto do termo</b> · {current ? `versão ${current.version} de ${dateOnly(current.at)}` : <span className="font-semibold text-red-700">nenhum publicado</span>}</p><Link href="/admin/configuracoes/termo" className={secondary}><FontAwesomeIcon icon={faGear} className="mr-2" aria-hidden="true" />Editar em Configurações</Link></section>
+    <section className={`${card} flex flex-wrap items-center justify-between gap-3 p-4`}><p className="text-sm text-[var(--muted)]"><b className="text-[var(--ink)]">Texto do termo</b> · {current ? `versão ${current.version} de ${dateOnly(current.at)}` : <span className="font-semibold text-red-700">nenhum publicado</span>}</p><Link href={appHref('/admin/configuracoes/termo')} className={secondary}><FontAwesomeIcon icon={faGear} className="mr-2" aria-hidden="true" />Editar em Configurações</Link></section>
   </div>;
 }
 
@@ -135,7 +136,7 @@ export function IncidentPanel({ data }: { data: LocalData }) {
     {tab === 'faltas' && (absent.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Alunos com faltas" className="cg-mobile-table w-full min-w-[52rem] text-sm">
       <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Aluno</th><th className="px-3">Turma</th><th className="px-3 text-center">Faltas</th><th className="px-3">Último contato</th><th className="pr-5 text-right">Ações</th></tr></thead>
       <tbody className="divide-y divide-[var(--line)]">{absent.map(({ item, group, count, limit }) => { const last = lastContact(item); return <tr key={item.id} className="align-middle">
-        <td data-label="Aluno" className="py-3 pl-5"><Link href={`/admin/alunos/${item.id}`} className="font-bold text-[var(--accent)] hover:underline">{item.participant.name}</Link><span className="block text-xs text-[var(--muted)]">{situationOf(item) === 'ACOMPANHAMENTO' ? 'Em acompanhamento' : `${attendanceCount(item, 'PRESENTE')} presença(s)`}</span></td>
+        <td data-label="Aluno" className="py-3 pl-5"><Link href={appHref(`/admin/alunos/${item.id}`)} className="font-bold text-[var(--accent)] hover:underline">{item.participant.name}</Link><span className="block text-xs text-[var(--muted)]">{situationOf(item) === 'ACOMPANHAMENTO' ? 'Em acompanhamento' : `${attendanceCount(item, 'PRESENTE')} presença(s)`}</span></td>
         <td data-label="Turma" className="px-3">{group?.title}</td>
         <td data-label="Faltas" className="px-3 text-center"><span className={`${chip} ${tones.bad}`}>{count} de {limit}+</span></td>
         <td data-label="Último contato" className="px-3 text-xs">{last ? <>{localDate(last.at)} · {last.channel.toLowerCase()}<span className="block text-[var(--muted)]">{last.reason}</span></> : <span className="text-[var(--muted)]">Nenhum</span>}</td>
@@ -149,7 +150,7 @@ export function IncidentPanel({ data }: { data: LocalData }) {
         <td data-label="Turma" className="px-3">{group?.title}</td>
         <td data-label="Sem baixa" className="px-3 text-center"><span className={`${chip} ${tones.warn}`}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />{open.length}</span></td>
         <td data-label="Valor" className="px-3 text-right font-bold tabular-nums">{brl(value)}</td>
-        <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2"><SendButtons compact phone={item.participant.phone} email={item.participant.email} {...renderMessage(data, 'ingressos-sem-baixa', { nome: firstName(item.participant.name), quantidade: open.length, valor: brl(value) })} target={{ enrollmentId: item.id }} /><Link href="/admin/solicitacoes-baixa" className={small}><FontAwesomeIcon icon={faTicket} aria-hidden="true" /><span className="max-sm:sr-only">Cotas</span></Link><button type="button" className={small} onClick={() => setContact({ enrollment: item, reason: `Ingressos sem baixa: ${open.length}` })}><FontAwesomeIcon icon={faCommentDots} aria-hidden="true" /><span className="max-sm:sr-only">Registrar contato</span></button></div></td>
+        <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2"><SendButtons compact phone={item.participant.phone} email={item.participant.email} {...renderMessage(data, 'ingressos-sem-baixa', { nome: firstName(item.participant.name), quantidade: open.length, valor: brl(value) })} target={{ enrollmentId: item.id }} /><Link href={appHref('/admin/solicitacoes-baixa')} className={small}><FontAwesomeIcon icon={faTicket} aria-hidden="true" /><span className="max-sm:sr-only">Cotas</span></Link><button type="button" className={small} onClick={() => setContact({ enrollment: item, reason: `Ingressos sem baixa: ${open.length}` })}><FontAwesomeIcon icon={faCommentDots} aria-hidden="true" /><span className="max-sm:sr-only">Registrar contato</span></button></div></td>
       </tr>)}</tbody>
     </table></section> : <Empty>Todos os ingressos entregues estão com baixa.</Empty>)}
     {tab === 'registros' && <Records data={data} />}
@@ -209,7 +210,7 @@ function IncidentLine({ data, id }: { data: LocalData; id: string }) {
 export function GraduationPanel({ data }: { data: LocalData }) {
   const groups = data.groups.filter(group => !group.details?.archived).sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
   return <div className="grid gap-4">
-    <section className={`${card} flex flex-wrap items-center justify-between gap-3 p-4`}><p className="text-sm text-[var(--muted)]">Arte, texto, assinatura e nome do aluno vêm do modelo do certificado.</p><Link href="/admin/configuracoes/certificado" className={secondary}><FontAwesomeIcon icon={faGear} className="mr-2" aria-hidden="true" />Modelo do certificado</Link></section>
+    <section className={`${card} flex flex-wrap items-center justify-between gap-3 p-4`}><p className="text-sm text-[var(--muted)]">Arte, texto, assinatura e nome do aluno vêm do modelo do certificado.</p><Link href={appHref('/admin/configuracoes/certificado')} className={secondary}><FontAwesomeIcon icon={faGear} className="mr-2" aria-hidden="true" />Modelo do certificado</Link></section>
     {groups.length ? <ul className="grid gap-4 md:grid-cols-2">{groups.map(group => <li key={group.id} className="min-w-0"><GraduationCard data={data} group={group} /></li>)}</ul> : <Empty>Nenhuma turma cadastrada.</Empty>}
   </div>;
 }

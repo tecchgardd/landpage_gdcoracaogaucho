@@ -14,6 +14,8 @@ O site tem três áreas.
 
 Arquitetura, decisões e contrato planejado do backend em **`docs/ARQUITETURA.md`**. O redirecionamento permanente de `/bilheteria` para `/loja` está em `next.config.mjs`.
 
+**Domínios separados** ([docs/DOMINIOS.md](docs/DOMINIOS.md)): com `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_STORE_URL` e `NEXT_PUBLIC_ADMIN_URL` preenchidas, o site fica no domínio raiz, a loja e a Minha Conta em `loja.` (sem o prefixo `/loja`) e o painel em `admin.` (sem `/admin`). As rotas internas não mudam: `src/proxy.ts` reescreve o caminho público (`routeForHost`, `utils/hostRouting.ts`) e manda 308 para o domínio certo quem pede o endereço antigo. Links que trocam de domínio e URLs absolutas (e-mail, WhatsApp, Asaas, QR) usam `appHref`/`absoluteUrl` de `utils/hosts.ts`; regras de tela usam `useAppPath()` (rota interna), não `usePathname()`. Sem as três variáveis (localhost, previews), tudo segue num domínio só. Testes em `tests/hosts.test.mjs`.
+
 O repositório tem três modos de dados (`NEXT_PUBLIC_DATA_MODE`, seção 10):
 
 - `local`: demonstração no navegador, com dados fictícios em `localStorage`.
@@ -199,6 +201,8 @@ Rode com `npm test`. Não há testes de componente/E2E neste projeto — `npm ru
 | `NEON_AUTH_COOKIE_SECRET` | segredo do cookie de sessão (mínimo de 32 caracteres) | — (obrigatório no modo `server`) |
 | `SITE_URL` | endereço público do site | `VERCEL_URL` ou `http://localhost:3000` |
 | `TRUSTED_ORIGINS` | outras origens aceitas (CSRF), separadas por vírgula | — |
+| `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_STORE_URL`, `NEXT_PUBLIC_ADMIN_URL` | domínios do site, da loja e do painel (só valem as três juntas; embutidas no build, só em Production). Ver `docs/DOMINIOS.md` | — (um domínio só) |
+| `DEV_ORIGINS` | só no `next dev`: hosts extras (`allowedDevOrigins`) para testar os domínios separados localmente | — |
 | `AUTH_SOCIAL_PROVIDERS` | provedores sociais ligados no Neon Auth (`google,microsoft,...`) | — |
 | `SMTP_HOST`, `SMTP_PORT` | servidor SMTP e porta. Use TLS direto em 465 ou STARTTLS em 587 | `smtp.gmail.com`, `465` |
 | `ZAPI_INSTANCE_ID`, `ZAPI_TOKEN`, `ZAPI_CLIENT_TOKEN` | WhatsApp do grupo conectado por QR code na Z-API, só no servidor: boas-vindas automáticas e envio pelos botões do painel | — (sem ele os botões abrem o wa.me e as boas-vindas ficam pendentes) |

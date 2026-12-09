@@ -1,7 +1,7 @@
 'use client';
 import Image from 'next/image';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { useAppPath } from '@/app/_shared/components/providers/AppPath';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -19,7 +19,7 @@ export type SiteModal = { type: 'historia' } | { type: 'cursos'; online?: boolea
 const ModalContext = createContext<{ open: (modal: SiteModal) => void; close: () => void; storeInMaintenance: boolean } | null>(null);
 
 export function SiteModalsProvider({ children, storeInMaintenance }: { children: React.ReactNode; storeInMaintenance: boolean }) {
-  const pathname = usePathname();
+  const pathname = useAppPath();
   const [modal, setModal] = useState<SiteModal | null>(null);
   const close = useCallback(() => setModal(null), []);
   const value = useMemo(() => ({ open: setModal, close, storeInMaintenance }), [close, storeInMaintenance]);

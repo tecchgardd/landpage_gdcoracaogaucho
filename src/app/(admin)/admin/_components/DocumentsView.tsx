@@ -1,5 +1,6 @@
 'use client';
 
+import { appHref } from '@/app/_shared/utils/hosts';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -28,7 +29,7 @@ export function DocumentsView() {
   useEffect(() => { if (titles[kind]) document.title = `${titles[kind]} | Coração Gaúcho`; }, [kind]);
   if (error) return <Shell><Feedback error={error} /></Shell>;
   if (!data || !params) return <Shell><p className="p-8 text-center">Carregando documento…</p></Shell>;
-  if (!data.staff) return <Shell><Feedback error="Entre no painel para abrir este documento." /><Link href="/admin" className={`${primary} mt-4`}>Entrar no painel</Link></Shell>;
+  if (!data.staff) return <Shell><Feedback error="Entre no painel para abrir este documento." /><Link href={appHref('/admin')} className={`${primary} mt-4`}>Entrar no painel</Link></Shell>;
   const id = params.get('id') ?? '';
   const groupId = Number(params.get('turma'));
   const profile = profileOf(data);
@@ -120,7 +121,7 @@ function Validation({ data, initial }: { data: LocalData; initial: string }) {
       <b className="text-base text-gaucho-green">Documento válido · {found.type}</b>
       <span>{found.name}</span><span>{found.status} · {dayTime(found.at)}</span>
       {'hash' in found && found.hash && <span className="break-all font-mono text-[11px] text-black/60">SHA-256 do PDF: {found.hash}</span>}
-      {found.href && <a className="mt-2 font-bold text-gaucho-green underline" href={`/admin/documentos${found.href}`}>Abrir documento</a>}
+      {found.href && <a className="mt-2 font-bold text-gaucho-green underline" href={appHref(`/admin/documentos${found.href}`)}>Abrir documento</a>}
     </div>}
   </section>;
 }

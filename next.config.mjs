@@ -2,6 +2,12 @@
 // de terceiros como YouTube/Stripe): impede o site de ser embutido em iframes de outros domínios,
 // plugins e troca de <base>, e força https nas imagens que o backend devolver em http.
 const restrictedFeatures = 'microphone=(), geolocation=(), browsing-topics=()';
+// Domínios separados (TASK 07, src/app/_shared/utils/hosts.ts): no domínio do painel os caminhos não começam por /admin;
+// a câmera (check-in) e o noindex valem pelo host.
+const origin = (value) => { try { return value ? new URL(value.trim()).origin : undefined; } catch { return undefined; } };
+const adminOrigin = origin(process.env.NEXT_PUBLIC_ADMIN_URL);
+const hostSplit = Boolean(origin(process.env.NEXT_PUBLIC_SITE_URL) && origin(process.env.NEXT_PUBLIC_STORE_URL) && adminOrigin);
+const adminHost = hostSplit ? new URL(adminOrigin).hostname : undefined;
 const securityHeaders = [
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
@@ -17,6 +23,8 @@ const transactionalRoutes = ['/carrinho/:path*', '/checkout/:path*', '/pagamento
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // Só no `next dev`: hosts extras para testar os domínios separados localmente (ex.: DEV_ORIGINS=cg.test,loja.cg.test,admin.cg.test).
+  allowedDevOrigins: (process.env.DEV_ORIGINS ?? '').split(',').map(value => value.trim()).filter(Boolean),
   // NEXT_DIST_DIR=.next-teste separa o build dos testes automáticos do `next dev` (que usa .next).
   distDir: process.env.NEXT_DIST_DIR || '.next',
   // Banco e autenticação rodam como pacotes do Node, fora do bundle (Prisma + driver pg, BetterAuth).
@@ -31,15 +39,18 @@ const nextConfig = {
   },
   async headers() {
     // A política é aplicada ao documento inicial e continua valendo na navegação do painel.
+    const camera = [{ key: 'Permissions-Policy', value: `camera=(self), ${restrictedFeatures}` }];
     const adminCamera = process.env.NEXT_PUBLIC_DATA_MODE !== 'api'
-      ? [{ source: '/admin/:path*', headers: [{ key: 'Permissions-Policy', value: `camera=(self), ${restrictedFeatures}` }] }]
+      ? [{ source: '/admin/:path*', headers: camera }, ...(adminHost ? [{ source: '/:path*', has: [{ type: 'host', value: adminHost }], headers: camera }] : [])]
       : [];
+    const adminNoindex = adminHost ? [{ source: '/:path*', has: [{ type: 'host', value: adminHost }], headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] }] : [];
     return [
       { source: '/:path*', headers: securityHeaders },
       ...adminCamera,
       { source: '/assets/:path*', headers: staticAssetCache },
       { source: '/videos/:path*', headers: staticAssetCache },
-      ...transactionalRoutes.map(source => ({ source, headers: [{ key: 'X-Robots-Tag', value: 'noindex' }] }))
+      ...transactionalRoutes.map(source => ({ source, headers: [{ key: 'X-Robots-Tag', value: 'noindex' }] })),
+      ...adminNoindex
     ];
   },
   async redirects() {

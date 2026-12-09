@@ -1,3 +1,4 @@
+import { appHref } from '@/app/_shared/utils/hosts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Header } from '@/app/_shared/components/layout/Header';
@@ -13,7 +14,7 @@ export default function PaymentReceived() {
       <h1 className="mt-6 font-display text-4xl font-black">Pagamento enviado</h1>
       <p className="mt-3 text-black/60">Obrigado! Assim que o Asaas confirmar o pagamento, a sua inscrição é confirmada automaticamente e você recebe o aviso da equipe do Coração Gaúcho. No Pix isso leva poucos instantes; no cartão, pode levar alguns minutos.</p>
       <p className="mt-3 text-sm text-black/50">O comprovante fica disponível na própria página do Asaas. Se tiver alguma dúvida, fale com a equipe pelo WhatsApp.</p>
-      <Link href="/" className="mt-7 inline-block rounded-xl bg-gaucho-green px-6 py-3 font-black text-white hover:bg-gaucho-ink">Voltar ao site</Link>
+      <Link href={appHref('/')} className="mt-7 inline-block rounded-xl bg-gaucho-green px-6 py-3 font-black text-white hover:bg-gaucho-ink">Voltar ao site</Link>
     </div>
   </section></main>;
 }

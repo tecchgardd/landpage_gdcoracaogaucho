@@ -1,8 +1,10 @@
 import type { MetadataRoute } from 'next';
-import { isPreview, siteOrigin } from '@/app/_shared/services/server/siteMetadata';
+import { canonicalUrl, isPreview, siteOrigin } from '@/app/_shared/services/server/siteMetadata';
+import { hostSplit } from '@/app/_shared/utils/hosts';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  if (!siteOrigin || isPreview) return [];
+  if ((!siteOrigin && !hostSplit) || isPreview) return [];
 
-  return ['/', '/sobre', '/curso', '/blog'].map(path => ({ url: new URL(path, siteOrigin).href }));
+  // Com os domínios separados, a vitrine da loja entra pelo endereço do domínio da loja.
+  return ['/', '/sobre', '/curso', '/blog', ...(hostSplit ? ['/loja'] : [])].map(path => ({ url: canonicalUrl(path)!.href }));
 }

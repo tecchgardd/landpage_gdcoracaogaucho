@@ -1,6 +1,7 @@
 import { asaasReference, type chargeRequest } from '../local/gateway';
 import { LocalError } from '../local/mode';
 import { asaasCharge, asaasCustomer, createAsaasCharge, type AsaasConfig } from './asaasClient';
+import { absoluteUrl } from '../../utils/hosts';
 import { siteUrl } from './auth';
 
 const reusable = ['PENDING', 'AWAITING_RISK_ANALYSIS'];
@@ -19,5 +20,5 @@ export async function obtainCharge(config: AsaasConfig, prepared: ReturnType<typ
     if (current && reusable.includes(current.status) && Math.abs(((current as { value?: number }).value ?? prepared.total) - prepared.total) < 0.01) return { id: current.id, invoiceUrl: current.invoiceUrl, status: current.status };
   }
   const customer = await asaasCustomer(config, prepared.customer);
-  return createAsaasCharge(config, { customer, value: prepared.total, dueDate: prepared.dueDate, description: prepared.description, reference: asaasReference(prepared.orderId), successUrl: `${siteUrl}${returnPath}` });
+  return createAsaasCharge(config, { customer, value: prepared.total, dueDate: prepared.dueDate, description: prepared.description, reference: asaasReference(prepared.orderId), successUrl: absoluteUrl(returnPath, siteUrl) });
 }

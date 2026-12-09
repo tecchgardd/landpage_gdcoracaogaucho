@@ -1,3 +1,4 @@
+import { areaUrls, hostSplit } from '../../utils/hosts';
 import { onlyDigits } from '../../utils/validators';
 import { mergeCompany } from '../site/siteContent';
 import { renderMessage } from './messages';
@@ -17,8 +18,9 @@ export function whatsappNumber(phone?: string) {
   return '';
 }
 
-// Endereço do site cadastrado em Configurações › Empresa, sem o https:// (o WhatsApp transforma em link sozinho).
-const siteOf = (data: Pick<LocalData, 'company'>) => mergeCompany(data.company).site.replace(/^https?:\/\//, '').replace(/\/$/, '');
+// Endereço da Minha Conta, sem o https:// (o WhatsApp transforma em link sozinho): o domínio da loja quando os domínios
+// estão separados (NEXT_PUBLIC_STORE_URL); senão, o site cadastrado em Configurações › Empresa.
+const siteOf = (data: Pick<LocalData, 'company'>) => (hostSplit && areaUrls.loja ? areaUrls.loja : mergeCompany(data.company).site).replace(/^https?:\/\//, '').replace(/\/$/, '');
 const zone = 'America/Sao_Paulo';
 const when = (value?: string) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: zone }) : 'a confirmar';
 

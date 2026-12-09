@@ -1,5 +1,6 @@
 'use client';
 
+import { appHref } from '@/app/_shared/utils/hosts';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -69,7 +70,7 @@ export function InboxApp() {
   if (!data.staff) return <AdminLogin />;
   return <div className="cg-adm cg-inbox flex h-dvh overflow-hidden bg-[var(--adm-bg)] text-[var(--ink)]" data-theme={theme}>
     {allowed ? data.inbox ? <Inbox data={data} theme={theme} onTheme={toggleTheme} /> : <p className="m-auto text-sm text-[var(--muted)]">Preparando as conversas…</p>
-      : <div className="m-auto max-w-md p-6 text-center"><Feedback error="Seu perfil não tem acesso ao atendimento." /><Link href="/admin" className="mt-4 inline-block font-bold text-[var(--accent)]">Voltar ao painel</Link></div>}
+      : <div className="m-auto max-w-md p-6 text-center"><Feedback error="Seu perfil não tem acesso ao atendimento." /><Link href={appHref('/admin')} className="mt-4 inline-block font-bold text-[var(--accent)]">Voltar ao painel</Link></div>}
   </div>;
 }
 
@@ -101,7 +102,7 @@ function Inbox({ data, theme, onTheme }: { data: LocalData; theme: string; onThe
 
   return <>
     <nav aria-label="Atendimento" className="cg-inbox-nav flex w-16 shrink-0 flex-col items-center gap-2 bg-gaucho-night py-4 text-white">
-      <Link href="/admin" title="Voltar ao painel" aria-label="Voltar ao painel" className="mb-3 flex size-10 items-center justify-center rounded-xl bg-white/10 hover:bg-white/20"><FontAwesomeIcon icon={faArrowLeft} /></Link>
+      <Link href={appHref('/admin')} title="Voltar ao painel" aria-label="Voltar ao painel" className="mb-3 flex size-10 items-center justify-center rounded-xl bg-white/10 hover:bg-white/20"><FontAwesomeIcon icon={faArrowLeft} /></Link>
       {rail.map(([key, icon, label, badge]) => <button key={key} type="button" onClick={() => setView(key)} title={label} aria-label={label} aria-current={view === key ? 'page' : undefined} className={`relative flex size-11 items-center justify-center rounded-xl transition ${view === key ? 'bg-[image:var(--grad)] shadow-lg' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}><FontAwesomeIcon icon={icon} className="text-lg" /><span className="sr-only">{label}</span><span aria-hidden="true" className="cg-inbox-nav-label hidden">{key === 'automaticas' ? 'Avisos' : label}</span>{badge > 0 && <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-gaucho-red px-1 text-center text-[10px] font-black leading-5">{badge}</span>}</button>)}
       <div className="cg-inbox-nav-account mt-auto grid gap-2">
         <button type="button" onClick={onTheme} title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'} aria-label="Trocar tema" className="flex size-10 items-center justify-center rounded-xl text-white/70 hover:bg-white/10"><FontAwesomeIcon icon={theme === 'dark' ? faSun : faMoon} /></button>
@@ -236,7 +237,7 @@ function ContactPanel({ data, contact, current, onClose }: { data: LocalData; co
       </div>
     </section>
     <section className="border-t border-[var(--line)] px-5 py-4"><h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">No Coração Gaúcho</h3>
-      {enrollment ? <Link href={`/admin/alunos/${enrollment.id}`} target="_blank" className="block rounded-xl bg-[var(--soft)] p-3 text-sm hover:ring-1 hover:ring-gaucho-green"><b className="block">Aluno · {situationLabels[situationOf(enrollment)]}</b><span className="text-xs text-[var(--muted)]">{group?.title ?? 'Turma'} · abrir ficha →</span></Link> : <p className="text-xs text-[var(--muted)]">Não encontramos matrícula com este telefone ou e-mail.</p>}
+      {enrollment ? <Link href={appHref(`/admin/alunos/${enrollment.id}`)} target="_blank" className="block rounded-xl bg-[var(--soft)] p-3 text-sm hover:ring-1 hover:ring-gaucho-green"><b className="block">Aluno · {situationLabels[situationOf(enrollment)]}</b><span className="text-xs text-[var(--muted)]">{group?.title ?? 'Turma'} · abrir ficha →</span></Link> : <p className="text-xs text-[var(--muted)]">Não encontramos matrícula com este telefone ou e-mail.</p>}
       {account && <p className="mt-2 text-xs text-[var(--muted)]">Conta no site · {orders.length} pedido{orders.length === 1 ? '' : 's'} · {orders.filter(order => order.status === 'PAGO').length} pago{orders.filter(order => order.status === 'PAGO').length === 1 ? '' : 's'}</p>}
     </section>
     <section className="border-t border-[var(--line)] px-5 py-4"><h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Anotações</h3>

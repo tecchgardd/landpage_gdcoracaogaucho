@@ -1,6 +1,7 @@
 import type { OfficialDocument } from '../documents/layout';
 import { enrollmentFormDocument } from '../documents/templates';
 import { mergeCompany } from '../site/siteContent';
+import { absoluteUrl } from '../../utils/hosts';
 import { isValidEmail, onlyDigits } from '../../utils/validators';
 import { enrollmentForm, formValues, orderLabel, paymentMethodLabel, purchaseReceipt } from './documents';
 import { renderMessage, type MessageKey } from './messages';
@@ -50,7 +51,7 @@ function pendingForm(data: LocalData, order: LocalOrder, person: NonNullable<Loc
 }
 
 const paymentLink = (data: LocalData, order: LocalOrder) => order.gateway?.invoiceUrl
-  || (order.accountId.startsWith('equipe:') ? 'pelo link que a equipe do Coração Gaúcho vai enviar' : `${siteOf(data)}/checkout/local/${order.id}`);
+  || (order.accountId.startsWith('equipe:') ? 'pelo link que a equipe do Coração Gaúcho vai enviar' : absoluteUrl(`/checkout/local/${order.id}`, siteOf(data)));
 
 export function queueEnrollmentReceived(data: LocalData, order: LocalOrder) {
   const group = groupOf(data, order);
@@ -71,7 +72,7 @@ export function queueEnrollmentConfirmed(data: LocalData, order: LocalOrder, enr
   return queue(data, `boas-vindas:email:confirmacao:${order.id}`, order, 'email-inscricao-confirmada', {
     nome: nameOf(data, order), turma: group.title, pedido: orderLabel(order.id), valor: money(order.total), forma: paymentMethodLabel(order),
     matricula: enrollments.map(item => enrollments.length > 1 ? `${item.participant.name}: ${item.qr}` : item.qr).join(' · '),
-    primeira_aula: when(group.lessons[0]?.date), local: placeOf(group), acesso: `${siteOf(data)}/minha-conta/inscricoes`
+    primeira_aula: when(group.lessons[0]?.date), local: placeOf(group), acesso: absoluteUrl('/minha-conta/inscricoes', siteOf(data))
   }, receipt ? [receipt, ...forms] : forms, enrollments.length === 1 ? enrollments[0].id : undefined);
 }
 

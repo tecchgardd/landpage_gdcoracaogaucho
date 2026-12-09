@@ -1,4 +1,5 @@
 'use client';
+import { appHref } from '@/app/_shared/utils/hosts';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -72,7 +73,7 @@ function Dance({ events, loading, intro }: { events: PublicEvent[]; loading: boo
     <p className="max-w-lg text-lg opacity-90">{intro}</p>
     <ul className="mt-6 space-y-4">{events.slice(0, 3).map((event, index) => <motion.li key={event.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.08 }}><Ticket event={event} /></motion.li>)}</ul>
     {!events.length && <p className="mt-6 rounded-3xl bg-white p-8 text-gaucho-ink/80 ring-1 ring-black/5">Novos bailes em breve. Chame no WhatsApp para ser avisado.</p>}
-    <Link href="/loja?categoria=ingressos" className="mt-8 inline-flex items-center gap-2 rounded-full bg-gaucho-ink px-6 py-4 font-bold text-white transition hover:gap-3">Todos os bailes e eventos<FontAwesomeIcon icon={faArrowRight} /></Link>
+    <Link href={appHref('/loja?categoria=ingressos')} className="mt-8 inline-flex items-center gap-2 rounded-full bg-gaucho-ink px-6 py-4 font-bold text-white transition hover:gap-3">Todos os bailes e eventos<FontAwesomeIcon icon={faArrowRight} /></Link>
   </div>;
 }
 
@@ -80,7 +81,7 @@ function Ticket({ event }: { event: PublicEvent }) {
   const { open } = useSiteModals();
   const date = event.date ? formatShortDate(event.date, eventTimeZone) : null;
   const slug = event.slug ?? event.id;
-  return <Link href={`/loja/eventos/${encodeURIComponent(slug)}`} aria-haspopup="dialog" onClick={click => {
+  return <Link href={appHref(`/loja/eventos/${encodeURIComponent(slug)}`)} aria-haspopup="dialog" onClick={click => {
     if (click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return;
     click.preventDefault();
     open({ type: 'baile', slug, title: event.title });
@@ -111,7 +112,7 @@ function Learn({ turmas, courses, intro }: { turmas: PublicEvent[]; courses: Onl
           <button type="button" aria-haspopup="dialog" onClick={() => open({ type: 'cursos' })} className="rounded-full border-2 border-gaucho-ink px-5 py-3 font-bold">Todas as turmas</button>
         </div>
       </div>
-      {course ? <Link href={`/loja/cursos/${encodeURIComponent(course.slug)}`} className="group relative flex min-h-[340px] flex-col justify-end overflow-hidden rounded-3xl bg-gaucho-ink p-7 text-white">{course.trailerUrl ? <video src={course.trailerUrl} autoPlay muted loop playsInline poster={course.image} aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-60 transition duration-700 group-hover:scale-105 group-hover:opacity-75" /> : course.image && <Image src={course.image} alt="" fill className="object-cover opacity-60" />}<div className="absolute inset-0 bg-gradient-to-t from-gaucho-ink via-gaucho-ink/30 to-transparent" /><span className="absolute right-6 top-6 flex h-16 w-16 items-center justify-center rounded-full bg-gaucho-brushgold text-xl text-gaucho-ink transition group-hover:scale-110"><FontAwesomeIcon icon={faPlay} /></span><div className="relative"><p className="font-script text-3xl text-gaucho-brushgold">online</p><h3 className="font-display text-3xl font-extrabold leading-tight">{course.title}</h3><p className="mt-2 text-white/85">{course.lessonsCount} aulas • até {course.maxDevices} aparelhos • {formatCurrency(course.price)}</p></div></Link> : <div className="rounded-3xl bg-gaucho-ink p-7 text-white"><p className="font-script text-3xl text-gaucho-brushgold">online</p><h3 className="font-display text-3xl font-extrabold">Aulas online</h3><button type="button" aria-haspopup="dialog" onClick={() => open({ type: 'cursos', online: true })} className="mt-4 rounded-full border border-white/40 px-5 py-3 font-bold">Ver cursos online</button></div>}
+      {course ? <Link href={appHref(`/loja/cursos/${encodeURIComponent(course.slug)}`)} className="group relative flex min-h-[340px] flex-col justify-end overflow-hidden rounded-3xl bg-gaucho-ink p-7 text-white">{course.trailerUrl ? <video src={course.trailerUrl} autoPlay muted loop playsInline poster={course.image} aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-60 transition duration-700 group-hover:scale-105 group-hover:opacity-75" /> : course.image && <Image src={course.image} alt="" fill className="object-cover opacity-60" />}<div className="absolute inset-0 bg-gradient-to-t from-gaucho-ink via-gaucho-ink/30 to-transparent" /><span className="absolute right-6 top-6 flex h-16 w-16 items-center justify-center rounded-full bg-gaucho-brushgold text-xl text-gaucho-ink transition group-hover:scale-110"><FontAwesomeIcon icon={faPlay} /></span><div className="relative"><p className="font-script text-3xl text-gaucho-brushgold">online</p><h3 className="font-display text-3xl font-extrabold leading-tight">{course.title}</h3><p className="mt-2 text-white/85">{course.lessonsCount} aulas • até {course.maxDevices} aparelhos • {formatCurrency(course.price)}</p></div></Link> : <div className="rounded-3xl bg-gaucho-ink p-7 text-white"><p className="font-script text-3xl text-gaucho-brushgold">online</p><h3 className="font-display text-3xl font-extrabold">Aulas online</h3><button type="button" aria-haspopup="dialog" onClick={() => open({ type: 'cursos', online: true })} className="mt-4 rounded-full border border-white/40 px-5 py-3 font-bold">Ver cursos online</button></div>}
     </div>
   </div>;
 }
@@ -120,7 +121,7 @@ function Wear({ products, intro }: { products: Product[]; intro: string }) {
   const list = products.filter((product) => !product.soldOut).slice(0, 4);
   return <div>
     <p className="max-w-lg text-lg opacity-90">{intro}</p>
-    <div className="mt-6 grid grid-cols-2 gap-4">{list.map((product, index) => <motion.div key={product.id} initial={{ opacity: 0, y: 20, rotate: index % 2 ? 2 : -2 }} animate={{ opacity: 1, y: 0, rotate: index % 2 ? 1 : -1 }} transition={{ delay: index * 0.07 }}><Link href={`/loja/produtos/${encodeURIComponent(product.slug)}`} className="group block rounded-3xl bg-white p-3 shadow-[0_10px_30px_rgba(40,25,10,.08)] ring-1 ring-black/5 transition hover:-translate-y-1 hover:rotate-0"><div className="relative aspect-square overflow-hidden rounded-2xl bg-gaucho-paper">{product.images[0] && <Image src={product.images[0]} alt="" fill sizes="(max-width:768px) 45vw, 300px" className="object-cover transition duration-700 group-hover:scale-105" />}</div><div className="flex items-end justify-between gap-2 px-1 pb-1 pt-3"><b className="leading-tight">{product.title}</b><span className="shrink-0 rounded-full bg-gaucho-brushgold px-3 py-1 text-sm font-bold">{formatCurrency(product.price)}</span></div></Link></motion.div>)}</div>
-    <Link href="/loja?categoria=produtos" className="mt-8 inline-flex items-center gap-2 rounded-full bg-gaucho-ink px-6 py-4 font-bold text-white transition hover:gap-3">Ver todos os produtos<FontAwesomeIcon icon={faArrowRight} /></Link>
+    <div className="mt-6 grid grid-cols-2 gap-4">{list.map((product, index) => <motion.div key={product.id} initial={{ opacity: 0, y: 20, rotate: index % 2 ? 2 : -2 }} animate={{ opacity: 1, y: 0, rotate: index % 2 ? 1 : -1 }} transition={{ delay: index * 0.07 }}><Link href={appHref(`/loja/produtos/${encodeURIComponent(product.slug)}`)} className="group block rounded-3xl bg-white p-3 shadow-[0_10px_30px_rgba(40,25,10,.08)] ring-1 ring-black/5 transition hover:-translate-y-1 hover:rotate-0"><div className="relative aspect-square overflow-hidden rounded-2xl bg-gaucho-paper">{product.images[0] && <Image src={product.images[0]} alt="" fill sizes="(max-width:768px) 45vw, 300px" className="object-cover transition duration-700 group-hover:scale-105" />}</div><div className="flex items-end justify-between gap-2 px-1 pb-1 pt-3"><b className="leading-tight">{product.title}</b><span className="shrink-0 rounded-full bg-gaucho-brushgold px-3 py-1 text-sm font-bold">{formatCurrency(product.price)}</span></div></Link></motion.div>)}</div>
+    <Link href={appHref('/loja?categoria=produtos')} className="mt-8 inline-flex items-center gap-2 rounded-full bg-gaucho-ink px-6 py-4 font-bold text-white transition hover:gap-3">Ver todos os produtos<FontAwesomeIcon icon={faArrowRight} /></Link>
   </div>;
 }

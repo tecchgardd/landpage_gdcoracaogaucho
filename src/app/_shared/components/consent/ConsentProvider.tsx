@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { useAppPath } from '@/app/_shared/components/providers/AppPath';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { publicApiPost } from '@/app/_shared/services/public/apiClient';
@@ -19,7 +19,7 @@ const parse = (raw: string | null): Consent | null => { const [version, preferen
 const btn = 'rounded-full px-5 py-3 text-sm font-bold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-gaucho-gold';
 
 export function ConsentProvider({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
+  const pathname = useAppPath();
   const isAdmin = pathname === '/admin' || pathname?.startsWith('/admin/');
   const [consent, setConsent] = useState<Consent | null>(null);
   const [loaded, setLoaded] = useState(false);

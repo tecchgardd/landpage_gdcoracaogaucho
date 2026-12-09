@@ -1,5 +1,6 @@
 'use client';
 
+import { appHref } from '@/app/_shared/utils/hosts';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useId, useRef, useState } from 'react';
@@ -55,7 +56,7 @@ export function EventsPanel({ data, view }: { data: LocalData; view: 'cadastro' 
       </label>
       <p className="min-w-0 basis-60 text-sm text-[var(--muted)]"><FontAwesomeIcon icon={faCalendarDays} aria-hidden="true" className="mr-1.5 text-[var(--accent)]" />{dayOf(event.date)}<span className="block"><FontAwesomeIcon icon={faLocationDot} aria-hidden="true" className="mr-1.5 text-[var(--accent)]" />{event.place} · {event.city}</span></p>
       <StatusChip status={event.status} />
-    </section> : <div className={`${card} grid justify-items-center gap-3 px-4 py-10 text-center`}><p className="text-sm text-[var(--muted)]">Cadastre um evento para gerenciar ingressos e mesas.</p><Link href="/admin/eventos" className={primary}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar evento</Link></div>}
+    </section> : <div className={`${card} grid justify-items-center gap-3 px-4 py-10 text-center`}><p className="text-sm text-[var(--muted)]">Cadastre um evento para gerenciar ingressos e mesas.</p><Link href={appHref('/admin/eventos')} className={primary}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar evento</Link></div>}
     {event && (view === 'ingressos'
       ? <EventTicketsPanel key={event.id} data={data} event={event} canValidate={grantsOf(data).includes('evento')} />
       : <EventTablesPanel key={event.id} data={data} event={event} />)}
@@ -134,8 +135,8 @@ function StatusSelect({ event, busy, onStatus }: { event: LocalEvent; busy: bool
 function RowActions({ event, onEdit }: { event: LocalEvent; onEdit: Actions['onEdit'] }) {
   return <div className="flex gap-2">
     <button type="button" className={small} onClick={() => onEdit(event.id)}><FontAwesomeIcon icon={faPen} aria-hidden="true" />Editar</button>
-    <Link href="/admin/eventos/ingressos" onClick={() => rememberEvent(event.id)} className={small} aria-label={`Ingressos de ${event.title}`} title="Ingressos"><FontAwesomeIcon icon={faTicket} aria-hidden="true" /></Link>
-    <Link href="/admin/eventos/mesas" onClick={() => rememberEvent(event.id)} className={small} aria-label={`Mesas de ${event.title}`} title="Mesas e reservas"><FontAwesomeIcon icon={faChair} aria-hidden="true" /></Link>
+    <Link href={appHref('/admin/eventos/ingressos')} onClick={() => rememberEvent(event.id)} className={small} aria-label={`Ingressos de ${event.title}`} title="Ingressos"><FontAwesomeIcon icon={faTicket} aria-hidden="true" /></Link>
+    <Link href={appHref('/admin/eventos/mesas')} onClick={() => rememberEvent(event.id)} className={small} aria-label={`Mesas de ${event.title}`} title="Mesas e reservas"><FontAwesomeIcon icon={faChair} aria-hidden="true" /></Link>
   </div>;
 }
 

@@ -5,6 +5,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faDesktop, faMobileScreen, faRotateRight } from '@fortawesome/free-solid-svg-icons';
 import type { CompanyProfile, SiteContent } from '@/app/_shared/services/site/siteContent';
 import { sitePreviewMessage, sitePreviewReady } from '@/app/_shared/services/site/useSiteContent';
+import { hostSplit, sitePreviewPath } from '@/app/_shared/utils/hosts';
 
 const devices = { desktop: { width: 1280, label: 'Computador', icon: faDesktop }, mobile: { width: 390, label: 'Celular', icon: faMobileScreen } } as const;
 type Device = keyof typeof devices;
@@ -61,7 +62,7 @@ export function LandingPreview({ content, company, anchor, dirty = false }: { co
       </div>
     </div>
     <div ref={box} className="relative h-[min(72vh,760px)] min-h-[420px] overflow-hidden rounded-2xl border border-[var(--line)] bg-gaucho-ink">
-      {scale > 0 && <iframe key={reload} ref={frame} src="/?previa=1" title="Prévia da página inicial" tabIndex={-1}
+      {scale > 0 && <iframe key={reload} ref={frame} src={`${hostSplit ? sitePreviewPath : '/'}?previa=1`} title="Prévia da página inicial" tabIndex={-1}
         className="absolute left-1/2 top-0 origin-top border-0 bg-white transition-opacity" style={{ width: viewport, height: size.height / scale, transform: `translateX(-50%) scale(${scale})`, opacity: ready ? 1 : 0 }} />}
       {!ready && <p className="absolute inset-0 grid place-items-center text-sm font-semibold text-white/70">Carregando a prévia…</p>}
     </div>
