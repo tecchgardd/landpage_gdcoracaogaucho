@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { revalidateTag } from 'next/cache';
 import { commandNamed } from '@/app/_shared/services/local/registry';
 import { LocalError, serverDataMode } from '@/app/_shared/services/local/mode';
 import { readLocal } from '@/app/_shared/services/local/storage';
@@ -26,7 +27,9 @@ export async function POST(request: NextRequest, props: { params: Promise<{ nome
     const args = body?.args ?? [];
     if (!Array.isArray(args) || args.length > 8) throw new LocalError('Envie os parâmetros em "args" (lista).', 400);
     const { identity, setCookies } = await identityOf(request);
-    const { result, cookies } = await withState(identity, async () => { guardCommand(name, readLocal()); await validateMediaReferences(name, args, readLocal()); return impl(...args); }, { write: true });
+    const { result, cookies, changed } = await withState(identity, async () => { guardCommand(name, readLocal()); await validateMediaReferences(name, args, readLocal()); return impl(...args); }, { write: true });
+    // O catálogo público fica em cache (api/public): uma gravação da equipe o renova na hora.
+    if (changed && accessOf(name) === 'equipe') revalidateTag('catalog', { expire: 0 });
     return withCookies(NextResponse.json({ data: result ?? null }), cookies, setCookies);
   } catch (caught) { return failure(caught); }
 }

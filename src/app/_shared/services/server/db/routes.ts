@@ -26,3 +26,16 @@ export async function serveSiteApi(request: NextRequest, segments: string[]) {
     return withCookies(NextResponse.json(result ?? null), cookies, setCookies);
   } catch (caught) { return failure(caught); }
 }
+
+// Catálogo público (eventos, produtos, conteúdo do site): não depende de sessão, então é lido como visitante e pode
+// ficar em cache (src/app/api/public). Erro vira exceção para nunca entrar no cache; 404 é resposta válida.
+export async function readPublicCatalog(segments: string[], search: string) {
+  const url = `/api/${['public', ...segments].map(encodeURIComponent).join('/')}${search}`;
+  try {
+    const { result } = await withState({}, () => localRequest('GET', url), { write: false });
+    return { status: 200, body: JSON.stringify(result ?? null) };
+  } catch (caught) {
+    if (caught instanceof LocalError && caught.status === 404) return { status: 404, body: JSON.stringify({ message: caught.message }) };
+    throw caught;
+  }
+}

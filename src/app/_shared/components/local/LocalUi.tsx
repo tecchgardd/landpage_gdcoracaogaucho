@@ -30,16 +30,23 @@ export function useLocalData() {
       catch (caught) { setError(caught instanceof Error ? caught.message : 'Dados locais indisponíveis.'); }
     };
     const storage = (event: StorageEvent) => { if (!event.key || event.key === localKey) refresh(); };
+    // Cada leitura no modo servidor traz o banco inteiro (cota de transferência do Neon): atualiza a cada 2 min só com a
+    // aba visível, e ao voltar para a aba no máximo a cada 20 s. Gravações (localChanged) atualizam na hora.
+    let last = Date.now();
+    const fetchNow = () => { last = Date.now(); refresh(); };
+    const back = () => { if (document.visibilityState === 'visible' && Date.now() - last > 20_000) fetchNow(); };
     refresh();
-    window.addEventListener(localChanged, refresh);
+    window.addEventListener(localChanged, fetchNow);
     window.addEventListener('storage', storage);
-    window.addEventListener('focus', refresh);
-    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener('focus', back);
+    document.addEventListener('visibilitychange', back);
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') fetchNow(); }, 120_000);
     return () => {
       clearInterval(timer);
-      window.removeEventListener(localChanged, refresh);
+      window.removeEventListener(localChanged, fetchNow);
       window.removeEventListener('storage', storage);
-      window.removeEventListener('focus', refresh);
+      window.removeEventListener('focus', back);
+      document.removeEventListener('visibilitychange', back);
     };
   }, []);
   return { data, error };
