@@ -172,8 +172,8 @@ export const registerPaperQuota = command('cotas/registrar-papel', (enrollmentId
   return list.length;
 }));
 
-// Devolução ou cancelamento de ingressos da cota: só os ainda em aberto (sem baixa, sem pagamento em análise e não usados).
-// O ingresso sai do saldo do aluno e libera a vaga do baile; o número não é reaproveitado. Pago se estorna pelo financeiro.
+// Devolução ou cancelamento de ingressos da cota (em aberto ou pagos; pago exige motivo e entra como estorno no financeiro).
+// Usado na portaria e baixa em análise não saem. O ingresso sai do saldo do aluno e libera a vaga do baile; o número não é reaproveitado.
 export const closeQuotaTickets = command('cotas/devolver', (enrollmentId: string, codes: string[], outcome: 'DEVOLVIDO' | 'CANCELADO', reason = '') => updateLocal(data => {
   const actor = requireStaff(data, 'financeiro');
   if (outcome !== 'DEVOLVIDO' && outcome !== 'CANCELADO') throw new LocalError('Escolha devolver ou cancelar.');
@@ -212,9 +212,9 @@ function closeTickets(data: LocalData, actor: Role, enrollmentId: string, ticket
   return tickets.length;
 }
 
+export const receiptSignature = (data: LocalData, code: string) => data.enrollments.flatMap(item => item.ticketReceipts ?? []).find(item => item.codes.includes(code));
 // Recibo da entrega: o aluno (ou quem retira por ele) assina no quadro os ingressos que recebeu agora.
 // Vale para ingressos ainda válidos e sem recibo; a assinatura fica na inscrição, como prova da entrega.
-export const receiptSignature = (data: LocalData, code: string) => data.enrollments.flatMap(item => item.ticketReceipts ?? []).find(item => item.codes.includes(code));
 export const signTicketReceipt = command('cotas/assinar-recebimento', (enrollmentId: string, codes: string[], signature: string, signer: string = '') => updateLocal(data => {
   const actor = requireStaff(data, 'financeiro');
   const enrollment = data.enrollments.find(item => item.id === enrollmentId && item.status === 'ATIVA');

@@ -46,6 +46,7 @@ Scripts (`package.json`):
 | `npm run db:nova-migration` / `db:generate` | `prisma migrate dev` / `generate` | cria uma migration a partir do `schema.prisma` / gera o cliente em `src/generated/prisma` |
 | `npm run db:contagem` | `scripts/db-contagem.mjs` | conta as linhas por tabela |
 | `npm run db:ingressos` | `scripts/ingressos-diagnostico.mjs` | diagnóstico só leitura da numeração dos ingressos (sem número, repetidos, capacidade) |
+| `npm run docs:comandos` | `scripts/doc-comandos.mjs` | regera `docs/COMANDOS.md` (catálogo dos comandos, a partir do código e de `access.ts`) e a lista do parâmetro `nome` no `openapi.yaml`; rode ao criar ou mudar um comando |
 | `npm run db:teste:limpar` / `db:teste:migrate` | `scripts/schema-teste.mjs` | apaga e recria / migra o schema `teste`, usado só pelos testes de API |
 
 ## 3. Como o frontend fala com o backend
@@ -237,7 +238,9 @@ Ver `.env.example` (documentado; copie para `.env.local`, que não é versionado
 
 ## 12. Documentação e automação complementar
 
-- `public/docs/openapi.yaml` + `public/docs/index.html` — contrato da API (Swagger UI), ver seção 3.
+- `README.md` — visão geral para quem chega: como rodar, arquitetura, rotas, funções, variáveis, requisitos funcionais e não funcionais, regras de negócio e fluxo de telas (Mermaid).
+- `public/docs/openapi.yaml` + `public/docs/index.html` — contrato da API (Swagger UI), ver seção 3. Valide com `npx @apidevtools/swagger-cli validate public/docs/openapi.yaml`. Ao editar por script, nunca use `$'`/`$&` numa string de substituição do `String.replace` (use uma função): foi o que duplicou metade deste arquivo.
+- `docs/COMANDOS.md` — catálogo gerado dos comandos; não edite à mão.
 - `docs/CONTRATO_BACKEND.md` — requisitos para o backend (BFF, cache/CQRS, idempotência, carrinho, cookies, LGPD, checklist).
 - `.claude/agents/checkout-payments-guardian.md` — subagente especializado em revisar mudanças no fluxo de pagamento/checkout.
 - `.claude/agents/catalog-api-sync.md` — subagente especializado em manter `src/app/_shared/services/public/**`, `src/app/_shared/services/account/**` e o OpenAPI spec sincronizados quando o contrato do backend mudar.
