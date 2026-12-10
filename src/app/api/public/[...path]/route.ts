@@ -1,6 +1,6 @@
 import { unstable_cache } from 'next/cache';
 import { localDataMode, serverDataMode } from '@/app/_shared/services/local/mode';
-import { serveSiteApi } from '@/app/_shared/services/server/db/routes';
+import { readPublicCatalog } from '@/app/_shared/services/server/db/routes';
 import { NextResponse, type NextRequest } from 'next/server';
 import { BACKEND_URL, CATALOG_REVALIDATE_SECONDS, backendHeaders, catalogTags } from '@/app/_shared/services/server/backend';
 
@@ -30,7 +30,16 @@ async function fetchBackend(path: string): Promise<Cached> {
 
 export async function GET(request: NextRequest, props: { params: Promise<{ path: string[] }> }) {
   const params = await props.params;
-  if (serverDataMode) return serveSiteApi(request, ['public', ...params.path]);
+  if (serverDataMode) {
+    // Modo servidor: cada leitura do estado traz o banco inteiro; o cache evita uma leitura por visitante.
+    const search = request.nextUrl.search;
+    try {
+      const cached = await unstable_cache(() => readPublicCatalog(params.path, search), ['public-db-v1', params.path.join('/'), search], { revalidate: CATALOG_REVALIDATE_SECONDS, tags: catalogTags(params.path[0]) })();
+      return new NextResponse(cached.body, { status: cached.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=15, s-maxage=${CATALOG_REVALIDATE_SECONDS}, stale-while-revalidate=300` } });
+    } catch {
+      return NextResponse.json({ message: 'O catálogo está temporariamente indisponível. Tente novamente em instantes.' }, { status: 503, headers: { 'Retry-After': '5', 'Cache-Control': 'no-store' } });
+    }
+  }
   if (localDataMode) return NextResponse.json({ message: 'API externa desativada no modo local.' }, { status: 404 });
   const path = `${params.path.map(encodeURIComponent).join('/')}${request.nextUrl.search}`;
   try {
