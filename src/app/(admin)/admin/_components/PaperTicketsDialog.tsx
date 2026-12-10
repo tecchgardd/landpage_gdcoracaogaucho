@@ -48,7 +48,7 @@ export function PaperTicketsDialog({ data, event, target, onClose, onDone }: { d
     <form id={formId} className="grid gap-4" onSubmit={submitEvent => { submitEvent.preventDefault(); if (ready) submit(); }}>
       <p className="text-sm text-[var(--muted)]">{target.kind === 'cota' ? 'Para o bloco impresso entregue ao aluno. Os ingressos entram na cota, em aberto, para a baixa.' : 'Para ingressos impressos vendidos e pagos fora da plataforma.'} Na portaria, o ingresso em papel entra pelo número digitado.</p>
       <div className="grid gap-1.5">
-        <Field label="Números dos ingressos" required value={numbers} onChange={change => setNumbers(change.target.value)} placeholder="Ex.: 011-020, 025" inputMode="numeric" autoComplete="off" />
+        <Field label="Números dos ingressos" required value={numbers} onChange={change => setNumbers(change.target.value)} placeholder="Ex.: 011-020, 025" inputMode="text" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="done" autoComplete="off" />
         <p className="text-xs text-[var(--muted)]">Faixas com hífen e números separados por vírgula. Livres neste baile: {freeRanges(used, event.capacity) || 'nenhum'} · capacidade até o nº {String(event.capacity).padStart(3, '0')}.</p>
       </div>
       {preview && ('error' in preview ? <p role="alert" className={`rounded-lg border p-3 text-sm font-semibold ${tones.bad}`}>{preview.error}</p>
