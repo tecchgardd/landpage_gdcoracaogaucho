@@ -147,9 +147,10 @@ function numberRange(tickets: Ticket[]) {
 }
 
 function quotaOf(data: LocalData, group: Group, enrollment: Enrollment) {
-  const tickets = data.tickets.filter(item => item.enrollmentId === enrollment.id && item.kind !== 'CORTESIA');
+  // Devolvidos e cancelados saem da conta de entregues (ficam só no histórico do aluno, em Ingressos).
+  const tickets = data.tickets.filter(item => item.enrollmentId === enrollment.id && item.kind !== 'CORTESIA' && item.finance !== 'CANCELADO');
   const paid = tickets.filter(item => item.finance === 'PAGO').length;
-  return { tickets, delivered: tickets.length, paid, open: tickets.filter(item => item.finance === 'ABERTO').length, reserved: tickets.filter(item => item.finance === 'RESERVADO').length, commitment: commitmentOf(group, enrollment), courtesies: data.tickets.filter(item => item.enrollmentId === enrollment.id && item.kind === 'CORTESIA').length };
+  return { tickets, delivered: tickets.length, paid, open: tickets.filter(item => item.finance === 'ABERTO').length, reserved: tickets.filter(item => item.finance === 'RESERVADO').length, commitment: commitmentOf(group, enrollment), courtesies: data.tickets.filter(item => item.enrollmentId === enrollment.id && item.kind === 'CORTESIA' && item.finance !== 'CANCELADO').length };
 }
 
 function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: Group; groups: Group[]; onPick: (id: number) => void }) {
