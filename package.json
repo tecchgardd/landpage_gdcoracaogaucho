@@ -19,7 +19,8 @@
     "db:generate": "prisma generate",
     "db:nova-migration": "prisma migrate dev --create-only",
     "db:teste:migrate": "node --env-file-if-exists=.env.local scripts/schema-teste.mjs migrate",
-    "db:teste:limpar": "node --env-file-if-exists=.env.local scripts/schema-teste.mjs limpar"
+    "db:teste:limpar": "node --env-file-if-exists=.env.local scripts/schema-teste.mjs limpar",
+    "docs:comandos": "node scripts/doc-comandos.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1186.0",
