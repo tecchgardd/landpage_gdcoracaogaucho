@@ -3,7 +3,7 @@ import { boldWidths, regularWidths } from './metrics';
 // Documento oficial já montado: cada página é a arte de public/docs/modelos com os itens por cima, em pixels da
 // arte (origem no canto superior esquerdo, `y` do texto é a linha de base). A tela (DocumentSheet) e o PDF (pdf.ts)
 // desenham exatamente estes itens, então o que a pessoa lê é o que vai para o PDF.
-export type Background = 'termo' | 'termo-continuacao' | 'ficha' | 'comprovante';
+export type Background = 'termo' | 'termo-continuacao' | 'ficha' | 'comprovante' | 'ingresso';
 export type Run = { text: string; bold?: boolean };
 export type Item =
   | { kind: 'text'; x: number; y: number; size: number; runs: Run[]; color?: string; align?: 'left' | 'center' | 'right'; width?: number }
@@ -12,8 +12,9 @@ export type Item =
   | { kind: 'check'; x: number; y: number; size: number; color?: string }
   | { kind: 'icon'; x: number; y: number; size: number }
   | { kind: 'box'; x: number; y: number; w: number; h: number; fill?: string; stroke?: string; radius?: number };
-export type Page = { background: Background; width: number; height: number; items: Item[] };
-export type OfficialDocument = { kind: 'termo' | 'ficha' | 'comprovante'; title: string; fileName: string; pages: Page[]; code?: string };
+// printWidth: largura da página do PDF em pontos (padrão A4, 595,28); o ingresso sai no cupom térmico de 72 mm.
+export type Page = { background: Background; width: number; height: number; items: Item[]; printWidth?: number };
+export type OfficialDocument = { kind: 'termo' | 'ficha' | 'comprovante' | 'ingresso'; title: string; fileName: string; pages: Page[]; code?: string };
 
 export const backgroundFile = (background: Background) => `/docs/modelos/${background}.jpg`;
 export const ink = '#1d1a14';

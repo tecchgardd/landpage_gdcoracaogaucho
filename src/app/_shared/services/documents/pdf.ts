@@ -3,7 +3,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFP
 import { ink, textWidth, type Background, type Item, type OfficialDocument } from './layout';
 
 // PDF do documento oficial: a arte de public/docs/modelos ocupa a página e os itens vão por cima (texto, QR em
-// vetor, assinatura). Roda no servidor (termo assinado) e no navegador (download da ficha e do comprovante).
+// vetor, assinatura). Roda no servidor (termo assinado) e no navegador (download da ficha, do comprovante e do ingresso).
 export type AssetLoader = (background: Background) => Promise<Uint8Array>;
 export { backgroundFile } from './layout';
 
@@ -20,8 +20,8 @@ export async function renderPdf(doc: OfficialDocument, load: AssetLoader, signat
   const backgrounds = new Map<Background, PDFImage>();
   const signature = signaturePng ? await pdf.embedPng(signaturePng) : undefined;
   for (const source of doc.pages) {
-    // A4 de largura (595,28 pt); a altura acompanha a proporção da arte.
-    const scale = 595.28 / source.width, W = 595.28, H = source.height * scale;
+    // A4 de largura (595,28 pt) ou a largura própria da página; a altura acompanha a proporção da arte.
+    const W = source.printWidth ?? 595.28, scale = W / source.width, H = source.height * scale;
     const page = pdf.addPage([W, H]);
     if (!backgrounds.has(source.background)) backgrounds.set(source.background, await pdf.embedJpg(await load(source.background)));
     page.drawImage(backgrounds.get(source.background)!, { x: 0, y: 0, width: W, height: H });

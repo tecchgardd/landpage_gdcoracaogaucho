@@ -43,6 +43,9 @@ function flyerUrl(value?: string) {
   throw new LocalError('Envie o flyer pelo botão de upload ou use um caminho /assets/.');
 }
 
+// Textos curtos da arte do ingresso (vazios ficam de fora).
+const shortText = (value: unknown, max: number) => { const text = String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max); return text || undefined; };
+const ticketArt = (input: Partial<LocalEvent>) => ({ subtitle: shortText(input.subtitle, 80), attraction: shortText(input.attraction, 80), highlights: shortText(input.highlights, 160) });
 export const saveEvent = command('eventos/salvar', (input: Omit<LocalEvent, 'slug'>) => updateLocal(data => {
   const actor = requireStaff(data, 'catalogo');
   validCatalog(input, input.date);
@@ -52,7 +55,7 @@ export const saveEvent = command('eventos/salvar', (input: Omit<LocalEvent, 'slu
   if (type !== 'BAILE' && type !== 'EVENTO') throw new LocalError('Selecione o tipo do evento.');
   if (previous && input.capacity < previous.capacity - eventAvailability(data, previous)) throw new LocalError('A capacidade ficaria abaixo dos ingressos já atribuídos ou reservados.');
   const id = previous?.id ?? Math.max(299, ...data.groups.map(group => group.id), ...data.events.map(event => event.id)) + 1;
-  const event: LocalEvent = { ...input, id, type, ticketSeq: previous?.ticketSeq, whatsappNote: cleanNote(input.whatsappNote), slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), price: moneyTotal(input.price), date: dateInSaoPaulo(input.date).toISOString() };
+  const event: LocalEvent = { ...input, id, type, ticketSeq: previous?.ticketSeq, whatsappNote: cleanNote(input.whatsappNote), ...ticketArt(input), slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), price: moneyTotal(input.price), date: dateInSaoPaulo(input.date).toISOString() };
   if (previous) data.events[data.events.indexOf(previous)] = event;
   else data.events.push(event);
   reconcileQuotas(data);

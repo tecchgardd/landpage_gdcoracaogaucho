@@ -10,7 +10,7 @@ import { PaperTicketsDialog } from './PaperTicketsDialog';
 import { chip, tones } from './CourseKit';
 import { numberOldTickets } from '@/app/_shared/services/local/course';
 import { grantsOf } from '@/app/_shared/services/local/workflow';
-import { printTicketStrip } from './printTicketStrip';
+import { printTickets } from './printTickets';
 import { ticketMatches } from '@/app/_shared/services/local/search';
 import { lastTicketNumber, ticketLabel, ticketNumberLabel } from '@/app/_shared/services/local/tickets';
 
@@ -77,7 +77,7 @@ export function EventTicketsPanel({ data, event, canValidate }: { data: LocalDat
         </label>
       </div>
       <Feedback error={action.error} message={notice} />
-      {printable.length > 0 && <button type="button" className={`${secondary} w-fit gap-2`} disabled={action.busy} onClick={() => void action.run(() => printTicketStrip(printable.slice(0, 300)))}><FontAwesomeIcon icon={faPrint} aria-hidden="true" />Imprimir crachás ({Math.min(printable.length, 300)}{printable.length > 300 ? ` de ${printable.length}` : ''})</button>}
+      {printable.length > 0 && <button type="button" className={`${secondary} w-fit gap-2`} disabled={action.busy} onClick={() => void action.run(() => printTickets(data, printable.slice(0, 300)))}><FontAwesomeIcon icon={faPrint} aria-hidden="true" />Imprimir ingressos ({Math.min(printable.length, 300)}{printable.length > 300 ? ` de ${printable.length}` : ''})</button>}
       <p role="status" className="text-sm text-[var(--muted)]">{results.length} {results.length === 1 ? 'ingresso encontrado' : 'ingressos encontrados'} · numeração até Nº {ticketNumberLabel(last) || '—'} · capacidade {event.capacity}</p>
       {results.length ? <ul className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
         {results.slice(0, limit).map(({ ticket, state, holder, reference }) => <li key={ticket.code} className="grid items-center gap-x-4 gap-y-2 py-3 text-sm sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_7rem]">
@@ -91,7 +91,7 @@ export function EventTicketsPanel({ data, event, canValidate }: { data: LocalDat
             {state === 'UTILIZADO' && ticket.finance === 'CANCELADO' && <p className="text-xs text-[var(--muted)]">Pagamento cancelado</p>}
           </div>
           {state === 'DISPONIVEL' && ticket.origin !== 'PAPEL' && <button type="button" className={`${secondary} w-fit gap-2`} disabled={action.busy} onClick={() => void action.run(() =>
-            printTicketStrip([{ ticket, event, holder, reference }])
+            printTickets(data, [{ ticket, holder }])
           )}><FontAwesomeIcon icon={faPrint} aria-hidden="true" />Imprimir</button>}
         </li>)}
       </ul> : <p className="border-t border-[var(--line)] pt-4 text-sm text-[var(--muted)]">

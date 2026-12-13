@@ -155,10 +155,41 @@ for (const rect of termContacts) clean(base, rect, { inkOnLight: false, gap: 20 
 }
 await save(base, 'termo-continuacao.jpg');
 
-// Ficha de inscrição (746 x 1013): datas e telefone em branco para receber os valores.
-const form = await load('ficha-inscricao-coracao-gaucho.png');
-for (const rect of [[192, 318, 360, 335], [192, 481, 362, 498], [532, 561, 690, 577], [157, 683, 287, 699], [477, 683, 582, 699]]) clean(form, rect);
+// Ficha de inscrição + termo resumido, lado a lado na mesma folha (1055 x 1491, versão A com responsável).
+// Saem os contatos de exemplo do rodapé das duas metades e as datas "___/___/___", que recebem os valores reais.
+const form = await load('ficha-termo-coracao-gaucho.png');
+for (const rect of [[108, 1420, 198, 1446], [236, 1420, 328, 1446], [356, 1420, 506, 1446], [578, 1420, 666, 1446], [704, 1420, 794, 1446], [822, 1420, 958, 1446]]) clean(form, rect, { inkOnLight: false, gap: 20 });
+for (const rect of [[163, 404, 311, 422], [176, 755, 316, 773], [343, 755, 481, 773], [671, 560, 812, 578], [883, 560, 1022, 578], [170, 952, 222, 970]]) clean(form, rect);
 await save(form, 'ficha.jpg', 90);
+
+// Ingresso (1024 x 1536, preto e branco para a impressora térmica): título, data, horário, local, atração, destaques,
+// QR e número de exemplo saem; a plataforma escreve os do evento e de cada ingresso.
+// Fundo liso linha a linha: cada linha recebe a mediana dos pixels de fundo dela (escuros na faixa preta, claros no
+// papel e no cinza do local), o que mantém o degradê e não deixa sombra das letras grandes do exemplo.
+function flatten(img, [x0, y0, x1, y1], dark = false) {
+  const { data, W } = img;
+  let last = null;
+  for (let y = y0; y <= y1; y++) {
+    const row = [];
+    for (let x = x0; x <= x1; x++) { const i = (y * W + x) * 3, l = lum(data[i], data[i + 1], data[i + 2]); if (dark ? l < 70 : l > 170) row.push([l, data[i], data[i + 1], data[i + 2]]); }
+    if (row.length > (x1 - x0) * 0.08) { row.sort((m, n) => m[0] - n[0]); last = row[Math.floor(row.length * (dark ? 0.35 : 0.7))]; }
+    if (!last) continue;
+    for (let x = x0; x <= x1; x++) { const i = (y * W + x) * 3, grain = (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453 % 1) * (dark ? 1 : 2); data[i] = clamp(last[1] + grain); data[i + 1] = clamp(last[2] + grain); data[i + 2] = clamp(last[3] + grain); }
+  }
+}
+const ticket = await load('ingresso-coracao-gaucho.png');
+flatten(ticket, [212, 486, 845, 592], true);   // título e subtítulo na faixa preta
+flatten(ticket, [236, 652, 512, 748]);         // data
+flatten(ticket, [676, 652, 945, 748]);         // horário
+flatten(ticket, [330, 776, 890, 830]);         // local (cinza)
+flatten(ticket, [226, 790, 330, 830]);
+flatten(ticket, [430, 872, 788, 944]);         // atração
+flatten(ticket, [268, 886, 430, 944]);
+flatten(ticket, [140, 988, 886, 1024], true);  // destaques
+flatten(ticket, [170, 1080, 450, 1325]);       // QR de exemplo
+flatten(ticket, [585, 1068, 835, 1158]);       // rótulo "Código do ingresso"
+flatten(ticket, [565, 1190, 845, 1282]);       // número 001
+await save(ticket, 'ingresso.jpg', 90);
 
 // Comprovante de compra (748 x 1013): os campos já são caixas vazias; o QR de exemplo fica coberto pelo real.
 const receipt = await load('comprovante-compra-coracao-gaucho.png');

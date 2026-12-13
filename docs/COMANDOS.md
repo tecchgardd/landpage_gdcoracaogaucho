@@ -104,7 +104,7 @@ Total: **114** comandos em 27 domínios · público 4 · conta 11 · equipe 84 �
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `eventos/salvar` | `(input)` | equipe | catalogo | eventos | — | [adminCatalog.ts:46](../src/app/_shared/services/local/adminCatalog.ts#L46) `saveEvent` |
+| `eventos/salvar` | `(input)` | equipe | catalogo | eventos | — | [adminCatalog.ts:49](../src/app/_shared/services/local/adminCatalog.ts#L49) `saveEvent` |
 
 ## financeiro
 
@@ -221,7 +221,7 @@ Total: **114** comandos em 27 domínios · público 4 · conta 11 · equipe 84 �
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `suporte/recuperacoes` | `(—)` | equipe | alunos | clientes | — | [adminCatalog.ts:127](../src/app/_shared/services/local/adminCatalog.ts#L127) `listRecoveryForSupport` |
+| `suporte/recuperacoes` | `(—)` | equipe | alunos | clientes | — | [adminCatalog.ts:130](../src/app/_shared/services/local/adminCatalog.ts#L130) `listRecoveryForSupport` |
 
 ## termos
 
@@ -249,8 +249,8 @@ Total: **114** comandos em 27 domínios · público 4 · conta 11 · equipe 84 �
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
 | `turmas/arquivar` | `(id, archived)` | equipe | catalogo | turmas | — | [adminPeople.ts:86](../src/app/_shared/services/local/adminPeople.ts#L86) `archiveGroup` |
-| `turmas/combinado-ingressos` | `(groupId, deal)` | equipe | financeiro | turmas, solicitacoes-baixa | Combinado de ingressos do documento mestre, por turma: evento, entrega, compromisso, cortesia e mesas. | [adminCatalog.ts:107](../src/app/_shared/services/local/adminCatalog.ts#L107) `saveTicketDeal` |
-| `turmas/salvar` | `(input)` | equipe | catalogo | turmas | — | [adminCatalog.ts:67](../src/app/_shared/services/local/adminCatalog.ts#L67) `saveGroup` |
+| `turmas/combinado-ingressos` | `(groupId, deal)` | equipe | financeiro | turmas, solicitacoes-baixa | Combinado de ingressos do documento mestre, por turma: evento, entrega, compromisso, cortesia e mesas. | [adminCatalog.ts:110](../src/app/_shared/services/local/adminCatalog.ts#L110) `saveTicketDeal` |
+| `turmas/salvar` | `(input)` | equipe | catalogo | turmas | — | [adminCatalog.ts:70](../src/app/_shared/services/local/adminCatalog.ts#L70) `saveGroup` |
 | `turmas/situacao` | `(id, stage)` | equipe | catalogo | turmas | — | [adminPeople.ts:95](../src/app/_shared/services/local/adminPeople.ts#L95) `setGroupStage` |
 
 ## usuarios

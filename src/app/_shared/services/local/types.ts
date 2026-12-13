@@ -59,6 +59,8 @@ export type LocalEvent = {
   price: number; capacity: number; date: string; status: Publication;
   // Texto extra no fim das mensagens de WhatsApp deste evento (traje, horário de entrada, estacionamento).
   whatsappNote?: string;
+  // Arte do ingresso: subtítulo na faixa do título, atração (conjunto musical) e destaques separados por "|".
+  subtitle?: string; attraction?: string; highlights?: string;
   // Último número de ingresso emitido para o evento (services/local/tickets.ts). Só avança.
   ticketSeq?: number;
 };
