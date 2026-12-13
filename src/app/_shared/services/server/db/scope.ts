@@ -29,8 +29,16 @@ export function scopeState(data: LocalData): LocalData {
     ...data, staff: null, staffUsers: [], accessProfiles: [], audit: [], incidents: [], ledger: [], recovery: [], signupReleases: [], students: [], benefits: [],
     accounts: accounts.filter(item => item.id === me) as LocalData['accounts'],
     carts: Object.fromEntries(Object.entries(data.carts).filter(([key]) => key === me || key === 'visitante')),
-    orders: data.orders.map(order => ownOrders.has(order.id) ? order : { ...order, accountId: '', requestKey: '', participants: order.participants?.map(() => ({}) as never), holders: {}, gateway: undefined, delivery: undefined }),
-    enrollments: data.enrollments.map(item => mine.has(item.id) ? item : { ...item, qr: '', accountId: undefined, participant: { name: '' } as never, attendance: {}, terms: [], notes: [], contacts: [], graduation: undefined, certificate: undefined, claim: undefined, ticketReceipts: undefined }),
+    // Pedidos e matrículas dos outros: lista fechada de campos (só o necessário para vagas e situação), para que
+    // campos novos (contatos, anotações, termos, motivos internos) nunca saiam por padrão.
+    orders: data.orders.map(order => ownOrders.has(order.id) ? order : {
+      id: order.id, status: order.status, createdAt: order.createdAt, expiresAt: order.expiresAt, paidAt: order.paidAt, total: order.total, accountId: '', requestKey: '',
+      items: order.items.map(({ holders: _holders, ...item }) => item), participants: order.participants?.map(() => ({}) as never), holders: {}
+    }),
+    enrollments: data.enrollments.map(item => mine.has(item.id) ? item : {
+      id: item.id, groupId: item.groupId, orderId: item.orderId, status: item.status, joinedAt: item.joinedAt, quotaIssued: item.quotaIssued,
+      qr: '', participant: { name: '' } as never, attendance: {}, terms: []
+    }),
     tickets: data.tickets.map((item, index) => item.accountId === me || (item.enrollmentId && mine.has(item.enrollmentId)) ? item : { ...item, code: `oculto-${index}`, holder: undefined, holderCpf: undefined, accountId: undefined }),
     quotaRequests: data.quotaRequests.filter(item => mine.has(item.enrollmentId)),
     notices: data.notices.filter(item => (item.enrollmentId && mine.has(item.enrollmentId)) || (item.orderId && ownOrders.has(item.orderId))),

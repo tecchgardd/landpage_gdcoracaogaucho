@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faAward, faTriangleExclamation, faChair, faCheck, faGift, faPlus, faReceipt, faTicket, faTicketSimple, faXmark, faSliders, faListCheck, faSignature, faUser } from '@fortawesome/free-solid-svg-icons';
 import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
@@ -23,7 +23,7 @@ import { currentAcceptance, requestExpiry, settleQuotaManually, updateQuotaReque
 import { staffPaymentLabels, type Benefit, type Enrollment, type Group, type LocalData, type LocalOrder, type OrderStatus, type QuotaRequest, type StaffPayment, type Ticket } from '@/app/_shared/services/local/types';
 import { AdminDialog } from './AdminDialog';
 import { PaymentLinkButton } from './PaymentLinkButton';
-import { ActionsMenu, card, chip, docHref, Empty, firstName, menuItem, menuLabel, orderCode, plain, PrintLink, Search, SendButtons, small, Stat, tones } from './CourseKit';
+import { ActionsRow, ActionsToggle, card, chip, docHref, Empty, firstName, orderCode, plain, PrintLink, Search, SendButtons, small, Stat, tones } from './CourseKit';
 import Link from 'next/link';
 import { appHref } from '@/app/_shared/utils/hosts';
 import { paymentLabel } from './StudentsPanel';
@@ -50,6 +50,7 @@ export function FinancePanel({ data }: { data: LocalData }) {
   const [segment, setSegment] = useState<FinanceFilter['segment']>('');
   const [filter, setFilter] = useState<'PENDENTE' | 'PAGO' | 'todos'>('PENDENTE');
   const [settling, setSettling] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState<number | null>(null);
   useEffect(() => { const id = Number(new URLSearchParams(window.location.search).get('pedido')); if (id) { setSettling(id); setFilter('todos'); } }, []);
   const [notice, setNotice] = useState('');
   const [linkError, setLinkError] = useState('');
@@ -71,19 +72,21 @@ export function FinancePanel({ data }: { data: LocalData }) {
     {linkError && <Feedback error={linkError} />}
     {orders.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Pedidos" className="cg-mobile-table w-full min-w-[60rem] text-sm">
       <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Pedido</th><th className="px-3">Cliente</th><th className="px-3">Itens</th><th className="px-3">Pagamento</th><th className="px-3">Situação</th><th className="px-3 text-right">Total</th><th className="pr-5 text-right">Ações</th></tr></thead>
-      <tbody className="divide-y divide-[var(--line)]">{orders.map(order => { const status = orderStatus(order); const buyer = buyerOf(data, order); return <tr key={order.id} className="align-middle">
+      <tbody className="divide-y divide-[var(--line)]">{orders.map(order => { const status = orderStatus(order); const buyer = buyerOf(data, order); const open = expanded === order.id; const actionsId = `acoes-pedido-${order.id}`; return <Fragment key={order.id}><tr className={`align-middle ${open ? 'bg-[var(--soft)]' : ''}`}>
         <td data-label="Pedido" className="py-3 pl-5"><b className="font-mono">{orderCode(order.id)}</b><span className="block text-xs text-[var(--muted)]">{localDate(order.createdAt)}</span></td>
         <td data-label="Cliente" className="px-3">{buyer.name}{order.participants && order.participants.length > 1 && <span className="block text-xs text-[var(--muted)]">+{order.participants.length - 1} participante(s)</span>}</td>
         <td data-label="Itens" className="px-3 text-xs">{order.items.map(item => <span key={item.key ?? item.name} className="block">{item.quantity} × {item.name}</span>)}</td>
         <td data-label="Pagamento" className="px-3 text-xs font-semibold">{status === 'PENDENTE' ? (order.method ? `${order.method === 'PIX' ? 'Pix' : 'Cartão'} escolhido no site` : 'A definir') : paymentLabel(order)}</td>
         <td data-label="Situação" className="px-3"><span className={`${chip} ${tones[statusTone[status]]}`}>{orderLabel(order)}</span></td>
         <td data-label="Total" className="px-3 text-right font-bold tabular-nums">{brl(order.total)}</td>
-        <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2">
-          {status === 'PENDENTE' && order.total > 0 && <PaymentLinkButton order={order} onError={setLinkError} />}
-          {(status === 'PENDENTE' || status === 'PAGO') && <button type="button" className={status === 'PENDENTE' ? `${small} border-gaucho-green text-gaucho-green` : small} onClick={() => { setNotice(''); setSettling(order.id); }}><FontAwesomeIcon icon={status === 'PENDENTE' ? faCheck : faReceipt} aria-hidden="true" /><span className="max-sm:sr-only">{status === 'PENDENTE' ? 'Dar baixa' : 'Estorno'}</span></button>}
-          {status === 'PAGO' && <><PrintLink compact href={docHref('recibo', { id: order.id })} label="Recibo" /><SendButtons compact phone={buyer.phone} email={orderMessageEmail(data, order)} {...receiptMessage(data, order)} target={{ orderId: order.id }} /></>}
-        </div></td>
-      </tr>; })}</tbody>
+        <td data-label="Ações" className="pr-5 text-right"><ActionsToggle open={open} onToggle={() => setExpanded(open ? null : order.id)} controls={actionsId} label={`Ações do pedido ${orderCode(order.id)}`} /></td>
+      </tr>
+      {open && <ActionsRow id={actionsId} colSpan={7} note={status === 'PENDENTE' || status === 'PAGO' ? undefined : 'Pedido sem pagamento em aberto: sem ações disponíveis.'}>
+        {status === 'PENDENTE' && order.total > 0 && <PaymentLinkButton className={small} order={order} onError={setLinkError} />}
+        {(status === 'PENDENTE' || status === 'PAGO') && <button type="button" className={status === 'PENDENTE' ? `${small} border-gaucho-green text-gaucho-green` : small} onClick={() => { setNotice(''); setSettling(order.id); }}><FontAwesomeIcon icon={status === 'PENDENTE' ? faCheck : faReceipt} aria-hidden="true" />{status === 'PENDENTE' ? 'Dar baixa' : 'Estorno'}</button>}
+        {status === 'PAGO' && <><PrintLink row href={docHref('recibo', { id: order.id })} label="Recibo" /><SendButtons row phone={buyer.phone} email={orderMessageEmail(data, order)} {...receiptMessage(data, order)} target={{ orderId: order.id }} /></>}
+      </ActionsRow>}
+      </Fragment>; })}</tbody>
     </table></section> : <Empty>{term ? 'Nenhum pedido nessa busca.' : filter === 'PENDENTE' ? 'Nenhum pagamento aguardando baixa.' : 'Nenhum pedido ainda.'}</Empty>}
     {target && <SettleDialog data={data} order={target} onClose={() => setSettling(null)} onDone={message => { setSettling(null); setNotice(message); }} />}
   </div>;
@@ -163,6 +166,7 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
   const [managing, setManaging] = useState<string | null>(null);
   const [receiptFor, setReceiptFor] = useState(false);
   const [editingDeal, setEditingDeal] = useState(false);
+  const [expanded, setExpanded] = useState<string | null>(null);
   const students = data.enrollments.filter(item => item.groupId === group.id && item.status === 'ATIVA').sort((a, b) => a.participant.name.localeCompare(b.participant.name, 'pt-BR'));
   const [query, setQuery] = useState('');
   const [situation, setSituation] = useState<'' | 'SEM_COTA' | 'SEM_TERMO' | 'EM_ABERTO' | 'EM_ANALISE' | 'CUMPRIDA'>('');
@@ -198,7 +202,9 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
         const unsigned = data.tickets.filter(ticket => ticket.enrollmentId === id && ticket.finance !== 'CANCELADO' && !(row.enrollment.ticketReceipts ?? []).some(item => item.codes.includes(ticket.code))).length;
         const hasTickets = data.tickets.some(ticket => ticket.enrollmentId === id);
         const blockedPaper = !event ? 'Defina o baile no combinado da turma' : group.rules.requireTerm && !signed ? 'Falta o termo assinado' : '';
-        return <tr key={row.enrollment.id} className="align-middle">
+        const open = expanded === id; const actionsId = `acoes-cota-${id}`;
+        const note = !event ? 'Defina o baile das cotas em “Combinado da turma” para entregar ingressos.' : group.rules.requireTerm && !signed ? 'Sem o termo assinado nenhum ingresso pode ser entregue.' : !row.enrollment.quotaIssued ? 'A cota ainda não foi entregue: use “Entregar cotas e prazos” no topo.' : undefined;
+        return <Fragment key={id}><tr className={`align-middle ${open ? 'bg-[var(--soft)]' : ''}`}>
         <td data-label="Aluno" className="py-3 pl-5"><b>{row.enrollment.participant.name}</b>{numberRange(row.tickets) && <span className="block text-xs tabular-nums text-[var(--muted)]">{numberRange(row.tickets)}</span>}{row.courtesies > 0 && <span className={`${chip} ${tones.ok} ml-2`}><FontAwesomeIcon icon={faGift} aria-hidden="true" />{row.courtesies} cortesia(s)</span>}</td>
         <td data-label="Termo" className="px-3">{signed ? <span className={`${chip} ${tones.ok}`}>Assinado</span> : <span className={`${chip} ${tones.warn}`}>Pendente</span>}</td>
         <td data-label="Entregues" className="px-3 text-center tabular-nums">{row.enrollment.quotaIssued ? row.delivered : '—'}</td>
@@ -206,17 +212,18 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
         <td data-label="Em aberto" className="px-3 text-center tabular-nums">{row.open}</td>
         <td data-label="Em análise" className="px-3 text-center tabular-nums">{row.reserved}</td>
         <td data-label="Prazo" className="px-3">{row.open ? row.enrollment.quotaPlan ? <DueChip plan={row.enrollment.quotaPlan} /> : '—' : row.enrollment.quotaIssued ? <span className={`${chip} ${tones.ok}`}>Em dia</span> : '—'}</td>
-        <td data-label="Ações" className="pr-5 text-right"><ActionsMenu label={`Ações da cota de ${name}`}>
-          <button type="button" data-fechar className={menuItem} disabled={!row.open} onClick={() => setSettling(id)}><FontAwesomeIcon icon={faCheck} className="w-4 shrink-0" aria-hidden="true" />{menuLabel('Dar baixa', row.open ? `${row.open} ingresso(s) em aberto` : 'Nenhum ingresso em aberto')}</button>
-          <button type="button" data-fechar className={menuItem} disabled={!row.enrollment.quotaIssued || !event} onClick={() => setAdding(id)}><FontAwesomeIcon icon={faPlus} className="w-4 shrink-0" aria-hidden="true" />{menuLabel('Entregar mais ingressos', !event ? 'Defina o baile no combinado da turma' : !row.enrollment.quotaIssued ? 'Entregue a cota primeiro' : undefined)}</button>
-          <button type="button" data-fechar className={menuItem} disabled={Boolean(blockedPaper)} onClick={() => setPaper(id)}><FontAwesomeIcon icon={faTicketSimple} className="w-4 shrink-0" aria-hidden="true" />{menuLabel('Registrar ingressos em papel', blockedPaper || 'Números do bloco impresso')}</button>
-          <button type="button" data-fechar className={menuItem} disabled={!hasTickets} onClick={() => { setReceiptFor(false); setManaging(id); }}><FontAwesomeIcon icon={faListCheck} className="w-4 shrink-0" aria-hidden="true" />{menuLabel('Ver e gerenciar ingressos', hasTickets ? 'Devolver, cancelar ou desfazer a entrega' : 'Nenhum ingresso entregue')}</button>
-          <button type="button" data-fechar className={menuItem} disabled={!unsigned} onClick={() => { setReceiptFor(true); setManaging(id); }}><FontAwesomeIcon icon={faSignature} className="w-4 shrink-0" aria-hidden="true" />{menuLabel('Assinar recebimento', unsigned ? `${unsigned} ingresso(s) sem recibo` : hasTickets ? 'Todos com recibo assinado' : 'Nenhum ingresso entregue')}</button>
-          <Link href={appHref(`/admin/alunos/${id}`)} className={menuItem}><FontAwesomeIcon icon={faUser} className="w-4 shrink-0" aria-hidden="true" />Abrir ficha do aluno</Link>
-          <hr className="my-1 border-[var(--line)]" />
-          <SendButtons menu phone={row.enrollment.participant.phone} email={row.enrollment.participant.email} {...renderMessage(data, 'cota-resumo', { nome: firstName(name), entregues: row.delivered, pagos: row.paid, abertos: row.open + row.reserved, compromisso: row.commitment, prazo: row.enrollment.quotaPlan ? dueLabel(row.enrollment.quotaPlan) : 'a combinar' })} target={{ enrollmentId: id }} />
-        </ActionsMenu></td>
-      </tr>; })}</tbody>
+        <td data-label="Ações" className="pr-5 text-right"><ActionsToggle open={open} onToggle={() => setExpanded(open ? null : id)} controls={actionsId} label={`Ações da cota de ${name}`} /></td>
+      </tr>
+      {open && <ActionsRow id={actionsId} colSpan={8} note={note}>
+        <button type="button" className={row.open ? `${small} border-gaucho-green text-gaucho-green` : small} disabled={!row.open} title={row.open ? `${row.open} ingresso(s) em aberto` : 'Nenhum ingresso em aberto'} onClick={() => setSettling(id)}><FontAwesomeIcon icon={faCheck} aria-hidden="true" />Dar baixa{row.open ? ` (${row.open})` : ''}</button>
+        <button type="button" className={small} disabled={!row.enrollment.quotaIssued || !event} onClick={() => setAdding(id)}><FontAwesomeIcon icon={faPlus} aria-hidden="true" />Mais ingressos</button>
+        <button type="button" className={small} disabled={Boolean(blockedPaper)} title={blockedPaper || 'Registrar os números do bloco impresso'} onClick={() => setPaper(id)}><FontAwesomeIcon icon={faTicketSimple} aria-hidden="true" />Em papel</button>
+        <button type="button" className={small} disabled={!hasTickets} title="Ver, devolver, cancelar ou desfazer a entrega" onClick={() => { setReceiptFor(false); setManaging(id); }}><FontAwesomeIcon icon={faListCheck} aria-hidden="true" />Ingressos</button>
+        <button type="button" className={small} disabled={!unsigned} title={unsigned ? `${unsigned} ingresso(s) sem recibo assinado` : 'Nenhum ingresso aguardando recibo'} onClick={() => { setReceiptFor(true); setManaging(id); }}><FontAwesomeIcon icon={faSignature} aria-hidden="true" />Assinar recebimento{unsigned ? ` (${unsigned})` : ''}</button>
+        <Link href={appHref(`/admin/alunos/${id}`)} className={small}><FontAwesomeIcon icon={faUser} aria-hidden="true" />Ficha do aluno</Link>
+        <SendButtons row phone={row.enrollment.participant.phone} email={row.enrollment.participant.email} {...renderMessage(data, 'cota-resumo', { nome: firstName(name), entregues: row.delivered, pagos: row.paid, abertos: row.open + row.reserved, compromisso: row.commitment, prazo: row.enrollment.quotaPlan ? dueLabel(row.enrollment.quotaPlan) : 'a combinar' })} target={{ enrollmentId: id }} />
+      </ActionsRow>}
+      </Fragment>; })}</tbody>
     </table></div> : <Empty>{all.length ? 'Nenhuma cota com essa busca ou situação.' : 'Nenhum aluno inscrito nesta turma.'}</Empty>}
     {settling && <QuotaSettleDialog data={data} enrollment={data.enrollments.find(item => item.id === settling)!} onClose={() => setSettling(null)} />}
     {editingDeal && <TicketDealDialog data={data} group={group} onClose={() => setEditingDeal(false)} onSaved={message => { setSummary(message); setEditingDeal(false); }} />}

@@ -1,8 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useState, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
 import { faChevronDown, faEnvelope, faLockOpen, faMagnifyingGlass, faPrint } from '@fortawesome/free-solid-svg-icons';
@@ -20,8 +19,6 @@ import { AdminDialog } from './AdminDialog';
 
 export const card = 'rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-sm)]';
 export const small = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[var(--line)] px-3 text-xs font-bold hover:border-gaucho-green focus-visible:outline focus-visible:outline-2 focus-visible:outline-gaucho-green disabled:pointer-events-none disabled:opacity-45';
-export const menuItem = 'flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold text-[var(--ink)] hover:bg-[var(--soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-gaucho-green disabled:pointer-events-none disabled:opacity-45';
-export const menuLabel = (title: string, hint?: string) => <span className="min-w-0"><span className="block">{title}</span>{hint && <span className="block text-xs font-normal text-[var(--muted)]">{hint}</span>}</span>;
 export const chip = 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-bold';
 export const tones = { ok: 'border-gaucho-green/30 bg-green-50 text-gaucho-green', warn: 'border-amber-300/60 bg-amber-50 text-amber-900', bad: 'border-red-300/60 bg-red-50 text-red-800', off: 'border-[var(--line)] bg-[var(--soft)] text-[var(--muted)]' } as const;
 export const plain = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -46,11 +43,12 @@ export function Stat({ label, value, tone }: { label: string; value: ReactNode; 
   return <div className={`rounded-xl border px-3 py-2.5 ${tone ? tones[tone] : 'border-[var(--line)] bg-[var(--soft)]'}`}><dt className="text-[11px] font-bold uppercase tracking-wider opacity-75">{label}</dt><dd className="font-display text-2xl font-black tabular-nums">{value}</dd></div>;
 }
 
-export function PrintLink({ href, label, compact = false }: { href: string; label: string; compact?: boolean }) {
+export function PrintLink({ href, label, compact = false, row = false }: { href: string; label: string; compact?: boolean; row?: boolean }) {
+  if (row) return <Link href={href} target="_blank" rel="noopener" className={small}><FontAwesomeIcon icon={faPrint} aria-hidden="true" />{label}</Link>;
   return <Link href={href} target="_blank" rel="noopener" className={compact ? small : secondary} aria-label={compact ? label : undefined} title={label}><FontAwesomeIcon icon={faPrint} aria-hidden="true" className={compact ? '' : 'mr-2'} />{compact ? <span className="max-sm:sr-only">{label}</span> : label}</Link>;
 }
 
-export function SendButtons({ phone, email, title, text, target, compact = false, menu = false }: { phone?: string; email?: string; title: string; text: string; target: MessageTarget; compact?: boolean; menu?: boolean }) {
+export function SendButtons({ phone, email, title, text, target, compact = false, row = false }: { phone?: string; email?: string; title: string; text: string; target: MessageTarget; compact?: boolean; row?: boolean }) {
   const action = useLocalAction();
   const [emailStatus, setEmailStatus] = useState('');
   const number = whatsappNumber(phone);
@@ -75,12 +73,12 @@ export function SendButtons({ phone, email, title, text, target, compact = false
     if (channel === 'WHATSAPP') window.open(url, '_blank', 'noopener'); else window.location.href = url;
     if (hasTarget) void action.run(() => logMessage(target, channel, title, text), channel === 'WHATSAPP' ? 'Mensagem aberta no WhatsApp e registrada.' : 'E-mail aberto e registrado.');
   };
-  const style = menu ? menuItem : compact ? `${small} w-10 !px-0` : secondary;
-  if (menu) return <>
-    <button type="button" className={style} disabled={!number || action.busy} onClick={() => send('WHATSAPP')} title={number ? undefined : 'Sem WhatsApp cadastrado'}><FontAwesomeIcon icon={faWhatsapp} aria-hidden="true" className="w-4 shrink-0 text-[#128c4a]" /><span className="min-w-0"><span className="block">Enviar por WhatsApp</span><span className="block truncate text-xs font-normal text-[var(--muted)]">{title}</span></span></button>
-    <button type="button" className={style} disabled={!email || action.busy} onClick={() => send('EMAIL')} title={email ? undefined : 'Sem e-mail cadastrado'}><FontAwesomeIcon icon={faEnvelope} aria-hidden="true" className="w-4 shrink-0" /><span className="min-w-0"><span className="block">Enviar por e-mail</span><span className="block truncate text-xs font-normal text-[var(--muted)]">{title}</span></span></button>
-    {action.error && <p role="alert" className="px-3 py-1 text-xs font-bold text-red-700">{action.error}</p>}
-    {emailStatus && <p role="status" className="px-3 py-1 text-xs font-bold text-[var(--accent)]">{emailStatus}</p>}
+  const style = row ? small : compact ? `${small} w-10 !px-0` : secondary;
+  if (row) return <>
+    <button type="button" className={style} disabled={!number || action.busy} onClick={() => send('WHATSAPP')} title={number ? `WhatsApp: ${title}` : 'Sem WhatsApp cadastrado'}><FontAwesomeIcon icon={faWhatsapp} aria-hidden="true" className="text-[#128c4a]" />WhatsApp</button>
+    <button type="button" className={style} disabled={!email || action.busy} onClick={() => send('EMAIL')} title={email ? `E-mail: ${title}` : 'Sem e-mail cadastrado'}><FontAwesomeIcon icon={faEnvelope} aria-hidden="true" />E-mail</button>
+    {action.error && <span role="alert" className="text-xs font-bold text-red-700">{action.error}</span>}
+    {emailStatus && <span role="status" className="text-xs font-bold text-[var(--accent)]">{emailStatus}</span>}
   </>;
   return <span className={`inline-flex items-center gap-2 ${compact ? 'flex-nowrap' : 'flex-wrap'}`}>
     <button type="button" className={`${style} ${compact ? 'text-[#128c4a]' : ''}`} disabled={!number || action.busy} onClick={() => send('WHATSAPP')} aria-label={`WhatsApp: ${title}`} title={number ? `WhatsApp: ${title}` : 'Sem WhatsApp cadastrado'}><FontAwesomeIcon icon={faWhatsapp} aria-hidden="true" className={compact ? 'text-base' : 'mr-2'} />{!compact && 'WhatsApp'}</button>
@@ -104,39 +102,14 @@ export function ReleaseDialog({ group, onClose, onReleased }: { group: Group; on
   </AdminDialog>;
 }
 
-// Menu de ações da linha. Fica fora da tabela (portal, posição fixa) para não ser cortado pela rolagem horizontal.
-export function ActionsMenu({ label, children }: { label: string; children: ReactNode }) {
-  const [place, setPlace] = useState<CSSProperties | null>(null);
-  const [host, setHost] = useState<Element | null>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const id = useId();
-  const close = useCallback((focus = false) => { setPlace(null); if (focus) trigger.current?.focus(); }, []);
-  const open = () => {
-    const rect = trigger.current!.getBoundingClientRect();
-    setHost(trigger.current!.closest('.cg-adm') ?? document.body);
-    // No celular a barra de navegação fixa ocupa a base da tela.
-    const below = window.innerHeight - rect.bottom - (window.innerWidth < 720 ? 88 : 0);
-    const right = Math.max(8, window.innerWidth - rect.right);
-    setPlace(below < 300 && rect.top > below ? { right, bottom: window.innerHeight - rect.top + 6, maxHeight: rect.top - 16 } : { right, top: rect.bottom + 6, maxHeight: below - 16 });
-  };
-  useEffect(() => {
-    if (!place) return;
-    panel.current?.querySelector<HTMLElement>('a[href], button:not([disabled])')?.focus({ preventScroll: true });
-    const inside = (target: EventTarget | null) => target instanceof Node && Boolean(panel.current?.contains(target) || trigger.current?.contains(target));
-    const pointer = (event: PointerEvent) => { if (!inside(event.target)) close(); };
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') close(true); };
-    const scroll = (event: Event) => { if (!inside(event.target)) close(); };
-    const resize = () => close();
-    document.addEventListener('pointerdown', pointer);
-    document.addEventListener('keydown', key);
-    window.addEventListener('scroll', scroll, true);
-    window.addEventListener('resize', resize);
-    return () => { document.removeEventListener('pointerdown', pointer); document.removeEventListener('keydown', key); window.removeEventListener('scroll', scroll, true); window.removeEventListener('resize', resize); };
-  }, [place, close]);
-  return <>
-    <button ref={trigger} type="button" className={`${small} min-h-11 gap-2`} aria-label={label} aria-expanded={Boolean(place)} aria-controls={place ? id : undefined} onClick={() => place ? close() : open()}>Ações<FontAwesomeIcon icon={faChevronDown} aria-hidden="true" className={`text-[10px] transition-transform ${place ? 'rotate-180' : ''}`} /></button>
-    {place && host && createPortal(<div ref={panel} id={id} style={{ position: 'fixed', ...place }} onClick={event => { if ((event.target as Element).closest('a[href], [data-fechar]')) close(); }} onBlur={event => { const next = event.relatedTarget; if (!(next instanceof Node && (panel.current?.contains(next) || trigger.current?.contains(next)))) close(); }}
-      className="z-50 grid w-72 max-w-[calc(100vw-1rem)] gap-0.5 overflow-y-auto rounded-xl border border-[var(--line)] bg-[var(--surface)] p-1.5 text-left shadow-[var(--shadow)]">{children}</div>, host)}
-  </>;
+// Ações recolhidas da linha: "Ações" abre uma faixa logo abaixo, com os botões lado a lado (cada um abre a tela de antes).
+export function ActionsToggle({ open, onToggle, controls, label }: { open: boolean; onToggle: () => void; controls: string; label: string }) {
+  return <button type="button" className={`${small} min-h-11 gap-2 ${open ? 'border-gaucho-green text-[var(--accent)]' : ''}`} aria-label={label} aria-expanded={open} aria-controls={open ? controls : undefined} onClick={onToggle}>Ações<FontAwesomeIcon icon={faChevronDown} aria-hidden="true" className={`text-[10px] transition-transform ${open ? 'rotate-180' : ''}`} /></button>;
+}
+
+export function ActionsRow({ id, colSpan, note, children }: { id: string; colSpan: number; note?: string; children: ReactNode }) {
+  return <tr id={id} className="cg-actions-row !border-t-0 bg-[var(--soft)]"><td colSpan={colSpan} className="px-5 pb-4 pt-1">
+    <div className="flex flex-wrap items-center gap-2">{children}</div>
+    {note && <p className="mt-2 text-xs text-[var(--muted)]">{note}</p>}
+  </td></tr>;
 }
