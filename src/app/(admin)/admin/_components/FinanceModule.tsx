@@ -7,6 +7,7 @@ import { brl, Feedback, Field, inputStyle, primary, secondary, useLocalAction } 
 import { addLedgerEntry, ledgerCategories, methodLabels, removeLedgerEntry } from '@/app/_shared/services/local/finance';
 import { financialStatement, financeDay, financeTotals, financeSegments, financeCsv, parseFinanceAmount, type FinanceLine, type FinanceFilter, type FinanceSegment } from '@/app/_shared/services/local/financeReporting';
 import { ledgerMethods, type LedgerEntry, type LocalData } from '@/app/_shared/services/local/types';
+import { Money, ValuesToggle } from './HiddenValues';
 import { card, Empty, monthKey, monthLabel, shift, zone } from './DashboardKit';
 import { AdminDialog } from './AdminDialog';
 
@@ -45,12 +46,12 @@ export function LedgerPanel({ data }: { data: LocalData }) {
   return <div className="grid gap-4">
     <Feedback message={notice} />
     <section className={`${card} min-w-0`}>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-display text-xl font-black">Extrato</h2><p className="mt-1 text-sm text-[var(--muted)]">Recebimentos e despesas do período selecionado.</p></div><button type="button" aria-haspopup="dialog" className={`${primary} min-h-11 gap-2 max-sm:w-full`} onClick={() => { setNotice(''); setCreating(true); }}><FontAwesomeIcon icon={faPlus} aria-hidden="true" />Novo lançamento</button></div>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-display text-xl font-black">Extrato</h2><p className="mt-1 text-sm text-[var(--muted)]">Recebimentos e despesas do período selecionado.</p></div><div className="flex flex-wrap gap-2 max-sm:w-full"><ValuesToggle className="max-sm:flex-1" /><button type="button" aria-haspopup="dialog" className={`${primary} min-h-11 gap-2 max-sm:w-full`} onClick={() => { setNotice(''); setCreating(true); }}><FontAwesomeIcon icon={faPlus} aria-hidden="true" />Novo lançamento</button></div></div>
       <div className="mb-5 grid gap-3 sm:grid-cols-2">
         <label className="grid min-w-0 gap-1.5 text-sm font-semibold">Atividade do extrato<select className={inputStyle} value={segment} onChange={event => setSegment(event.target.value as FinanceFilter['segment'])}><option value="">Todas as atividades</option>{Object.entries(financeSegments).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         <label className="grid min-w-0 gap-1.5 text-sm font-semibold">Turma ou evento do extrato<select className={inputStyle} value={context} onChange={event => setContext(event.target.value)}><option value="">Todas as turmas e eventos</option><optgroup label="Turmas">{data.groups.map(group => <option key={group.id} value={`g:${group.id}`}>{group.title}</option>)}</optgroup><optgroup label="Eventos">{data.events.map(event => <option key={event.id} value={`e:${event.id}`}>{event.title}</option>)}</optgroup></select></label>
       </div>
-      <dl className="mb-4 grid grid-cols-3 gap-4 border-y border-[var(--line)] py-4">{[['Entradas', sums.entradas], ['Saídas', sums.saidas], ['Saldo', sums.saldo]].map(([label, value]) => <div key={label}><dt className="text-xs text-[var(--muted)] sm:text-sm">{label}</dt><dd className={`mt-1 break-words font-display text-lg font-black tabular-nums sm:text-2xl ${label === 'Saídas' || Number(value) < 0 ? 'text-gaucho-red' : label === 'Entradas' ? 'text-gaucho-green' : ''}`}>{brl(Number(value))}</dd></div>)}</dl>
+      <dl className="mb-4 grid grid-cols-3 gap-4 border-y border-[var(--line)] py-4">{[['Entradas', sums.entradas], ['Saídas', sums.saidas], ['Saldo', sums.saldo]].map(([label, value]) => <div key={label}><dt className="text-xs text-[var(--muted)] sm:text-sm">{label}</dt><dd className={`mt-1 break-words font-display text-lg font-black tabular-nums sm:text-2xl ${label === 'Saídas' || Number(value) < 0 ? 'text-gaucho-red' : label === 'Entradas' ? 'text-gaucho-green' : ''}`}><Money value={Number(value)} /></dd></div>)}</dl>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div role="group" aria-label="Filtrar extrato" className="flex flex-wrap gap-1.5">{([['', 'Tudo'], ['ENTRADA', 'Entradas'], ['SAIDA', 'Saídas']] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={kind === key} onClick={() => setKind(key)} className={`min-h-11 rounded-full border px-4 py-2 text-xs font-bold ${kind === key ? 'border-gaucho-green bg-gaucho-green text-white' : 'border-[var(--line)] hover:bg-[var(--soft)]'}`}>{label}</button>)}</div>
         <MonthNav month={month} setMonth={setMonth} />
@@ -77,7 +78,7 @@ function Row({ line, data }: { line: Line; data: LocalData }) {
         <td className="px-3"><b className="block">{line.description}</b><span className="text-xs text-[var(--muted)]">{financeSegments[line.segment]} · {line.category}{link ? ` · ${link}` : ''}</span></td>
       <td className="px-3"><span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${tones[line.origin]}`}>{line.origin === 'Estorno' && <FontAwesomeIcon icon={faRotateLeft} className="text-[10px]" aria-hidden="true" />}{line.origin}</span></td>
       <td className="px-3 text-xs">{line.method}</td>
-      <td className={`whitespace-nowrap px-3 text-right font-bold tabular-nums ${line.kind === 'ENTRADA' ? 'text-gaucho-green' : 'text-gaucho-red'}`}>{line.kind === 'ENTRADA' ? '+' : '−'} {brl(line.amount)}</td>
+      <td className={`whitespace-nowrap px-3 text-right font-bold tabular-nums ${line.kind === 'ENTRADA' ? 'text-gaucho-green' : 'text-gaucho-red'}`}>{line.kind === 'ENTRADA' ? '+' : '−'} <Money value={line.amount} /></td>
       <td className="pr-5 text-right sm:pr-6">{line.manualId && <button type="button" onClick={() => setRemoving(value => !value)} aria-label={`Excluir lançamento ${line.description}`} className="flex size-8 items-center justify-center rounded-lg text-[var(--muted)] hover:bg-gaucho-red/10 hover:text-gaucho-red"><FontAwesomeIcon icon={faTrashCan} /></button>}</td>
     </tr>
     {removing && line.manualId && <tr><td colSpan={6} className="bg-[var(--soft)] px-5 py-3 sm:px-6">

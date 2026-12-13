@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Hidden, useValuesHidden } from './HiddenValues';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowTrendDown, faArrowTrendUp } from '@fortawesome/free-solid-svg-icons';
 import { brl } from '@/app/_shared/components/local/LocalUi';
@@ -53,7 +54,7 @@ export function Head({ title, href, link }: { title: string; href: string; link:
   return <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1"><h2 className="font-display text-lg font-black">{title}</h2><Link href={href} className="inline-flex min-h-11 items-center text-sm font-bold text-[var(--accent)] hover:underline">{link} →</Link></div>;
 }
 
-export function Legend({ items }: { items: { label: string; color: string; value?: string }[] }) {
+export function Legend({ items }: { items: { label: string; color: string; value?: ReactNode }[] }) {
   return <ul className="mb-1 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-[var(--ink-2)]">{items.map(item => <li key={item.label} className="flex items-center gap-1.5"><i aria-hidden="true" className="size-2.5 rounded-[3px] border border-[var(--line)]" style={{ background: item.color }} />{item.label}{item.value && <b className="tabular-nums text-[var(--ink)]">{item.value}</b>}</li>)}</ul>;
 }
 
@@ -99,25 +100,27 @@ export function RevenueChart({ now, before, month, cutoff }: { now: Summary; bef
   const month0 = monthShort(shift(month, -1));
   const diff = now.revenue - before.revenue;
   const empty = now.revenue === 0 && (mode === 'daily' || before.revenue === 0);
+  const hidden = useValuesHidden();
+  const money = (amount: number) => <Hidden hidden={hidden}>{brl(amount)}</Hidden>;
   const tabs = [['daily', 'Por dia'], ['running', 'Acumulado'], ['table', 'Tabela']] as const;
 
   return <section className={card}>
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div><h2 className="font-display text-lg font-black">Receita</h2><p className="text-sm text-[var(--muted)]"><b className="font-display text-2xl font-black tabular-nums text-[var(--ink)]">{brl(now.revenue)}</b> em <span className="capitalize">{monthLabel(month)}</span>{before.revenue > 0 && <> · {diff >= 0 ? '+' : '−'}{brl(Math.abs(diff))} vs. {month0}</>}</p></div>
+      <div><h2 className="font-display text-lg font-black">Receita</h2><p className="text-sm text-[var(--muted)]"><b className="font-display text-2xl font-black tabular-nums text-[var(--ink)]">{money(now.revenue)}</b> em <span className="capitalize">{monthLabel(month)}</span>{before.revenue > 0 && <> · {diff >= 0 ? '+' : '−'}{money(Math.abs(diff))} vs. {month0}</>}</p></div>
       <div role="group" aria-label="Visualização da receita" className="flex rounded-xl border border-[var(--line)] bg-[var(--soft)] p-1 text-sm font-bold">{tabs.map(([key, label]) => <button key={key} type="button" aria-pressed={mode === key} onClick={() => { setMode(key); setHover(null); }} className={`rounded-lg px-3 py-1.5 transition ${mode === key ? 'bg-[var(--surface)] text-[var(--ink)] shadow-[var(--shadow-sm)]' : 'text-[var(--muted)] hover:text-[var(--ink)]'}`}>{label}</button>)}</div>
     </div>
 
     {mode === 'table' ? <div className="max-h-80 overflow-auto"><table className="w-full text-sm"><thead className="sticky top-0 bg-[var(--surface)] text-left text-xs uppercase tracking-wider text-[var(--muted)]"><tr><th className="py-2">Dia</th><th className="text-right">Inscrições</th><th className="text-right">Ingressos</th><th className="text-right">Loja e cursos</th><th className="text-right">Receita</th></tr></thead>
-      <tbody className="divide-y divide-[var(--line)]">{days.filter(day => day.total > 0).map(day => <tr key={day.day}><td className="py-2">{String(day.day).padStart(2, '0')}</td><td className="text-right tabular-nums">{day.signups} · {brl(day.signup)}</td><td className="text-right tabular-nums">{day.tickets} · {brl(day.ticket)}</td><td className="text-right tabular-nums">{brl(day.other)}</td><td className="text-right font-bold tabular-nums">{brl(day.total)}</td></tr>)}</tbody>
-      {now.revenue > 0 && <tfoot className="border-t-2 border-[var(--line)] font-bold"><tr><td className="py-2">Total</td><td className="text-right tabular-nums">{now.signups} · {brl(now.signupValue)}</td><td className="text-right tabular-nums">{now.tickets} · {brl(now.ticketValue)}</td><td className="text-right tabular-nums">{brl(now.other)}</td><td className="text-right tabular-nums">{brl(now.revenue)}</td></tr></tfoot>}</table>
+      <tbody className="divide-y divide-[var(--line)]">{days.filter(day => day.total > 0).map(day => <tr key={day.day}><td className="py-2">{String(day.day).padStart(2, '0')}</td><td className="text-right tabular-nums">{day.signups} · {money(day.signup)}</td><td className="text-right tabular-nums">{day.tickets} · {money(day.ticket)}</td><td className="text-right tabular-nums">{money(day.other)}</td><td className="text-right font-bold tabular-nums">{money(day.total)}</td></tr>)}</tbody>
+      {now.revenue > 0 && <tfoot className="border-t-2 border-[var(--line)] font-bold"><tr><td className="py-2">Total</td><td className="text-right tabular-nums">{now.signups} · {money(now.signupValue)}</td><td className="text-right tabular-nums">{now.tickets} · {money(now.ticketValue)}</td><td className="text-right tabular-nums">{money(now.other)}</td><td className="text-right tabular-nums">{money(now.revenue)}</td></tr></tfoot>}</table>
       {now.revenue === 0 && <p className="py-4 text-sm text-[var(--muted)]">Nenhuma venda paga neste mês.</p>}</div>
     : <>
       {mode === 'daily'
-        ? <Legend items={series.map(item => ({ label: item.label, color: item.color, value: brl(item.key === 'signup' ? now.signupValue : item.key === 'ticket' ? now.ticketValue : now.other) }))} />
-        : <ul className="mb-1 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-[var(--ink-2)]"><li className="flex items-center gap-1.5"><i aria-hidden="true" className="h-0.5 w-4 rounded-full" style={{ background: 'var(--c1)' }} /><span className="capitalize">{month1}</span><b className="tabular-nums text-[var(--ink)]">{brl(now.revenue)}</b></li><li className="flex items-center gap-1.5"><i aria-hidden="true" className="w-4 border-t-2 border-dashed border-[var(--muted)]" /><span className="capitalize">{month0}</span><b className="tabular-nums text-[var(--ink)]">{brl(before.revenue)}</b></li></ul>}
+        ? <Legend items={series.map(item => ({ label: item.label, color: item.color, value: money(item.key === 'signup' ? now.signupValue : item.key === 'ticket' ? now.ticketValue : now.other) }))} />
+        : <ul className="mb-1 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-[var(--ink-2)]"><li className="flex items-center gap-1.5"><i aria-hidden="true" className="h-0.5 w-4 rounded-full" style={{ background: 'var(--c1)' }} /><span className="capitalize">{month1}</span><b className="tabular-nums text-[var(--ink)]">{money(now.revenue)}</b></li><li className="flex items-center gap-1.5"><i aria-hidden="true" className="w-4 border-t-2 border-dashed border-[var(--muted)]" /><span className="capitalize">{month0}</span><b className="tabular-nums text-[var(--ink)]">{money(before.revenue)}</b></li></ul>}
       <div className="relative mt-4">
         <div className="cg-chart relative ml-14 h-60" onMouseLeave={() => setHover(null)}>
-          {[0, top / 2, top].map(tick => <div key={tick} className="absolute inset-x-0 border-t border-[var(--line)]" style={{ bottom: `${(tick / top) * 100}%` }}><span className="absolute -left-14 w-12 -translate-y-1/2 text-right text-[11px] tabular-nums text-[var(--muted)]">{tickLabel(tick)}</span></div>)}
+          {[0, top / 2, top].map(tick => <div key={tick} className="absolute inset-x-0 border-t border-[var(--line)]" style={{ bottom: `${(tick / top) * 100}%` }}><span className="absolute -left-14 w-12 -translate-y-1/2 text-right text-[11px] tabular-nums text-[var(--muted)]"><Hidden hidden={hidden}>{tickLabel(tick)}</Hidden></span></div>)}
           {mode === 'running' && <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" aria-hidden="true">
             <path d={path(lastRun.slice(0, n))} fill="none" stroke="var(--muted)" strokeWidth={2} strokeDasharray="5 5" vectorEffect="non-scaling-stroke" opacity={0.7} />
             {thisRun.length > 0 && <path d={`${path(thisRun)} L${x(thisRun.length - 1).toFixed(2)},100 L${x(0).toFixed(2)},100 Z`} fill="var(--c1)" opacity={0.1} />}
@@ -128,18 +131,18 @@ export function RevenueChart({ now, before, month, cutoff }: { now: Summary; bef
             {hover < lastRun.length && <Dot left={x(hover)} bottom={100 - y(lastRun[hover])} color="var(--muted)" />}
             {hover < thisRun.length && <Dot left={x(hover)} bottom={100 - y(thisRun[hover])} color="var(--c1)" />}
           </>}
-          <div className="absolute inset-0 flex items-end">{days.map((day, index) => <button key={day.day} type="button" onMouseEnter={() => setHover(index)} onFocus={() => setHover(index)} onBlur={() => setHover(null)} aria-label={mode === 'daily' ? `Dia ${day.day}: ${brl(day.total)}; inscrições ${brl(day.signup)}, ingressos ${brl(day.ticket)}, loja e cursos ${brl(day.other)}` : `Até o dia ${day.day}: ${index < thisRun.length ? brl(thisRun[index]) : 'sem dados'} em ${month1}, ${brl(lastRun[index] ?? 0)} em ${month0}`} className="relative flex h-full flex-1 items-end justify-center rounded outline-none focus-visible:bg-[var(--soft)]">
+          <div className="absolute inset-0 flex items-end">{days.map((day, index) => <button key={day.day} type="button" onMouseEnter={() => setHover(index)} onFocus={() => setHover(index)} onBlur={() => setHover(null)} aria-label={hidden ? `Dia ${day.day}: valores ocultos` : mode === 'daily' ? `Dia ${day.day}: ${brl(day.total)}; inscrições ${brl(day.signup)}, ingressos ${brl(day.ticket)}, loja e cursos ${brl(day.other)}` : `Até o dia ${day.day}: ${index < thisRun.length ? brl(thisRun[index]) : 'sem dados'} em ${month1}, ${brl(lastRun[index] ?? 0)} em ${month0}`} className="relative flex h-full flex-1 items-end justify-center rounded outline-none focus-visible:bg-[var(--soft)]">
             {mode === 'daily' && day.total > 0 && <span className="flex w-[min(22px,62%)] flex-col-reverse gap-[2px] transition-opacity" style={{ height: `${(day.total / top) * 100}%`, opacity: hover === null || hover === index ? 1 : 0.4 }}>{series.filter(item => day[item.key] > 0).map((item, at, list) => <span key={item.key} className={`block min-h-[2px] ${at === list.length - 1 ? 'rounded-t-[4px]' : ''}`} style={{ flex: `${day[item.key]} 1 0`, background: item.color }} />)}</span>}
           </button>)}</div>
           {active && hover !== null && (mode === 'daily' ? active.total > 0 : true) && <div role="tooltip" className={`pointer-events-none absolute z-10 w-52 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 text-xs shadow-[var(--shadow)] ${align}`} style={{ left: `${x(hover)}%`, bottom: `calc(${Math.min(80, mode === 'daily' ? (active.total / top) * 100 : 100 - y(Math.max(thisRun[hover] ?? 0, lastRun[hover] ?? 0)))}% + 14px)` }}>
             <b className="mb-1.5 block text-[var(--ink)]">{mode === 'daily' ? `${String(active.day).padStart(2, '0')} de ${month1}` : `Até ${String(active.day).padStart(2, '0')} de ${month1}`}</b>
             {mode === 'daily' ? <>
-              {series.map(item => <Row key={item.key} color={item.color} label={item.key === 'signup' ? `Inscrições (${active.signups})` : item.key === 'ticket' ? `Ingressos (${active.tickets})` : item.label} value={brl(active[item.key])} />)}
-              <span className="mt-1.5 flex justify-between border-t border-[var(--line)] pt-1.5"><span className="text-[var(--muted)]">Total do dia</span><b className="tabular-nums">{brl(active.total)}</b></span>
+              {series.map(item => <Row key={item.key} color={item.color} label={item.key === 'signup' ? `Inscrições (${active.signups})` : item.key === 'ticket' ? `Ingressos (${active.tickets})` : item.label} value={money(active[item.key])} />)}
+              <span className="mt-1.5 flex justify-between border-t border-[var(--line)] pt-1.5"><span className="text-[var(--muted)]">Total do dia</span><b className="tabular-nums">{money(active.total)}</b></span>
             </> : <>
-              <Row color="var(--c1)" label={month1} value={hover < thisRun.length ? brl(thisRun[hover]) : '—'} />
-              <Row color="var(--muted)" label={month0} value={brl(lastRun[Math.min(hover, lastRun.length - 1)] ?? 0)} />
-              {hover < thisRun.length && <span className="mt-1.5 flex justify-between border-t border-[var(--line)] pt-1.5"><span className="text-[var(--muted)]">Diferença</span><b className="tabular-nums">{thisRun[hover] - (lastRun[Math.min(hover, lastRun.length - 1)] ?? 0) >= 0 ? '+' : '−'}{brl(Math.abs(thisRun[hover] - (lastRun[Math.min(hover, lastRun.length - 1)] ?? 0)))}</b></span>}
+              <Row color="var(--c1)" label={month1} value={hover < thisRun.length ? money(thisRun[hover]) : '—'} />
+              <Row color="var(--muted)" label={month0} value={money(lastRun[Math.min(hover, lastRun.length - 1)] ?? 0)} />
+              {hover < thisRun.length && <span className="mt-1.5 flex justify-between border-t border-[var(--line)] pt-1.5"><span className="text-[var(--muted)]">Diferença</span><b className="tabular-nums">{thisRun[hover] - (lastRun[Math.min(hover, lastRun.length - 1)] ?? 0) >= 0 ? '+' : '−'}{money(Math.abs(thisRun[hover] - (lastRun[Math.min(hover, lastRun.length - 1)] ?? 0)))}</b></span>}
             </>}
           </div>}
           {empty && <p className="absolute inset-x-0 top-1/3 text-center text-sm text-[var(--muted)]">Nenhuma venda paga neste mês.</p>}
@@ -154,6 +157,6 @@ function Dot({ left, bottom, color }: { left: number; bottom: number; color: str
   return <span aria-hidden="true" className="pointer-events-none absolute size-2.5 -translate-x-1/2 translate-y-1/2 rounded-full ring-2 ring-[var(--surface)]" style={{ left: `${left}%`, bottom: `${bottom}%`, background: color }} />;
 }
 
-function Row({ color, label, value }: { color: string; label: string; value: string }) {
+function Row({ color, label, value }: { color: string; label: string; value: ReactNode }) {
   return <span className="flex items-center justify-between gap-3"><span className="flex items-center gap-1.5 capitalize text-[var(--muted)]"><i aria-hidden="true" className="size-2 rounded-[2px]" style={{ background: color }} />{label}</span><b className="tabular-nums text-[var(--ink)]">{value}</b></span>;
 }

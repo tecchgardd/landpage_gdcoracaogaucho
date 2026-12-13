@@ -15,6 +15,7 @@ import type { DeliveryStatus, LocalData, LocalOrder, LocalProduct, Publication, 
 import { AdminDialog } from './AdminDialog';
 import { chip, Empty, formatPhone, orderCode, plain, Search, small, Stat, tones } from './CourseKit';
 import { card, Delta } from './DashboardKit';
+import { maskText, Money, useValuesHidden, ValuesToggle } from './HiddenValues';
 
 const levelLabels: Record<StockLevel, string> = { OK: 'Em estoque', BAIXO: 'Estoque baixo', ESGOTADO: 'Esgotado' };
 const levelTones: Record<StockLevel, keyof typeof tones> = { OK: 'ok', BAIXO: 'warn', ESGOTADO: 'bad' };
@@ -30,6 +31,7 @@ const periods = [['7', '7 dias'], ['30', '30 dias'], ['90', '90 dias'], ['365', 
 export function StoreDashboardPanel({ data }: { data: LocalData }) {
   const [days, setDays] = useState<(typeof periods)[number][0]>('30');
   const [to] = useState(() => Date.now());
+  const hidden = useValuesHidden();
   const report = useMemo(() => storeDashboard(data, { from: to - Number(days) * 86_400_000 + 1, to }), [data, days, to]);
   const bucket = Math.max(1, Math.ceil(report.days.length / 31));
   const bars = Array.from({ length: Math.ceil(report.days.length / bucket) }, (_, index) => { const slice = report.days.slice(index * bucket, index * bucket + bucket); return { label: slice[0].day, revenue: slice.reduce((sum, item) => sum + item.revenue, 0) }; });
@@ -39,15 +41,15 @@ export function StoreDashboardPanel({ data }: { data: LocalData }) {
   return <div className="grid gap-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="max-w-2xl text-sm text-[var(--muted)]">Somente produtos da loja, em pedidos pagos (estornos ficam fora). Datas no horário de Brasília.</p>
-      <div role="group" aria-label="Período" className="flex flex-wrap gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] p-1">{periods.map(([key, label]) => <button key={key} type="button" aria-pressed={days === key} onClick={() => setDays(key)} className={`min-h-9 rounded-full px-3.5 text-sm font-bold ${days === key ? 'bg-gaucho-green text-white' : 'hover:bg-[var(--soft)]'}`}>{label}</button>)}</div>
+      <div className="flex flex-wrap items-center gap-2"><ValuesToggle /><div role="group" aria-label="Período" className="flex flex-wrap gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] p-1">{periods.map(([key, label]) => <button key={key} type="button" aria-pressed={days === key} onClick={() => setDays(key)} className={`min-h-9 rounded-full px-3.5 text-sm font-bold ${days === key ? 'bg-gaucho-green text-white' : 'hover:bg-[var(--soft)]'}`}>{label}</button>)}</div></div>
     </div>
     <section aria-label="Indicadores de venda" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      {([['Faturamento', brl(report.revenue), report.revenue, report.previous.revenue], ['Pedidos pagos', report.orders, report.orders, report.previous.orders], ['Ticket médio', brl(report.ticket), null, null], ['Itens vendidos', report.units, report.units, report.previous.units]] as const).map(([label, value, now, before]) =>
+      {([['Faturamento', <Money key="faturamento" value={report.revenue} />, report.revenue, report.previous.revenue], ['Pedidos pagos', report.orders, report.orders, report.previous.orders], ['Ticket médio', <Money key="ticket" value={report.ticket} />, null, null], ['Itens vendidos', report.units, report.units, report.previous.units]] as const).map(([label, value, now, before]) =>
         <div key={label} className={`${card} !p-4`}><h2 className="text-sm font-semibold text-[var(--muted)]">{label}</h2><p className="mt-3 break-words font-display text-xl font-black tabular-nums sm:text-2xl">{value}</p>{now !== null && before !== null && <p className="mt-2 text-xs"><Delta now={now} before={before} vs={vs} /></p>}</div>)}
     </section>
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <section className={card} aria-label="Faturamento por dia"><h2 className="font-display text-lg font-black">Faturamento {bucket > 1 ? `a cada ${bucket} dias` : 'por dia'}</h2>
-        {report.revenue ? <div className="mt-5 flex h-48 items-end gap-[3px]" role="img" aria-label={`Faturamento de ${brl(report.revenue)} no período`}>{bars.map(item => <div key={item.label} title={`${item.label.split('-').reverse().join('/')}: ${brl(item.revenue)}`} className="min-w-0 flex-1 rounded-t bg-gaucho-green/80 hover:bg-gaucho-green" style={{ height: `${Math.max(item.revenue ? 4 : 1, (item.revenue / peak) * 100)}%`, opacity: item.revenue ? 1 : .25 }} />)}</div>
+        {report.revenue ? <div className="mt-5 flex h-48 items-end gap-[3px]" role="img" aria-label={hidden ? 'Faturamento no período (valores ocultos)' : `Faturamento de ${brl(report.revenue)} no período`}>{bars.map(item => <div key={item.label} title={`${item.label.split('-').reverse().join('/')}: ${maskText(hidden, brl(item.revenue))}`} className="min-w-0 flex-1 rounded-t bg-gaucho-green/80 hover:bg-gaucho-green" style={{ height: `${Math.max(item.revenue ? 4 : 1, (item.revenue / peak) * 100)}%`, opacity: item.revenue ? 1 : .25 }} />)}</div>
           : <div className="mt-4"><Empty>Nenhuma venda de produto no período.</Empty></div>}
         {report.revenue > 0 && <p className="mt-2 flex justify-between text-xs text-[var(--muted)]"><span>{bars[0].label.split('-').reverse().join('/')}</span><span>Hoje</span></p>}
       </section>
@@ -58,14 +60,14 @@ export function StoreDashboardPanel({ data }: { data: LocalData }) {
     </div>
     <div className="grid items-start gap-5 lg:grid-cols-2">
       <section className={card} aria-label="Mais vendidos"><h2 className="font-display text-lg font-black">Mais vendidos</h2>
-        {report.top.length ? <ol className="mt-3 divide-y divide-[var(--line)]">{report.top.map((item, index) => <li key={item.productId} className="flex items-center gap-3 py-2.5 text-sm"><span className="w-5 text-right font-black text-[var(--muted)]">{index + 1}</span><span className="min-w-0 flex-1 truncate font-semibold">{item.title}</span><span className="tabular-nums text-[var(--muted)]">{units(item.units)}</span><b className="w-24 text-right tabular-nums">{brl(item.revenue)}</b></li>)}</ol> : <div className="mt-3"><Empty>Os produtos vendidos aparecem aqui.</Empty></div>}
+        {report.top.length ? <ol className="mt-3 divide-y divide-[var(--line)]">{report.top.map((item, index) => <li key={item.productId} className="flex items-center gap-3 py-2.5 text-sm"><span className="w-5 text-right font-black text-[var(--muted)]">{index + 1}</span><span className="min-w-0 flex-1 truncate font-semibold">{item.title}</span><span className="tabular-nums text-[var(--muted)]">{units(item.units)}</span><b className="w-24 text-right tabular-nums"><Money value={item.revenue} /></b></li>)}</ol> : <div className="mt-3"><Empty>Os produtos vendidos aparecem aqui.</Empty></div>}
       </section>
       <section className={card} aria-label="Vendas por categoria"><h2 className="font-display text-lg font-black">Por categoria</h2>
-        {report.categories.length ? <ul className="mt-4 grid gap-3">{report.categories.map(item => <li key={item.name} className="grid gap-1 text-sm"><span className="flex justify-between"><span className="font-semibold">{item.name}</span><b className="tabular-nums">{brl(item.revenue)}</b></span><span className="h-2 rounded-full bg-[var(--soft)]"><span className="block h-2 rounded-full bg-gaucho-gold" style={{ width: `${(item.revenue / categoryPeak) * 100}%` }} /></span></li>)}</ul> : <div className="mt-3"><Empty>Sem vendas no período.</Empty></div>}
+        {report.categories.length ? <ul className="mt-4 grid gap-3">{report.categories.map(item => <li key={item.name} className="grid gap-1 text-sm"><span className="flex justify-between"><span className="font-semibold">{item.name}</span><b className="tabular-nums"><Money value={item.revenue} /></b></span><span className="h-2 rounded-full bg-[var(--soft)]"><span className="block h-2 rounded-full bg-gaucho-gold" style={{ width: `${(item.revenue / categoryPeak) * 100}%` }} /></span></li>)}</ul> : <div className="mt-3"><Empty>Sem vendas no período.</Empty></div>}
       </section>
     </div>
     <section className={card} aria-label="Estoque"><div className="flex flex-wrap items-end justify-between gap-3"><h2 className="font-display text-lg font-black">Estoque agora</h2><Link href={appHref('/admin/loja/estoque')} className={small}>Ver estoque</Link></div>
-      <dl className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4"><Stat label="Unidades" value={report.stockUnits} /><Stat label="Valor de venda" value={brl(report.stockValue)} /><Stat label="Custo" value={brl(report.stockCost)} /><Stat label="Alertas" value={report.alerts.length} tone={report.alerts.length ? 'warn' : undefined} /></dl>
+      <dl className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4"><Stat label="Unidades" value={report.stockUnits} /><Stat label="Valor de venda" value={<Money value={report.stockValue} />} /><Stat label="Custo" value={<Money value={report.stockCost} />} /><Stat label="Alertas" value={report.alerts.length} tone={report.alerts.length ? 'warn' : undefined} /></dl>
       {report.withoutCost && <p className="mt-2 text-xs text-[var(--muted)]">Há produtos sem custo cadastrado: o custo do estoque fica menor que o real.</p>}
       <AlertList alerts={report.alerts.slice(0, 6)} />
     </section>

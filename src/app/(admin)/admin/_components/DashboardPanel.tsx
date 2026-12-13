@@ -2,7 +2,7 @@
 
 import { appHref } from '@/app/_shared/utils/hosts';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBrazilianRealSign, faChevronLeft, faChevronRight, faCircleCheck, faClipboardCheck, faFileSignature, faGraduationCap, faQrcode, faReceipt, faTicket, faTriangleExclamation, faUserClock, faUserPlus, faUsers, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
@@ -13,6 +13,7 @@ import { attendanceCount, currentAcceptance, mayGraduate, profileOf, requestExpi
 import { canAccessAdminSection, isAdminSectionKey, type AdminSectionKey } from '@/app/_shared/services/local/adminSections';
 import { quotaOverdue, termOverdue } from '@/app/_shared/services/local/deadlines';
 import { situations, type Capability, type Enrollment, type Group, type LocalData } from '@/app/_shared/services/local/types';
+import { Money, ValuesToggle } from './HiddenValues';
 import { Delta, Empty as EmptyText, Head, Legend, RevenueChart, Spark, card, dayOf, monthKey, monthLabel, monthShort, running, shift, shortDate, sum, summarize, zone } from './DashboardKit';
 
 // A visão geral mostra sempre o grupo inteiro; cidade e turma ficam para as páginas de cada módulo.
@@ -71,9 +72,9 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
   const open = todo.filter(item => item.count > 0);
 
   const kpis = [
-    { show: can('financeiro'), label: 'Receita', value: brl(now.revenue), detail: plural(now.paid.length, 'pedido pago', 'pedidos pagos'), delta: [now.revenue, before.revenue], trend: now.days.map(day => day.total), color: 'var(--accent)', icon: faBrazilianRealSign, tile: 'linear-gradient(135deg, #14913f, #06110b)', href: '/admin/financeiro/resumo' },
-    { show: can('financeiro') || can('evento'), label: 'Ingressos vendidos', value: String(now.tickets), detail: brl(now.ticketValue), delta: [now.tickets, before.tickets], trend: now.days.map(day => day.tickets), color: 'var(--c2)', icon: faTicket, tile: 'linear-gradient(135deg, #f6c545, #d09e12)', dark: true, href: '/admin/eventos' },
-    { show: can('alunos') || can('catalogo'), label: 'Inscrições em turmas', value: String(now.signups), detail: brl(now.signupValue), delta: [now.signups, before.signups], trend: now.days.map(day => day.signups), color: 'var(--c1)', icon: faUserPlus, tile: 'linear-gradient(135deg, #14913f, #005b25)', href: '/admin/alunos' },
+    { show: can('financeiro'), label: 'Receita', value: <Money value={now.revenue} />, detail: plural(now.paid.length, 'pedido pago', 'pedidos pagos'), delta: [now.revenue, before.revenue], trend: now.days.map(day => day.total), color: 'var(--accent)', icon: faBrazilianRealSign, tile: 'linear-gradient(135deg, #14913f, #06110b)', href: '/admin/financeiro/resumo' },
+    { show: can('financeiro') || can('evento'), label: 'Ingressos vendidos', value: String(now.tickets), detail: <Money value={now.ticketValue} />, delta: [now.tickets, before.tickets], trend: now.days.map(day => day.tickets), color: 'var(--c2)', icon: faTicket, tile: 'linear-gradient(135deg, #f6c545, #d09e12)', dark: true, href: '/admin/eventos' },
+    { show: can('alunos') || can('catalogo'), label: 'Inscrições em turmas', value: String(now.signups), detail: <Money value={now.signupValue} />, delta: [now.signups, before.signups], trend: now.days.map(day => day.signups), color: 'var(--c1)', icon: faUserPlus, tile: 'linear-gradient(135deg, #14913f, #005b25)', href: '/admin/alunos' },
     { show: can('alunos'), label: 'Alunos ativos', value: String(active.length), detail: `${plural(current.length, 'turma atual', 'turmas atuais')} · ${joined} novo${joined === 1 ? '' : 's'} no mês`, icon: faUsers, tile: 'linear-gradient(135deg, #e2261d, #9e1010)', href: '/admin/alunos', meter: current.length ? [active.filter(item => current.some(group => group.id === item.groupId)).length, sum(current.map(group => group.capacity))] as const : undefined, meterLabel: 'das vagas das turmas' },
     { show: can('frequencia') || can('alunos'), label: 'Presença média', value: markedAll ? `${percent(presentAll, markedAll)}%` : '—', detail: markedAll ? `${presentAll} de ${markedAll} chamadas nas aulas encerradas` : 'Nenhuma chamada registrada ainda', icon: faClipboardCheck, tile: 'linear-gradient(135deg, #2f3b32, #06110b)', href: '/admin/frequencia', meter: markedAll ? [presentAll, markedAll] as const : undefined, meterLabel: 'de presença' }
   ].filter(item => item.show && canFollow(item.href));
@@ -92,11 +93,11 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
   return <div className="grid gap-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="text-sm text-[var(--muted)]">Números de <b className="capitalize text-[var(--ink)]">{monthLabel(month)}</b>, todas as cidades e turmas.</p>
-      <nav aria-label="Mês do relatório" className="flex items-center gap-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-1 shadow-[var(--shadow-sm)]">
+      <div className="flex flex-wrap items-center gap-2"><ValuesToggle /><nav aria-label="Mês do relatório" className="flex items-center gap-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-1 shadow-[var(--shadow-sm)]">
         <button type="button" onClick={() => setMonth(value => shift(value, -1))} aria-label="Mês anterior" className="flex size-9 items-center justify-center rounded-lg hover:bg-[var(--soft)]"><FontAwesomeIcon icon={faChevronLeft} className="text-xs" /></button>
         <b className="min-w-36 text-center text-sm capitalize">{monthLabel(month)}</b>
         <button type="button" onClick={() => setMonth(value => shift(value, 1))} disabled={month >= today} aria-label="Próximo mês" className="flex size-9 items-center justify-center rounded-lg hover:bg-[var(--soft)] disabled:opacity-30"><FontAwesomeIcon icon={faChevronRight} className="text-xs" /></button>
-      </nav>
+      </nav></div>
     </div>
 
     <dl className={`cg-dashboard-metrics grid gap-3 sm:grid-cols-2 ${kpis.length >= 5 ? 'lg:grid-cols-3 2xl:grid-cols-5' : 'xl:grid-cols-4'}`}>{kpis.map(item => <motion.div key={item.label} whileHover={still ? undefined : { y: -4 }} transition={{ type: 'spring', stiffness: 320, damping: 24 }} className="group relative flex min-h-[11.5rem] flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] transition-shadow hover:shadow-[var(--shadow)]">
@@ -145,7 +146,7 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
           <Bar parts={[{ value: funnel.paid, color: 'var(--c1)' }, { value: funnel.waiting, color: 'var(--c2)' }, { value: lost, color: 'var(--c3)' }]} max={created.length} label={`${funnel.paid} pagos, ${funnel.waiting} aguardando e ${lost} não concluídos de ${created.length} pedidos`} />
           <div className="mt-3"><Legend items={[{ label: 'Pagos', color: 'var(--c1)', value: String(funnel.paid) }, { label: 'Aguardando', color: 'var(--c2)', value: String(funnel.waiting) }, { label: 'Não concluídos', color: 'var(--c3)', value: String(lost) }]} /></div>
           <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--line)] pt-4 text-sm">
-            <div><dt className="text-xs text-[var(--muted)]">Valor médio</dt><dd className="font-display text-xl font-black tabular-nums">{brl(now.paid.length ? siteRevenue / now.paid.length : 0)}</dd></div>
+            <div><dt className="text-xs text-[var(--muted)]">Valor médio</dt><dd className="font-display text-xl font-black tabular-nums"><Money value={now.paid.length ? siteRevenue / now.paid.length : 0} /></dd></div>
             <div><dt className="text-xs text-[var(--muted)]">Pagamento</dt><dd className="mt-1 grid gap-1 text-xs"><span className="flex justify-between"><span>Pix</span><b className="tabular-nums">{percent(pix, now.paid.length)}%</b></span><span className="flex justify-between"><span>Cartão</span><b className="tabular-nums">{percent(cardPaid, now.paid.length)}%</b></span></dd></div>
           </dl>
         </> : <Empty text={`Nenhum pedido em ${monthLabel(month)}.`} />}
@@ -165,7 +166,7 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
             <div className="mt-4 flex items-baseline justify-between text-xs"><span className="text-[var(--muted)]">Ocupação</span><b className="tabular-nums">{taken}/{event.capacity} · {percent(taken, event.capacity)}%</b></div>
             <Bar parts={[{ value: sold, color: 'var(--c1)' }, { value: held, color: 'var(--c2)' }]} max={event.capacity} label={`${sold} pagos e ${held} reservados de ${event.capacity} ingressos`} />
             <dl className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
-              <Stat label="Pagos" value={String(sold)} /><Stat label="Receita" value={brl(sum(tickets.filter(ticket => ticket.finance === 'PAGO').map(ticket => ticket.price)))} /><Stat label="Check-in" value={String(used)} icon={faQrcode} />
+              <Stat label="Pagos" value={String(sold)} /><Stat label="Receita" value={<Money value={sum(tickets.filter(ticket => ticket.finance === 'PAGO').map(ticket => ticket.price))} />} /><Stat label="Check-in" value={String(used)} icon={faQrcode} />
             </dl>
           </li>; })}</ul>
         </> : <Empty text="Nenhum baile publicado com data futura." />}
@@ -197,6 +198,6 @@ function Cell({ value, part, whole }: { value: string; part: number; whole: numb
   return <div><b className="tabular-nums">{value}</b><span aria-hidden="true" className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-[var(--track)]">{part > 0 && <span className="block h-full rounded-full" style={{ width: `${whole ? Math.min(100, (part / whole) * 100) : 0}%`, background: 'var(--c1)' }} />}</span></div>;
 }
 
-function Stat({ label, value, icon }: { label: string; value: string; icon?: IconDefinition }) {
+function Stat({ label, value, icon }: { label: string; value: ReactNode; icon?: IconDefinition }) {
   return <div className="rounded-lg bg-[var(--soft)] px-2 py-2"><dt className="flex items-center justify-center gap-1 text-[var(--muted)]">{icon && <FontAwesomeIcon icon={icon} className="text-[10px]" aria-hidden="true" />}{label}</dt><dd className="mt-0.5 truncate font-bold tabular-nums">{value}</dd></div>;
 }
