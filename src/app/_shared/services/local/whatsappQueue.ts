@@ -8,10 +8,10 @@ import { currentAcceptance } from './workflow';
 // Fila do WhatsApp automático (Evolution API, modo servidor). Sai o aviso com WhatsApp PENDENTE e também os avisos
 // agendados da cota e do termo (entrega, lembretes de prazo e prazo vencido), quando chega a hora de cada um.
 // O texto da cota é refeito na hora do envio: ingressos ainda sem baixa e o que falta na inscrição valem para aquele dia.
-// Aviso parado há mais de 24 h não sai mais (fica como estava, para o envio manual), e a pendência resolvida dispensa o envio.
+// Aviso parado há mais de 48 h não sai mais (fica como estava, para o envio manual), e a pendência resolvida dispensa o envio.
 const automaticPrefixes = ['cota:', 'cota-prazo:', 'termo:', 'termo-prazo:'];
 export const automaticWhatsapp = (notice: Pick<Notice, 'key'>) => automaticPrefixes.some(prefix => notice.key.startsWith(prefix));
-export const whatsappWindowMs = 24 * 60 * 60_000;
+export const whatsappWindowMs = 48 * 60 * 60_000;
 export const whatsappMaxAttempts = 3;
 export const automaticAuthor = 'Mensagem automática';
 
@@ -93,7 +93,7 @@ export function dueWhatsapp(data: Pick<LocalData, 'notices'>, now = Date.now()) 
 }
 
 export type WhatsappJob = { key: string; phone: string; text: string };
-export type WhatsappResult = { key: string; ok: true; externalId: string; text: string; phone: string } | { key: string; ok: false; error: string; permanent?: boolean };
+export type WhatsappResult = { key: string; ok: true; externalId: string; text: string; phone: string } | { key: string; ok: false; error: string; permanent?: boolean; hold?: boolean };
 
 // Reserva os envios da vez (ENVIANDO) dentro da gravação; o envio em si acontece fora dela.
 export function claimWhatsapp(data: LocalData, limit = 10, now = Date.now()): WhatsappJob[] {
@@ -112,10 +112,12 @@ export function claimWhatsapp(data: LocalData, limit = 10, now = Date.now()): Wh
 }
 
 // Resultado dos envios: ENVIADA (e a mensagem entra na conversa da central), ou nova tentativa até 3 vezes.
+// hold: aparelho desconectado; volta para a fila sem gastar tentativa.
 export function settleWhatsapp(data: LocalData, results: WhatsappResult[], now = new Date()) {
   for (const result of results) {
     const notice = data.notices.find(item => item.key === result.key);
-    if (!notice?.whatsapp) continue;
+    if (notice?.whatsapp?.status !== 'ENVIANDO') continue;
+    if (!result.ok && result.hold) { notice.whatsapp = { ...notice.whatsapp, status: 'PENDENTE', error: result.error }; continue; }
     const attempts = notice.whatsapp.attempts + 1;
     if (result.ok) {
       const { error, ...delivery } = notice.whatsapp;

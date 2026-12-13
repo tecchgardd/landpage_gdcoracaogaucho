@@ -5,7 +5,7 @@ import type { LocalData } from '../local/types';
 import { claimWhatsapp, settleWhatsapp, whatsappWindowMs, type WhatsappResult } from '../local/whatsappQueue';
 import { prisma, qualified } from './db/prisma';
 import { withState } from './db/state';
-import { automaticWhatsappConfig, sendEvolutionText, type EvolutionConfig } from './evolution';
+import { automaticWhatsappConfig, evolutionState, sendEvolutionText, type EvolutionConfig } from './evolution';
 
 // Fila do WhatsApp automático: confere barato no banco se há aviso na hora, reserva os envios numa gravação,
 // envia fora dela (um por vez, com intervalo, para o número não parecer robô) e grava o resultado com a conversa da central.
@@ -23,11 +23,18 @@ async function hasDue() {
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+let offline = false;
+
 export async function dispatchWhatsapp(config: EvolutionConfig | null = automaticWhatsappConfig(), send: typeof sendEvolutionText = sendEvolutionText) {
   if (!config || running) return 0;
   running = true;
   try {
     if (!await hasDue()) return 0;
+    // Número desconectado (QR code ainda não lido): a fila espera, sem reservar nem gastar tentativas.
+    const state = await evolutionState(config);
+    if (state !== 'open') { if (!offline) console.warn(`[whatsapp] instância sem conexão (${state}); mensagens aguardando.`); offline = true; return 0; }
+    if (offline) console.info('[whatsapp] instância conectada; enviando a fila.');
+    offline = false;
     const { result: jobs } = await withState({}, () => claimWhatsapp(readLocal(), batch), { write: true });
     if (!jobs.length) return 0;
     const results: WhatsappResult[] = [];
@@ -36,12 +43,12 @@ export async function dispatchWhatsapp(config: EvolutionConfig | null = automati
       try { results.push({ key: job.key, ok: true, externalId: await send(config, job.phone, job.text), text: job.text, phone: job.phone }); }
       catch (caught) {
         const error = caught instanceof LocalError ? caught.message : 'Falha ao enviar pelo WhatsApp.';
-        results.push({ key: job.key, ok: false, error, permanent: caught instanceof LocalError && caught.code === 'WHATSAPP_NUMERO_INVALIDO' });
-        // Aparelho desconectado: os demais da vez voltam para a fila sem gastar tentativa.
+        // Aparelho desconectado no meio da vez: esta e as demais voltam para a fila sem gastar tentativa.
         if (caught instanceof LocalError && caught.code === 'WHATSAPP_DESCONECTADO') {
-          for (const rest of jobs.slice(index + 1)) results.push({ key: rest.key, ok: false, error });
+          for (const rest of jobs.slice(index)) results.push({ key: rest.key, ok: false, error, hold: true });
           break;
         }
+        results.push({ key: job.key, ok: false, error, permanent: caught instanceof LocalError && caught.code === 'WHATSAPP_NUMERO_INVALIDO' });
       }
     }
     await withState({}, () => settleWhatsapp(readLocal(), results), { write: true });

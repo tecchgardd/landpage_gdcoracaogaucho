@@ -96,8 +96,8 @@ test('a cota sai pelo WhatsApp com o baile, o valor em aberto e o que falta na i
   assert.deepEqual(jobs.map(item => item.key), [`cota-prazo:${a.id}:${day}:3`]);
   assert.equal(noticeOf(`cota-prazo:${b.id}:${day}:3`).whatsapp.status, 'DISPENSADA');
 
-  // Servidor parado por mais de 24 h: o prazo vencido não sai atrasado.
-  const late = Date.parse(noticeOf(`cota-prazo:${a.id}:${day}:vencido`).at) + 25 * 3_600_000;
+  // Servidor parado por mais de 48 h: o prazo vencido não sai atrasado.
+  const late = Date.parse(noticeOf(`cota-prazo:${a.id}:${day}:vencido`).at) + 49 * 3_600_000;
   assert.equal(dueWhatsapp(readLocal(), late).length, 0);
 });
 
@@ -126,8 +126,14 @@ test('falha temporária tenta de novo até 3 vezes; número sem WhatsApp falha n
     await updateLocal(data => { claimWhatsapp(data); settleWhatsapp(data, [{ key, ok: false, error: 'O WhatsApp não respondeu.' }]); });
     assert.equal(noticeOf(key).whatsapp.status, attempt < 3 ? 'PENDENTE' : 'FALHOU');
   }
+  // Aparelho desconectado (QR code ainda não lido): volta para a fila sem gastar tentativa.
+  await updateLocal(data => { claimWhatsapp(data); settleWhatsapp(data, [{ key, ok: false, error: 'Desconectado.', hold: true }]); });
+  assert.equal(noticeOf(key).whatsapp.status, 'FALHOU', 'quem já falhou não volta sozinho');
   await setStaff('admin');
   await resendWhatsapp(key);
+  for (let hold = 0; hold < 5; hold += 1) await updateLocal(data => { claimWhatsapp(data); settleWhatsapp(data, [{ key, ok: false, error: 'Desconectado.', hold: true }]); });
+  assert.equal(noticeOf(key).whatsapp.status, 'PENDENTE');
+  assert.equal(noticeOf(key).whatsapp.attempts, 0, 'esperar a conexão não gasta tentativa');
   assert.equal(noticeOf(key).whatsapp.status, 'PENDENTE');
   assert.equal(noticeOf(key).whatsapp.attempts, 0);
   await updateLocal(data => { claimWhatsapp(data); settleWhatsapp(data, [{ key, ok: false, error: 'Este número não tem WhatsApp.', permanent: true }]); });
