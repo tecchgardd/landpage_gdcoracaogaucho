@@ -1,7 +1,7 @@
 import type { CartItem } from '../../components/providers/CartProvider';
 import type { CartValidation, ValidatedItem } from '../account/meService';
 import { codeFor, normalizeParticipant, nowIso, requireAccount, text, uid, validateParticipant } from './accounts';
-import { isValidCpf, onlyDigits } from '../../utils/validators';
+import { isValidCpf, isValidPhone, onlyDigits } from '../../utils/validators';
 import { audit } from './audit';
 import { deadlineLabel, eventAvailability, groupAvailability, moneyTotal, orderStatus, signupExpired } from './catalog';
 import { findPublicProduct } from './store';
@@ -172,7 +172,7 @@ export function enrollByStaffIn(data: LocalData, actor: Audit['actor'], groupId:
   const person = normalizeParticipant(student ?? (input as Partial<Participant>));
   if (person.name.split(/\s+/).length < 2) throw new LocalError('Informe o nome completo do aluno.');
   if (!isValidCpf(person.cpf)) throw new LocalError('Informe um CPF válido.');
-  if (person.phone.length < 10 || person.phone.length > 11) throw new LocalError('Informe o WhatsApp com DDD.');
+  if (!isValidPhone(person.phone)) throw new LocalError('Informe um WhatsApp válido com DDD, como (51) 99999-9999.');
   if (person.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(person.email)) throw new LocalError('Informe um e-mail válido.');
   if (person.cep && person.cep.length !== 8) throw new LocalError('O CEP precisa ter 8 números.');
   if (person.state && !/^[A-Z]{2}$/.test(person.state)) throw new LocalError('Informe a UF com duas letras.');

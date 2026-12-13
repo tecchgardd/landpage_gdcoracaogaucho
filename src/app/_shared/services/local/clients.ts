@@ -8,7 +8,7 @@ import { updateLocal } from './storage';
 import type { Account, Capability, LocalData, Participant, Student } from './types';
 import { queueAccountWelcome } from './welcome';
 import { grantsOf, requireStaff } from './workflow';
-import { isValidCpf } from '../../utils/validators';
+import { isValidCpf, isValidPhone } from '../../utils/validators';
 
 // Módulo Clientes: o cadastro único da pessoa (dados pessoais, endereço e o acesso ao site com usuário e senha).
 // Quem compra ingresso, faz curso ou é aluno parte daqui: o cadastro de aluno puxa os dados do cliente.
@@ -31,7 +31,7 @@ export function requireClients(data: LocalData) {
 export function validatePerson(person: Participant, birthDate: string, who = 'do cliente') {
   if (person.name.split(/\s+/).length < 2) throw new LocalError(`Informe o nome completo ${who}.`);
   if (!isValidCpf(person.cpf)) throw new LocalError('Informe um CPF válido.');
-  if (person.phone.length < 10 || person.phone.length > 11) throw new LocalError('Informe o WhatsApp com DDD.');
+  if (!isValidPhone(person.phone)) throw new LocalError('Informe um WhatsApp válido com DDD, como (51) 99999-9999.');
   if (person.email && !emailPattern.test(person.email)) throw new LocalError('Informe um e-mail válido.');
   if (person.cep && person.cep.length !== 8) throw new LocalError('O CEP precisa ter 8 números.');
   if (person.state && !/^[A-Z]{2}$/.test(person.state)) throw new LocalError('Informe a UF com duas letras.');

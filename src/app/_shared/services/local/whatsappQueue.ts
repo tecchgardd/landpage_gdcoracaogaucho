@@ -1,4 +1,3 @@
-import { isValidEmail } from '../../utils/validators';
 import { receiveInbound } from './inbox';
 import { renderMessage, templateOf, type MessageKey } from './messages';
 import type { Enrollment, LocalData, Notice } from './types';
@@ -21,14 +20,13 @@ const money = (value: number) => value.toLocaleString('pt-BR', { style: 'currenc
 const dayLabel = (value?: string) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleDateString('pt-BR', { timeZone: zone }) : 'a confirmar';
 const joinList = (items: string[]) => items.length > 1 ? `${items.slice(0, -1).join(', ')} e ${items.at(-1)}` : items[0] ?? '';
 
-// O que falta na inscrição para os professores completarem: par, padrinhos, e-mail e endereço.
+// O que falta na inscrição para os professores completarem: par, padrinhos e endereço (o e-mail é opcional).
 export function missingDetails(enrollment: Enrollment) {
   const person = enrollment.participant;
   const sponsors = [person.sponsorOne, person.sponsorTwo].filter(item => item?.trim()).length;
   return [
     !person.partner?.trim() && 'o nome do seu par',
     sponsors === 0 ? 'o nome dos padrinhos' : sponsors === 1 ? 'o nome do segundo padrinho ou madrinha' : '',
-    !isValidEmail(person.email?.trim() ?? '') && 'o seu e-mail',
     !(person.address?.trim() && person.city?.trim()) && 'o seu endereço'
   ].filter((item): item is string => Boolean(item));
 }

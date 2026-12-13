@@ -11,7 +11,7 @@ import { browserDataMode } from '@/app/_shared/services/local/mode';
 import { clientHasAccess, resetClientPassword, saveClient, studentOfClient, type ClientInput } from '@/app/_shared/services/local/clients';
 import { passwordProblem, temporaryPassword } from '@/app/_shared/services/local/password';
 import type { Account, LocalData } from '@/app/_shared/services/local/types';
-import { formatCpf, onlyDigits } from '@/app/_shared/utils/validators';
+import { formatCpf, nationalPhone, onlyDigits } from '@/app/_shared/utils/validators';
 import { accountMatches } from '@/app/_shared/services/local/search';
 import { AdminDialog } from './AdminDialog';
 import { BulkImportDialog } from './BulkImportDialog';
@@ -66,6 +66,8 @@ export function ClientDialog({ data, client, initial, onClose, onSaved }: { data
   const action = useLocalAction();
   const start = client ? { ...client.profile, email: client.profile.email.endsWith('.invalid') ? '' : client.profile.email } : { ...blank, ...initial };
   const [form, setForm] = useState<ClientInput>(() => ({ ...blank, ...start, cpf: formatCpf(start.cpf ?? ''), phone: formatPhone(start.phone ?? ''), cep: formatCep(start.cep ?? '') }));
+  const phoneDigits = nationalPhone(form.phone);
+  const samePhone = phoneDigits.length >= 10 ? data.accounts.filter(item => item.id !== client?.id && nationalPhone(item.profile.phone) === phoneDigits) : [];
   const hasAccess = clientHasAccess(client);
   const [withAccess, setWithAccess] = useState(!client);
   const [access, setAccess] = useState<PasswordState & { username: string }>(() => ({ username: suggestUser(start.name ?? ''), password: temporaryPassword(), mode: 'GERADA', mustChange: true }));
@@ -116,7 +118,7 @@ export function ClientDialog({ data, client, initial, onClose, onSaved }: { data
         <div className="sm:col-span-4"><Field label="Nome completo" required autoComplete="off" maxLength={100} value={form.name} onChange={setName} /></div>
         <div className="sm:col-span-2"><DateField label="Data de nascimento" value={form.birthDate ?? ''} onChange={birthDate => setForm(current => ({ ...current, birthDate }))} max={new Date()} /></div>
         <div className="sm:col-span-2"><Field label="CPF" required inputMode="numeric" autoComplete="off" placeholder="000.000.000-00" value={form.cpf} onChange={set('cpf')} /></div>
-        <div className="sm:col-span-2"><Field label="WhatsApp" required inputMode="tel" autoComplete="off" placeholder="(48) 99999-9999" value={form.phone} onChange={set('phone')} /></div>
+        <div className="sm:col-span-2"><Field label="WhatsApp" required inputMode="tel" autoComplete="off" placeholder="(48) 99999-9999" value={form.phone} onChange={set('phone')} />{samePhone.length > 0 && <p role="status" className="mt-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Este WhatsApp já está no cadastro de {samePhone.map(item => item.profile.name).slice(0, 3).join(', ')}{samePhone.length > 3 ? ` e mais ${samePhone.length - 3}` : ''}. Se for a mesma pessoa, edite o cadastro existente; familiares podem usar o mesmo número.</p>}</div>
         <label className="grid min-w-0 gap-1.5 text-sm font-semibold sm:col-span-2">Gênero<select aria-label="Gênero" className={inputStyle} value={form.gender} onChange={set('gender')}><option value="">Não informado</option>{genders.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <div className="sm:col-span-6"><Field label="E-mail" type="email" autoComplete="off" maxLength={120} value={form.email} onChange={set('email')} required={withAccess && !hasAccess} placeholder={withAccess && !hasAccess ? 'Obrigatório para criar o acesso ao site' : 'Opcional: sem e-mail, a inscrição e o termo funcionam'} /></div>
       </fieldset>

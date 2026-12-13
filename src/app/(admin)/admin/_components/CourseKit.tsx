@@ -14,7 +14,7 @@ import { commandChanged } from '@/app/_shared/services/local/command';
 import { releaseLateSignup } from '@/app/_shared/services/local/staffSession';
 import type { Group } from '@/app/_shared/services/local/types';
 import { whatsappNumber } from '@/app/_shared/services/local/welcome';
-import { formatCpf, onlyDigits } from '@/app/_shared/utils/validators';
+import { formatCpf, maskPhoneInput, onlyDigits } from '@/app/_shared/utils/validators';
 import { AdminDialog } from './AdminDialog';
 
 export const card = 'rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-sm)]';
@@ -22,7 +22,7 @@ export const small = 'inline-flex min-h-10 items-center justify-center gap-2 rou
 export const chip = 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-bold';
 export const tones = { ok: 'border-gaucho-green/30 bg-green-50 text-gaucho-green', warn: 'border-amber-300/60 bg-amber-50 text-amber-900', bad: 'border-red-300/60 bg-red-50 text-red-800', off: 'border-[var(--line)] bg-[var(--soft)] text-[var(--muted)]' } as const;
 export const plain = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
-export const formatPhone = (value: string) => { const d = onlyDigits(value).slice(0, 11); return d.length > 10 ? d.replace(/^(\d{2})(\d{5})(\d{0,4})$/, '($1) $2-$3') : d.length > 6 ? d.replace(/^(\d{2})(\d{4})(\d{0,4})$/, '($1) $2-$3') : d.length > 2 ? d.replace(/^(\d{2})(\d+)$/, '($1) $2') : d; };
+export const formatPhone = (value: string) => maskPhoneInput(value);
 export const formatCep = (value: string) => onlyDigits(value).slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2');
 export const masks: Record<string, (value: string) => string> = { cpf: formatCpf, phone: formatPhone, cep: formatCep, state: value => value.replace(/[^a-z]/gi, '').slice(0, 2).toUpperCase() };
 export const maskCpf = (cpf: string) => { const d = onlyDigits(cpf); return d.length === 11 ? `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**` : '—'; };
