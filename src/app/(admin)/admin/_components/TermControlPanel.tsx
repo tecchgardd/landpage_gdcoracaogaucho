@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/app/_shared/components/ui/DatePicker';
 import { useMemo, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBan, faClockRotateLeft, faCopy, faDownload, faEnvelope, faFileArrowUp, faFileCsv, faFileShield, faGear, faHandshake, faListCheck, faPaperPlane, faSignature, faUserCheck } from '@fortawesome/free-solid-svg-icons';
@@ -64,8 +65,8 @@ export function TermDashboard({ data, onCollect }: { data: LocalData; onCollect:
       {select('status', 'Status do termo', filters.state, Object.entries(termStateLabels), value => set({ state: value as TermState }))}
       {select('modalidade', 'Modalidade', filters.method, Object.entries(methodLabels), value => set({ method: value || undefined }))}
       {select('cota', 'Situação da cota', filters.quota, Object.entries(quotaLabels), value => set({ quota: value as QuotaSituation }))}
-      <label className="grid min-w-0 gap-1 text-xs font-semibold">Inscritos de<input type="date" className={inputStyle} value={filters.from ?? ''} onChange={event => set({ from: event.target.value || undefined })} /></label>
-      <label className="grid min-w-0 gap-1 text-xs font-semibold">até<input type="date" className={inputStyle} value={filters.to ?? ''} onChange={event => set({ to: event.target.value || undefined })} /></label>
+      <DateField label="Inscritos de" value={filters.from ?? ''} max={filters.to} onChange={from => set({ from: from || undefined })} />
+      <DateField label="até" value={filters.to ?? ''} min={filters.from} onChange={to => set({ to: to || undefined })} />
     </div>
     <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--surface-2,#f6f1e7)] p-2" role="group" aria-label="Ações em lote">
       <span className="px-1 text-sm font-bold">{selected.length} selecionado(s)</span>
@@ -202,7 +203,7 @@ export function TermStudentDialog({ data, enrollment, onClose, onCollect }: { da
       {attach && <div className="grid gap-2 rounded-xl border border-[var(--line)] p-3">
         <p className="font-bold">Anexar termo assinado no papel</p>
         <label className="grid gap-1 font-semibold">Arquivo (PDF, JPG ou PNG, até 5 MB)<input type="file" accept={Object.keys(physicalTypes).join(',')} onChange={event => setFile(event.target.files?.[0])} className="text-sm" /></label>
-        <label className="grid gap-1 font-semibold">Data da assinatura<input type="date" className={inputStyle} value={signedOn} max={new Date().toISOString().slice(0, 10)} onChange={event => setSignedOn(event.target.value)} /></label>
+        <DateField label="Data da assinatura" value={signedOn} max={new Date()} onChange={setSignedOn} />
         <label className="grid gap-1 font-semibold">Observações<input className={inputStyle} maxLength={300} value={note} onChange={event => setNote(event.target.value)} /></label>
         <div className="flex flex-wrap gap-2"><button type="button" className={primary} disabled={action.busy || !file} onClick={upload}>Anexar</button><button type="button" className={secondary} onClick={() => setAttach(false)}>Cancelar</button></div>
         <p className="text-xs text-[var(--muted)]">O arquivo original fica guardado sem alterações. A cota só é liberada depois da validação por quem tem a permissão Termos.</p>

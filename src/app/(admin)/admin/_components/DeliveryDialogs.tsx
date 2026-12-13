@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/app/_shared/components/ui/DatePicker';
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBell, faFileSignature, faQrcode, faTicket, faTicketSimple, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
@@ -28,7 +29,7 @@ export function DueChip({ plan }: { plan?: Pick<DeadlinePlan, 'dueAt'> }) {
 function DeadlineFields({ value, onChange, label }: { value: DeadlineInput; onChange: (value: DeadlineInput) => void; label: string }) {
   const toggle = (days: number) => onChange({ ...value, reminders: value.reminders.includes(days) ? value.reminders.filter(item => item !== days) : [...value.reminders, days] });
   return <div className="grid gap-4">
-    <label className="grid gap-1.5 text-sm font-semibold">{label}<input aria-label={label} type="date" required className={inputStyle} min={todayBrasilia()} value={value.dueDate} onChange={event => onChange({ ...value, dueDate: event.target.value })} /></label>
+    <DateField label={label} required min={todayBrasilia()} value={value.dueDate} onChange={dueDate => onChange({ ...value, dueDate })} />
     <fieldset className="grid gap-2"><legend className="mb-1 flex items-center gap-2 text-sm font-semibold"><FontAwesomeIcon icon={faBell} aria-hidden="true" />Lembretes para o aluno</legend>
       <div className="flex flex-wrap gap-2">{reminderOptions.map(days => <label key={days} className="flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-[var(--line)] px-3 text-sm has-[:checked]:border-gaucho-green has-[:checked]:bg-green-50 has-[:checked]:font-bold"><input type="checkbox" className="size-4 accent-[#005b25]" checked={value.reminders.includes(days)} onChange={() => toggle(days)} />{reminderLabel(days)}</label>)}</div>
       <p className="text-xs text-[var(--muted)]">Saem às 9h na central do aluno e param sozinhos quando a pendência é resolvida.</p>

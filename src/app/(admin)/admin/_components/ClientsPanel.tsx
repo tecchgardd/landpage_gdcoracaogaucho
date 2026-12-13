@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/app/_shared/components/ui/DatePicker';
 import { useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faFileCsv, faKey, faPen, faPlus, faUserGraduate, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
@@ -113,7 +114,7 @@ export function ClientDialog({ data, client, initial, onClose, onSaved }: { data
     <form id={formId} onSubmit={submit} className="grid gap-5">
       <fieldset className="grid gap-3 sm:grid-cols-6"><legend className="mb-2 font-display text-lg font-black">Dados pessoais</legend>
         <div className="sm:col-span-4"><Field label="Nome completo" required autoComplete="off" maxLength={100} value={form.name} onChange={setName} /></div>
-        <div className="sm:col-span-2"><Field label="Data de nascimento" type="date" value={form.birthDate} onChange={set('birthDate')} max={new Date().toISOString().slice(0, 10)} /></div>
+        <div className="sm:col-span-2"><DateField label="Data de nascimento" value={form.birthDate ?? ''} onChange={birthDate => setForm(current => ({ ...current, birthDate }))} max={new Date()} /></div>
         <div className="sm:col-span-2"><Field label="CPF" required inputMode="numeric" autoComplete="off" placeholder="000.000.000-00" value={form.cpf} onChange={set('cpf')} /></div>
         <div className="sm:col-span-2"><Field label="WhatsApp" required inputMode="tel" autoComplete="off" placeholder="(48) 99999-9999" value={form.phone} onChange={set('phone')} /></div>
         <label className="grid min-w-0 gap-1.5 text-sm font-semibold sm:col-span-2">Gênero<select aria-label="Gênero" className={inputStyle} value={form.gender} onChange={set('gender')}><option value="">Não informado</option>{genders.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>

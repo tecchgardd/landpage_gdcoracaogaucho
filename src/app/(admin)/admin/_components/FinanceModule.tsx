@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/app/_shared/components/ui/DatePicker';
 import { useId, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowDown, faArrowUp, faChevronLeft, faChevronRight, faDownload, faTrashCan, faRotateLeft, faPlus } from '@fortawesome/free-solid-svg-icons';
@@ -114,7 +115,7 @@ function NewEntry({ data, onClose, onSaved }: { data: LocalData; onClose: () => 
       <div className="sm:col-span-2"><Field label="Descrição" required minLength={3} value={form.description} onChange={event => setForm(value => ({ ...value, description: event.target.value }))} placeholder={kind === 'SAIDA' ? 'Ex.: aluguel do CTG para o baile' : 'Ex.: ingressos vendidos na porta'} /></div>
       <label className="grid gap-1.5 text-sm font-semibold">Atividade do lançamento<select className={inputStyle} value={form.segment} onChange={event => setForm(value => ({ ...value, segment: event.target.value as FinanceSegment }))}>{Object.entries(financeSegments).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
       <label className="grid gap-1.5 text-sm font-semibold">Categoria<select className={inputStyle} value={category} onChange={event => setForm(value => ({ ...value, category: event.target.value }))}>{categories.map(item => <option key={item}>{item}</option>)}</select></label>
-        <Field label="Data" type="date" required value={form.date} max={todayInput()} onChange={event => setForm(value => ({ ...value, date: event.target.value }))} />
+        <DateField label="Data" required value={form.date} max={todayInput()} onChange={date => setForm(value => ({ ...value, date }))} />
         <label className="grid gap-1.5 text-sm font-semibold">Forma<select className={inputStyle} value={form.method} onChange={event => setForm(value => ({ ...value, method: event.target.value as LedgerEntry['method'] }))}>{ledgerMethods.map(item => <option key={item} value={item}>{methodLabels[item]}</option>)}</select></label>
       <label className="grid gap-1.5 text-sm font-semibold sm:col-span-2">Vincular a (opcional)<select className={inputStyle} value={form.link} onChange={event => { const link = event.target.value; setForm(value => ({ ...value, link, segment: value.segment === 'GERAL' && link ? link.startsWith('g:') ? 'INSCRICOES' : 'INGRESSOS' : value.segment })); }}>
         <option value="">Grupo em geral</option>

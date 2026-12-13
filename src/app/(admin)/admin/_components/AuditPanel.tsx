@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/app/_shared/components/ui/DatePicker';
 import { useMemo, useState } from 'react';
 import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -79,12 +80,8 @@ export function AuditPanel({ entries }: { entries: Audit[] }) {
         </select>
       </label>
       <div className="grid min-w-0 grid-cols-2 gap-3 sm:col-span-2 xl:col-span-4">
-        <label className={labelStyle}>De
-          <input type="date" className={controlStyle} value={filters.from} max={filters.to || undefined} aria-invalid={invalidRange || undefined} aria-describedby={invalidRange ? 'audit-period-error' : undefined} onChange={event => setFilter('from', event.target.value)} />
-        </label>
-        <label className={labelStyle}>Até
-          <input type="date" className={controlStyle} value={filters.to} min={filters.from || undefined} aria-invalid={invalidRange || undefined} aria-describedby={invalidRange ? 'audit-period-error' : undefined} onChange={event => setFilter('to', event.target.value)} />
-        </label>
+        <DateField label="De" value={filters.from} max={filters.to || undefined} onChange={value => setFilter('from', value)} />
+        <DateField label="Até" value={filters.to} min={filters.from || undefined} onChange={value => setFilter('to', value)} />
       </div>
       {invalidRange && <p id="audit-period-error" role="alert" className="text-sm font-semibold text-red-800 sm:col-span-full">A data final deve ser igual ou posterior à inicial.</p>}
     </div>
