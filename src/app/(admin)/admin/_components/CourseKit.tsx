@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
 import { faEnvelope, faLockOpen, faMagnifyingGlass, faPrint } from '@fortawesome/free-solid-svg-icons';
@@ -9,7 +9,7 @@ import { Feedback, Field, inputStyle, primary, secondary, useLocalAction } from 
 import { deadlineLabel, signupLesson } from '@/app/_shared/services/local/catalog';
 import { logMessage, type MessageTarget, type SendChannel } from '@/app/_shared/services/local/course';
 import { serverDataMode } from '@/app/_shared/services/local/mode';
-import { ApiError, publicApiGet, publicApiPost } from '@/app/_shared/services/public/apiClient';
+import { ApiError, publicApiPost } from '@/app/_shared/services/public/apiClient';
 import { commandChanged } from '@/app/_shared/services/local/command';
 import { releaseLateSignup } from '@/app/_shared/services/local/staffSession';
 import type { Group } from '@/app/_shared/services/local/types';
@@ -19,6 +19,7 @@ import { AdminDialog } from './AdminDialog';
 
 export const card = 'rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-sm)]';
 export const small = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[var(--line)] px-3 text-xs font-bold hover:border-gaucho-green focus-visible:outline focus-visible:outline-2 focus-visible:outline-gaucho-green disabled:pointer-events-none disabled:opacity-45';
+export const menuItem = 'flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold text-[var(--ink)] hover:bg-[var(--soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-gaucho-green disabled:pointer-events-none disabled:opacity-45';
 export const chip = 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-bold';
 export const tones = { ok: 'border-gaucho-green/30 bg-green-50 text-gaucho-green', warn: 'border-amber-300/60 bg-amber-50 text-amber-900', bad: 'border-red-300/60 bg-red-50 text-red-800', off: 'border-[var(--line)] bg-[var(--soft)] text-[var(--muted)]' } as const;
 export const plain = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -47,31 +48,13 @@ export function PrintLink({ href, label, compact = false }: { href: string; labe
   return <Link href={href} target="_blank" rel="noopener" className={compact ? small : secondary} aria-label={compact ? label : undefined} title={label}><FontAwesomeIcon icon={faPrint} aria-hidden="true" className={compact ? '' : 'mr-2'} />{compact ? <span className="max-sm:sr-only">{label}</span> : label}</Link>;
 }
 
-// WhatsApp do grupo conectado no servidor (Z-API)? Consultado uma vez por carregamento do painel.
-let whatsappApi: Promise<boolean> | undefined;
-const loadWhatsappApi = () => whatsappApi ??= serverDataMode ? publicApiGet<{ data: { configured: boolean } }>('/api/painel/whatsapp').then(result => result.data.configured, () => false) : Promise.resolve(false);
-function useWhatsappApi() {
-  const [configured, setConfigured] = useState(false);
-  useEffect(() => { let alive = true; void loadWhatsappApi().then(value => { if (alive) setConfigured(value); }); return () => { alive = false; }; }, []);
-  return configured;
-}
-
-export function SendButtons({ phone, email, title, text, target, compact = false }: { phone?: string; email?: string; title: string; text: string; target: MessageTarget; compact?: boolean }) {
+export function SendButtons({ phone, email, title, text, target, compact = false, menu = false }: { phone?: string; email?: string; title: string; text: string; target: MessageTarget; compact?: boolean; menu?: boolean }) {
   const action = useLocalAction();
   const [emailStatus, setEmailStatus] = useState('');
-  const api = useWhatsappApi();
   const number = whatsappNumber(phone);
   const send = (channel: SendChannel) => {
     setEmailStatus('');
     const hasTarget = Boolean(target.orderId || target.enrollmentId || target.clientId);
-    if (channel === 'WHATSAPP' && api && hasTarget) {
-      void action.run(async () => {
-        const { data } = await publicApiPost<{ data: { sent: true; registered: boolean } }>('/api/painel/whatsapp', { target, subject: title, text });
-        if (data.registered) window.dispatchEvent(new Event(commandChanged));
-        setEmailStatus(data.registered ? 'WhatsApp enviado pelo número do grupo.' : 'WhatsApp enviado. O histórico não foi atualizado.');
-      });
-      return;
-    }
     if (channel === 'EMAIL' && serverDataMode && hasTarget) {
       void action.run(async () => {
         try {
@@ -90,7 +73,13 @@ export function SendButtons({ phone, email, title, text, target, compact = false
     if (channel === 'WHATSAPP') window.open(url, '_blank', 'noopener'); else window.location.href = url;
     if (hasTarget) void action.run(() => logMessage(target, channel, title, text), channel === 'WHATSAPP' ? 'Mensagem aberta no WhatsApp e registrada.' : 'E-mail aberto e registrado.');
   };
-  const style = compact ? `${small} w-10 !px-0` : secondary;
+  const style = menu ? menuItem : compact ? `${small} w-10 !px-0` : secondary;
+  if (menu) return <>
+    <button type="button" className={style} disabled={!number || action.busy} onClick={() => send('WHATSAPP')} title={number ? undefined : 'Sem WhatsApp cadastrado'}><FontAwesomeIcon icon={faWhatsapp} aria-hidden="true" className="w-4 shrink-0 text-[#128c4a]" /><span className="min-w-0"><span className="block">Enviar por WhatsApp</span><span className="block truncate text-xs font-normal text-[var(--muted)]">{title}</span></span></button>
+    <button type="button" className={style} disabled={!email || action.busy} onClick={() => send('EMAIL')} title={email ? undefined : 'Sem e-mail cadastrado'}><FontAwesomeIcon icon={faEnvelope} aria-hidden="true" className="w-4 shrink-0" /><span className="min-w-0"><span className="block">Enviar por e-mail</span><span className="block truncate text-xs font-normal text-[var(--muted)]">{title}</span></span></button>
+    {action.error && <p role="alert" className="px-3 py-1 text-xs font-bold text-red-700">{action.error}</p>}
+    {emailStatus && <p role="status" className="px-3 py-1 text-xs font-bold text-[var(--accent)]">{emailStatus}</p>}
+  </>;
   return <span className={`inline-flex items-center gap-2 ${compact ? 'flex-nowrap' : 'flex-wrap'}`}>
     <button type="button" className={`${style} ${compact ? 'text-[#128c4a]' : ''}`} disabled={!number || action.busy} onClick={() => send('WHATSAPP')} aria-label={`WhatsApp: ${title}`} title={number ? `WhatsApp: ${title}` : 'Sem WhatsApp cadastrado'}><FontAwesomeIcon icon={faWhatsapp} aria-hidden="true" className={compact ? 'text-base' : 'mr-2'} />{!compact && 'WhatsApp'}</button>
     <button type="button" className={style} disabled={!email || action.busy} onClick={() => send('EMAIL')} aria-label={`E-mail: ${title}`} title={email ? `E-mail: ${title}` : 'Sem e-mail cadastrado'}><FontAwesomeIcon icon={faEnvelope} aria-hidden="true" className={compact ? 'text-base' : 'mr-2'} />{!compact && 'E-mail'}</button>

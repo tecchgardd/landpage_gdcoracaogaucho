@@ -6,7 +6,7 @@ import { readLocal } from '@/app/_shared/services/local/storage';
 import { identityOf } from '@/app/_shared/services/server/db/http';
 import { withState } from '@/app/_shared/services/server/db/state';
 import { canReadStaffPhoto } from '@/app/_shared/services/server/media/permissions';
-import { storageConfig } from '@/app/_shared/services/server/media/neonStorage';
+import { storageConfig } from '@/app/_shared/services/server/media/r2Storage';
 import { mediaStore } from '@/app/_shared/services/server/media/store';
 
 // Mídia pública tem cache imutável. Fotos da equipe dependem de sessão e são servidas sem cache.

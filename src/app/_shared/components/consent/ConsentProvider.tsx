@@ -4,12 +4,12 @@ import { useAppPath } from '@/app/_shared/components/providers/AppPath';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { publicApiPost } from '@/app/_shared/services/public/apiClient';
-import { readCookie, writeCookie } from '@/app/_shared/utils/cookies';
+import { CONSENT_COOKIE as COOKIE, CONSENT_VERSION, LAST_LOGIN_COOKIE } from '@/app/_shared/utils/loginPreference';
+import { deleteCookie, readCookie, writeCookie } from '@/app/_shared/utils/cookies';
 
 // Consentimento LGPD. Cookies necessários (sessão, carrinho, aparelho, pedido em andamento) não
 // dependem de aceite; preferências e mídia de terceiros (YouTube) só depois do "sim".
-export const CONSENT_VERSION = 1;
-const COOKIE = 'cg_consent';
+export { CONSENT_VERSION };
 const YEAR = 365 * 24 * 60 * 60;
 export type Consent = { preferences: boolean; media: boolean; decidedAt: number };
 type ConsentContextValue = { consent: Consent | null; decided: boolean; save: (choice: Omit<Consent, 'decidedAt'>) => void; openPreferences: () => void };
@@ -28,6 +28,7 @@ export function ConsentProvider({ children }: { children: React.ReactNode }) {
   const save = useCallback((choice: Omit<Consent, 'decidedAt'>) => {
     const next = { ...choice, decidedAt: Date.now() };
     writeCookie(COOKIE, [CONSENT_VERSION, Number(next.preferences), Number(next.media), next.decidedAt].join('.'), YEAR);
+    if (!next.preferences) deleteCookie(LAST_LOGIN_COOKIE);
     setConsent(next); setPanel(false);
     // Registro do aceite no backend (prova de consentimento, LGPD art. 8º §2º). Falha não bloqueia o site.
     publicApiPost('/api/consents', { version: CONSENT_VERSION, preferences: next.preferences, media: next.media }).catch(() => undefined);

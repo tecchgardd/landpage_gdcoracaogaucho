@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { LocalError } from '../../local/mode';
 import { extensionFor, mediaLimits, mediaProblem, mediaUrlFor, type MediaAsset, type MediaKind, type MediaPurpose, type UploadTicket } from '../../media/policy';
-import { storageGateway, validObject, type StorageConfig, type StorageGateway } from './neonStorage';
+import { storageGateway, validObject, type StorageConfig, type StorageGateway } from './r2Storage';
 
 export type MediaEntry = { id: string; key: string; owner: string; purpose: MediaPurpose; kind: MediaKind; type: string; name: string; size: number; timestamp: number; status: 'PENDENTE' | 'PRONTO' | 'ABANDONADO'; asset?: MediaAsset };
 export type MediaRegistry = { entries: MediaEntry[] };
 export type RegistryStore = { read: () => Promise<MediaRegistry>; change: <T>(work: (registry: MediaRegistry) => T) => Promise<T> };
-// A URL assinada vale uma hora. Uma vaga só volta após essa janela e a limpeza no armazenamento.
-export const signedUrlSeconds = 60 * 60;
+// A URL assinada vale cinco minutos. Uma vaga só volta após essa janela e a limpeza no armazenamento.
+export const signedUrlSeconds = 300;
 export const uploadLifetime = 70 * 60;
 export const mediaUsage = (registry: MediaRegistry) => ({ used: registry.entries.length, pending: registry.entries.filter(entry => entry.status !== 'PRONTO').length, limit: mediaLimits.files, maxBytes: mediaLimits.bytes, configured: true });
 
@@ -47,7 +47,7 @@ export function mediaService(store: RegistryStore, config: StorageConfig, gatewa
         if (registry.entries.length >= mediaLimits.files) throw new LocalError('O limite de 1.000 arquivos da plataforma foi atingido.', 409, 'LIMITE_MIDIA');
         registry.entries.push(entry);
       });
-      return { id: assetId, key, url: await gateway.sign(key, input.type, signedUrlSeconds), method: 'PUT', headers: { 'Content-Type': input.type } };
+      return { id: assetId, key, url: await gateway.sign(key, input.type, signedUrlSeconds), method: 'PUT', headers: { 'Content-Type': input.type, 'If-None-Match': '*' } };
     },
     complete: async (assetId: string, owner: string) => {
       const entry = owned(await store.read(), assetId, owner);

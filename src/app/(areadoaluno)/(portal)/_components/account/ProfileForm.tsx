@@ -1,6 +1,5 @@
 'use client';
 
-import { SOCIAL_PROVIDER_NAMES, type SocialProvider } from '@/app/_shared/services/account/authService';
 import { useEffect, useState } from 'react';
 import { DatePicker } from '@/app/_shared/components/ui/DatePicker';
 import Link from 'next/link';
@@ -32,8 +31,8 @@ export function ProfileForm() {
   const params = useSearchParams();
   const requestedReturn = params?.get('returnTo');
   const returnTo = returnPath(requestedReturn ?? null, '');
-  // Primeiro acesso pelo Google/Microsoft: a conta já existe, faltam os dados pedidos no cadastro.
-  const social = SOCIAL_PROVIDER_NAMES[params?.get('social') as SocialProvider];
+  // Primeiro acesso pelo Google: a conta já existe, faltam os dados pedidos no cadastro.
+  const social = params?.get('social') === 'google' ? 'Google' : null;
   const [profile, setProfile] = useState<Profile | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');

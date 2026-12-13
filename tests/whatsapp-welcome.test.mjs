@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 
-// Boas-vindas pelo WhatsApp: fila no cadastro e na matrícula, um envio automático por registro e o cliente da Z-API.
+// Boas-vindas pelo WhatsApp: fila no cadastro e na matrícula, uma mensagem por registro.
 const require = createRequire(import.meta.url);
 const original = require.extensions['.ts'];
 require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(readFileSync(filename, 'utf8'), {
@@ -17,7 +17,6 @@ const { readLocal, updateLocal } = require('../src/app/_shared/services/local/st
 const { signInStaff, staffDemoEmails, staffDemoPassword } = require('../src/app/_shared/services/local/staffSession.ts');
 const { noticeVisible } = require('../src/app/_shared/services/local/deadlines.ts');
 const { whatsappNumber, pendingWhatsapp } = require('../src/app/_shared/services/local/welcome.ts');
-const { sendWhatsapp, whatsappConfig } = require('../src/app/_shared/services/server/whatsappClient.ts');
 const { staffWhatsappRecipient } = require('../src/app/_shared/services/server/staffEmail.ts');
 if (original) require.extensions['.ts'] = original; else delete require.extensions['.ts'];
 
@@ -83,26 +82,6 @@ test('a matrícula confirmada envia as boas-vindas a cada inscrito, sem aparecer
     assert.equal(noticeVisible(data, notice), false);
   }
   assert.ok(data.notices.some(item => item.key === `inscricao:${enrollments[0].id}` && noticeVisible(data, item)));
-});
-
-test('a configuração da Z-API exige instância e token', () => {
-  assert.equal(whatsappConfig({}), null);
-  assert.equal(whatsappConfig({ ZAPI_INSTANCE_ID: 'inst' }), null);
-  assert.deepEqual(whatsappConfig({ ZAPI_INSTANCE_ID: 'inst', ZAPI_TOKEN: 'tok', ZAPI_CLIENT_TOKEN: 'seg' }),
-    { url: 'https://api.z-api.io/instances/inst/token/tok/send-text', clientToken: 'seg' });
-});
-
-test('o envio pela Z-API manda telefone e texto e só confirma com o id da mensagem', async () => {
-  const calls = [];
-  const fetcher = reply => async (url, init) => { calls.push({ url, headers: init.headers, body: JSON.parse(init.body) }); return new Response(JSON.stringify(reply), { status: 200 }); };
-  const zapi = whatsappConfig({ ZAPI_INSTANCE_ID: 'inst', ZAPI_TOKEN: 'tok', ZAPI_CLIENT_TOKEN: 'seg' });
-  assert.equal(await sendWhatsapp(zapi, '5548999991234', 'Olá!', fetcher({ zaapId: 'z', messageId: 'm1' })), 'm1');
-  assert.deepEqual(calls[0].body, { phone: '5548999991234', message: 'Olá!' });
-  assert.equal(calls[0].headers['Client-Token'], 'seg');
-  await assert.rejects(sendWhatsapp(zapi, '5548999991234', 'Olá!', fetcher({ error: 'desconectado' })), { code: 'WHATSAPP_NAO_CONFIRMADO' });
-  await assert.rejects(sendWhatsapp(zapi, '48999991234', 'Olá!', fetcher({ messageId: 'x' })), { code: 'WHATSAPP_TELEFONE_INVALIDO' });
-  await assert.rejects(sendWhatsapp(zapi, '5548999991234', 'Olá!', async () => { throw new Error('rede'); }), { code: 'WHATSAPP_SEM_RESPOSTA' });
-  assert.equal(calls.length, 2);
 });
 
 test('o botão da equipe usa o telefone do cadastro e respeita o perfil de acesso', () => {

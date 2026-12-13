@@ -24,7 +24,7 @@ export type RequestOutcome = {
   created: Array<{ requestId: string; enrollmentId: string; name: string; channel: TermRequestChannel; delivered: boolean; error?: string; link?: string; message?: { title: string; text: string }; phone?: string; email?: string; manual?: boolean }>;
   skipped: Array<{ enrollmentId: string; name: string; reason: string }>;
 };
-// Equipe: cria as solicitações. No servidor já envia pela Z-API/Gmail; o que não saiu volta com o link para envio manual.
+// Equipe: cria as solicitações. No servidor envia por e-mail; o que não saiu volta com o link para envio manual.
 export async function requestTermAcceptance(enrollmentIds: string[], channel: TermRequestChannel): Promise<RequestOutcome> {
   if (serverDataMode) return post('/api/termos/solicitacoes', { enrollmentIds, channel });
   const plan = await createTermRequests({ enrollmentIds, channel });

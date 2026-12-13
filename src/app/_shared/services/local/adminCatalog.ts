@@ -22,7 +22,7 @@ function validCatalog(input: Pick<LocalEvent, 'title' | 'city' | 'place' | 'pric
   if (!['RASCUNHO', 'PUBLICADO', 'ENCERRADO'].includes(input.status) || !Number.isFinite(dateInSaoPaulo(date).getTime())) throw new LocalError('Confira data e situação.');
 }
 
-// Compatibilidade com flyers locais antigos. Novos uploads do servidor usam URLs confirmadas do Neon Storage (/api/media/public/...).
+// Compatibilidade com flyers locais antigos. Novos uploads do servidor usam URLs confirmadas do Cloudflare R2 (/api/media/public/...).
 const uploadedFlyer = /^data:image\/(jpeg|png|webp);base64,[a-z0-9+/=]+$/i;
 function flyerUrl(value?: string) {
   const image = text(value);

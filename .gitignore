@@ -16,3 +16,8 @@ out/
 .vercel
 .env*
 !.env.example
+*.dump
+*.dump.*
+*.env
+*.pgpass
+*.backup

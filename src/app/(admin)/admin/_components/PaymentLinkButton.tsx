@@ -28,7 +28,7 @@ export async function requestPaymentLink(orderId: number) {
 }
 
 // Gera (ou reaproveita) a fatura do Asaas do pedido e copia o link. A mensagem de cobrança passa a levar esse link.
-export function PaymentLinkButton({ order, onError }: { order: LocalOrder; onError?: (message: string) => void }) {
+export function PaymentLinkButton({ order, onError, className }: { order: LocalOrder; onError?: (message: string) => void; className?: string }) {
   const enabled = useAsaasConfigured();
   const [state, setState] = useState<'idle' | 'busy' | 'copied'>('idle');
   if (!enabled) return null;
@@ -42,8 +42,8 @@ export function PaymentLinkButton({ order, onError }: { order: LocalOrder; onErr
     } catch (caught) { setState('idle'); onError?.(caught instanceof Error ? caught.message : 'Não foi possível gerar o link de pagamento.'); }
   };
   const has = order.gateway?.provider === 'ASAAS' && Boolean(order.gateway.invoiceUrl);
-  return <button type="button" className={small} disabled={state === 'busy'} onClick={() => void run()} title={has ? 'Copiar o link do Asaas (atualiza se venceu)' : 'Gerar o link de pagamento no Asaas (Pix ou cartão)'}>
-    <FontAwesomeIcon icon={state === 'copied' ? faCheck : faLink} aria-hidden="true" />
-    <span className="max-sm:sr-only">{state === 'busy' ? 'Gerando…' : state === 'copied' ? 'Link copiado' : has ? 'Copiar link' : 'Gerar link'}</span>
+  return <button type="button" className={className ?? small} disabled={state === 'busy'} onClick={() => void run()} title={has ? 'Copiar o link do Asaas (atualiza se venceu)' : 'Gerar o link de pagamento no Asaas (Pix ou cartão)'}>
+    <FontAwesomeIcon icon={state === 'copied' ? faCheck : faLink} aria-hidden="true" className={className ? 'w-4' : ''} />
+    <span className={className ? '' : 'max-sm:sr-only'}>{state === 'busy' ? 'Gerando…' : state === 'copied' ? 'Link copiado' : has ? 'Copiar link' : 'Gerar link'}</span>
   </button>;
 }

@@ -5,7 +5,7 @@ import { audit } from './audit';
 import { command } from './command';
 import { termHash, termValues } from './documents';
 import { renderMessage } from './messages';
-import { LocalError } from './mode';
+import { LocalError, serverDataMode } from './mode';
 import { readLocal, updateLocal } from './storage';
 import { acceptanceLink, courseLabel, formalized, methodOf, queueTermConfirmation, termState, type TermState } from './termNotices';
 import { termCode } from './termSigning';
@@ -22,7 +22,7 @@ export const consentText = ['Declaro que li integralmente o termo de comprometim
 
 const encoder = new TextEncoder();
 const hex = (buffer: ArrayBuffer) => [...new Uint8Array(buffer)].map(byte => byte.toString(16).padStart(2, '0')).join('');
-const secret = () => { try { return process.env.TERM_OTP_SECRET || process.env.NEON_AUTH_COOKIE_SECRET || 'demonstracao-local'; } catch { return 'demonstracao-local'; } };
+const secret = () => { try { return process.env.TERM_OTP_SECRET || process.env.BETTER_AUTH_SECRET || 'demonstracao-local'; } catch { return 'demonstracao-local'; } };
 export const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 export const tokenDigest = async (token: string) => hex(await crypto.subtle.digest('SHA-256', encoder.encode(`termo:${token}`)));
 export async function codeDigest(requestId: string, code: string) {
@@ -118,7 +118,7 @@ export async function newTokens(count: number) { return Promise.all(Array.from({
 const idsOf = (value: unknown) => [...new Set((Array.isArray(value) ? value : []).map(String))].slice(0, 300);
 
 // Demonstração: o painel abre o WhatsApp/e-mail com a mensagem e registra o envio. No servidor, POST
-// /api/termos/solicitacoes envia pela Z-API/Gmail e registra o resultado (o comando fica bloqueado).
+// /api/termos/solicitacoes envia por e-mail ou prepara o link manual e registra o resultado (o comando fica bloqueado).
 export const createTermRequests = command('termos/solicitar', async (input: { enrollmentIds: string[]; channel: TermRequestChannel }) => {
   const ids = idsOf(input?.enrollmentIds);
   const tokens = await newTokens(ids.length);
@@ -176,7 +176,7 @@ async function hashOf(token: unknown) { const value = String(token ?? ''); if (!
 function codeTarget(enrollment: Enrollment, request: TermRequest) {
   const { phone, email } = contactsOf(enrollment);
   if (request.channel === 'EMAIL' && email) return { channel: 'EMAIL' as const, phone, email, to: maskEmail(email) };
-  if (phone) return { channel: 'WHATSAPP' as const, phone, email, to: maskPhone(phone) };
+  if (!serverDataMode && phone) return { channel: 'WHATSAPP' as const, phone, email, to: maskPhone(phone) };
   if (email) return { channel: 'EMAIL' as const, phone, email, to: maskEmail(email) };
   return null;
 }
@@ -223,7 +223,7 @@ export function issueTermCode(data: LocalData, hash: string, code: string, diges
     if (wait > 0) throw new LocalError(`Aguarde ${Math.ceil(wait / 1000)} segundos para pedir outro código.`, 429, 'CODIGO_AGUARDE');
   }
   const target = codeTarget(enrollment, request);
-  if (!target) throw new LocalError('Não há telefone nem e-mail no seu cadastro para enviar o código. Procure a equipe para atualizar o cadastro ou assinar o termo no papel.', 422, 'SEM_CONTATO');
+  if (!target) throw new LocalError('Não há contato disponível para o código. Procure a equipe para atualizar o cadastro ou assinar o termo no papel.', 422, 'SEM_CONTATO');
   const sentAt = nowIso(), expiresAt = new Date(Date.now() + termRequestConfig.codeMinutes * 60_000).toISOString();
   // O código novo invalida o anterior (o HMAC é trocado).
   request.code = { hash: digest, channel: target.channel, to: target.to, sentAt, expiresAt, attempts: 0 };
@@ -362,7 +362,7 @@ async function bytesOfDataUrl(value: string) {
   return { type: match[1], bytes, sha256: hex(await crypto.subtle.digest('SHA-256', bytes)) };
 }
 // Demonstração: o arquivo fica no próprio registro (até 1,5 MB). No servidor, POST /api/termos/fisico guarda o
-// arquivo original na área privada do Neon Storage (comando bloqueado).
+// arquivo original na área privada do Cloudflare R2 (comando bloqueado).
 export const attachPhysicalTerm = command('termos/anexar-fisico', async (input: PhysicalInput & { name: string; dataUrl: string }) => {
   const file = await bytesOfDataUrl(String(input?.dataUrl ?? ''));
   if (file.bytes.length > 1.5 * 1024 * 1024) throw new LocalError('Na demonstração o arquivo precisa ter até 1,5 MB.');

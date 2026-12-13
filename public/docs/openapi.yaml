@@ -8,7 +8,7 @@ info:
 
 
     **Modos de dados** (`NEXT_PUBLIC_DATA_MODE`): em `server` (o modo da produção) todas as rotas abaixo são
-    respondidas por este repositório, com o banco Postgres (Neon) e a sessão do Neon Auth; em `api` as rotas de
+    respondidas por este repositório, com o banco Postgres e a sessão do Better Auth; em `api` as rotas de
     catálogo, conta, carrinho e pagamento são repassadas ao backend externo (`NEXT_PUBLIC_API_URL`) pelo BFF de lista
     fechada (`src/app/api/[...path]/route.ts`), e as da tag "Painel e banco" respondem 404; em `local` (demonstração)
     nada sai do navegador.
@@ -49,9 +49,36 @@ tags:
   - name: Painel e banco (Next.js)
     description: >
       Rotas do modo servidor (NEXT_PUBLIC_DATA_MODE=server), implementadas neste repositório sobre
-      o Postgres (Neon). Ficam desligadas (404) nos modos local e api.
+      o Postgres. Ficam desligadas (404) nos modos local e api.
 
 paths:
+  /api/health:
+    get:
+      summary: Verifica o processo sem consultar serviços externos
+      security: []
+      responses:
+        '200':
+          description: Processo disponível
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean, enum: [true] }
+  /api/auth/callback/{provider}:
+    parameters:
+      - { in: path, name: provider, required: true, schema: { type: string, enum: [google] } }
+    get:
+      summary: Retorno OAuth
+      responses:
+        '302': { description: Redirecionamento após validação }
+        '404': { description: Provedor indisponível }
+    post:
+      summary: Retorno OAuth por formulário
+      responses:
+        '302': { description: Redirecionamento após validação }
+        '404': { description: Provedor indisponível }
   /api/public/events:
     get:
       tags: [Público — Catálogo]
@@ -181,6 +208,24 @@ paths:
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/PublicEmpresa" } }
 
+  /api/auth/providers:
+    get:
+      tags: [Autenticação]
+      summary: Lista os provedores sociais configurados no modo servidor
+      responses:
+        "200":
+          description: Nomes públicos dos provedores disponíveis, sem credenciais
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [providers]
+                properties:
+                  providers:
+                    type: array
+                    items: { type: string, enum: [google] }
+                    example: [google]
+
   /api/auth/get-session:
     get:
       tags: [Autenticação]
@@ -199,9 +244,10 @@ paths:
       description: >
         No modo server, src/app/_shared/services/server/authGateway.ts valida o corpo (até 8 KB), exige a mesma
         origem e bloqueia por 15 minutos após 5 erros do mesmo IP + identificação (429). A sessão do BetterAuth
-        fica no cookie httpOnly cg-admin.session_token. Com scope "equipe" entra no painel (exige usuário ativo
+        fica no cookie httpOnly gd.session_token. Com scope "equipe" entra no painel (exige usuário ativo
         da equipe). CPF e nome de usuário são resolvidos dentro da equipe nesse escopo.
         Sem scope, o login usa os identificadores do cadastro de cliente do site.
+        Após sucesso, se as preferências forem aceitas, o navegador lembra apenas o método por 30 dias.
       requestBody:
         required: true
         content:
@@ -270,7 +316,7 @@ paths:
   /api/auth/sign-in/social:
     post:
       tags: [Autenticação]
-      summary: Inicia login social (Apple, Facebook, Google ou Microsoft)
+      summary: Inicia login com o Google
       requestBody:
         required: true
         content:
@@ -279,8 +325,8 @@ paths:
               type: object
               required: [provider, callbackURL]
               properties:
-                provider: { type: string, enum: [apple, facebook, google, microsoft], example: google }
-                callbackURL: { type: string, format: uri }
+                provider: { type: string, enum: [google], example: google }
+                callbackURL: { type: string, description: Caminho interno de retorno, example: /minha-conta }
       responses:
         "200":
           description: URL de redirecionamento para o provedor OAuth
@@ -290,7 +336,11 @@ paths:
                 type: object
                 properties:
                   url: { type: string, format: uri }
-                  redirect: { type: boolean }
+                  redirect: { type: boolean, example: false }
+        "400":
+          description: Provedor indisponível ou caminho de retorno inválido
+        "403":
+          description: Origem não permitida
 
   /api/me/profile:
     get:
@@ -742,7 +792,7 @@ paths:
       description: >
         Somente modo server e equipe autorizada (configuracoes ou catalogo, sem troca de senha pendente).
         Conta arquivos confirmados e reservas, compartilhados entre site e cadastros: 1000 arquivos,
-        cada um até 5242880 bytes (5 MB). Metadados persistem em configuracoes; binários no Cloudinary.
+        cada um até 5242880 bytes (5 MB). Metadados persistem em configuracoes; binários no R2.
         Respostas não usam cache. Sem credenciais, configured=false e contagem indisponível como zero.
       security: [{ cookieAuth: [] }]
       responses:
@@ -761,8 +811,8 @@ paths:
         Exige mesma origem, sessão de equipe e JSON até 4096 caracteres. Preparar exige configuracoes
         para site/certificado, catalogo para catálogo e o submenu Usuários para equipe. Vídeos somente
         em site. Fotos da equipe usam uma chave privada em privado/<pasta>/equipe/. O arquivo segue direto
-        ao Cloudinary usando a assinatura, sem expor API secret. Concluir consulta o recurso no provedor
-        (operação explicit) e confere tamanho real, formato, tipo e URL. Não aceita metadados do cliente
+        ao R2 por PUT assinado por 300 segundos com Content-Type e If-None-Match igual a "*". Concluir consulta o recurso no provedor
+        (HeadObject) e confere tamanho e tipo. Não aceita metadados do cliente
         como comprovação. Concluir repetido é idempotente. Cancelar conserva arquivos já confirmados;
         uma reserva abandonada só libera vaga após 70 minutos e limpeza remota bem-sucedida, na próxima
         preparação. Novas URLs nos comandos de cadastro precisam corresponder a uploads confirmados;
@@ -833,7 +883,7 @@ paths:
       description: >
         Somente modo server, mesma origem e sessão da conta titular da inscrição (CPF igual ao do aluno).
         Confere a versão vigente, o aceite, o traço da assinatura (PNG), o cadastro completo e o SHA-256 do
-        conteúdo lido (contentHash). Gera o PDF A4, grava assinatura e PDF na área privada do Neon Storage e
+        conteúdo lido (contentHash). Gera o PDF A4, grava assinatura e PDF na área privada do Cloudflare R2 e
         registra termos_assinados (IP, navegador, SHA-256 do PDF). Repetir devolve o mesmo código (created=false).
       security: [{ cookieAuth: [] }]
       requestBody:
@@ -885,10 +935,10 @@ paths:
       summary: Envia o link individual de aceite do termo (equipe)
       description: >
         Equipe com Termos ou Frequência. Cria uma solicitação por inscrição (token aleatório de 256 bits; o banco
-        guarda só o SHA-256; validade de 72 h; o link anterior é revogado), envia pela Z-API (WHATSAPP) ou Gmail
+        guarda só o SHA-256; validade de 72 h; o link anterior é revogado), prepara o link manual (WHATSAPP) ou envia por Gmail
         (EMAIL) e registra ENVIADA/FALHOU. Quem já regularizou, tem termo físico em validação, não tem contato ou
         recebeu solicitação há menos de 10 minutos fica em skipped. O link só volta na resposta quando o envio é manual
-        (LINK, PRESENCIAL, canal não configurado ou falha).
+        (WHATSAPP, LINK, PRESENCIAL, canal não configurado ou falha).
       security: [{ cookieAuth: [] }]
       requestBody:
         required: true
@@ -911,9 +961,9 @@ paths:
       summary: Página pública do aceite eletrônico por link (sem login)
       description: >
         O token vai no corpo. action=abrir devolve os dados do termo (CPF mascarado, contentHash) e marca VISUALIZADA;
-        action=codigo gera um código de 6 dígitos (HMAC no banco, 5 minutos, reenvio após 60 s) e envia ao telefone ou
+        action=codigo gera um código de 6 dígitos (HMAC no banco, 5 minutos, reenvio após 60 s) e envia ao
         e-mail do cadastro, sem devolver o código; action=confirmar confere declarações, versão, contentHash e código
-        (5 tentativas), registra o aceite (método ACEITE, identidade OTP_WHATSAPP/OTP_EMAIL), gera o PDF e grava
+        (5 tentativas), registra o aceite (método ACEITE, identidade OTP_EMAIL para novos códigos), gera o PDF e grava
         termos_assinados com IP e navegador; action=recusar (confirm=true) registra a recusa. Sem cache, sem Referer,
         noindex e limite por IP.
       requestBody:
@@ -1044,52 +1094,6 @@ paths:
         "429": { description: Limite de tentativas por minuto }
         "502": { description: Gmail não confirmou o envio }
         "503": { description: SMTP indisponível ou sem configuração }
-  /api/painel/whatsapp:
-    get:
-      tags: [Painel e banco (Next.js)]
-      summary: Informa se o WhatsApp do grupo está conectado (Z-API)
-      description: Modo servidor, sessão da equipe. data.configured = false faz os botões do painel abrirem o wa.me.
-      responses:
-        "200": { description: "data.configured: boolean" }
-        "401": { description: Sessão da equipe ausente }
-        "404": { description: Modo servidor desligado }
-    post:
-      tags: [Painel e banco (Next.js)]
-      summary: Envia pelo WhatsApp do grupo uma mensagem do painel para um destinatário cadastrado
-      description: >
-        Modo servidor. Mesmas regras de /api/painel/email: sessão da equipe, mesma origem, acesso ao módulo do
-        registro, um único target, telefone resolvido pelo servidor (55 + DDD), trava de um minuto para a mesma
-        mensagem e 20 envios por minuto por operador. Z-API: ZAPI_INSTANCE_ID,
-        ZAPI_TOKEN e ZAPI_CLIENT_TOKEN.
-        As boas-vindas automáticas (cadastro e matrícula) usam a mesma conexão, pela fila de avisos.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [target, subject, text]
-              properties:
-                target:
-                  type: object
-                  properties:
-                    clientId: { type: string }
-                    enrollmentId: { type: string }
-                    orderId: { type: integer }
-                subject: { type: string, minLength: 2, maxLength: 140 }
-                text: { type: string, minLength: 2, maxLength: 4000 }
-      responses:
-        "200": { description: "O provedor confirmou o envio. data.sent = true; data.registered indica se o histórico foi salvo." }
-        "400": { description: Corpo inválido }
-        "401": { description: Sessão da equipe ausente }
-        "403": { description: 'Origem recusada, acesso insuficiente ou senha temporária' }
-        "404": { description: Registro inexistente ou modo servidor desligado }
-        "409": { description: Mesma mensagem enviada há menos de um minuto }
-        "415": { description: Content-Type incompatível }
-        "422": { description: Destinatário sem celular válido }
-        "429": { description: Limite de envios por minuto }
-        "502": { description: O WhatsApp não respondeu ou não confirmou o envio }
-        "503": { description: WhatsApp do grupo não conectado (WHATSAPP_NAO_CONFIGURADO) }
   /api/pagamentos/asaas:
     get:
       tags: [Pagamentos]
@@ -1208,12 +1212,12 @@ paths:
       summary: Informa quais canais da central de Mensagens estão conectados
       description: Modo servidor, sessão da equipe. Canal sem conexão aparece como aviso na central.
       responses:
-        "200": { description: "data.whatsapp e data.instagram: boolean" }
+        "200": { description: "data.whatsapp sempre false. data.instagram indica configuração do Instagram" }
         "401": { description: Sessão da equipe ausente }
         "404": { description: Modo servidor desligado }
     post:
       tags: [Painel e banco (Next.js)]
-      summary: Responde uma conversa da central pelo canal dela (WhatsApp pela Z-API ou Instagram pela Meta)
+      summary: Responde pelo Instagram. O WhatsApp é aberto manualmente no aparelho da equipe.
       description: >
         Modo servidor. Mesma origem, sessão da equipe e a permissão de mensagens/enviar. O servidor resolve o
         destinatário pela conversa; a mensagem sai primeiro pelo canal e depois entra no histórico com o id externo,
@@ -1235,28 +1239,9 @@ paths:
         "403": { description: Origem recusada ou acesso insuficiente }
         "404": { description: Conversa inexistente ou modo servidor desligado }
         "415": { description: Content-Type incompatível }
+        "422": { description: Canal manual ou contato indisponível }
         "502": { description: O canal não confirmou o envio }
         "503": { description: Canal não conectado }
-  /api/webhooks/whatsapp:
-    post:
-      tags: [Painel e banco (Next.js)]
-      summary: Webhook "Ao receber" da Z-API (mensagens recebidas e, opcionalmente, as enviadas pelo celular)
-      description: >
-        Modo servidor. Autenticado pelo parâmetro token (ZAPI_WEBHOOK_TOKEN). Ignora grupos, status e reações com 200,
-        para a Z-API não reenviar. Deduplica pelo messageId.
-      parameters:
-        - { name: token, in: query, required: true, schema: { type: string } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { type: object, description: Payload ReceivedCallback da Z-API }
-      responses:
-        "200": { description: "data.recorded: boolean" }
-        "401": { description: Token inválido }
-        "404": { description: Modo servidor desligado }
-        "413": { description: Corpo acima de 256 KB }
-        "500": { description: Falha ao gravar }
   /api/webhooks/instagram:
     get:
       tags: [Painel e banco (Next.js)]
@@ -1295,7 +1280,7 @@ paths:
         Implementado em src/app/api/painel/comandos/[...nome]/route.ts. Cada função de domínio de
         src/app/_shared/services/local/* registrada com command('dominio/acao', ...) vira uma operação.
         A transação usa trava consultiva (7141) e grava só as linhas alteradas. Exige a mesma origem
-        (CSRF), corpo JSON com args (até 8 itens) e a sessão do BetterAuth (cookie cg-admin.session_token).
+        (CSRF), corpo JSON com args (até 8 itens) e a sessão do BetterAuth (cookie gd.session_token).
         Cada operação tem um nível fixo em src/app/_shared/services/server/access.ts: publico (carrinho e
         recuperação de senha), conta (cliente logado), equipe (todo o resto) ou bloqueado (404: login,
         cadastro e atalhos de demonstração, que passam por /api/auth e /api/customer-auth). Sem sessão
@@ -1424,7 +1409,7 @@ paths:
           SiteContent. site/restaurar `(secao)` → true. Seção desconhecida responde 404. Valores
           antigos malformados recebem os padrões na leitura para preservar a renderização do site.
       parameters:
-        - { name: nome, in: path, required: true, schema: { type: string, enum: [alunos/importar, alunos/salvar, aulas/alterar, aulas/presenca, avisos/processar, carrinho/adicionar, carrinho/editar, clientes/importar, clientes/redefinir-senha, clientes/salvar, configuracoes/certificado, configuracoes/mensagens, conta/perfil, conta/recuperar-senha, conta/redefinir-senha, conta/trocar-senha, cotas/adicionar, cotas/assinar-recebimento, cotas/atualizar-solicitacao, cotas/baixa-manual, cotas/beneficio, cotas/cancelar-entrega, cotas/devolver, cotas/editar-ingresso, cotas/entregar, cotas/gerar-turma, cotas/registrar-papel, cotas/solicitar-baixa, empresa/salvar, equipe/perfil, equipe/trocar-senha, eventos/salvar, financeiro/lancar, financeiro/remover-lancamento, formatura/dados, formatura/emitir, formatura/emitir-turma, ingressos/check-in, ingressos/numerar-antigos, ingressos/registrar-papel, inscricoes/anotacao, inscricoes/cadastrar-equipe, inscricoes/compromisso, inscricoes/contato, inscricoes/convite-vinculo, inscricoes/importar, inscricoes/liberar-fora-do-prazo, inscricoes/reservar, inscricoes/situacao, inscricoes/vincular, loja/arquivar-produto, loja/entrega, loja/movimentar-estoque, loja/salvar-produto, mensagens/abrir, mensagens/assumir, mensagens/encerrar, mensagens/enviar, mensagens/iniciar, mensagens/marcar-lida, mensagens/reabrir, mensagens/reenviar-email, mensagens/reenviar-whatsapp, mensagens/registrar-envio, mensagens/salvar-contato, mensagens/transferir, mesas/cancelar-reserva, mesas/reservar, mesas/salvar, ocorrencias/abrir, ocorrencias/resolver, pagamentos/baixa, pagamentos/escolher-forma, pagamentos/reabrir, pagamentos/simular, pedidos/criar, perfis/excluir, perfis/restaurar, perfis/salvar, site/restaurar, site/salvar, suporte/recuperacoes, termos/assinatura-papel, termos/desfazer-papel, termos/enviar, termos/liberar-online, termos/publicar, termos/recusar, termos/registrar-envio, termos/revogar-solicitacao, termos/validar-fisico, turmas/arquivar, turmas/combinado-ingressos, turmas/salvar, turmas/situacao, usuarios/atualizar, usuarios/criar, usuarios/redefinir-senha], example: alunos/salvar }, description: "dominio/acao (contém uma barra)" }
+        - { name: nome, in: path, required: true, schema: { type: string, enum: [alunos/importar, alunos/salvar, aulas/alterar, aulas/presenca, avisos/processar, carrinho/adicionar, carrinho/editar, clientes/importar, clientes/redefinir-senha, clientes/salvar, configuracoes/certificado, configuracoes/mensagens, conta/perfil, conta/recuperar-senha, conta/redefinir-senha, conta/trocar-senha, cotas/adicionar, cotas/assinar-recebimento, cotas/atualizar-solicitacao, cotas/baixa-manual, cotas/beneficio, cotas/cancelar-entrega, cotas/devolver, cotas/editar-ingresso, cotas/entregar, cotas/gerar-turma, cotas/registrar-papel, cotas/solicitar-baixa, empresa/salvar, equipe/perfil, equipe/trocar-senha, eventos/salvar, financeiro/lancar, financeiro/remover-lancamento, formatura/dados, formatura/emitir, formatura/emitir-turma, ingressos/check-in, ingressos/numerar-antigos, ingressos/registrar-papel, inscricoes/anotacao, inscricoes/cadastrar-equipe, inscricoes/compromisso, inscricoes/contato, inscricoes/convite-vinculo, inscricoes/editar, inscricoes/importar, inscricoes/liberar-fora-do-prazo, inscricoes/reservar, inscricoes/situacao, inscricoes/vincular, loja/arquivar-produto, loja/entrega, loja/movimentar-estoque, loja/salvar-produto, mensagens/abrir, mensagens/assumir, mensagens/encerrar, mensagens/enviar, mensagens/iniciar, mensagens/marcar-lida, mensagens/reabrir, mensagens/reenviar-email, mensagens/reenviar-whatsapp, mensagens/registrar-envio, mensagens/salvar-contato, mensagens/transferir, mesas/cancelar-reserva, mesas/reservar, mesas/salvar, ocorrencias/abrir, ocorrencias/resolver, pagamentos/baixa, pagamentos/escolher-forma, pagamentos/reabrir, pagamentos/simular, pedidos/criar, perfis/excluir, perfis/restaurar, perfis/salvar, site/restaurar, site/salvar, suporte/recuperacoes, termos/assinatura-papel, termos/desfazer-papel, termos/enviar, termos/liberar-online, termos/publicar, termos/recusar, termos/registrar-envio, termos/revogar-solicitacao, termos/validar-fisico, turmas/arquivar, turmas/combinado-ingressos, turmas/salvar, turmas/situacao, usuarios/atualizar, usuarios/criar, usuarios/redefinir-senha], example: alunos/salvar }, description: "dominio/acao (contém uma barra)" }
       requestBody:
         content:
           application/json:
@@ -1455,9 +1440,9 @@ components:
     cookieAuth:
       type: apiKey
       in: cookie
-      name: cg-admin.session_token
+      name: gd.session_token
       description: >
-        Sessão first-party via cookie httpOnly (em produção `__Secure-cg-admin.session_token`),
+        Sessão first-party via cookie httpOnly (em produção `__Secure-gd.session_token`),
         propagada porque o navegador chama `/api/...` na mesma origem e o BFF do Next repassa
         Cookie/Set-Cookie ao backend.
 

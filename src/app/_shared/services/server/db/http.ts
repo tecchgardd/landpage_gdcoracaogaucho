@@ -1,21 +1,22 @@
+import { allowsPreferences, CONSENT_COOKIE, LAST_LOGIN_COOKIE, LAST_LOGIN_TTL } from '../../../utils/loginPreference';
 import { NextResponse, type NextRequest } from 'next/server';
 import { LocalError } from '../../local/mode';
 import { auth, SESSION_COOKIES, trustedOrigins } from '../auth';
 import { visitorCookie, type CookieChange, type Identity } from './state';
 
-// Sessão do Neon Auth (cookie conferido no servidor; o SDK renova os cookies pelo next/headers) + cookie do
-// carrinho de visitante. Sem cookie de sessão nem consulta o Neon Auth.
+// Sessão do Better Auth (cookie conferido no servidor; o SDK renova os cookies pelo next/headers) + cookie do
+// carrinho de visitante. Sem cookie de sessão nem consulta o Better Auth.
 export type SessionUser = { id: string; name: string; email: string };
 export async function identityOf(request: NextRequest): Promise<{ identity: Identity; setCookies: string[]; user?: SessionUser }> {
   const visitor = request.cookies.get(visitorCookie)?.value?.slice(0, 64);
   if (!SESSION_COOKIES.some(name => request.cookies.has(name))) return { identity: { visitor }, setCookies: [] };
   try {
-    const { data } = await auth().getSession();
+    const data = await auth().api.getSession({ headers: request.headers });
     if (!data?.user || !data.session) return { identity: { visitor }, setCookies: [] };
     const identity: Identity = { visitor, userId: data.user.id, sessionId: data.session.id, sessionCreatedAt: new Date(data.session.createdAt).getTime() };
     return { identity, setCookies: [], user: { id: data.user.id, name: data.user.name, email: data.user.email } };
   } catch (caught) {
-    console.error('[auth] sessão', caught);
+    console.error('[auth] sessão', (caught as Error)?.name);
     return { identity: { visitor }, setCookies: [] };
   }
 }
@@ -25,6 +26,12 @@ export function withCookies<T extends NextResponse>(response: T, cookies: Cookie
   for (const cookie of setCookies) response.headers.append('set-cookie', cookie);
   response.headers.set('Cache-Control', 'no-store');
   return response;
+}
+
+export function rememberEmailLogin(request: NextRequest, response: NextResponse) {
+  if (allowsPreferences(request.cookies.get(CONSENT_COOKIE)?.value)) {
+    response.cookies.set(LAST_LOGIN_COOKIE, 'email', { path: '/', sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: LAST_LOGIN_TTL });
+  }
 }
 
 // Escrita só a partir do próprio site ou das origens liberadas em SITE_URL / TRUSTED_ORIGINS.

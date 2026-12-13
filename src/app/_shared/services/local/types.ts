@@ -80,7 +80,7 @@ export type Term = { version: number; text: string; at: string };
 // Assinatura eletrônica do termo: código de autenticação, hash do conteúdo lido e (no servidor) o hash do PDF
 // definitivo. O registro completo (snapshot, IP, navegador, chaves privadas) fica na tabela termos_assinados; na
 // demonstração local o snapshot e a imagem da assinatura ficam aqui mesmo.
-// signature: imagem (data URL) só na demonstração local; no servidor ficam as chaves privadas do Neon Storage.
+// signature: imagem (data URL) só na demonstração local; no servidor ficam as chaves privadas do Cloudflare R2.
 // electronic: aceite eletrônico (sem assinatura desenhada); o PDF traz o bloco de formalização eletrônica no lugar.
 // physicalId: termo físico validado (o arquivo original fica preservado no registro do termo físico).
 export type SignedTerm = { code: string; contentHash: string; pdfHash?: string; snapshot?: TermValues; signature?: string; signatureKey?: string; pdfKey?: string; electronic?: { identity: TermIdentity; at: string }; physicalId?: string };
@@ -183,7 +183,7 @@ export type QuotaRequest = {
 export type Notice = {
   key: string; enrollmentId?: string; orderId?: number; accountId?: string; title: string; text: string; at: string;
   status: 'AGENDADA' | 'REGISTRADA' | 'CANCELADA'; calendar?: boolean;
-  // Envio pelo WhatsApp da API (Z-API), no modo servidor.
+  // Histórico do WhatsApp e avisos disponíveis para envio manual.
   whatsapp?: { phone: string; status: 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU'; attempts: number; sentAt?: string; error?: string };
   // E-mail automático (Gmail SMTP, modo servidor): o título é o assunto, o texto é o corpo e os documentos viram PDFs
   // anexos na hora do envio (guardados como foram gerados; saem do registro depois de enviados, ficam só os nomes).

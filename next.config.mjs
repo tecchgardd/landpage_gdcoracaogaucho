@@ -22,6 +22,8 @@ const transactionalRoutes = ['/carrinho/:path*', '/checkout/:path*', '/pagamento
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  output: 'standalone',
+  experimental: { cpus: 2 },
   poweredByHeader: false,
   // Só no `next dev`: hosts extras para testar os domínios separados localmente (ex.: DEV_ORIGINS=cg.test,loja.cg.test,admin.cg.test).
   allowedDevOrigins: (process.env.DEV_ORIGINS ?? '').split(',').map(value => value.trim()).filter(Boolean),

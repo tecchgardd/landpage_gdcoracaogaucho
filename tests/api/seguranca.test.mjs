@@ -10,7 +10,7 @@ const env = (() => {
 })();
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? env.ADMIN_EMAIL;
 const ADMIN_PASSWORDS = [process.env.TEST_ADMIN_NEW_PASSWORD ?? 'Fandango47', process.env.ADMIN_PASSWORD ?? env.ADMIN_PASSWORD];
-const SESSION = '__Secure-neon-auth.session_token';
+const SESSION = '__Secure-gd.session_token';
 const run = Date.now().toString(36).slice(-5);
 function cpf() {
   const base = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));
@@ -123,4 +123,12 @@ test('equipe: sessão do painel, hash de senha nunca sai do servidor', async () 
   assert.ok(response.body.staff, 'estado da equipe');
   assert.ok(!/senha_hash|"digest":"[^"]+"|[0-9a-f]{32}:[0-9a-f]{64,}/i.test(text), 'nenhum hash no estado');
   assert.equal((await staff.get('/api/auth/get-session')).body, null, 'quem é só da equipe não aparece como cliente no site');
+});
+
+test('servidor sem integração automática de WhatsApp preserva as rotas privadas', async () => {
+  const anonymous = client();
+  assert.equal((await anonymous.post('/api/webhooks/whatsapp', {})).status, 404);
+  assert.equal((await anonymous.get('/api/painel/whatsapp')).status, 404);
+  assert.equal((await anonymous.post('/api/painel/whatsapp', {})).status, 404);
+  assert.equal((await anonymous.get('/api/painel/mensagens')).status, 401);
 });

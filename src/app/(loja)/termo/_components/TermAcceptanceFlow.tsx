@@ -99,7 +99,7 @@ export function TermAcceptanceFlow({ token }: { token: string }) {
           <TermViewer values={view.values} doc={doc} />
         </section>
         {view.missing.length > 0 && <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900">Seu cadastro está incompleto ({view.missing.join(', ')}). Procure a equipe para atualizar antes do aceite.</p>}
-        {!view.code && <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900">Não há telefone nem e-mail no seu cadastro para enviar o código de segurança. Procure a equipe para atualizar o cadastro ou assinar o termo no papel.</p>}
+        {!view.code && <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900">Cadastre um e-mail válido para receber o código de segurança. Procure a equipe para atualizar o cadastro ou assinar o termo no papel.</p>}
         <section className={`${box} grid gap-3`} aria-label="Confirmação">
           {[[read, setRead, consentText[0]], [agree, setAgree, consentText[1]]].map(([checked, set, label]) =>
             <label key={label as string} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-gaucho-ink/10 p-3 text-base leading-snug has-[:checked]:border-gaucho-green has-[:checked]:bg-gaucho-green/5">

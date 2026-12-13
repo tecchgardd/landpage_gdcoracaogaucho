@@ -3,24 +3,34 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "prisma generate && next build",
+    "dev": "bash scripts/database/dev.sh",
+    "build": "prisma generate && next build && node scripts/standalone.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
-    "start": "next start",
+    "start": "HOSTNAME=0.0.0.0 node .next/standalone/server.js",
     "lint": "eslint .",
-    "db:migrate": "prisma migrate deploy",
-    "db:status": "prisma migrate status",
+    "db:migrate": "bash scripts/database/migrate.sh deploy",
+    "db:status": "bash scripts/database/status.sh",
     "test:api": "node --test --test-concurrency=1 tests/api/*.test.mjs",
     "db:contagem": "node --env-file-if-exists=.env.local scripts/db-contagem.mjs",
     "db:ingressos": "node --env-file-if-exists=.env.local scripts/ingressos-diagnostico.mjs",
     "docs:arte": "node scripts/documentos-arte.mjs",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
-    "db:nova-migration": "prisma migrate dev --create-only",
+    "db:nova-migration": "bash scripts/database/migrate.sh create",
     "db:teste:migrate": "node --env-file-if-exists=.env.local scripts/schema-teste.mjs migrate",
     "db:teste:limpar": "node --env-file-if-exists=.env.local scripts/schema-teste.mjs limpar",
-    "docs:comandos": "node scripts/doc-comandos.mjs"
+    "docs:comandos": "node scripts/doc-comandos.mjs",
+    "db:check": "node --env-file-if-exists=.env.local scripts/migracao/check-db.mjs",
+    "db:migrate:status": "prisma migrate status",
+    "db:connect": "bash scripts/database/connect.sh",
+    "db:disconnect": "bash scripts/database/disconnect.sh",
+    "db:test": "bash scripts/database/test-connection.sh",
+    "db:provision": "bash scripts/database/provision.sh",
+    "db:password": "bash scripts/database/password.sh",
+    "db:studio": "node --env-file-if-exists=.env.local scripts/database/verify.mjs && prisma studio --port 5555 --browser none",
+    "db:validate": "prisma validate",
+    "auth:status": "node --env-file-if-exists=.env.local scripts/auth-status.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1186.0",
@@ -28,7 +38,6 @@
     "@fortawesome/free-brands-svg-icons": "^6.7.2",
     "@fortawesome/free-solid-svg-icons": "^6.7.2",
     "@fortawesome/react-fontawesome": "^0.2.2",
-    "@neon/auth": "^0.8.2",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "better-auth": "1.7.30",
@@ -44,7 +53,6 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@neon/config": "^1.14.18",
     "@types/node": "^20.17.10",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
@@ -58,5 +66,11 @@
     "prisma": "7.10.1",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "overrides": {
+    "effect": "^3.22.1"
   }
 }

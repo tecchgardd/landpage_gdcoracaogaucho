@@ -10,7 +10,14 @@ const { isStaffPhotoKey, mediaLimits, mediaProblem, storedMediaUrl } = require('
 const { mediaReferences, newMediaReferences, assertConfirmedMedia } = require('../src/app/_shared/services/media/references.ts');
 const { authorizeMedia, canReadStaffPhoto, canUploadOwnStaffPhoto } = require('../src/app/_shared/services/server/media/permissions.ts');
 const { mediaService, uploadLifetime } = require('../src/app/_shared/services/server/media/registry.ts');
-const { storageGateway } = require('../src/app/_shared/services/server/media/neonStorage.ts');
+const { storageGateway } = require('../src/app/_shared/services/server/media/r2Storage.ts');
+const { bucketFor } = require('../src/app/_shared/services/server/storage.ts');
+test('R2 isola fotos da equipe e documentos e rejeita chaves ambíguas', () => {
+  assert.equal(bucketFor('public/a', 'media', 'private'), 'media');
+  assert.equal(bucketFor('privado/equipe/a', 'media', 'private'), 'private');
+  for (const key of ['public/../privado/a', 'outro/a', 'privado//a']) assert.throws(() => bucketFor(key));
+  assert.throws(() => bucketFor('privado/a', 'media', 'media'));
+});
 delete require.extensions['.ts'];
 
 const config = { bucket: 'bucket-teste', folder: 'teste/plataforma' };
@@ -53,9 +60,9 @@ test('envio usa URL assinada de PUT no destino reservado, com o tipo fixado e se
   const env = fixture();
   const ticket = await env.service.reserve({ ...upload, kind: 'video', type: 'video/mp4' }, 'equipe');
   assert.equal(ticket.method, 'PUT');
-  assert.deepEqual(ticket.headers, { 'Content-Type': 'video/mp4' });
+  assert.deepEqual(ticket.headers, { 'Content-Type': 'video/mp4', 'If-None-Match': '*' });
   assert.equal(ticket.key, `public/${config.folder}/site/${ticket.id}.mp4`);
-  assert.equal(ticket.url, `https://storage.test/${config.bucket}/${ticket.key}?tipo=video%2Fmp4&validade=3600`);
+  assert.equal(ticket.url, `https://storage.test/${config.bucket}/${ticket.key}?tipo=video%2Fmp4&validade=300`);
   assert.ok(!/secret|AWS_|password/i.test(JSON.stringify(ticket)));
   assert.equal((await env.store.read()).entries[0].status, 'PENDENTE');
 });
@@ -172,7 +179,7 @@ test('conferência lê tamanho e tipo reais no bucket; limpeza ignora arquivo qu
   await assert.rejects(missing.inspect('public/x/nada.png'), /ainda não chegou/);
 });
 
-test('URLs aceitas são do Neon Storage (/api/media/public) e cada cadastro preserva a referência anterior', () => {
+test('URLs aceitas são do Cloudflare R2 (/api/media/public) e cada cadastro preserva a referência anterior', () => {
   assert.ok(storedMediaUrl(`/api/media/public/teste/plataforma/site/${uuid}.png`, 'image'));
   assert.ok(storedMediaUrl(`/api/media/public/teste/site/${uuid}.webm`, 'video'));
   for (const url of [`/api/media/public/teste/site/${uuid}.mp4`, `/api/media/privado/site/${uuid}.png`, `/api/media/public/../site/${uuid}.png`, `https://evil.test/api/media/public/site/${uuid}.png`, `/api/media/public/site/arquivo.png`, `/api/media/public/site/${uuid}.svg`, 'data:image/png;base64,AA==']) assert.equal(storedMediaUrl(url, 'image'), false, url);
@@ -211,4 +218,19 @@ test('upload exige equipe ativa, senha definitiva e a permissão do destino, inc
   assert.throws(() => authorizeMedia(catalog, 'certificado'), /perfil/);
   assert.throws(() => authorizeMedia({ ...catalog, staff: { ...catalog.staff, userId: 'desativado' }, staffUsers: [{ id: 'desativado', active: false, profileId: 'editor' }] }), /perfil/);
   assert.doesNotThrow(() => authorizeMedia({ staff: { role: 'admin' } }, 'certificado'));
+});
+
+test('R2 assina PUT privado por até cinco minutos e exige tipo e criação condicional', async () => {
+  const { S3Client } = require('@aws-sdk/client-s3');
+  const client = new S3Client({
+    endpoint: 'https://storage.invalid', region: 'auto', forcePathStyle: true,
+    credentials: { accessKeyId: 'fixture', secretAccessKey: 'fixture' }, requestChecksumCalculation: 'WHEN_REQUIRED'
+  });
+  const gateway = storageGateway(config, client);
+  const url = new URL(await gateway.sign('privado/equipe/foto.png', 'image/png', 3600));
+  assert.ok(!url.pathname.startsWith('/' + config.bucket + '/'));
+  assert.equal(url.searchParams.get('X-Amz-Expires'), '300');
+  assert.match(url.searchParams.get('X-Amz-SignedHeaders'), /content-type/);
+  assert.match(url.searchParams.get('X-Amz-SignedHeaders'), /if-none-match/);
+  client.destroy();
 });

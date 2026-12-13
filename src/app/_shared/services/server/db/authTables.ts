@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Db, Tx } from './prisma';
-
-// Tabelas do Neon Auth (schema neon_auth, criado e mantido pelo Neon). O domínio continua dono das senhas: grava o
-// hash scrypt do Better Auth (o mesmo formato do Neon Auth) e o Neon Auth confere no login. O id do usuário é o
-// mesmo da conta (contas) ou do usuário da equipe (usuarios_equipe), sempre um UUID.
+// Schema histórico restaurado na VPS. Better Auth valida o scrypt e compartilha UUIDs com contas e equipe.
 export type AuthUserRow = { email: string; name: string };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isAuthId = (id: string) => uuid.test(id);
@@ -13,8 +10,7 @@ export const authRowsSql = [
   `select 1001::int, id::text, jsonb_build_object('email', email, 'name', name), 0::bigint from neon_auth."user"`
 ];
 
-// A sessão do cookie fica em cache por 60 s no navegador: a consulta do estado confere se ela ainda existe no banco,
-// para a troca de senha e a saída derrubarem os outros aparelhos na hora. O id é validado como UUID antes de entrar no SQL.
+// Confere a sessão no mesmo snapshot para respeitar revogações.
 export const liveSessionSql = (sessionId: string) => isAuthId(sessionId)
   ? `select 1002::int, id::text, '{}'::jsonb, 0::bigint from neon_auth.session where id = '${sessionId}'::uuid and "expiresAt" > now()`
   : null;

@@ -6,7 +6,7 @@ Cada regra de negócio de `src/app/_shared/services/local/*.ts` é registrada co
 
 **Nível de acesso** (fixo, conferido antes da regra em `server/access.ts`): `público` (sem login), `conta` (cliente logado; a regra confere se o registro é dele), `equipe` (sessão do painel; a regra confere a permissão) e `bloqueado` (só existe no modo local; no servidor tem rota própria). **Permissão** é a capacidade exigida por `requireStaff`; **Telas** são as páginas do painel que precisam estar liberadas para perfis com menus escolhidos.
 
-Total: **113** comandos em 27 domínios · público 4 · conta 11 · equipe 83 · bloqueado 15.
+Total: **114** comandos em 27 domínios · público 4 · conta 11 · equipe 84 · bloqueado 15.
 
 ## Índice
 
@@ -138,6 +138,7 @@ Total: **113** comandos em 27 domínios · público 4 · conta 11 · equipe 83 �
 | `inscricoes/compromisso` | `(id, value, reason)` | equipe | alunos | alunos | Acordo individual: muda só este aluno, nunca o padrão da turma nem o par. O motivo é interno. | [adminPeople.ts:74](../src/app/_shared/services/local/adminPeople.ts#L74) `adjustCommitment` |
 | `inscricoes/contato` | `(enrollmentId, channel, reason, note = '')` | equipe | — | alunos, ocorrencias, solicitacoes-baixa | Contato feito com o aluno (faltas, ingressos sem baixa, outros). | [course.ts:338](../src/app/_shared/services/local/course.ts#L338) `registerContact` |
 | `inscricoes/convite-vinculo` | `(id)` | equipe | alunos | alunos | — | [workflow.ts:342](../src/app/_shared/services/local/workflow.ts#L342) `issueClaim` |
+| `inscricoes/editar` | `(orderId, cpf, changes)` | equipe | alunos, financeiro | inscricoes, alunos | — | [commerce.ts:219](../src/app/_shared/services/local/commerce.ts#L219) `editEnrollment` |
 | `inscricoes/importar` | `(rows, options = {})` | equipe | alunos | inscricoes | — | [bulkImport.ts:220](../src/app/_shared/services/local/bulkImport.ts#L220) `importEnrollments` |
 | `inscricoes/liberar-fora-do-prazo` | `(groupId, password)` | equipe | alunos | inscricoes | Inscrição fora do prazo: a equipe confirma a própria senha e recebe uma liberação de uso único, válida por 15 minutos. | [staffSession.ts:105](../src/app/_shared/services/local/staffSession.ts#L105) `releaseLateSignup` |
 | `inscricoes/reservar` | `(groupId, entries, expectedPrice, requestKey)` | conta (cliente logado) | — | — | — | [commerce.ts:124](../src/app/_shared/services/local/commerce.ts#L124) `createEnrollmentOrder` |
@@ -164,8 +165,8 @@ Total: **113** comandos em 27 domínios · público 4 · conta 11 · equipe 83 �
 | `mensagens/iniciar` | `(contactId, channel, queue)` | equipe | automacoes | automacoes | — | [inbox.ts:193](../src/app/_shared/services/local/inbox.ts#L193) `startConversation` |
 | `mensagens/marcar-lida` | `(id)` | equipe | — | automacoes | — | [inbox.ts:164](../src/app/_shared/services/local/inbox.ts#L164) `markRead` |
 | `mensagens/reabrir` | `(id)` | equipe | — | automacoes | — | [inbox.ts:158](../src/app/_shared/services/local/inbox.ts#L158) `reopenConversation` |
-| `mensagens/reenviar-email` | `(key)` | equipe | automacoes | automacoes | Reenvio de um e-mail automático que falhou (Gmail fora, senha de app trocada). Os anexos guardados continuam no aviso. | [inbox.ts:224](../src/app/_shared/services/local/inbox.ts#L224) `resendEmail` |
-| `mensagens/reenviar-whatsapp` | `(key)` | equipe | automacoes | automacoes | Reenvio de um aviso automático cujo WhatsApp falhou (desconectado, número inválido corrigido, 3 tentativas esgotadas). Volta para a fila com novas tentativas; a chave do aviso continua a mesma, então não duplica. No modo servidor a fila é processada logo depois da gravação (server/whatsapp.ts). | [inbox.ts:210](../src/app/_shared/services/local/inbox.ts#L210) `resendWhatsapp` |
+| `mensagens/reenviar-email` | `(key)` | equipe | automacoes | automacoes | Reenvio de um e-mail automático que falhou (Gmail fora, senha de app trocada). Os anexos guardados continuam no aviso. | [inbox.ts:223](../src/app/_shared/services/local/inbox.ts#L223) `resendEmail` |
+| `mensagens/reenviar-whatsapp` | `(key)` | equipe | automacoes | automacoes | Reenvio de um aviso automático cujo WhatsApp falhou (desconectado, número inválido corrigido, 3 tentativas esgotadas). Volta para a fila com novas tentativas; a chave do aviso continua a mesma, então não duplica. | [inbox.ts:209](../src/app/_shared/services/local/inbox.ts#L209) `resendWhatsapp` |
 | `mensagens/registrar-envio` | `(target, channel, title, body)` | equipe | — | clientes, alunos, inscricoes, termos, ocorrencias, financeiro, solicitacoes-baixa, formaturas | Envio pelo WhatsApp (wa.me) ou e-mail (mailto) feito no aparelho da equipe: fica registrado na fila de mensagens e no histórico do aluno. | [course.ts:350](../src/app/_shared/services/local/course.ts#L350) `logMessage` |
 | `mensagens/salvar-contato` | `(input)` | equipe | automacoes | automacoes | — | [inbox.ts:174](../src/app/_shared/services/local/inbox.ts#L174) `saveContact` |
 | `mensagens/simular-recebida` | `(id, body)` | bloqueado (404 em /api/painel/comandos; tem rota própria) | — | — | Só na demonstração: simula o contato respondendo, para testar fila, não lidas e avisos. | [inbox.ts:167](../src/app/_shared/services/local/inbox.ts#L167) `simulateIncoming` |
@@ -190,10 +191,10 @@ Total: **113** comandos em 27 domínios · público 4 · conta 11 · equipe 83 �
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `pagamentos/baixa` | `(id, target, reason, payment?)` | equipe | financeiro | financeiro | — | [commerce.ts:310](../src/app/_shared/services/local/commerce.ts#L310) `settleOrder` |
-| `pagamentos/escolher-forma` | `(id, method, holders, Array<TicketHolder \| string>>)` | conta (cliente logado) | — | — | — | [commerce.ts:222](../src/app/_shared/services/local/commerce.ts#L222) `selectPayment` |
-| `pagamentos/reabrir` | `(id)` | conta (cliente logado) | — | — | — | [commerce.ts:366](../src/app/_shared/services/local/commerce.ts#L366) `retryOrder` |
-| `pagamentos/simular` | `(id, method, holders, Array<TicketHolder \| string>>)` | conta (cliente logado) | — | — | — | [commerce.ts:262](../src/app/_shared/services/local/commerce.ts#L262) `simulatePayment` |
+| `pagamentos/baixa` | `(id, target, reason, payment?)` | equipe | financeiro | financeiro | — | [commerce.ts:391](../src/app/_shared/services/local/commerce.ts#L391) `settleOrder` |
+| `pagamentos/escolher-forma` | `(id, method, holders, Array<TicketHolder \| string>>)` | conta (cliente logado) | — | — | — | [commerce.ts:303](../src/app/_shared/services/local/commerce.ts#L303) `selectPayment` |
+| `pagamentos/reabrir` | `(id)` | conta (cliente logado) | — | — | — | [commerce.ts:447](../src/app/_shared/services/local/commerce.ts#L447) `retryOrder` |
+| `pagamentos/simular` | `(id, method, holders, Array<TicketHolder \| string>>)` | conta (cliente logado) | — | — | — | [commerce.ts:343](../src/app/_shared/services/local/commerce.ts#L343) `simulatePayment` |
 
 ## pedidos
 
@@ -231,7 +232,7 @@ Total: **113** comandos em 27 domínios · público 4 · conta 11 · equipe 83 �
 | `termos/aceite-codigo` | `(token)` | bloqueado (404 em /api/painel/comandos; tem rota própria) | — | — | Demonstração: sem envio real, a página mostra o código num aviso de demonstração. | [termAcceptance.ts:243](../src/app/_shared/services/local/termAcceptance.ts#L243) `sendTermCode` |
 | `termos/aceite-confirmar` | `(input)` | bloqueado (404 em /api/painel/comandos; tem rota própria) | — | — | — | [termAcceptance.ts:301](../src/app/_shared/services/local/termAcceptance.ts#L301) `confirmTermAcceptance` |
 | `termos/aceite-recusar` | `(token, reason = '')` | bloqueado (404 em /api/painel/comandos; tem rota própria) | — | — | — | [termAcceptance.ts:318](../src/app/_shared/services/local/termAcceptance.ts#L318) `refuseTermByLink` |
-| `termos/anexar-fisico` | `(input)` | bloqueado (404 em /api/painel/comandos; tem rota própria) | — | — | Demonstração: o arquivo fica no próprio registro (até 1,5 MB). No servidor, POST /api/termos/fisico guarda o arquivo original na área privada do Neon Storage (comando bloqueado). | [termAcceptance.ts:366](../src/app/_shared/services/local/termAcceptance.ts#L366) `attachPhysicalTerm` |
+| `termos/anexar-fisico` | `(input)` | bloqueado (404 em /api/painel/comandos; tem rota própria) | — | — | Demonstração: o arquivo fica no próprio registro (até 1,5 MB). No servidor, POST /api/termos/fisico guarda o arquivo original na área privada do Cloudflare R2 (comando bloqueado). | [termAcceptance.ts:366](../src/app/_shared/services/local/termAcceptance.ts#L366) `attachPhysicalTerm` |
 | `termos/assinatura-papel` | `(enrollmentId)` | equipe | termos | termos | Termo assinado no papel, na aula: a equipe registra o aceite da versão vigente. | [course.ts:77](../src/app/_shared/services/local/course.ts#L77) `registerPaperTerm` |
 | `termos/desfazer-papel` | `(enrollmentId, reason)` | equipe | termos | termos | Desfaz um aceite em papel registrado por engano: o aluno volta a assinar online na Minha Conta. Só o papel pode ser desfeito (o termo assinado online é definitivo). O motivo fica na auditoria; cotas já entregues continuam valendo. | [course.ts:104](../src/app/_shared/services/local/course.ts#L104) `undoPaperTerm` |
 | `termos/enviar` | `(groupId, enrollmentIds, input)` | equipe | termos | termos | Envia o termo vigente aos alunos escolhidos, com prazo para o aceite. O termo fica liberado na Área do Aluno na hora. | [deadlines.ts:126](../src/app/_shared/services/local/deadlines.ts#L126) `sendTerms` |
@@ -240,7 +241,7 @@ Total: **113** comandos em 27 domínios · público 4 · conta 11 · equipe 83 �
 | `termos/recusar` | `(enrollmentId, reason = '')` | conta (cliente logado) | — | — | Recusa pela Minha Conta (o próprio aluno, com a sessão). | [termAcceptance.ts:321](../src/app/_shared/services/local/termAcceptance.ts#L321) `refuseOwnTerm` |
 | `termos/registrar-envio` | `(results)` | equipe | — | termos | — | [termAcceptance.ts:141](../src/app/_shared/services/local/termAcceptance.ts#L141) `recordTermDelivery` |
 | `termos/revogar-solicitacao` | `(enrollmentId, requestId, reason = '')` | equipe | — | termos | — | [termAcceptance.ts:143](../src/app/_shared/services/local/termAcceptance.ts#L143) `revokeTermRequest` |
-| `termos/solicitar` | `(input)` | bloqueado (404 em /api/painel/comandos; tem rota própria) | — | — | Demonstração: o painel abre o WhatsApp/e-mail com a mensagem e registra o envio. No servidor, POST /api/termos/solicitacoes envia pela Z-API/Gmail e registra o resultado (o comando fica bloqueado). | [termAcceptance.ts:122](../src/app/_shared/services/local/termAcceptance.ts#L122) `createTermRequests` |
+| `termos/solicitar` | `(input)` | bloqueado (404 em /api/painel/comandos; tem rota própria) | — | — | Demonstração: o painel abre o WhatsApp/e-mail com a mensagem e registra o envio. No servidor, POST /api/termos/solicitacoes envia por e-mail ou prepara o link manual e registra o resultado (o comando fica bloqueado). | [termAcceptance.ts:122](../src/app/_shared/services/local/termAcceptance.ts#L122) `createTermRequests` |
 | `termos/validar-fisico` | `(enrollmentId, physicalId, approve, note = '')` | equipe | termos | termos | Validação: só quem tem a permissão Termos. Aprovado, o aceite é registrado com o hash do arquivo original. | [termAcceptance.ts:373](../src/app/_shared/services/local/termAcceptance.ts#L373) `validatePhysicalTerm` |
 
 ## turmas

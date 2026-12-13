@@ -36,11 +36,12 @@ Plataforma do **Grupo de Danças Coração Gaúcho**: o site institucional, a lo
 
 ## 1. Como rodar
 
-**Requisitos:** Node.js 20.9 ou mais novo (a Vercel usa o 24) e npm. Para o modo `server`, um banco Postgres no Neon com Neon Auth.
+**Requisitos:** Node.js 24 e npm. Para o modo `server`, PostgreSQL e Better Auth autogerenciado.
 
 ```bash
 npm install
-cp .env.example .env.local     # preencha conforme a seção 7
+test -e .env.local || install -m 600 .env.example .env.local
+# Configure o banco conforme docs/DATABASE-DEVELOPMENT.md antes de iniciar em modo server
 npm run dev                    # http://localhost:3000
 ```
 
@@ -49,7 +50,7 @@ O modo de dados vem de `NEXT_PUBLIC_DATA_MODE`:
 | Modo | Para que serve | Onde ficam os dados |
 |---|---|---|
 | `local` (padrão) | Demonstração e desenvolvimento de telas, sem servidor | `localStorage` do navegador, com dados fictícios |
-| `server` | **Produção.** API e banco deste repositório | Postgres (Neon) via Prisma; sessão no Neon Auth; arquivos no Neon Storage |
+| `server` | **Produção.** API e banco deste repositório | PostgreSQL via Prisma; sessão no Better Auth; arquivos no Cloudflare R2 |
 | `api` | Legado: backend externo em outro repositório | `NEXT_PUBLIC_API_URL`, alcançado pelo BFF |
 
 Comandos mais usados:
@@ -57,11 +58,13 @@ Comandos mais usados:
 | Comando | O que faz |
 |---|---|
 | `npm run dev` | Servidor de desenvolvimento |
+| `npm run auth:status` | Verifica a configuração local de [Google](docs/DATABASE-DEVELOPMENT.md#login-por-e-mail-e-google) |
 | `npm test` | Testes de regras e contratos (`node --test`, sem Jest) |
 | `npm run typecheck` / `npm run lint` | TypeScript e ESLint |
 | `npm run build` | Build de produção |
 | `npm run docs:comandos` | Regera [docs/COMANDOS.md](docs/COMANDOS.md) e a lista de comandos do Swagger |
-| `npm run db:migrate` / `db:status` | Aplica / lista as migrations do Prisma (usa `DIRECT_URL`) |
+| `npm run db:migrate` / `db:migrate:status` | Aplica e lista migrations em neondb_dev |
+| `npm run db:connect` / `db:status` / `db:disconnect` | [Túnel de desenvolvimento](docs/DATABASE-DEVELOPMENT.md) |
 | `npm run db:nova-migration` | Cria uma migration a partir do `prisma/schema.prisma` |
 | `npm run db:contagem` / `db:ingressos` | Diagnósticos só de leitura do banco |
 | `npm run test:api` | Testes HTTP do modo `server` contra um servidor rodando (schema `teste`) |
@@ -85,11 +88,10 @@ flowchart LR
     ST[Unidade de trabalho<br/>server/db/state.ts]
   end
   subgraph Externos
-    N[(Neon Postgres)]
-    NA[Neon Auth]
-    NS[(Neon Storage)]
+    N[(PostgreSQL)]
+    NA[Better Auth]
+    NS[(Cloudflare R2)]
     AS[Asaas]
-    Z[Z-API WhatsApp]
     G[Gmail SMTP]
     IG[Instagram / Meta]
   end
@@ -99,11 +101,9 @@ flowchart LR
   R <--> NA
   R <--> NS
   R <--> AS
-  R --> Z
   R --> G
   R <--> IG
   AS -->|webhook| R
-  Z -->|webhook| R
 ```
 
 **Princípios:**
@@ -112,8 +112,8 @@ flowchart LR
 - **Uma regra, dois lugares.** As regras de negócio são funções puras sobre o estado (`src/app/_shared/services/local/*.ts`). No modo `local` rodam no navegador; no modo `server` a mesma função roda no servidor dentro de uma transação. Cada regra é registrada como **comando** (`command('dominio/acao', impl)`, seção 6).
 - **Unidade de trabalho:** `withState` (`server/db/state.ts`) lê o estado, executa a regra e grava só as linhas que mudaram, sob uma trava consultiva do Postgres (`pg_advisory_xact_lock(7141)`). Avisos de WhatsApp e e-mail saem depois do commit.
 - **Recorte por sessão:** `GET /api/painel/estado` devolve só o que a sessão pode ver (`server/db/scope.ts`): o cliente vê os próprios registros; a equipe vê conforme a permissão.
-- **Três domínios, um código** ([docs/DOMINIOS.md](docs/DOMINIOS.md)): `src/proxy.ts` reescreve o caminho público para a rota interna e redireciona (308) quem chega pelo domínio errado.
-- **Ponto de atenção:** cada leitura do estado traz o banco inteiro. Por isso a transferência do Neon é o recurso escasso. O catálogo público fica em cache de 60 s e o painel atualiza a cada 2 min só com a aba visível. Ler só o necessário por tela é a evolução planejada.
+- **Três domínios, um código** ([docs/DOMINIOS.md](docs/DOMINIOS.md)): `src/proxy.ts` reescreve o caminho público para a rota interna e redireciona os links entre áreas. O site e a loja retornam 404 para `/admin` e seus subcaminhos.
+- **Ponto de atenção:** cada leitura do estado traz o banco inteiro. O catálogo público fica em cache de 60 s e o painel atualiza a cada 2 min só com a aba visível. Ler só o necessário por tela é a evolução planejada.
 
 ---
 
@@ -174,14 +174,14 @@ Os grupos entre parênteses organizam o código e não aparecem na URL. Pastas c
 
 | Arquivo | Papel |
 |---|---|
-| `db/state.ts` | `withState`: lê, executa a regra, grava a diferença, sincroniza o Neon Auth, dispara avisos |
+| `db/state.ts` | `withState`: lê, executa a regra, grava a diferença, sincroniza o Better Auth, dispara avisos |
 | `db/tables.ts`, `db/prisma.ts` | Mapeamento estado ↔ tabelas e cliente Prisma |
 | `db/scope.ts` | Recorte do estado por sessão (o que cada um pode ver) |
 | `db/routes.ts`, `db/http.ts` | Rotas do site no modo servidor, identidade, cookies e erros |
 | `access.ts` | Nível de acesso de cada comando e telas exigidas |
-| `auth.ts`, `authGateway.ts` | Neon Auth e o portão de login (CPF/usuário → e-mail, limite de tentativas) |
-| `asaas*.ts`, `whatsapp*.ts`, `email.ts`, `smtp.ts`, `termDelivery.ts` | Integrações externas |
-| `media/*`, `termSignature.ts` | Uploads no Neon Storage e PDF do termo assinado |
+| `auth.ts`, `authGateway.ts` | Better Auth e o portão de login (CPF/usuário → e-mail, limite de tentativas) |
+| `asaas*.ts`, `email.ts`, `smtp.ts`, `termDelivery.ts` | Integrações externas |
+| `media/*`, `termSignature.ts` | Uploads no Cloudflare R2 e PDF do termo assinado |
 
 ### Telas
 
@@ -196,9 +196,9 @@ O contrato completo, com corpos, respostas e erros, está no **[Swagger](public/
 Regras comuns a todas as rotas:
 
 - **Escrita só da mesma origem** (proteção CSRF); corpo JSON com limite de tamanho.
-- **Sessão** em cookie httpOnly do Neon Auth (`__Secure-neon-auth.session_token`).
+- **Sessão** em cookie httpOnly do Better Auth (`__Secure-gd.session_token`).
 - **Erros** em português: `{ "message": "...", "code"?: "..." }`, com 400 (dados), 401 (sem sessão), 403 (sem permissão), 404, 409 (conflito), 410 (expirado), 422 (cadastro incompleto) e 429 (limite de tentativas).
-- **Webhooks** (Asaas, Z-API, Meta) se autenticam por token ou assinatura e respondem 200 ao que ignoram, para não haver reenvio.
+- **Webhooks** (Asaas, Meta) se autenticam por token ou assinatura e respondem 200 ao que ignoram, para não haver reenvio.
 
 ### Rotas por assunto
 
@@ -223,7 +223,7 @@ Regras comuns a todas as rotas:
 | POST | `/api/auth/sign-in/email` | Login com e-mail, CPF ou usuário e senha |
 | POST | `/api/customer-auth/sign-up` | Cadastro de novo cliente |
 | POST | `/api/auth/sign-out` | Encerra a sessão atual |
-| POST | `/api/auth/sign-in/social` | Inicia login social (Apple, Facebook, Google ou Microsoft) |
+| POST | `/api/auth/sign-in/social` | Inicia login com o Google |
 
 **Conta do cliente**
 
@@ -315,13 +315,10 @@ Regras comuns a todas as rotas:
 | GET | `/api/media/{key}` | Obtém um arquivo por sua chave |
 | GET | `/api/painel/estado` | Estado das telas, recortado pela sessão |
 | POST | `/api/painel/email` | Envia por Gmail uma mensagem do painel para um destinatário cadastrado |
-| GET | `/api/painel/whatsapp` | Informa se o WhatsApp do grupo está conectado (Z-API) |
-| POST | `/api/painel/whatsapp` | Envia pelo WhatsApp do grupo uma mensagem do painel para um destinatário cadastrado |
 | POST | `/api/painel/asaas/estorno` | Estorna no Asaas um pedido pago por lá e estorna o pedido |
 | POST | `/api/painel/asaas/link` | Gera (ou reaproveita) o link de pagamento do Asaas de um pedido pendente |
 | GET | `/api/painel/mensagens` | Informa quais canais da central de Mensagens estão conectados |
-| POST | `/api/painel/mensagens` | Responde uma conversa da central pelo canal dela (WhatsApp pela Z-API ou Instagram pela Meta) |
-| POST | `/api/webhooks/whatsapp` | Webhook "Ao receber" da Z-API (mensagens recebidas e, opcionalmente, as enviadas pelo celular) |
+| POST | `/api/painel/mensagens` | Responde uma conversa da central pelo canal dela (Instagram pela Meta, WhatsApp manual) |
 | GET | `/api/webhooks/instagram` | Verificação do webhook pela Meta |
 | POST | `/api/webhooks/instagram` | Mensagens do Direct entregues pela Meta (campo messages) |
 | POST | `/api/painel/comandos/{nome}` | Executa uma operação de escrita numa transação do banco |
@@ -331,7 +328,7 @@ Regras comuns a todas as rotas:
 | Rota | Para que serve |
 |---|---|
 | `/api/[...path]` | BFF de lista fechada (`ALLOWED`) para o backend externo no modo `api`; no modo `server`, responde as rotas do site com o banco |
-| `/api/auth/**` | Portão do Neon Auth (`authGateway.ts`): sessão, login por e-mail/CPF/usuário, login social e saída |
+| `/api/auth/**` | Portão do Better Auth (`authGateway.ts`): sessão, login por e-mail/CPF/usuário, login social e saída |
 | `/docs/index.html` | Swagger UI desta especificação |
 | `src/proxy.ts` | Não é rota: decide o domínio, a manutenção (`MAINTENANCE_*`) e a proteção das áreas logadas (`/login?returnTo=`) |
 
@@ -389,12 +386,11 @@ Copie `.env.example` para `.env.local` (não versionado). Na Vercel, cadastre as
 | Variável | Uso | Padrão |
 |---|---|---|
 | `NEXT_PUBLIC_DATA_MODE` | `local`, `server` ou `api` | `local` |
-| `DATABASE_URL` | Conexão do app ao Postgres (no Neon, a do pooler) | — |
-| `DIRECT_URL` | Conexão direta, usada pelas migrations | `DATABASE_URL` |
+| `DATABASE_URL` | Conexão do app ao Postgres | — |
+| `DIRECT_URL` | Deixe vazio no desenvolvimento via SSH | usa `DATABASE_URL` |
 | `DATABASE_SCHEMA` | Schema (`public`; os testes usam `teste`) | `public` |
 | `DATABASE_POOL_MAX` | Conexões do pool | `5` |
-| `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL` | Neon Auth do branch | obrigatórias no `server` |
-| `NEON_AUTH_COOKIE_SECRET` | Segredo do cookie de sessão (≥ 32 caracteres) | obrigatória no `server` |
+| `BETTER_AUTH_SECRET` | Segredo do cookie de sessão (≥ 32 caracteres) | obrigatória no `server` |
 | `SITE_URL` | Endereço público do site | `VERCEL_URL` ou `http://localhost:3000` |
 | `TRUSTED_ORIGINS` | Outras origens aceitas na proteção CSRF | — |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Administrador criado no banco vazio (troca de senha obrigatória) | — |
@@ -414,18 +410,15 @@ Copie `.env.example` para `.env.local` (não versionado). Na Vercel, cadastre as
 
 | Variável | Uso | Sem ela |
 |---|---|---|
-| `AUTH_SOCIAL_PROVIDERS` | Login social ligado (`google,microsoft,...`) | só e-mail/CPF/usuário |
+| `AUTH_SOCIAL_PROVIDERS` | Login social ligado (`google`) | só e-mail/CPF/usuário |
 | `ASAAS_API_KEY`, `ASAAS_AMBIENTE`, `ASAAS_API_URL` | Cobrança Pix/cartão; ambiente deduzido pelo prefixo da chave | o pedido aguarda baixa manual |
 | `ASAAS_WEBHOOK_TOKEN` | Autentica `/api/webhooks/asaas` | webhook responde 401 |
-| `ZAPI_INSTANCE_ID`, `ZAPI_TOKEN`, `ZAPI_CLIENT_TOKEN` | WhatsApp do grupo (Z-API) | botões abrem o wa.me; avisos ficam pendentes |
-| `ZAPI_WEBHOOK_TOKEN` | Autentica `/api/webhooks/whatsapp` | webhook responde 401 |
-| `WHATSAPP_ENVIO` | `false` desliga o envio automático | ligado |
 | `INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_VERIFY_TOKEN`, `INSTAGRAM_API_URL` | Direct do Instagram na central | canal desconectado |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_APP_PASSWORD` | Gmail para e-mails do painel e automáticos | e-mail indisponível |
 | `EMAIL_ENVIO` | `false` desliga os e-mails automáticos | ligado |
-| `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` | Neon Storage (fotos, vídeos, termos e PDFs) | upload responde 503 |
-| `STORAGE_BUCKET`, `STORAGE_FOLDER` | Bucket e pasta | `uploads`, `gd-coracao-gaucho` |
-| `TERM_OTP_SECRET` | HMAC do código do aceite do termo | `NEON_AUTH_COOKIE_SECRET` |
+| `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare R2 (fotos, vídeos, termos e PDFs) | upload responde 503 |
+| `R2_BUCKET_MEDIA`, `R2_BUCKET_PRIVATE`, `STORAGE_FOLDER` | Bucket e pasta | `gdcoracaogaucho`, `gdcoracaogaucho-private`, `gd-coracao-gaucho` |
+| `TERM_OTP_SECRET` | HMAC do código do aceite do termo | `BETTER_AUTH_SECRET` |
 
 ### Só no modo `api` (backend externo)
 
@@ -497,7 +490,7 @@ Copie `.env.example` para `.env.local` (não versionado). Na Vercel, cadastre as
 | RNF-08 | Integridade | Transações com trava consultiva; gravação só do que mudou; pagamento idempotente (`Idempotency-Key`) e webhooks deduplicados pelo id do evento. |
 | RNF-09 | Integridade | Ingressos numerados por evento, número único e nunca reaproveitado; cancelamento não apaga o histórico. |
 | RNF-10 | Auditoria | Toda operação da equipe registrada com quem, quando, antes/depois e motivo. |
-| RNF-11 | Desempenho e custo | Catálogo em cache de 60 s (Next e CDN); painel atualiza a cada 2 min com a aba visível; leituras do banco minimizadas (cota de transferência do Neon). |
+| RNF-11 | Desempenho e custo | Catálogo em cache de 60 s (Next e CDN); painel atualiza a cada 2 min com a aba visível; leituras do banco minimizadas. |
 | RNF-12 | Disponibilidade | Manutenção por área (`MAINTENANCE_*`); falha de envio de WhatsApp/e-mail não desfaz a operação (3 tentativas, 48 h). |
 | RNF-13 | Usabilidade | Interface em português do Brasil; mensagens de erro claras. |
 | RNF-14 | Responsividade | Telas a partir de 360 px; alvos de toque de 44 px; sem bloquear o zoom; teclado adequado ao campo. |
@@ -660,7 +653,7 @@ Perfis personalizados combinam permissões e, opcionalmente, escolhem as página
 ## 13. Testes e qualidade
 
 - `npm test`: 18 arquivos em `tests/*.test.mjs` com `node --test`. Eles exercitam as regras no modo local (sem banco) e travam invariantes. Por exemplo, `payment-contract.test.mjs` garante por análise do código que o checkout nunca envia preço.
-- `npm run test:api`: testes HTTP do modo `server` contra o schema `teste`, num branch do Neon separado (nunca o `production`).
+- `npm run test:api`: testes HTTP do modo `server` contra o schema `teste`, em um banco descartável separado.
 - `npm run typecheck`, `npm run lint` e `npm run build` completam a rede de segurança. Não há testes E2E.
 - Swagger: valide com `npx @apidevtools/swagger-cli validate public/docs/openapi.yaml`.
 
@@ -668,9 +661,6 @@ Perfis personalizados combinam permissões e, opcionalmente, escolhem as página
 
 ## 14. Publicação e operação
 
-- **Deploy:** a Vercel publica a cada push na `main` (projeto `landpage-gdcoracaogaucho`). Trabalhe num branch e faça merge na `main`.
-- **Banco:** Neon, projeto `spring-frost-38496460`, branch `production`. Migrations com `npm run db:migrate`, **antes** do deploy que depende delas. Nunca rode `prisma migrate reset` em produção.
-- **Cota do Neon:** o plano gratuito tem 5 GB de transferência por mês. Estourado, o banco recusa tudo (`53000: exceeded the quota`) e o painel e a loja param até a troca de plano ou a virada do mês. Acompanhe o consumo no console do Neon.
-- **Logs:** `npx vercel logs --environment production`.
-- **Domínios:** os três precisam estar na Vercel, no Neon Auth (`neon neon-auth domain add`) e, para o retorno do pagamento, no Asaas.
-- **Integrações:** webhooks do Asaas (`/api/webhooks/asaas`), Z-API ("Ao receber": `/api/webhooks/whatsapp?token=`) e Meta (`/api/webhooks/instagram`).
+- Consulte [o checklist de migração](docs/migracao/CHECKLIST.md) e o [guia do Coolify](docs/migracao/07-docker-coolify.md).
+- Use `npm run db:check` na rede privada para validar a conexão sem alterar dados. No container standalone execute `node scripts/migracao/check-db.mjs`.
+- O WhatsApp abre no aparelho da equipe. A central preserva o histórico. Asaas e Instagram conservam seus webhooks.

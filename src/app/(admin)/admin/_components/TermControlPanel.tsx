@@ -124,7 +124,7 @@ function ManualSends({ outcome }: { outcome: RequestOutcome }) {
   return <div className="grid gap-3">
     {sent > 0 && <p className="rounded-lg bg-green-50 p-3 font-semibold text-gaucho-green">{sent} solicitação(ões) enviada(s) automaticamente.</p>}
     {outcome.skipped.length > 0 && <p className="text-[var(--muted)]">{outcome.skipped.length} ficaram de fora: {outcome.skipped.map(item => `${item.name} (${item.reason})`).join('; ')}</p>}
-    {manual.length > 0 && <><p className="font-semibold">{serverDataMode ? 'Não foram enviadas automaticamente (canal não configurado ou falha): envie pelos botões e registre o envio.' : 'Demonstração: abra o WhatsApp ou o e-mail com a mensagem pronta e registre o envio.'}</p>
+    {manual.length > 0 && <><p className="font-semibold">{serverDataMode ? 'Abra o link ou a mensagem, envie pelo aplicativo e registre o envio. O aluno precisa de e-mail para receber o código.' : 'Demonstração: abra o WhatsApp ou o e-mail com a mensagem pronta e registre o envio.'}</p>
       <ul className="grid gap-2">{manual.map(item => <li key={item.requestId} className="grid gap-2 rounded-xl border border-[var(--line)] p-3">
         <span><b>{item.name}</b>{item.error && <span className="block text-xs text-red-700">{item.error}</span>}</span>
         <input readOnly aria-label={`Link de ${item.name}`} className={`${inputStyle} font-mono text-xs`} value={item.link} onFocus={event => event.target.select()} />

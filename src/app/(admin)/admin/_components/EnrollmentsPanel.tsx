@@ -3,23 +3,25 @@
 import { appHref, absoluteUrl } from '@/app/_shared/utils/hosts';
 import Link from 'next/link';
 import { orderMessageEmail } from '@/app/_shared/services/local/course';
-import { useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPix } from '@fortawesome/free-brands-svg-icons';
-import { faCircleCheck, faCreditCard, faFileCsv, faGift, faLink, faLock, faLockOpen, faMoneyBill, faPlus, faReceipt, faUserPlus, faAddressCard, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
-import { brl, Feedback, inputStyle, localDate, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
+import { faChevronDown, faCircleCheck, faCreditCard, faPenToSquare, faPrint, faUser, faFileCsv, faGift, faLink, faLock, faLockOpen, faMoneyBill, faPlus, faReceipt, faUserPlus, faAddressCard, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { brl, Feedback, Field, inputStyle, localDate, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { isCurrent } from '@/app/_shared/services/local/adminPeople';
 import { deadlineLabel, groupAvailability, orderStatus, signupExpired, signupLesson } from '@/app/_shared/services/local/catalog';
-import { enrollByStaff, type StaffEnrollmentPayment } from '@/app/_shared/services/local/commerce';
+import { editEnrollment, enrollByStaff, type StaffEnrollmentPayment } from '@/app/_shared/services/local/commerce';
+import { grantsOf } from '@/app/_shared/services/local/workflow';
 import { renderMessage } from '@/app/_shared/services/local/messages';
 import { mergeCompany } from '@/app/_shared/services/site/siteContent';
 import { enrollmentWelcome } from '@/app/_shared/services/local/welcome';
-import { staffPaymentLabels, type Enrollment, type LocalData, type LocalOrder, type OrderStatus, type Participant, type StaffPayment } from '@/app/_shared/services/local/types';
+import { staffPaymentLabels, staffPayments, type Enrollment, type LocalData, type LocalOrder, type OrderStatus, type Participant, type StaffPayment } from '@/app/_shared/services/local/types';
 import { accountMatches, personMatches, studentMatches } from '@/app/_shared/services/local/search';
 import { AdminDialog } from './AdminDialog';
 import { PaymentLinkButton } from './PaymentLinkButton';
 import { BulkImportDialog } from './BulkImportDialog';
-import { card, chip, docHref, Empty, firstName, formatPhone, maskCpf, orderCode, PrintLink, ReleaseDialog, Search, SendButtons, siteUrl, small, tones } from './CourseKit';
+import { card, chip, docHref, Empty, firstName, formatPhone, maskCpf, orderCode, menuItem, PrintLink, ReleaseDialog, Search, SendButtons, siteUrl, small, tones } from './CourseKit';
 import { paymentLabel, StudentDialog } from './StudentsPanel';
 import { ClientDialog } from './ClientsPanel';
 
@@ -54,11 +56,13 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
   const [notice, setNotice] = useState('');
   const [linkError, setLinkError] = useState('');
   const [done, setDone] = useState<{ orderId: number; enrollmentId: string | null } | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const all = rowsOf(data);
   const term = query.trim();
   const rows = all.filter(row => (!groupId || row.group?.id === groupId) && (filter === 'todas' || orderStatus(row.order) === filter)
     && personMatches(query, { ...row.person, code: row.enrollment?.qr ?? orderCode(row.order.id) }));
   const pending = all.filter(row => orderStatus(row.order) === 'PENDENTE').length;
+  const editRow = editing ? all.find(row => row.key === editing) : undefined;
   const doneOrder = done ? data.orders.find(item => item.id === done.orderId) : undefined;
   const doneEnrollment = done?.enrollmentId ? data.enrollments.find(item => item.id === done.enrollmentId) : undefined;
   return <div className="grid gap-4">
@@ -93,14 +97,114 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
         <td data-label="Pagamento" className="px-3 text-xs font-semibold">{status === 'PENDENTE' ? 'Link de pagamento' : paymentLabel(order)}</td>
         <td data-label="Situação" className="px-3"><span className={`${chip} ${tones[statusTone[status]]}`}>{labels[status]}</span></td>
         <td data-label="Valor" className="px-3 text-right font-bold tabular-nums">{brl(order.total / order.participants!.length)}</td>
-        <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2">
-          {enrollment && status === 'PAGO' && <><PrintLink compact href={docHref('ficha', { id: enrollment.id })} label="Ficha" /><SendButtons compact phone={person.phone} email={person.email} {...enrollmentWelcome(data, enrollment)} target={{ enrollmentId: enrollment.id }} /></>}
-          {status === 'PENDENTE' && <><PaymentLinkButton order={order} onError={setLinkError} /><SendButtons compact phone={person.phone} email={orderMessageEmail(data, order)} {...paymentMessage(data, order)} target={{ orderId: order.id }} /><Link href={appHref(`/admin/financeiro?pedido=${order.id}`)} className={small}><FontAwesomeIcon icon={faReceipt} aria-hidden="true" /><span className="max-sm:sr-only">Dar baixa</span></Link></>}
-        </div></td>
+        <td data-label="Ações" className="pr-5 text-right"><ActionsMenu label={`Ações da inscrição de ${person.name}`}>
+          {enrollment && status === 'PAGO' && <><Link href={docHref('ficha', { id: enrollment.id })} target="_blank" rel="noopener" className={menuItem}><FontAwesomeIcon icon={faPrint} className="w-4" aria-hidden="true" />Imprimir ficha</Link><Link href={appHref(`/admin/alunos/${enrollment.id}`)} className={menuItem}><FontAwesomeIcon icon={faUser} className="w-4" aria-hidden="true" />Abrir ficha do aluno</Link><SendButtons menu phone={person.phone} email={person.email} {...enrollmentWelcome(data, enrollment)} target={{ enrollmentId: enrollment.id }} /></>}
+          {status === 'PENDENTE' && <><PaymentLinkButton className={menuItem} order={order} onError={setLinkError} /><SendButtons menu phone={person.phone} email={orderMessageEmail(data, order)} {...paymentMessage(data, order)} target={{ orderId: order.id }} /><Link href={appHref(`/admin/financeiro?pedido=${order.id}`)} className={menuItem}><FontAwesomeIcon icon={faReceipt} className="w-4" aria-hidden="true" />Dar baixa no Financeiro</Link></>}
+          {status === 'PAGO' || status === 'PENDENTE' ? <><hr className="my-1 border-[var(--line)]" /><button type="button" data-fechar className={menuItem} onClick={() => { setNotice(''); setEditing(key); }}><FontAwesomeIcon icon={faPenToSquare} className="w-4" aria-hidden="true" />Editar inscrição</button></>
+            : <p className="px-3 py-2 text-left text-xs text-[var(--muted)]">Inscrição {labels[status].toLowerCase()}: sem ações disponíveis.</p>}
+        </ActionsMenu></td>
       </tr>; })}</tbody>
     </table></section> : <Empty>{term || groupId || filter !== 'todas' ? 'Nenhuma inscrição com esses filtros.' : 'Nenhuma inscrição ainda. Use “Nova inscrição” ou divulgue o link da turma.'}</Empty>}
+    {editRow && <EditEnrollmentDialog data={data} row={editRow} onClose={() => setEditing(null)} onSaved={message => { setEditing(null); setNotice(message); }} />}
     {creating && <EnrollmentDialog data={data} onClose={() => setCreating(false)} onDone={value => { setCreating(false); setDone(value); }} />}
   </div>;
+}
+
+// Menu de ações da linha. Fica fora da tabela (portal, posição fixa) para não ser cortado pela rolagem horizontal.
+function ActionsMenu({ label, children }: { label: string; children: ReactNode }) {
+  const [place, setPlace] = useState<CSSProperties | null>(null);
+  const [host, setHost] = useState<Element | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const close = useCallback((focus = false) => { setPlace(null); if (focus) trigger.current?.focus(); }, []);
+  const open = () => {
+    const rect = trigger.current!.getBoundingClientRect();
+    setHost(trigger.current!.closest('.cg-adm') ?? document.body);
+    const below = window.innerHeight - rect.bottom;
+    const right = Math.max(8, window.innerWidth - rect.right);
+    setPlace(below < 300 && rect.top > below ? { right, bottom: window.innerHeight - rect.top + 6, maxHeight: rect.top - 16 } : { right, top: rect.bottom + 6, maxHeight: below - 16 });
+  };
+  useEffect(() => {
+    if (!place) return;
+    panel.current?.querySelector<HTMLElement>('a[href], button:not([disabled])')?.focus();
+    const inside = (target: EventTarget | null) => target instanceof Node && Boolean(panel.current?.contains(target) || trigger.current?.contains(target));
+    const pointer = (event: PointerEvent) => { if (!inside(event.target)) close(); };
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') close(true); };
+    const scroll = (event: Event) => { if (!inside(event.target)) close(); };
+    const resize = () => close();
+    document.addEventListener('pointerdown', pointer);
+    document.addEventListener('keydown', key);
+    window.addEventListener('scroll', scroll, true);
+    window.addEventListener('resize', resize);
+    return () => { document.removeEventListener('pointerdown', pointer); document.removeEventListener('keydown', key); window.removeEventListener('scroll', scroll, true); window.removeEventListener('resize', resize); };
+  }, [place, close]);
+  return <>
+    <button ref={trigger} type="button" className={`${small} min-h-11 gap-2`} aria-label={label} aria-expanded={Boolean(place)} aria-controls={place ? id : undefined} onClick={() => place ? close() : open()}>Ações<FontAwesomeIcon icon={faChevronDown} aria-hidden="true" className={`text-[10px] transition-transform ${place ? 'rotate-180' : ''}`} /></button>
+    {place && host && createPortal(<div ref={panel} id={id} style={{ position: 'fixed', ...place }} onClick={event => { if ((event.target as Element).closest('a[href], [data-fechar]')) close(); }} onBlur={event => { const next = event.relatedTarget; if (!(next instanceof Node && (panel.current?.contains(next) || trigger.current?.contains(next)))) close(); }}
+      className="z-50 grid w-72 max-w-[calc(100vw-1rem)] gap-0.5 overflow-y-auto rounded-xl border border-[var(--line)] bg-[var(--surface)] p-1.5 text-left shadow-[var(--shadow)]">{children}</div>, host)}
+  </>;
+}
+
+const editablePayments = staffPayments.filter(item => item !== 'CORTESIA');
+
+// Editar inscrição: turma, valor da reserva, forma de pagamento registrada pela equipe, anotação e dados do aluno.
+function EditEnrollmentDialog({ data, row, onClose, onSaved }: { data: LocalData; row: Row; onClose: () => void; onSaved: (message: string) => void }) {
+  const action = useLocalAction();
+  const { order, person, enrollment } = row;
+  const status = orderStatus(order);
+  const item = order.items[0];
+  const finance = grantsOf(data).includes('financeiro');
+  const groups = data.groups.filter(group => group.id === item.eventId || isCurrent(group)).sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+  const started = Boolean(enrollment && (Object.keys(enrollment.attendance).length || enrollment.quotaIssued || enrollment.graduation || enrollment.certificate || data.tickets.some(ticket => ticket.enrollmentId === enrollment.id)));
+  const multiple = (order.participants?.length ?? 0) > 1;
+  const canPrice = status === 'PENDENTE' && !order.gateway && finance;
+  const canPayment = status === 'PAGO' && Boolean(order.payment) && order.payment !== 'CORTESIA' && !order.gateway && finance;
+  const [groupId, setGroupId] = useState(item.eventId ?? 0);
+  const [price, setPrice] = useState(item.unitPrice.toFixed(2));
+  const [payment, setPayment] = useState<StaffPayment | ''>(order.payment ?? '');
+  const [note, setNote] = useState(enrollment ? '' : order.note?.text ?? '');
+  const [reason, setReason] = useState('');
+  const [editingPerson, setEditingPerson] = useState(false);
+  const [personMessage, setPersonMessage] = useState('');
+  const student = data.students?.find(entry => entry.id === enrollment?.studentId) ?? data.students?.find(entry => entry.cpf === person.cpf);
+  const client = student ? undefined : data.accounts.find(entry => entry.profile.cpf === person.cpf);
+  const value = Number(price.replace(',', '.'));
+  const changes = { groupId: groupId !== item.eventId ? groupId : undefined, price: canPrice && value !== item.unitPrice ? value : undefined, payment: canPayment && payment && payment !== order.payment ? payment : undefined };
+  const sensitive = Object.values(changes).some(entry => entry !== undefined);
+  const pickGroup = (id: number) => { setGroupId(id); const next = data.groups.find(group => group.id === id); if (canPrice && next) setPrice(next.price.toFixed(2)); };
+  const hint = 'text-xs text-[var(--muted)]';
+  const formId = 'editar-inscricao';
+  if (editingPerson && student) return <StudentDialog data={data} student={student} onClose={() => setEditingPerson(false)} onSaved={message => { setEditingPerson(false); setPersonMessage(message); }} />;
+  if (editingPerson && client) return <ClientDialog data={data} client={client} onClose={() => setEditingPerson(false)} onSaved={message => { setEditingPerson(false); setPersonMessage(message); }} />;
+  return <AdminDialog title="Editar inscrição" subtitle={`${person.name} · ${orderCode(order.id)} · ${labels[status]}`} busy={action.busy} onClose={onClose}
+    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button form={formId} className={primary} disabled={action.busy || (sensitive && reason.trim().length < 3) || (!sensitive && !note.trim())}>Salvar alterações</button></>}>
+    <form id={formId} className="grid gap-5" onSubmit={event => { event.preventDefault(); void action.run(() => editEnrollment(order.id, person.cpf, { ...changes, note, reason })).then(done => { if (done) onSaved(`Inscrição de ${person.name} atualizada: ${done.join(', ')}.`); }); }}>
+      <section className="grid gap-2 rounded-xl border border-[var(--line)] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-bold">Dados do aluno</h3><p className={hint}>CPF {maskCpf(person.cpf)} · {person.phone ? formatPhone(person.phone) : 'sem WhatsApp'}{person.partner ? ` · par: ${person.partner}` : ''}</p></div>
+          {student || client ? <button type="button" className={`${secondary} min-h-11 gap-2`} onClick={() => { setPersonMessage(''); setEditingPerson(true); }}><FontAwesomeIcon icon={faUser} aria-hidden="true" />{student ? 'Editar aluno' : 'Editar cliente'}</button> : <span className={hint}>O cadastro do aluno nasce na confirmação do pagamento.</span>}</div>
+        {personMessage && <p role="status" className="text-sm font-semibold text-[var(--accent)]">{personMessage}</p>}
+      </section>
+      <label className="grid gap-1.5 text-sm font-semibold">Turma
+        <select className={inputStyle} value={groupId} disabled={started || multiple} onChange={event => pickGroup(Number(event.target.value))}>{groups.map(group => <option key={group.id} value={group.id}>{group.title} · {group.city}{group.id === item.eventId ? ' (atual)' : ''}</option>)}</select>
+        {(started || multiple) && <span className={`${hint} font-normal`}>{multiple ? 'Pedido com outras pessoas: a turma não pode ser trocada só para esta.' : 'Já há presença, ingressos ou formatura nesta turma. Use a situação “Transferido” e faça uma nova inscrição.'}</span>}
+      </label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {status === 'PENDENTE' ? <div className="grid gap-1.5"><Field label="Valor por pessoa (R$)" type="number" min="0.01" step="0.01" inputMode="decimal" value={price} disabled={!canPrice} onChange={event => setPrice(event.target.value)} />
+          {!canPrice && <span className={hint}>{order.gateway ? 'Já existe cobrança no Asaas com este valor.' : 'Exige a permissão Financeiro.'}</span>}</div>
+          : <div className="grid gap-1.5 text-sm"><span className="font-semibold">Valor</span><span className="min-h-11 content-center font-bold tabular-nums">{brl(item.unitPrice)}</span><span className={hint}>Valor já pago. Para devolver, use o estorno no Financeiro.</span></div>}
+        {status === 'PAGO' && <label className="grid gap-1.5 text-sm font-semibold">Forma de pagamento
+          {canPayment ? <select className={inputStyle} value={payment} onChange={event => setPayment(event.target.value as StaffPayment)}>{editablePayments.map(entry => <option key={entry} value={entry}>{staffPaymentLabels[entry]}</option>)}</select>
+            : <><span className="min-h-11 content-center">{paymentLabel(order)}</span><span className={`${hint} font-normal`}>{order.gateway || !order.payment ? 'Pago pelo site: a forma vem do gateway.' : order.payment === 'CORTESIA' ? 'Cortesia não muda de forma.' : 'Exige a permissão Financeiro.'}</span></>}
+        </label>}
+      </div>
+      <label className="grid gap-1.5 text-sm font-semibold">{enrollment ? 'Nova anotação de acompanhamento' : 'Anotação da reserva'}
+        <textarea className={`${inputStyle} min-h-20`} maxLength={1000} value={note} onChange={event => setNote(event.target.value)} placeholder={enrollment ? 'Opcional. Fica no histórico do aluno.' : 'Opcional. Vira anotação do aluno na confirmação.'} />
+      </label>
+      {sensitive && <Field label="Motivo da alteração" required minLength={3} maxLength={300} value={reason} onChange={event => setReason(event.target.value)} placeholder="Ex.: turma escolhida por engano" />}
+      <Feedback error={action.error} />
+    </form>
+  </AdminDialog>;
 }
 
 function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose: () => void; onDone: (value: { orderId: number; enrollmentId: string | null }) => void }) {

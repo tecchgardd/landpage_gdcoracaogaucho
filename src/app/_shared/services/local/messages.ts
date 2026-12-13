@@ -14,7 +14,7 @@ const turma = { turma: 'Nome da turma' };
 export const messageCatalog = {
   'inscricao-reservada': { group: 'AUTOMATICA', label: 'Inscrição reservada (link de pagamento)', description: 'Quando a equipe reserva a vaga com link de pagamento.',
     title: 'Inscrição reservada', text: 'Pague {valor} para confirmar a inscrição em {turma}. A reserva vale {dias} dias.', fields: { ...turma, valor: 'Valor da inscrição', dias: 'Dias de validade da reserva' } },
-  'boas-vindas-cadastro': { group: 'AUTOMATICA', label: 'Boas-vindas do cadastro (WhatsApp)', description: 'Enviada pelo WhatsApp quando a conta é criada (site, Google/Microsoft ao completar o perfil ou pela equipe) e pelo botão em Clientes.',
+  'boas-vindas-cadastro': { group: 'AUTOMATICA', label: 'Boas-vindas do cadastro (WhatsApp)', description: 'Enviada pelo WhatsApp quando a conta é criada (site, Google ao completar o perfil ou pela equipe) e pelo botão em Clientes.',
     title: 'Bem-vindo ao Coração Gaúcho', text: 'Olá, {nome}! Seja bem-vindo(a) ao Grupo de Danças Coração Gaúcho. Seu cadastro está pronto: em {site}/minha-conta você acompanha pedidos, ingressos e inscrições.\n\nQualquer dúvida, é só responder esta mensagem.', fields: { ...nome, site: 'Endereço do site' } },
   'inscricao-confirmada': { group: 'AUTOMATICA', label: 'Inscrição confirmada', description: 'Quando a matrícula é criada (pagamento confirmado).',
     title: 'Inscrição confirmada', text: 'Sua inscrição em {turma} está confirmada. A ficha e o QR da matrícula já estão disponíveis na central.', fields: { ...turma } },
@@ -96,7 +96,7 @@ export const messageCatalog = {
   'termo-email-solicitacao': { group: 'AUTOMATICA', label: 'Termo: solicitação de aceite (e-mail)', description: 'E-mail com o link individual de aceite.',
     title: 'Seu termo de comprometimento — Coração Gaúcho', text: 'Olá, {nome}!\n\nSeu termo de comprometimento referente ao curso {curso} está disponível.\n\nPara facilitar, você poderá realizar o aceite eletrônico diretamente pelo seu celular ou computador, sem precisar desenhar sua assinatura.\n\nAcesse o link abaixo para ler e confirmar o documento:\n{link}\n\nO link é individual e possui validade limitada.\n\nAtenciosamente,\nGrupo de Dança Coração Gaúcho.',
     fields: { ...nome, curso: 'Curso e turma', link: 'Link individual de aceite' } },
-  'termo-codigo': { group: 'AUTOMATICA', label: 'Termo: código de validação', description: 'Código de segurança do aceite eletrônico (WhatsApp ou e-mail).',
+  'termo-codigo': { group: 'AUTOMATICA', label: 'Termo: código de validação', description: 'Código de segurança enviado por e-mail para o aceite eletrônico.',
     title: 'Código de segurança · Coração Gaúcho', text: 'Olá, {nome}!\n\nSeu código de segurança para confirmar o aceite eletrônico do termo de comprometimento é:\n\n{codigo}\n\nO código vale por {minutos} minutos. Não compartilhe esse código com outras pessoas.',
     fields: { ...nome, codigo: 'Código de 6 dígitos', minutos: 'Validade em minutos' } },
   'termo-lembrete-aula': { group: 'AUTOMATICA', label: 'Termo: lembrete de pendência', description: 'Ao encerrar as aulas 1 a 4, para quem ainda não formalizou o termo.',

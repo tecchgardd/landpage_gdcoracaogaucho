@@ -5,9 +5,7 @@ import { renderMessage } from './messages';
 import { ticketNumberLabel } from './tickets';
 import type { Account, Enrollment, LocalData, LocalOrder, Notice, Ticket } from './types';
 
-// Boas-vindas pelo WhatsApp: no cadastro da conta (site, login social ao completar o perfil e cadastro pela equipe) e
-// na matrícula. A mensagem entra na fila de avisos com a entrega PENDENTE; no modo servidor, server/whatsapp.ts envia
-// depois da gravação (Z-API). A chave do aviso garante um envio automático por conta e por matrícula.
+// Mantém uma mensagem por cadastro ou matrícula para abertura manual pela equipe.
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? '';
 
 // Telefone brasileiro com DDI: 10 ou 11 dígitos ganham o 55; números já com 55 ficam como estão.

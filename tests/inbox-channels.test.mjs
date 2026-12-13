@@ -5,7 +5,7 @@ import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 
-// Central de atendimento com WhatsApp (Z-API) e Instagram (Meta): webhooks, contatos, duplicidade, janela de 24 h e envio.
+// Central de atendimento com WhatsApp manual e Instagram (Meta): webhooks, contatos, duplicidade, janela de 24 h e envio.
 const require = createRequire(import.meta.url);
 const original = require.extensions['.ts'];
 require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(readFileSync(filename, 'utf8'), {
@@ -15,7 +15,6 @@ process.env.NEXT_PUBLIC_DATA_MODE = 'local';
 const { readLocal, updateLocal } = require('../src/app/_shared/services/local/storage.ts');
 const { signInStaff } = require('../src/app/_shared/services/local/staffSession.ts');
 const { receiveInbound, outboundTarget, recordOutbound, instagramWindowOpen, phoneKey } = require('../src/app/_shared/services/local/inbox.ts');
-const { zapiMessage, validZapiWebhook } = require('../src/app/_shared/services/server/whatsappClient.ts');
 const { instagramConfig, instagramMessages, sendInstagram, validInstagramSignature, validVerifyToken } = require('../src/app/_shared/services/server/instagramClient.ts');
 if (original) require.extensions['.ts'] = original; else delete require.extensions['.ts'];
 
@@ -26,20 +25,6 @@ let lock = Promise.resolve();
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { locks: { request(_name, commit) { const next = lock.then(commit); lock = next.catch(() => {}); return next; } } } });
 const fresh = async () => { values.clear(); await signInStaff('admin', 'admin'); await updateLocal(data => { data.inbox = { contacts: [], conversations: [] }; }); };
 const receive = message => updateLocal(data => receiveInbound(data, message));
-
-test('webhook da Z-API: texto e mídias viram mensagem; grupos, reações e status são ignorados; token confere', () => {
-  const base = { type: 'ReceivedCallback', messageId: 'M1', phone: '5548999887766', momment: 1_765_000_000_000, senderName: 'Maria' };
-  assert.deepEqual(zapiMessage({ ...base, text: { message: ' Oi! ' } }), { channel: 'WHATSAPP', externalId: 'M1', at: new Date(1_765_000_000_000).toISOString(), fromMe: false, text: 'Oi!', phone: '5548999887766', name: 'Maria' });
-  assert.equal(zapiMessage({ ...base, image: { caption: 'comprovante' } }).text, '[foto] comprovante');
-  assert.equal(zapiMessage({ ...base, audio: {} }).text, '[áudio]');
-  assert.equal(zapiMessage({ ...base, isGroup: true, text: { message: 'oi' } }), null);
-  assert.equal(zapiMessage({ ...base, reaction: { value: '❤️' } }), null);
-  assert.equal(zapiMessage({ ...base, type: 'MessageStatusCallback' }), null);
-  assert.equal(zapiMessage({ ...base, fromMe: true, text: { message: 'ok' } }).name, undefined);
-  assert.equal(validZapiWebhook('segredo-123', { ZAPI_WEBHOOK_TOKEN: 'segredo-123' }), true);
-  assert.equal(validZapiWebhook('outro', { ZAPI_WEBHOOK_TOKEN: 'segredo-123' }), false);
-  assert.equal(validZapiWebhook('segredo-123', {}), false);
-});
 
 test('webhook do Instagram: assinatura da Meta, verificação e eco das mensagens enviadas pela conta do grupo', () => {
   const body = JSON.stringify({ object: 'instagram', entry: [{ id: 'GRUPO', messaging: [

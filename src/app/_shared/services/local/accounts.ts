@@ -136,7 +136,7 @@ function saveProfileImpl(input: Partial<Profile>) {
     const { partner, sponsorOne, sponsorTwo, ...details } = contact;
     const firstCompletion = !account.profile.complete;
     account.profile = { ...details, userId: account.id, birthDate: text(input.birthDate), gender: text(input.gender), complete: true };
-    // Conta criada pelo Google/Microsoft: o telefone chega ao completar o perfil, e as boas-vindas saem nessa hora.
+    // Conta criada pelo Google: o telefone chega ao completar o perfil, e as boas-vindas saem nessa hora.
     if (firstCompletion) queueAccountWelcome(data, account);
     return account.profile;
   });

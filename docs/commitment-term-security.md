@@ -23,7 +23,7 @@
 | Reenvio | Depois de 60 s. O novo código invalida o anterior |
 | Uso | Único (`consumedAt`). A confirmação precisa acontecer até 15 min depois da validação |
 
-- **Armazenamento.** O código é guardado como HMAC-SHA256 (`codeDigest`, segredo `TERM_OTP_SECRET` ou `NEON_AUTH_COOKIE_SECRET`), vinculado ao id da solicitação. Nunca fica em texto puro, nunca é logado ou auditado e nunca volta na resposta da API (só o destino mascarado). A comparação é em tempo constante.
+- **Armazenamento.** O código é guardado como HMAC-SHA256 (`codeDigest`, segredo `TERM_OTP_SECRET` ou `BETTER_AUTH_SECRET`), vinculado ao id da solicitação. Nunca fica em texto puro, nunca é logado ou auditado e nunca volta na resposta da API (só o destino mascarado). A comparação é em tempo constante.
 - **Destino.** Sai do cadastro (telefone ou e-mail da inscrição) e não pode ser alterado pela página pública. Sem contato, a página orienta a regularização ou o termo físico.
 - **Limites.**
   - Rota pública: 40 requisições por minuto por IP e 6 pedidos de código a cada 10 minutos por IP. Ficam em memória por instância e se somam aos limites gravados.

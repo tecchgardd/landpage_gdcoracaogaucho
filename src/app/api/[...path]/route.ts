@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 const ALLOWED: Array<[RegExp, string[]]> = [
   [/^auth\/(get-session|providers)$/, ['GET']],
   [/^auth\/(sign-in\/(email|social)|sign-out)$/, ['POST']],
-  [/^auth\/callback\/[a-z]+$/, ['GET', 'POST']],
+  [/^auth\/callback\/google$/, ['GET', 'POST']],
   [/^customer-auth\/sign-up$/, ['POST']],
   [/^me\/profile$/, ['GET', 'PATCH']],
   [/^me\/checkout\/validate$/, ['POST']],
@@ -50,7 +50,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   // Modo servidor: a mesma lista fechada vale para a API e o banco deste projeto.
   if (serverDataMode) return params.path[0] === 'auth' ? serveAuth(request, params.path.slice(1)) : serveSiteApi(request, params.path);
 
-  // CSRF: escrita só a partir do próprio site (callbacks OAuth, como o form_post da Apple, são exceção).
+  // CSRF: escrita só a partir do próprio site (exceto o retorno OAuth do Google).
   const origin = request.headers.get('origin');
   if (request.method !== 'GET' && origin && origin !== request.nextUrl.origin && !path.startsWith('auth/callback/')) return json(403, 'Origem não permitida.');
 

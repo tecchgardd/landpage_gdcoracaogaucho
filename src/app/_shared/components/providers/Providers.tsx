@@ -49,7 +49,7 @@ function FloatingTools() {
     };
   }, [onHome]);
 
-  const visible = !onHome || passedHero;
+  const visible = pathname !== '/login' && pathname !== '/cadastro' && (!onHome || passedHero);
   return <>
     <WhatsAppButton visible={visible} />
     {consent?.media && !pathname.startsWith('/admin') && <YoutubePlaylistPlayer visible={visible} />}

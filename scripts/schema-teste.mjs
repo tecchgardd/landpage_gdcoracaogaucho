@@ -3,11 +3,16 @@
 //   limpar  → apaga o schema teste inteiro e aplica as migrations de novo (banco de teste vazio)
 import { execSync } from 'node:child_process';
 import pg from 'pg';
+import { devUrl, query, validate } from './database/target.mjs';
 
 const SCHEMA = 'teste';
 const action = process.argv[2];
-const url = process.env.DIRECT_URL || process.env.DATABASE_URL;
-if (!url) { console.error('Configure DATABASE_URL (ou DIRECT_URL) no .env.local.'); process.exit(1); }
+const url = devUrl();
+const probe = new pg.Client({connectionString: url, connectionTimeoutMillis: 6000});
+try {
+  await probe.connect();
+  validate((await probe.query(query)).rows[0]);
+} finally { await probe.end(); }
 if (action === 'limpar') {
   const client = new pg.Client({ connectionString: url });
   await client.connect();

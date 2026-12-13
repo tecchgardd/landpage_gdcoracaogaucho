@@ -48,7 +48,7 @@ export const phoneKey = (value?: string) => { const digits = (value ?? '').repla
 
 export type InboundMessage = { channel: 'WHATSAPP' | 'INSTAGRAM'; externalId: string; at?: string; fromMe?: boolean; text: string; phone?: string; instagramId?: string; instagramUser?: string; name?: string };
 
-// Mensagem que chegou (ou saiu pelo próprio aparelho/app) pelos webhooks da Z-API e da Meta. Repetidas pelo id externo são ignoradas.
+// Mensagem que chegou (ou saiu pelo próprio aparelho/app) pelo provedor do canal. Repetidas pelo id externo são ignoradas.
 export function receiveInbound(data: LocalData, input: InboundMessage) {
   const inbox = data.inbox ??= { contacts: [], conversations: [] };
   const body = text(input.text).slice(0, 4000);
@@ -77,7 +77,7 @@ export function receiveInbound(data: LocalData, input: InboundMessage) {
   return true;
 }
 
-// Destino de uma resposta da equipe, conferido antes de chamar a Z-API ou a Meta.
+// Destino de uma resposta da equipe, conferido antes de abrir o WhatsApp ou chamar a Meta.
 export function outboundTarget(data: LocalData, id: string, body: string) {
   const conversation = find(data, id);
   const message = text(body);
@@ -123,7 +123,7 @@ export const sendMessage = command('mensagens/enviar', (id: string, body: string
   if (!message) throw new LocalError('Escreva a mensagem.');
   if (message.length > 4000) throw new LocalError('A mensagem passou de 4.000 caracteres.');
   if (conversation.status === 'ENCERRADA' && !note) throw new LocalError('Reabra a conversa para responder.');
-  // No servidor a resposta precisa sair pelo WhatsApp/Instagram: vai por POST /api/painel/mensagens, que envia e depois grava.
+  // Respostas pelo Instagram usam a API. O WhatsApp abre no aparelho do operador.
   if (serverDataMode && !note) throw new LocalError('Envie a resposta pela central conectada.', 400);
   if (conversation.status === 'FILA' && !note) { conversation.status = 'ATENDIMENTO'; conversation.assignee = agent(data); system(conversation, `Atendimento assumido por ${conversation.assignee}.`); }
   conversation.messages.push({ id: uid(), at: new Date().toISOString(), from: note ? 'NOTA' : 'EQUIPE', text: message, author: agent(data) });
@@ -206,7 +206,6 @@ export const startConversation = command('mensagens/iniciar', (contactId: string
 
 // Reenvio de um aviso automático cujo WhatsApp falhou (desconectado, número inválido corrigido, 3 tentativas
 // esgotadas). Volta para a fila com novas tentativas; a chave do aviso continua a mesma, então não duplica.
-// No modo servidor a fila é processada logo depois da gravação (server/whatsapp.ts).
 export const resendWhatsapp = command('mensagens/reenviar-whatsapp', (key: string) => updateLocal(data => {
   const actor = requireStaff(data, 'automacoes');
   const notice = data.notices.find(item => item.key === key);

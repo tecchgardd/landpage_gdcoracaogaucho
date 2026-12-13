@@ -291,3 +291,21 @@ test('recusa interrompe lembretes e o lote não dispara para quem já regularizo
   assert.equal(again.created.length, 0, 'sem mensagem duplicada em seguida');
   assert.match(again.skipped[0].reason, /menos de 10 minutos/);
 });
+
+test('no servidor, o link manual usa o e-mail cadastrado para validar a identidade', async () => {
+  const { other } = await couple();
+  const { token } = await requestLink(other.id);
+  const mode = require2('../src/app/_shared/services/local/mode.ts');
+  const original = mode.serverDataMode;
+  try {
+    mode.serverDataMode = true;
+    const acceptance = require2('../src/app/_shared/services/local/termAcceptance.ts');
+    const data = structuredClone(readLocal());
+    const hash = await acceptance.tokenDigest(token);
+    const enrollment = data.enrollments.find(row => row.id === other.id);
+    assert.equal(acceptance.acceptanceSnapshot(data, hash, false).view.code.channel, 'EMAIL');
+    enrollment.participant.email = '';
+    assert.equal(acceptance.acceptanceSnapshot(data, hash, false).view.code, null);
+    assert.throws(() => acceptance.issueTermCode(data, hash, '123456', 'digest'), {code: 'SEM_CONTATO'});
+  } finally { mode.serverDataMode = original; }
+});

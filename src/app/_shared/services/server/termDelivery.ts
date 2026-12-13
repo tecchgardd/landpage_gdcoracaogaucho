@@ -1,9 +1,8 @@
 import type { NextRequest } from 'next/server';
 import { emailSendingDisabled } from './email';
 import { sendGmailEmail, smtpConfig } from './smtp';
-import { sendWhatsapp, whatsappConfig, whatsappSendingDisabled } from './whatsappClient';
 
-// Envio das mensagens do termo (link de aceite, código de validação) pelos canais já integrados: Z-API e Gmail.
+// Envio das mensagens do termo (link de aceite, código de validação) pelo e-mail cadastrado.
 // O texto pode conter o link com o token ou o código: nunca vai para log nem para o banco.
 export type TermMessage = { title: string; text: string; link?: string };
 export type DeliveryResult = { ok: boolean; error?: string };
@@ -21,14 +20,7 @@ export function termEmailHtml(message: TermMessage) {
 
 export async function deliverTermMessage(channel: 'WHATSAPP' | 'EMAIL', target: { phone?: string; email?: string }, message: TermMessage): Promise<DeliveryResult> {
   try {
-    if (channel === 'WHATSAPP') {
-      if (whatsappSendingDisabled()) return { ok: false, error: 'Envio pelo WhatsApp desligado neste ambiente.' };
-      const config = whatsappConfig();
-      if (!config) return { ok: false, error: 'WhatsApp (Z-API) não configurado.' };
-      if (!target.phone) return { ok: false, error: 'Sem telefone.' };
-      await sendWhatsapp(config, target.phone, message.text);
-      return { ok: true };
-    }
+    if (channel !== 'EMAIL') return { ok: false, error: 'Use o e-mail cadastrado para receber o código.' };
     if (emailSendingDisabled()) return { ok: false, error: 'Envio de e-mail desligado neste ambiente.' };
     if (!target.email) return { ok: false, error: 'Sem e-mail.' };
     await sendGmailEmail(smtpConfig(), { to: target.email, subject: message.title, text: message.text, html: termEmailHtml(message) });
