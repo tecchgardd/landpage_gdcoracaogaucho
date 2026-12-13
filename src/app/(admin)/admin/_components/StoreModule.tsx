@@ -131,7 +131,7 @@ function ProductEditor({ product, stock, categories, onClose }: { product?: Loca
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       const get = (name: string) => String(fields.get(name) ?? '');
-      const input: ProductInput = { id: product?.id, title: get('title'), category: get('category'), description: get('description'), status: get('status') as Publication, images,
+      const input: ProductInput = { id: product?.id, title: get('title'), category: get('category'), description: get('description'), whatsappNote: get('whatsappNote'), status: get('status') as Publication, images,
         price: Number(get('price').replace(',', '.')), compareAtPrice: numberOrUndefined(get('compareAtPrice')), cost: numberOrUndefined(get('cost')), minimum: numberOrUndefined(get('minimum')),
         variants: variants.map(item => ({ id: item.id, label: item.label, sku: item.sku, price: numberOrUndefined(item.price), minimum: numberOrUndefined(item.minimum), initial: item.id ? undefined : numberOrUndefined(item.initial) ?? 0 })) };
       void action.run(async () => { await saveStoreProduct(input); onClose(); }, '');
@@ -145,6 +145,7 @@ function ProductEditor({ product, stock, categories, onClose }: { product?: Loca
         <label className="grid gap-1.5 text-sm font-semibold">Custo<input className={inputStyle} name="cost" type="number" min={0} step="0.01" defaultValue={product?.cost} placeholder="Opcional" /></label>
       </div>
       <label className="grid gap-1.5 text-sm font-semibold sm:col-span-2">Descrição<textarea className={inputStyle} name="description" rows={3} defaultValue={product?.description} maxLength={4000} /></label>
+      <label className="grid gap-1.5 text-sm font-semibold sm:col-span-2">Texto extra no WhatsApp<textarea className={inputStyle} name="whatsappNote" rows={2} defaultValue={product?.whatsappNote} maxLength={600} placeholder="Ex.: Retirada nas aulas de quarta. Troca de tamanho em até 7 dias." /><span className="text-xs font-normal text-[var(--muted)]">Vai no fim das mensagens automáticas de WhatsApp. Deixe em branco para não incluir nada.</span></label>
       <div className="sm:col-span-2"><ImageGalleryField value={images} onChange={setImages} /></div>
       <label className="grid gap-1.5 text-sm font-semibold">Estoque mínimo padrão<input className={inputStyle} name="minimum" type="number" min={0} step={1} defaultValue={product?.minimum ?? 3} /><span className="text-xs font-normal text-[var(--muted)]">Abaixo disso, a variação entra nos alertas.</span></label>
       <fieldset className="grid gap-2 sm:col-span-2"><legend className="mb-1 text-sm font-semibold">Variações</legend>

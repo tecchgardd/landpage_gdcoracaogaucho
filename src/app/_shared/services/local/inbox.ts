@@ -46,14 +46,18 @@ export function instagramWindowOpen(conversation: InboxConversation, now = Date.
 // Telefone comparável: DDD + 8 últimos dígitos (aceita com ou sem 55 e com ou sem o nono dígito).
 export const phoneKey = (value?: string) => { const digits = (value ?? '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''); return digits.length >= 10 ? digits.slice(0, 2) + digits.slice(-8) : ''; };
 
-export type InboundMessage = { channel: 'WHATSAPP' | 'INSTAGRAM'; externalId: string; at?: string; fromMe?: boolean; text: string; phone?: string; instagramId?: string; instagramUser?: string; name?: string };
+// automatic: aviso enviado pela plataforma (Evolution API). Fica na conversa sem tirar ninguém da fila nem assumir o atendimento.
+export type InboundMessage = { channel: 'WHATSAPP' | 'INSTAGRAM'; externalId: string; at?: string; fromMe?: boolean; automatic?: boolean; text: string; phone?: string; instagramId?: string; instagramUser?: string; name?: string };
+const automaticLabel = 'Mensagem automática';
+const replyWindowMs = 7 * 24 * 60 * 60_000;
 
 // Mensagem que chegou (ou saiu pelo próprio aparelho/app) pelo provedor do canal. Repetidas pelo id externo são ignoradas.
 export function receiveInbound(data: LocalData, input: InboundMessage) {
   const inbox = data.inbox ??= { contacts: [], conversations: [] };
   const body = text(input.text).slice(0, 4000);
   if (!input.externalId || !body) return false;
-  if (inbox.conversations.some(item => item.messages.some(message => message.externalId === input.externalId))) return false;
+  const echoed = inbox.conversations.flatMap(item => item.messages).find(message => message.externalId === input.externalId);
+  if (echoed) { if (input.automatic) echoed.author = automaticLabel; return false; }
   const key = input.channel === 'WHATSAPP' ? phoneKey(input.phone) : '';
   if (input.channel === 'WHATSAPP' ? !key : !input.instagramId) return false;
   let contact = input.channel === 'WHATSAPP' ? inbox.contacts.find(item => phoneKey(item.phone) === key) : inbox.contacts.find(item => item.instagramId === input.instagramId);
@@ -64,16 +68,25 @@ export function receiveInbound(data: LocalData, input: InboundMessage) {
     contact = { id: uid(), name: text(person || input.name) || fallback, phone: input.channel === 'WHATSAPP' ? (input.phone ?? '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '') : undefined, instagram: handle, instagramId: input.instagramId, tags: person ? ['Cliente'] : [], notes: '', createdAt: new Date().toISOString() };
     inbox.contacts.push(contact);
   } else if (input.channel === 'INSTAGRAM' && handle && contact.instagram !== handle) contact.instagram = handle;
-  let conversation = inbox.conversations.filter(item => item.contactId === contact.id && item.channel === input.channel && item.status !== 'ENCERRADA').at(-1);
+  const mine = inbox.conversations.filter(item => item.contactId === contact.id && item.channel === input.channel);
+  let conversation = mine.filter(item => item.status !== 'ENCERRADA').at(-1);
   const at = input.at && Number.isFinite(Date.parse(input.at)) ? new Date(input.at).toISOString() : new Date().toISOString();
+  // Resposta a uma mensagem automática recente: a conversa dela volta para a fila, com o aviso de contexto.
+  const latest = mine.at(-1), lastSent = latest?.messages.at(-1);
+  if (!conversation && !input.fromMe && latest?.status === 'ENCERRADA' && lastSent?.author === automaticLabel && Date.parse(at) - Date.parse(lastSent.at) < replyWindowMs) {
+    conversation = latest; conversation.status = 'FILA'; conversation.assignee = undefined; conversation.closedAt = undefined;
+    system(conversation, 'O contato respondeu à mensagem automática.');
+  }
   if (!conversation) {
-    conversation = { id: uid(), protocol: protocol(), contactId: contact.id, channel: input.channel, queue: 'GERAL', status: input.fromMe ? 'ATENDIMENTO' : 'FILA', assignee: input.fromMe ? 'Equipe' : undefined, unread: 0, startedAt: at, messages: [] };
+    // Só a mensagem automática: a conversa nasce encerrada e reabre quando a pessoa responder.
+    const status = input.automatic ? 'ENCERRADA' : input.fromMe ? 'ATENDIMENTO' : 'FILA';
+    conversation = { id: uid(), protocol: protocol(), contactId: contact.id, channel: input.channel, queue: 'GERAL', status, assignee: input.fromMe && !input.automatic ? 'Equipe' : undefined, unread: 0, startedAt: at, ...(input.automatic ? { closedAt: at } : {}), messages: [] };
     inbox.conversations.push(conversation);
   }
-  conversation.messages.push({ id: uid(), at, from: input.fromMe ? 'EQUIPE' : 'CONTATO', text: body, author: input.fromMe ? (input.channel === 'WHATSAPP' ? 'Enviado pelo celular' : 'Enviado pelo Instagram') : undefined, externalId: input.externalId });
+  conversation.messages.push({ id: uid(), at, from: input.fromMe ? 'EQUIPE' : 'CONTATO', text: body, author: input.automatic ? automaticLabel : input.fromMe ? (input.channel === 'WHATSAPP' ? 'Enviado pelo celular' : 'Enviado pelo Instagram') : undefined, externalId: input.externalId });
   if (!input.fromMe) conversation.unread += 1;
   // Resposta dada direto no celular ou no app do Instagram: a conversa sai da fila.
-  else if (conversation.status === 'FILA') { conversation.status = 'ATENDIMENTO'; conversation.assignee = 'Equipe'; conversation.unread = 0; }
+  else if (!input.automatic && conversation.status === 'FILA') { conversation.status = 'ATENDIMENTO'; conversation.assignee = 'Equipe'; conversation.unread = 0; }
   return true;
 }
 
@@ -210,12 +223,12 @@ export const resendWhatsapp = command('mensagens/reenviar-whatsapp', (key: strin
   const actor = requireStaff(data, 'automacoes');
   const notice = data.notices.find(item => item.key === key);
   if (!notice?.whatsapp) throw new LocalError('Aviso não encontrado.', 404);
-  if (notice.whatsapp.status !== 'FALHOU') throw new LocalError(notice.whatsapp.status === 'ENVIADA' ? 'Esta mensagem já foi enviada.' : 'Esta mensagem já está na fila de envio.', 409);
+  if (notice.whatsapp.status !== 'FALHOU' && notice.whatsapp.status !== 'DISPENSADA') throw new LocalError(notice.whatsapp.status === 'ENVIADA' ? 'Esta mensagem já foi enviada.' : 'Esta mensagem já está na fila de envio.', 409);
   const { error, sentAt, ...delivery } = notice.whatsapp;
   void error; void sentAt;
   notice.whatsapp = { ...delivery, status: 'PENDENTE', attempts: 0 };
   notice.at = new Date().toISOString();
-  audit(data, actor, 'WhatsApp reenviado', key, { before: 'FALHOU', after: 'PENDENTE' });
+  audit(data, actor, 'WhatsApp reenviado', key, { before: delivery.status, after: 'PENDENTE' });
   return true;
 }));
 

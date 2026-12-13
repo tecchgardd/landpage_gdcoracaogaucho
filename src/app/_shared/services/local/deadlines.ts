@@ -8,6 +8,7 @@ import { updateLocal } from './storage';
 import type { DeadlinePlan, Enrollment, LocalData, Notice } from './types';
 import { currentAcceptance, enqueue, findGroup, requireStaff } from './workflow';
 import { isWelcome } from './welcome';
+import { quotaValues } from './whatsappQueue';
 import { emitPaperTickets, emitTickets, numberRanges, parseTicketNumbers, repeat } from './tickets';
 
 // Entrega de cotas e envio do termo com prazo: a equipe escolhe a turma, os alunos, o prazo, os lembretes (dias
@@ -114,8 +115,9 @@ export const deliverQuotas = command('cotas/entregar', (groupId: number, enrollm
       delete enrollment.quotaCanceled;
     }
     enrollment.quotaPlan = { ...stamp, quantity: isNew ? quantity : enrollment.quotaPlan?.quantity ?? openQuotaTickets(data, enrollment).length, price: isNew ? price : enrollment.quotaPlan?.price ?? price };
-    const prazo = schedule(data, 'cota-prazo', enrollment, plan, { turma: group.title });
-    if (isNew) { enqueue(data, { key: `cota:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, 'cota-entregue', { turma: group.title, quantidade: quantity, valor: price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), prazo }) }); delivered += 1; }
+    const values = quotaValues(data, enrollment);
+    const prazo = schedule(data, 'cota-prazo', enrollment, plan, values);
+    if (isNew) { enqueue(data, { key: `cota:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, 'cota-entregue', { ...values, quantidade: quantity, valor: price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), prazo }) }); delivered += 1; }
     else updated += 1;
   }
   if (delivered || updated) audit(data, actor, 'Cotas entregues com prazo', String(groupId), { after: `${delivered} entregue(s) · ${updated} prazo(s) atualizado(s) · ${quantity} ingressos de ${price} · prazo ${plan.day}${all.length ? ` · em papel nº ${numberRanges(all)}` : ''}` });

@@ -38,6 +38,8 @@ export type Group = {
   imageFocus?: ImageFocus;
   price: number; capacity: number; status: Publication; lessons: Lesson[]; scheduleVersion: number;
   details?: GroupDetails;
+  // Texto extra que vai no fim das mensagens de WhatsApp desta turma (o que levar, traje, endereço de referência).
+  whatsappNote?: string;
   rules: {
     studentTicketsEnabled?: boolean;
     eventId: number; quotaSize: number; quotaLesson: number; graduationLesson: number;
@@ -55,6 +57,8 @@ export type LocalEvent = {
   program?: string;
   image?: string;
   price: number; capacity: number; date: string; status: Publication;
+  // Texto extra no fim das mensagens de WhatsApp deste evento (traje, horário de entrada, estacionamento).
+  whatsappNote?: string;
   // Último número de ingresso emitido para o evento (services/local/tickets.ts). Só avança.
   ticketSeq?: number;
 };
@@ -151,6 +155,8 @@ export type ProductVariant = { id: string; label: string; available: number; sku
 export type LocalProduct = {
   id: string; slug: string; title: string; category: string; description: string; images: string[]; price: number; available: number;
   variants: ProductVariant[]; status?: Publication; compareAtPrice?: number; cost?: number; minimum?: number; archived?: boolean; createdAt?: string; updatedAt?: string;
+  // Texto extra no fim da mensagem de WhatsApp do pedido (retirada, troca de tamanho).
+  whatsappNote?: string;
 };
 export type StockMovementKind = 'ENTRADA' | 'SAIDA' | 'PERDA' | 'AJUSTE';
 export type StockMovement = { id: string; productId: string; variantId: string; kind: StockMovementKind; quantity: number; balance: number; reason: string; actor: string; at: string };
@@ -184,7 +190,8 @@ export type Notice = {
   key: string; enrollmentId?: string; orderId?: number; accountId?: string; title: string; text: string; at: string;
   status: 'AGENDADA' | 'REGISTRADA' | 'CANCELADA'; calendar?: boolean;
   // Histórico do WhatsApp e avisos disponíveis para envio manual.
-  whatsapp?: { phone: string; status: 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU'; attempts: number; sentAt?: string; error?: string };
+  // DISPENSADA: a pendência acabou antes da hora do envio (cota paga, termo aceito) ou a pessoa não tem WhatsApp válido.
+  whatsapp?: { phone: string; status: 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU' | 'DISPENSADA'; attempts: number; sentAt?: string; error?: string; externalId?: string };
   // E-mail automático (Gmail SMTP, modo servidor): o título é o assunto, o texto é o corpo e os documentos viram PDFs
   // anexos na hora do envio (guardados como foram gerados; saem do registro depois de enviados, ficam só os nomes).
   email?: { to: string; status: 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU'; attempts: number; sentAt?: string; error?: string; documents?: OfficialDocument[]; files: string[] };

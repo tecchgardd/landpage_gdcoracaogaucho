@@ -1,4 +1,5 @@
 import { nowIso, text } from './accounts';
+import { cleanNote } from './welcome';
 import { eventAvailability, groupAvailability, moneyTotal } from './catalog';
 import { LocalError } from './mode';
 import { lessonsFrom } from './seed';
@@ -51,7 +52,7 @@ export const saveEvent = command('eventos/salvar', (input: Omit<LocalEvent, 'slu
   if (type !== 'BAILE' && type !== 'EVENTO') throw new LocalError('Selecione o tipo do evento.');
   if (previous && input.capacity < previous.capacity - eventAvailability(data, previous)) throw new LocalError('A capacidade ficaria abaixo dos ingressos já atribuídos ou reservados.');
   const id = previous?.id ?? Math.max(299, ...data.groups.map(group => group.id), ...data.events.map(event => event.id)) + 1;
-  const event: LocalEvent = { ...input, id, type, ticketSeq: previous?.ticketSeq, slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), price: moneyTotal(input.price), date: dateInSaoPaulo(input.date).toISOString() };
+  const event: LocalEvent = { ...input, id, type, ticketSeq: previous?.ticketSeq, whatsappNote: cleanNote(input.whatsappNote), slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), price: moneyTotal(input.price), date: dateInSaoPaulo(input.date).toISOString() };
   if (previous) data.events[data.events.indexOf(previous)] = event;
   else data.events.push(event);
   reconcileQuotas(data);
@@ -83,7 +84,7 @@ export const saveGroup = command('turmas/salvar', (input: GroupInput) => updateL
   const id = previous?.id ?? Math.max(299, ...data.groups.map(group => group.id), ...data.events.map(event => event.id)) + 1;
   const { lessonCount, firstDate: unused, ...values } = input;
   const update = {
-    ...values, id, rules, slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), imageFocus: input.image ? imageFocus(input.imageFocus) : undefined, price: moneyTotal(input.price), details: normalizeDetails(input.details, previous?.details),
+    ...values, id, rules, whatsappNote: cleanNote(input.whatsappNote), slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), imageFocus: input.image ? imageFocus(input.imageFocus) : undefined, price: moneyTotal(input.price), details: normalizeDetails(input.details, previous?.details),
     lessons: previous?.lessons[0]?.date === firstDate && previous.lessons.length === lessonCount ? previous.lessons : lessonsFrom(firstDate, lessonCount, id),
     scheduleVersion: (previous?.scheduleVersion ?? 0) + (scheduleChanged ? 1 : 0)
   };

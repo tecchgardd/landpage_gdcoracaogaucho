@@ -188,7 +188,7 @@ function EventDialog({ data, event, onClose, onSaved }: { data: LocalData; event
     submitted.preventDefault();
     const fields = new FormData(submitted.currentTarget);
     void action.run(async () => {
-      await saveEvent({ id: event?.id ?? 0, title: get(fields, 'title'), type: get(fields, 'type') as LocalEvent['type'], city: get(fields, 'city'), place: get(fields, 'place'), description: get(fields, 'description'), program: get(fields, 'program'),
+      await saveEvent({ id: event?.id ?? 0, title: get(fields, 'title'), type: get(fields, 'type') as LocalEvent['type'], city: get(fields, 'city'), place: get(fields, 'place'), description: get(fields, 'description'), whatsappNote: get(fields, 'whatsappNote'), program: get(fields, 'program'),
         image, price: num(fields, 'price'), capacity: num(fields, 'capacity'), date: get(fields, 'date'), status });
       return true;
     }).then(done => { if (done) onSaved(event ? 'Evento atualizado.' : status === 'PUBLICADO' ? 'Evento cadastrado e à venda na loja.' : 'Evento cadastrado. Coloque à venda quando estiver pronto.'); });
@@ -212,6 +212,7 @@ function EventDialog({ data, event, onClose, onSaved }: { data: LocalData; event
       <label className="grid gap-1.5 text-sm font-semibold">Cidade<input className={inputStyle} name="city" list="cidades-evento" defaultValue={event?.city} required maxLength={60} /><datalist id="cidades-evento">{citiesOf(data).map(city => <option key={city} value={city} />)}</datalist></label>
       <div className="sm:col-span-2"><Field name="place" label="Local (salão)" defaultValue={event?.place} placeholder="Ex.: CTG Os Praianos" required maxLength={80} /></div>
       <label className="grid gap-1.5 text-sm font-semibold sm:col-span-2">Descrição breve<textarea className={inputStyle} name="description" rows={3} defaultValue={event?.description} maxLength={600} placeholder="O que vai acontecer, traje e para quem é o evento." /></label>
+      <label className="grid gap-1.5 text-sm font-semibold sm:col-span-2">Texto extra no WhatsApp<textarea className={inputStyle} name="whatsappNote" rows={2} defaultValue={event?.whatsappNote} maxLength={600} placeholder="Ex.: Traje: pilcha completa. Entrada a partir das 21h, com documento." /><span className="text-xs font-normal text-[var(--muted)]">Vai no fim das mensagens automáticas de WhatsApp. Deixe em branco para não incluir nada.</span></label>
       <label className="grid gap-1.5 text-sm font-semibold sm:col-span-2">Programação<textarea className={inputStyle} name="program" rows={3} defaultValue={event?.program} maxLength={1500} placeholder="Atrações, conjunto musical e horários já confirmados." /></label>
 
       <Section title="Data e ingressos" hint={committed ? `${committed} ingresso(s) já emitidos ou reservados: a capacidade não pode ficar abaixo disso.` : 'O horário é o de Brasília.'} />

@@ -28,6 +28,8 @@ export function scopeState(data: LocalData): LocalData {
   return {
     ...data, staff: null, staffUsers: [], accessProfiles: [], audit: [], incidents: [], ledger: [], recovery: [], signupReleases: [], students: [], benefits: [],
     accounts: accounts.filter(item => item.id === me) as LocalData['accounts'],
+    // Texto extra do WhatsApp é da mensagem, não do catálogo.
+    groups: data.groups.map(({ whatsappNote: _note, ...group }) => group), events: data.events.map(({ whatsappNote: _note, ...event }) => event),
     carts: Object.fromEntries(Object.entries(data.carts).filter(([key]) => key === me || key === 'visitante')),
     // Pedidos e matrículas dos outros: lista fechada de campos (só o necessário para vagas e situação), para que
     // campos novos (contatos, anotações, termos, motivos internos) nunca saiam por padrão.

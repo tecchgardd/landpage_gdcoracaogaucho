@@ -13,7 +13,7 @@ import type { TicketHolder } from '../store/types';
 import { enqueue, findGroup, reconcileQuotas, requireStaff, scheduleReminders } from './workflow';
 import { command } from './command';
 import { renderMessage } from './messages';
-import { queueEnrollmentWelcome, queueOrderTickets } from './welcome';
+import { queueEnrollmentReserved, queueEnrollmentWelcome, queueOrderTickets, queueStoreOrder } from './welcome';
 import { queueEnrollmentConfirmed, queueEnrollmentReceived } from './emails';
 import { emitTickets } from './tickets';
 
@@ -143,6 +143,7 @@ export const createEnrollmentOrder = command('inscricoes/reservar', (groupId: nu
     available: groupAvailability(data, group), free: group.price === 0 };
   const order = makeOrder(data, account.id, requestKey, [item], participants);
   queueEnrollmentReceived(data, order);
+  queueEnrollmentReserved(data, order);
   return order.id;
 }));
 
@@ -194,6 +195,7 @@ export function enrollByStaffIn(data: LocalData, actor: Audit['actor'], groupId:
     if (late) order.lateSignup = true;
     enqueue(data, { key: `link-inscricao:${order.id}`, orderId: order.id, ...renderMessage(data, 'inscricao-reservada', { turma: group.title, valor: value, dias: linkDays }) });
     queueEnrollmentReceived(data, order);
+    queueEnrollmentReserved(data, order);
     audit(data, actor, 'Inscrição reservada pela equipe', String(order.id), { after: `${person.name} · ${group.title}`, reason: `Link de pagamento · ${value}${late ? ' · fora do prazo' : ''}` });
     return { orderId: order.id, enrollmentId: null as string | null };
   }
@@ -365,6 +367,7 @@ export function fulfillPaidOrder(data: LocalData, order: LocalOrder, actor: Audi
     }
   }
   if (issued) audit(data, actor, 'Ingressos emitidos', String(order.id), { after: issued === 1 ? '1 ingresso' : `${issued} ingressos` });
+  queueStoreOrder(data, order);
 }
 
 function emitEnrollments(data: LocalData, order: LocalOrder, actor: Audit['actor']) {

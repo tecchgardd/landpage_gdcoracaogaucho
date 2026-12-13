@@ -8,6 +8,7 @@ import { setStorageDriver } from '../../local/storage';
 import type { LocalData } from '../../local/types';
 import { accessProfiles } from '../../local/workflow';
 import { scheduleEmails } from '../email';
+import { freshWhatsapp, scheduleWhatsapp } from '../whatsapp';
 import { pendingEmail } from '../../local/emails';
 import { prisma, qualified, type Db, type Tx } from './prisma';
 import { authRowsSql, liveSessionSql, createAuthUser, deleteAuthUsers, isAuthId, revokeOtherSessions, setAuthPassword, updateAuthUser, type AuthUserRow } from './authTables';
@@ -219,5 +220,6 @@ export async function withState<T>(given: Identity, work: () => T | Promise<T>, 
     return { result, cookies, data: loaded.data, changed };
   }, { timeout: 60_000, maxWait: 20_000 });
   if (pendingEmail(outcome.data)) scheduleEmails();
+  if (freshWhatsapp(outcome.data)) scheduleWhatsapp();
   return outcome;
 }

@@ -79,7 +79,7 @@ Total: **114** comandos em 27 domínios · público 4 · conta 11 · equipe 84 �
 | `cotas/cancelar-entrega` | `(enrollmentId, outcome, reason = '')` | equipe | financeiro | solicitacoes-baixa | Desfaz a entrega da cota (erro ou teste): fecha todos os ingressos ainda válidos do aluno e volta a cota para "não entregue". A entrega automática não refaz sozinha; só uma nova entrega da equipe (Entregar cotas, papel ou gerar da turma). | [course.ts:240](../src/app/_shared/services/local/course.ts#L240) `cancelQuotaDelivery` |
 | `cotas/devolver` | `(enrollmentId, codes, outcome, reason = '')` | equipe | financeiro | solicitacoes-baixa | Devolução ou cancelamento de ingressos da cota (em aberto ou pagos; pago exige motivo e entra como estorno no financeiro). Usado na portaria e baixa em análise não saem. O ingresso sai do saldo do aluno e libera a vaga do baile; o número não é reaproveitado. | [course.ts:177](../src/app/_shared/services/local/course.ts#L177) `closeQuotaTickets` |
 | `cotas/editar-ingresso` | `(enrollmentId, code, input)` | equipe | financeiro | solicitacoes-baixa | Correção de um ingresso da cota: valor (enquanto em aberto), número do papel (único no baile e na capacidade) e portador. | [course.ts:259](../src/app/_shared/services/local/course.ts#L259) `editQuotaTicket` |
-| `cotas/entregar` | `(groupId, enrollmentIds, input)` | equipe | financeiro | solicitacoes-baixa | Entrega a cota aos alunos escolhidos (quantidade e valor por ingresso) com prazo de pagamento. Quem já recebeu a cota tem só o prazo e os lembretes atualizados. Sem termo assinado, quando a turma exige, o aluno fica de fora. | [deadlines.ts:83](../src/app/_shared/services/local/deadlines.ts#L83) `deliverQuotas` |
+| `cotas/entregar` | `(groupId, enrollmentIds, input)` | equipe | financeiro | solicitacoes-baixa | Entrega a cota aos alunos escolhidos (quantidade e valor por ingresso) com prazo de pagamento. Quem já recebeu a cota tem só o prazo e os lembretes atualizados. Sem termo assinado, quando a turma exige, o aluno fica de fora. | [deadlines.ts:84](../src/app/_shared/services/local/deadlines.ts#L84) `deliverQuotas` |
 | `cotas/gerar-turma` | `(groupId)` | equipe | financeiro | solicitacoes-baixa | Entrega a cota (10 ingressos para o compromisso de 7) a todos os inscritos ativos da turma. Quem ainda não assinou o termo fica de fora quando a turma exige o termo. | [course.ts:121](../src/app/_shared/services/local/course.ts#L121) `issueGroupQuotas` |
 | `cotas/registrar-papel` | `(enrollmentId, numbers, price?)` | equipe | financeiro | solicitacoes-baixa | Ingressos em papel entregues ao aluno (bloco impresso): entram na cota como os da plataforma, com os números do papel. A primeira entrega é a cota; as seguintes, adicionais. Sem o termo vigente (quando a turma exige), não entrega. | [course.ts:157](../src/app/_shared/services/local/course.ts#L157) `registerPaperQuota` |
 | `cotas/solicitar-baixa` | `(id, codes)` | conta (cliente logado) | — | — | — | [workflow.ts:250](../src/app/_shared/services/local/workflow.ts#L250) `requestQuota` |
@@ -104,7 +104,7 @@ Total: **114** comandos em 27 domínios · público 4 · conta 11 · equipe 84 �
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `eventos/salvar` | `(input)` | equipe | catalogo | eventos | — | [adminCatalog.ts:45](../src/app/_shared/services/local/adminCatalog.ts#L45) `saveEvent` |
+| `eventos/salvar` | `(input)` | equipe | catalogo | eventos | — | [adminCatalog.ts:46](../src/app/_shared/services/local/adminCatalog.ts#L46) `saveEvent` |
 
 ## financeiro
 
@@ -134,11 +134,11 @@ Total: **114** comandos em 27 domínios · público 4 · conta 11 · equipe 84 �
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
 | `inscricoes/anotacao` | `(id, note)` | equipe | alunos | alunos | — | [adminPeople.ts:64](../src/app/_shared/services/local/adminPeople.ts#L64) `addNote` |
-| `inscricoes/cadastrar-equipe` | `(groupId, input, payment, release?)` | equipe | alunos | inscricoes | — | [commerce.ts:156](../src/app/_shared/services/local/commerce.ts#L156) `enrollByStaff` |
+| `inscricoes/cadastrar-equipe` | `(groupId, input, payment, release?)` | equipe | alunos | inscricoes | — | [commerce.ts:157](../src/app/_shared/services/local/commerce.ts#L157) `enrollByStaff` |
 | `inscricoes/compromisso` | `(id, value, reason)` | equipe | alunos | alunos | Acordo individual: muda só este aluno, nunca o padrão da turma nem o par. O motivo é interno. | [adminPeople.ts:74](../src/app/_shared/services/local/adminPeople.ts#L74) `adjustCommitment` |
 | `inscricoes/contato` | `(enrollmentId, channel, reason, note = '')` | equipe | — | alunos, ocorrencias, solicitacoes-baixa | Contato feito com o aluno (faltas, ingressos sem baixa, outros). | [course.ts:338](../src/app/_shared/services/local/course.ts#L338) `registerContact` |
 | `inscricoes/convite-vinculo` | `(id)` | equipe | alunos | alunos | — | [workflow.ts:342](../src/app/_shared/services/local/workflow.ts#L342) `issueClaim` |
-| `inscricoes/editar` | `(orderId, cpf, changes)` | equipe | alunos, financeiro | inscricoes, alunos | — | [commerce.ts:219](../src/app/_shared/services/local/commerce.ts#L219) `editEnrollment` |
+| `inscricoes/editar` | `(orderId, cpf, changes)` | equipe | alunos, financeiro | inscricoes, alunos | — | [commerce.ts:221](../src/app/_shared/services/local/commerce.ts#L221) `editEnrollment` |
 | `inscricoes/importar` | `(rows, options = {})` | equipe | alunos | inscricoes | — | [bulkImport.ts:220](../src/app/_shared/services/local/bulkImport.ts#L220) `importEnrollments` |
 | `inscricoes/liberar-fora-do-prazo` | `(groupId, password)` | equipe | alunos | inscricoes | Inscrição fora do prazo: a equipe confirma a própria senha e recebe uma liberação de uso único, válida por 15 minutos. | [staffSession.ts:105](../src/app/_shared/services/local/staffSession.ts#L105) `releaseLateSignup` |
 | `inscricoes/reservar` | `(groupId, entries, expectedPrice, requestKey)` | conta (cliente logado) | — | — | — | [commerce.ts:124](../src/app/_shared/services/local/commerce.ts#L124) `createEnrollmentOrder` |
@@ -149,28 +149,28 @@ Total: **114** comandos em 27 domínios · público 4 · conta 11 · equipe 84 �
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `loja/arquivar-produto` | `(id, archived)` | equipe | catalogo | loja/produtos, loja/estoque | — | [store.ts:149](../src/app/_shared/services/local/store.ts#L149) `archiveStoreProduct` |
-| `loja/entrega` | `(orderId, status, note?)` | equipe | catalogo | loja/pedidos | — | [store.ts:191](../src/app/_shared/services/local/store.ts#L191) `updateDelivery` |
-| `loja/movimentar-estoque` | `(input)` | equipe | catalogo | loja/produtos, loja/estoque | — | [store.ts:159](../src/app/_shared/services/local/store.ts#L159) `moveStock` |
-| `loja/salvar-produto` | `(input)` | equipe | catalogo | loja/produtos, loja/estoque | — | [store.ts:93](../src/app/_shared/services/local/store.ts#L93) `saveStoreProduct` |
+| `loja/arquivar-produto` | `(id, archived)` | equipe | catalogo | loja/produtos, loja/estoque | — | [store.ts:150](../src/app/_shared/services/local/store.ts#L150) `archiveStoreProduct` |
+| `loja/entrega` | `(orderId, status, note?)` | equipe | catalogo | loja/pedidos | — | [store.ts:192](../src/app/_shared/services/local/store.ts#L192) `updateDelivery` |
+| `loja/movimentar-estoque` | `(input)` | equipe | catalogo | loja/produtos, loja/estoque | — | [store.ts:160](../src/app/_shared/services/local/store.ts#L160) `moveStock` |
+| `loja/salvar-produto` | `(input)` | equipe | catalogo | loja/produtos, loja/estoque | — | [store.ts:94](../src/app/_shared/services/local/store.ts#L94) `saveStoreProduct` |
 
 ## mensagens
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
 | `mensagens/abrir` | `(—)` | equipe | automacoes | automacoes | Só a demonstração abre com conversas de exemplo; no servidor a central começa vazia e se enche pelo WhatsApp e pelo Instagram. | [inbox.ts:37](../src/app/_shared/services/local/inbox.ts#L37) `openInbox` |
-| `mensagens/assumir` | `(id)` | equipe | — | automacoes | — | [inbox.ts:133](../src/app/_shared/services/local/inbox.ts#L133) `assumeConversation` |
-| `mensagens/encerrar` | `(id)` | equipe | — | automacoes | — | [inbox.ts:150](../src/app/_shared/services/local/inbox.ts#L150) `closeConversation` |
-| `mensagens/enviar` | `(id, body, note = false)` | equipe | — | automacoes | — | [inbox.ts:120](../src/app/_shared/services/local/inbox.ts#L120) `sendMessage` |
-| `mensagens/iniciar` | `(contactId, channel, queue)` | equipe | automacoes | automacoes | — | [inbox.ts:193](../src/app/_shared/services/local/inbox.ts#L193) `startConversation` |
-| `mensagens/marcar-lida` | `(id)` | equipe | — | automacoes | — | [inbox.ts:164](../src/app/_shared/services/local/inbox.ts#L164) `markRead` |
-| `mensagens/reabrir` | `(id)` | equipe | — | automacoes | — | [inbox.ts:158](../src/app/_shared/services/local/inbox.ts#L158) `reopenConversation` |
-| `mensagens/reenviar-email` | `(key)` | equipe | automacoes | automacoes | Reenvio de um e-mail automático que falhou (Gmail fora, senha de app trocada). Os anexos guardados continuam no aviso. | [inbox.ts:223](../src/app/_shared/services/local/inbox.ts#L223) `resendEmail` |
-| `mensagens/reenviar-whatsapp` | `(key)` | equipe | automacoes | automacoes | Reenvio de um aviso automático cujo WhatsApp falhou (desconectado, número inválido corrigido, 3 tentativas esgotadas). Volta para a fila com novas tentativas; a chave do aviso continua a mesma, então não duplica. | [inbox.ts:209](../src/app/_shared/services/local/inbox.ts#L209) `resendWhatsapp` |
+| `mensagens/assumir` | `(id)` | equipe | — | automacoes | — | [inbox.ts:146](../src/app/_shared/services/local/inbox.ts#L146) `assumeConversation` |
+| `mensagens/encerrar` | `(id)` | equipe | — | automacoes | — | [inbox.ts:163](../src/app/_shared/services/local/inbox.ts#L163) `closeConversation` |
+| `mensagens/enviar` | `(id, body, note = false)` | equipe | — | automacoes | — | [inbox.ts:133](../src/app/_shared/services/local/inbox.ts#L133) `sendMessage` |
+| `mensagens/iniciar` | `(contactId, channel, queue)` | equipe | automacoes | automacoes | — | [inbox.ts:206](../src/app/_shared/services/local/inbox.ts#L206) `startConversation` |
+| `mensagens/marcar-lida` | `(id)` | equipe | — | automacoes | — | [inbox.ts:177](../src/app/_shared/services/local/inbox.ts#L177) `markRead` |
+| `mensagens/reabrir` | `(id)` | equipe | — | automacoes | — | [inbox.ts:171](../src/app/_shared/services/local/inbox.ts#L171) `reopenConversation` |
+| `mensagens/reenviar-email` | `(key)` | equipe | automacoes | automacoes | Reenvio de um e-mail automático que falhou (Gmail fora, senha de app trocada). Os anexos guardados continuam no aviso. | [inbox.ts:236](../src/app/_shared/services/local/inbox.ts#L236) `resendEmail` |
+| `mensagens/reenviar-whatsapp` | `(key)` | equipe | automacoes | automacoes | Reenvio de um aviso automático cujo WhatsApp falhou (desconectado, número inválido corrigido, 3 tentativas esgotadas). Volta para a fila com novas tentativas; a chave do aviso continua a mesma, então não duplica. | [inbox.ts:222](../src/app/_shared/services/local/inbox.ts#L222) `resendWhatsapp` |
 | `mensagens/registrar-envio` | `(target, channel, title, body)` | equipe | — | clientes, alunos, inscricoes, termos, ocorrencias, financeiro, solicitacoes-baixa, formaturas | Envio pelo WhatsApp (wa.me) ou e-mail (mailto) feito no aparelho da equipe: fica registrado na fila de mensagens e no histórico do aluno. | [course.ts:350](../src/app/_shared/services/local/course.ts#L350) `logMessage` |
-| `mensagens/salvar-contato` | `(input)` | equipe | automacoes | automacoes | — | [inbox.ts:174](../src/app/_shared/services/local/inbox.ts#L174) `saveContact` |
-| `mensagens/simular-recebida` | `(id, body)` | bloqueado (404 em /api/painel/comandos; tem rota própria) | — | — | Só na demonstração: simula o contato respondendo, para testar fila, não lidas e avisos. | [inbox.ts:167](../src/app/_shared/services/local/inbox.ts#L167) `simulateIncoming` |
-| `mensagens/transferir` | `(id, queue)` | equipe | — | automacoes | — | [inbox.ts:141](../src/app/_shared/services/local/inbox.ts#L141) `transferConversation` |
+| `mensagens/salvar-contato` | `(input)` | equipe | automacoes | automacoes | — | [inbox.ts:187](../src/app/_shared/services/local/inbox.ts#L187) `saveContact` |
+| `mensagens/simular-recebida` | `(id, body)` | bloqueado (404 em /api/painel/comandos; tem rota própria) | — | — | Só na demonstração: simula o contato respondendo, para testar fila, não lidas e avisos. | [inbox.ts:180](../src/app/_shared/services/local/inbox.ts#L180) `simulateIncoming` |
+| `mensagens/transferir` | `(id, queue)` | equipe | — | automacoes | — | [inbox.ts:154](../src/app/_shared/services/local/inbox.ts#L154) `transferConversation` |
 
 ## mesas
 
@@ -191,10 +191,10 @@ Total: **114** comandos em 27 domínios · público 4 · conta 11 · equipe 84 �
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `pagamentos/baixa` | `(id, target, reason, payment?)` | equipe | financeiro | financeiro | — | [commerce.ts:391](../src/app/_shared/services/local/commerce.ts#L391) `settleOrder` |
-| `pagamentos/escolher-forma` | `(id, method, holders, Array<TicketHolder \| string>>)` | conta (cliente logado) | — | — | — | [commerce.ts:303](../src/app/_shared/services/local/commerce.ts#L303) `selectPayment` |
-| `pagamentos/reabrir` | `(id)` | conta (cliente logado) | — | — | — | [commerce.ts:447](../src/app/_shared/services/local/commerce.ts#L447) `retryOrder` |
-| `pagamentos/simular` | `(id, method, holders, Array<TicketHolder \| string>>)` | conta (cliente logado) | — | — | — | [commerce.ts:343](../src/app/_shared/services/local/commerce.ts#L343) `simulatePayment` |
+| `pagamentos/baixa` | `(id, target, reason, payment?)` | equipe | financeiro | financeiro | — | [commerce.ts:394](../src/app/_shared/services/local/commerce.ts#L394) `settleOrder` |
+| `pagamentos/escolher-forma` | `(id, method, holders, Array<TicketHolder \| string>>)` | conta (cliente logado) | — | — | — | [commerce.ts:305](../src/app/_shared/services/local/commerce.ts#L305) `selectPayment` |
+| `pagamentos/reabrir` | `(id)` | conta (cliente logado) | — | — | — | [commerce.ts:450](../src/app/_shared/services/local/commerce.ts#L450) `retryOrder` |
+| `pagamentos/simular` | `(id, method, holders, Array<TicketHolder \| string>>)` | conta (cliente logado) | — | — | — | [commerce.ts:345](../src/app/_shared/services/local/commerce.ts#L345) `simulatePayment` |
 
 ## pedidos
 
@@ -221,7 +221,7 @@ Total: **114** comandos em 27 domínios · público 4 · conta 11 · equipe 84 �
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `suporte/recuperacoes` | `(—)` | equipe | alunos | clientes | — | [adminCatalog.ts:126](../src/app/_shared/services/local/adminCatalog.ts#L126) `listRecoveryForSupport` |
+| `suporte/recuperacoes` | `(—)` | equipe | alunos | clientes | — | [adminCatalog.ts:127](../src/app/_shared/services/local/adminCatalog.ts#L127) `listRecoveryForSupport` |
 
 ## termos
 
@@ -235,7 +235,7 @@ Total: **114** comandos em 27 domínios · público 4 · conta 11 · equipe 84 �
 | `termos/anexar-fisico` | `(input)` | bloqueado (404 em /api/painel/comandos; tem rota própria) | — | — | Demonstração: o arquivo fica no próprio registro (até 1,5 MB). No servidor, POST /api/termos/fisico guarda o arquivo original na área privada do Cloudflare R2 (comando bloqueado). | [termAcceptance.ts:366](../src/app/_shared/services/local/termAcceptance.ts#L366) `attachPhysicalTerm` |
 | `termos/assinatura-papel` | `(enrollmentId)` | equipe | termos | termos | Termo assinado no papel, na aula: a equipe registra o aceite da versão vigente. | [course.ts:77](../src/app/_shared/services/local/course.ts#L77) `registerPaperTerm` |
 | `termos/desfazer-papel` | `(enrollmentId, reason)` | equipe | termos | termos | Desfaz um aceite em papel registrado por engano: o aluno volta a assinar online na Minha Conta. Só o papel pode ser desfeito (o termo assinado online é definitivo). O motivo fica na auditoria; cotas já entregues continuam valendo. | [course.ts:104](../src/app/_shared/services/local/course.ts#L104) `undoPaperTerm` |
-| `termos/enviar` | `(groupId, enrollmentIds, input)` | equipe | termos | termos | Envia o termo vigente aos alunos escolhidos, com prazo para o aceite. O termo fica liberado na Área do Aluno na hora. | [deadlines.ts:126](../src/app/_shared/services/local/deadlines.ts#L126) `sendTerms` |
+| `termos/enviar` | `(groupId, enrollmentIds, input)` | equipe | termos | termos | Envia o termo vigente aos alunos escolhidos, com prazo para o aceite. O termo fica liberado na Área do Aluno na hora. | [deadlines.ts:128](../src/app/_shared/services/local/deadlines.ts#L128) `sendTerms` |
 | `termos/liberar-online` | `(enrollmentId)` | equipe | termos | termos | Libera a assinatura online antes do fim da primeira aula, sem prazo (o "Enviar termo com prazo" também libera). | [course.ts:91](../src/app/_shared/services/local/course.ts#L91) `openOnlineTerm` |
 | `termos/publicar` | `(value)` | equipe | termos | configuracoes/termo | — | [workflow.ts:227](../src/app/_shared/services/local/workflow.ts#L227) `publishTerm` |
 | `termos/recusar` | `(enrollmentId, reason = '')` | conta (cliente logado) | — | — | Recusa pela Minha Conta (o próprio aluno, com a sessão). | [termAcceptance.ts:321](../src/app/_shared/services/local/termAcceptance.ts#L321) `refuseOwnTerm` |
@@ -249,8 +249,8 @@ Total: **114** comandos em 27 domínios · público 4 · conta 11 · equipe 84 �
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
 | `turmas/arquivar` | `(id, archived)` | equipe | catalogo | turmas | — | [adminPeople.ts:86](../src/app/_shared/services/local/adminPeople.ts#L86) `archiveGroup` |
-| `turmas/combinado-ingressos` | `(groupId, deal)` | equipe | financeiro | turmas, solicitacoes-baixa | Combinado de ingressos do documento mestre, por turma: evento, entrega, compromisso, cortesia e mesas. | [adminCatalog.ts:106](../src/app/_shared/services/local/adminCatalog.ts#L106) `saveTicketDeal` |
-| `turmas/salvar` | `(input)` | equipe | catalogo | turmas | — | [adminCatalog.ts:66](../src/app/_shared/services/local/adminCatalog.ts#L66) `saveGroup` |
+| `turmas/combinado-ingressos` | `(groupId, deal)` | equipe | financeiro | turmas, solicitacoes-baixa | Combinado de ingressos do documento mestre, por turma: evento, entrega, compromisso, cortesia e mesas. | [adminCatalog.ts:107](../src/app/_shared/services/local/adminCatalog.ts#L107) `saveTicketDeal` |
+| `turmas/salvar` | `(input)` | equipe | catalogo | turmas | — | [adminCatalog.ts:67](../src/app/_shared/services/local/adminCatalog.ts#L67) `saveGroup` |
 | `turmas/situacao` | `(id, stage)` | equipe | catalogo | turmas | — | [adminPeople.ts:95](../src/app/_shared/services/local/adminPeople.ts#L95) `setGroupStage` |
 
 ## usuarios

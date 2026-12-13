@@ -1,6 +1,7 @@
 import { areaUrls, hostSplit } from '../../utils/hosts';
 import { onlyDigits } from '../../utils/validators';
 import { mergeCompany } from '../site/siteContent';
+import { paymentLink } from './emails';
 import { renderMessage } from './messages';
 import { ticketNumberLabel } from './tickets';
 import type { Account, Enrollment, LocalData, LocalOrder, Notice, Ticket } from './types';
@@ -18,8 +19,17 @@ export function whatsappNumber(phone?: string) {
 
 // Endereço da Minha Conta, sem o https:// (o WhatsApp transforma em link sozinho): o domínio da loja quando os domínios
 // estão separados (NEXT_PUBLIC_STORE_URL); senão, o site cadastrado em Configurações › Empresa.
-const siteOf = (data: Pick<LocalData, 'company'>) => (hostSplit && areaUrls.loja ? areaUrls.loja : mergeCompany(data.company).site).replace(/^https?:\/\//, '').replace(/\/$/, '');
+export const siteOf = (data: Pick<LocalData, 'company'>) => (hostSplit && areaUrls.loja ? areaUrls.loja : mergeCompany(data.company).site).replace(/^https?:\/\//, '').replace(/\/$/, '');
 const zone = 'America/Sao_Paulo';
+// Texto extra do item (turma, evento ou produto) no fim da mensagem de WhatsApp.
+export const withNote = (message: { title: string; text: string }, ...notes: Array<string | undefined>) => {
+  const extra = [...new Set(notes.map(item => item?.trim()).filter(Boolean))].join('\n\n');
+  return extra ? { ...message, text: `${message.text}\n\n${extra}` } : message;
+};
+// Texto extra salvo pela equipe: até 600 caracteres, quebras de linha mantidas.
+export const cleanNote = (value: unknown) => typeof value === 'string' ? value.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 600) || undefined : undefined;
+const money = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const orderCode = (id: number) => `CG-${String(id).padStart(4, '0')}`;
 const when = (value?: string) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: zone }) : 'a confirmar';
 
 export const accountWelcome = (data: Pick<LocalData, 'messageTemplates' | 'company'>, account: Account) =>
@@ -28,8 +38,8 @@ export const accountWelcome = (data: Pick<LocalData, 'messageTemplates' | 'compa
 export function enrollmentWelcome(data: LocalData, enrollment: Enrollment) {
   const group = data.groups.find(item => item.id === enrollment.groupId);
   const site = siteOf(data);
-  return renderMessage(data, 'ficha-inscricao', { nome: firstName(enrollment.participant.name), turma: group?.title ?? '', matricula: enrollment.qr, primeira_aula: when(group?.lessons[0]?.date),
-    local: [group?.place, group?.details?.address, group?.city].filter(Boolean).join(' · '), ficha: `${site}/minha-conta/inscricoes/${enrollment.id}`, acesso: `${site}/minha-conta` });
+  return withNote(renderMessage(data, 'ficha-inscricao', { nome: firstName(enrollment.participant.name), turma: group?.title ?? '', matricula: enrollment.qr, primeira_aula: when(group?.lessons[0]?.date),
+    local: [group?.place, group?.details?.address, group?.city].filter(Boolean).join(' · '), ficha: `${site}/minha-conta/inscricoes/${enrollment.id}`, acesso: `${site}/minha-conta` }), group?.whatsappNote);
 }
 
 // Ingressos avulsos pagos: evento, data, local e os números emitidos (o QR fica na Minha Conta).
@@ -37,8 +47,8 @@ export function orderTicketsMessage(data: LocalData, order: LocalOrder, tickets:
   const event = data.events.find(item => item.id === tickets[0]?.eventId);
   const account = data.accounts.find(item => item.id === order.accountId);
   const numbers = tickets.map(item => ticketNumberLabel(item.number)).filter(Boolean);
-  return renderMessage(data, 'ingressos-confirmados', { nome: firstName(account?.profile.name ?? tickets[0]?.holder ?? ''), evento: event?.title ?? 'Evento', data: when(event?.date),
-    local: [event?.place, event?.city].filter(Boolean).join(' · '), quantidade: tickets.length, numeros: numbers.length ? `Nº ${numbers.join(', ')}` : 'na Minha Conta', acesso: `${siteOf(data)}/minha-conta/ingressos` });
+  return withNote(renderMessage(data, 'ingressos-confirmados', { nome: firstName(account?.profile.name ?? tickets[0]?.holder ?? ''), evento: event?.title ?? 'Evento', data: when(event?.date),
+    local: [event?.place, event?.city].filter(Boolean).join(' · '), quantidade: tickets.length, numeros: numbers.length ? `Nº ${numbers.join(', ')}` : 'na Minha Conta', acesso: `${siteOf(data)}/minha-conta/ingressos` }), event?.whatsappNote);
 }
 
 function queue(data: LocalData, notice: Omit<Notice, 'at' | 'status' | 'whatsapp'>, phone?: string) {
@@ -59,6 +69,44 @@ export function queueOrderTickets(data: LocalData, order: LocalOrder, tickets: T
   const account = data.accounts.find(item => item.id === order.accountId);
   if (!account || !tickets.length) return false;
   return queue(data, { key: `boas-vindas:pedido:${order.id}:${tickets[0].eventId}`, orderId: order.id, accountId: account.id, ...orderTicketsMessage(data, order, tickets) }, account.profile.phone);
+}
+
+// Quem fez o pedido: o telefone da conta; reserva da equipe sem conta, o da primeira pessoa inscrita.
+const orderContact = (data: LocalData, order: LocalOrder) => {
+  const account = data.accounts.find(item => item.id === order.accountId);
+  return { account, name: firstName(account?.profile.name || order.participants?.[0]?.name || ''), phone: whatsappNumber(account?.profile.phone) || whatsappNumber(order.participants?.[0]?.phone) };
+};
+
+// Inscrição reservada (site ou link da equipe): valor, link de pagamento e validade da reserva.
+export function queueEnrollmentReserved(data: LocalData, order: LocalOrder) {
+  const group = data.groups.find(item => item.id === order.items[0]?.eventId);
+  if (!group || order.items[0]?.itemType !== 'DANCE' || order.status !== 'PENDENTE' || order.total <= 0) return false;
+  const contact = orderContact(data, order);
+  return queue(data, { key: `boas-vindas:whatsapp:inscricao:${order.id}`, orderId: order.id, ...withNote(renderMessage(data, 'whatsapp-inscricao-recebida', {
+    nome: contact.name, turma: group.title, pedido: orderCode(order.id), valor: money(order.total), pagamento: paymentLink(data, order), validade: when(order.expiresAt),
+    primeira_aula: when(group.lessons[0]?.date), local: [group.place, group.details?.address, group.city].filter(Boolean).join(' · ') || 'a confirmar' }), group.whatsappNote) }, contact.phone);
+}
+
+// Produtos e cursos online do pedido, um por linha, com o texto extra de cada produto.
+function storeLines(data: LocalData, order: LocalOrder) {
+  const items = order.items.filter(item => item.itemType === 'PRODUCT' || item.itemType === 'ONLINE_COURSE' || (item.courseId && item.itemType !== 'DANCE'));
+  const notes = items.map(item => item.productId ? data.products?.find(product => product.id === item.productId)?.whatsappNote : undefined);
+  return { items, lines: items.map(item => `• ${item.quantity > 1 ? `${item.quantity}× ` : ''}${item.name}`).join('\n'), notes };
+}
+
+export function queueStoreOrder(data: LocalData, order: LocalOrder) {
+  const { items, lines, notes } = storeLines(data, order);
+  if (!items.length) return false;
+  const contact = orderContact(data, order);
+  return queue(data, { key: `boas-vindas:whatsapp:pedido:${order.id}`, orderId: order.id, accountId: contact.account?.id, ...withNote(renderMessage(data, 'whatsapp-pedido-confirmado', {
+    nome: contact.name, pedido: orderCode(order.id), itens: lines, acesso: `${siteOf(data)}/minha-conta/pedidos` }), ...notes) }, contact.phone);
+}
+
+export function queueOrderReady(data: LocalData, order: LocalOrder) {
+  const { items, lines } = storeLines(data, order);
+  if (!items.some(item => item.productId)) return false;
+  const contact = orderContact(data, order);
+  return queue(data, { key: `boas-vindas:whatsapp:pronto:${order.id}`, orderId: order.id, accountId: contact.account?.id, ...renderMessage(data, 'whatsapp-pedido-pronto', { nome: contact.name, pedido: orderCode(order.id), itens: lines }) }, contact.phone);
 }
 
 export const isWelcome = (notice: Pick<Notice, 'key'>) => notice.key.startsWith('boas-vindas:');
