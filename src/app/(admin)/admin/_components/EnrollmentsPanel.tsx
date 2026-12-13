@@ -3,11 +3,10 @@
 import { appHref, absoluteUrl } from '@/app/_shared/utils/hosts';
 import Link from 'next/link';
 import { orderMessageEmail } from '@/app/_shared/services/local/course';
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPix } from '@fortawesome/free-brands-svg-icons';
-import { faChevronDown, faCircleCheck, faCreditCard, faPenToSquare, faPrint, faUser, faFileCsv, faGift, faLink, faLock, faLockOpen, faMoneyBill, faPlus, faReceipt, faUserPlus, faAddressCard, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { faCircleCheck, faCreditCard, faPenToSquare, faPrint, faUser, faFileCsv, faGift, faLink, faLock, faLockOpen, faMoneyBill, faPlus, faReceipt, faUserPlus, faAddressCard, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { brl, Feedback, Field, inputStyle, localDate, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { isCurrent } from '@/app/_shared/services/local/adminPeople';
 import { deadlineLabel, groupAvailability, orderStatus, signupExpired, signupLesson } from '@/app/_shared/services/local/catalog';
@@ -21,7 +20,7 @@ import { accountMatches, personMatches, studentMatches } from '@/app/_shared/ser
 import { AdminDialog } from './AdminDialog';
 import { PaymentLinkButton } from './PaymentLinkButton';
 import { BulkImportDialog } from './BulkImportDialog';
-import { card, chip, docHref, Empty, firstName, formatPhone, maskCpf, orderCode, menuItem, PrintLink, ReleaseDialog, Search, SendButtons, siteUrl, small, tones } from './CourseKit';
+import { ActionsMenu, card, chip, docHref, Empty, firstName, formatPhone, maskCpf, orderCode, menuItem, PrintLink, ReleaseDialog, Search, SendButtons, siteUrl, small, tones } from './CourseKit';
 import { paymentLabel, StudentDialog } from './StudentsPanel';
 import { ClientDialog } from './ClientsPanel';
 
@@ -108,42 +107,6 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
     {editRow && <EditEnrollmentDialog data={data} row={editRow} onClose={() => setEditing(null)} onSaved={message => { setEditing(null); setNotice(message); }} />}
     {creating && <EnrollmentDialog data={data} onClose={() => setCreating(false)} onDone={value => { setCreating(false); setDone(value); }} />}
   </div>;
-}
-
-// Menu de ações da linha. Fica fora da tabela (portal, posição fixa) para não ser cortado pela rolagem horizontal.
-function ActionsMenu({ label, children }: { label: string; children: ReactNode }) {
-  const [place, setPlace] = useState<CSSProperties | null>(null);
-  const [host, setHost] = useState<Element | null>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const id = useId();
-  const close = useCallback((focus = false) => { setPlace(null); if (focus) trigger.current?.focus(); }, []);
-  const open = () => {
-    const rect = trigger.current!.getBoundingClientRect();
-    setHost(trigger.current!.closest('.cg-adm') ?? document.body);
-    const below = window.innerHeight - rect.bottom;
-    const right = Math.max(8, window.innerWidth - rect.right);
-    setPlace(below < 300 && rect.top > below ? { right, bottom: window.innerHeight - rect.top + 6, maxHeight: rect.top - 16 } : { right, top: rect.bottom + 6, maxHeight: below - 16 });
-  };
-  useEffect(() => {
-    if (!place) return;
-    panel.current?.querySelector<HTMLElement>('a[href], button:not([disabled])')?.focus();
-    const inside = (target: EventTarget | null) => target instanceof Node && Boolean(panel.current?.contains(target) || trigger.current?.contains(target));
-    const pointer = (event: PointerEvent) => { if (!inside(event.target)) close(); };
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') close(true); };
-    const scroll = (event: Event) => { if (!inside(event.target)) close(); };
-    const resize = () => close();
-    document.addEventListener('pointerdown', pointer);
-    document.addEventListener('keydown', key);
-    window.addEventListener('scroll', scroll, true);
-    window.addEventListener('resize', resize);
-    return () => { document.removeEventListener('pointerdown', pointer); document.removeEventListener('keydown', key); window.removeEventListener('scroll', scroll, true); window.removeEventListener('resize', resize); };
-  }, [place, close]);
-  return <>
-    <button ref={trigger} type="button" className={`${small} min-h-11 gap-2`} aria-label={label} aria-expanded={Boolean(place)} aria-controls={place ? id : undefined} onClick={() => place ? close() : open()}>Ações<FontAwesomeIcon icon={faChevronDown} aria-hidden="true" className={`text-[10px] transition-transform ${place ? 'rotate-180' : ''}`} /></button>
-    {place && host && createPortal(<div ref={panel} id={id} style={{ position: 'fixed', ...place }} onClick={event => { if ((event.target as Element).closest('a[href], [data-fechar]')) close(); }} onBlur={event => { const next = event.relatedTarget; if (!(next instanceof Node && (panel.current?.contains(next) || trigger.current?.contains(next)))) close(); }}
-      className="z-50 grid w-72 max-w-[calc(100vw-1rem)] gap-0.5 overflow-y-auto rounded-xl border border-[var(--line)] bg-[var(--surface)] p-1.5 text-left shadow-[var(--shadow)]">{children}</div>, host)}
-  </>;
 }
 
 const editablePayments = staffPayments.filter(item => item !== 'CORTESIA');
