@@ -79,6 +79,7 @@ export function StudentsPanel({ data }: { data: LocalData }) {
         <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2 sm:flex-nowrap">
           {manage && <button type="button" className={small} onClick={() => { setNotice(''); setEditing(student.id); }}><FontAwesomeIcon icon={faPen} aria-hidden="true" /><span className="max-sm:sr-only">Editar</span></button>}
           {latest && <Link href={appHref(`/admin/alunos/${latest.id}`)} className={small}><FontAwesomeIcon icon={faIdCard} aria-hidden="true" /><span className="max-sm:sr-only">Ficha</span></Link>}
+          {!manage && flags.length > 0 && latest && <Link href={appHref(`/admin/alunos/${(enrollments.find(item => situation.get(item.id) && !situation.get(item.id)!.regular) ?? latest).id}`)} className={`${small} border-gaucho-red text-gaucho-red`}>Resolver</Link>}
           <SendButtons compact phone={student.phone} email={student.email} {...renderMessage(data, 'saudacao', { nome: student.name.split(' ')[0] })} target={latest ? { enrollmentId: latest.id } : { clientId: student.clientId }} />
         </div></td>
       </tr>; })}</tbody>
@@ -141,6 +142,7 @@ export function StudentDialog({ data, student, clientId: preset, onClose, onSave
       </fieldset>
       <Feedback error={action.error} message={action.message} />
     </form>
+    {student && <StudentCourses data={data} student={student} />}
     {creating && <ClientDialog data={data} client={creating === 'editar' ? client : undefined} initial={creating === 'novo' && student ? { name: student.name, cpf: student.cpf, birthDate: student.birthDate, phone: student.phone, email: student.email, cep: student.cep, address: student.address, number: student.number, complement: student.complement, neighborhood: student.neighborhood, city: student.city, state: student.state } : creating === 'novo' && onlyDigits(query).length === 11 ? { cpf: onlyDigits(query) } : creating === 'novo' && query ? { name: query } : undefined}
       onClose={() => setCreating(null)} onSaved={(_message, id) => { setCreating(null); choose(id); }} />}
   </AdminDialog>;
@@ -309,4 +311,15 @@ function History({ data, enrollment }: { data: LocalData; enrollment: Enrollment
       <p className={`mt-0.5 ${muted}`}>{item.actor}{detail ? ` · ${detail}` : ''}{item.reason ? ` · motivo: ${item.reason}` : ''}</p>
     </li>; })}</ol> : <Empty>Sem alterações registradas.</Empty>}
   </SettingsCard>;
+}
+
+// No cadastro do aluno: para cada inscrição ativa, a situação (pendências, ingressos, crachá, reativar e bloquear) e a presença.
+function StudentCourses({ data, student }: { data: LocalData; student: Student }) {
+  const enrollments = data.enrollments.filter(item => item.studentId === student.id && item.status === 'ATIVA');
+  if (!enrollments.length) return <p className="mt-5 rounded-xl border border-[var(--line)] p-4 text-sm text-[var(--muted)]">Sem inscrição ativa: pendências, presença e ingressos aparecem quando o aluno estiver inscrito numa turma.</p>;
+  return <div className="mt-6 grid gap-4">{enrollments.map(enrollment => { const group = data.groups.find(item => item.id === enrollment.groupId); return group && <section key={enrollment.id} className="grid gap-4">
+    <h3 className="font-display text-lg font-black">{group.title}{group.city ? ` · ${group.city}` : ''}</h3>
+    <StudentSituationCard data={data} enrollment={enrollment} group={group} />
+    <AttendanceEditor data={data} enrollment={enrollment} group={group} />
+  </section>; })}</div>;
 }
