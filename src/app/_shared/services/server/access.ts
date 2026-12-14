@@ -53,7 +53,7 @@ const commandSections: Record<string, readonly AdminSectionKey[]> = {
   'mesas': ['eventos/mesas'],
   'ocorrencias': ['ocorrencias'],
   'pagamentos/baixa': ['financeiro'],
-  'pendencias': ['regularizacao', 'pendencias'],
+  'pendencias': ['alunos'],
   'pagamentos/link': ['inscricoes', 'financeiro'],
   'perfis': ['configuracoes/perfis'],
   'site': ['configuracoes/site'],

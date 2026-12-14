@@ -16,7 +16,7 @@ const { createEnrollmentOrder, selectPayment, settleOrder } = require('../src/ap
 const { readLocal, updateLocal } = require('../src/app/_shared/services/local/storage.ts');
 const { signInStaff, staffDemoEmails, staffDemoPassword } = require('../src/app/_shared/services/local/staffSession.ts');
 const { changeLesson, registerAttendance } = require('../src/app/_shared/services/local/workflow.ts');
-const { absenceRun, issueBadges, openPendency, reactivate, regularize, releaseStudent, restrictionsOf } = require('../src/app/_shared/services/local/pendencies.ts');
+const { absenceRun, deliverStudentTickets, issueBadges, openPendency, reactivate, regularize, releaseStudent, releaseStudents, restrictionsOf } = require('../src/app/_shared/services/local/pendencies.ts');
 if (original) require.extensions['.ts'] = original; else delete require.extensions['.ts'];
 
 const values = new Map();
@@ -182,4 +182,33 @@ test('pagamento da inscrição pendente bloqueia; a confirmação resolve só a 
   assert.equal(pay.status, 'RESOLVIDA');
   assert.equal(info(id).status, 'BLOQUEADO', 'o pagamento não remove o bloqueio administrativo');
   assert.ok(info(id).pendencies.some(item => item.id === blockId));
+});
+
+test('entrega de ingressos pelo cadastro: o professor entrega na 5ª aula o que era da 4ª e a presença entra junto', async () => {
+  const { id, group } = await student({ signed: false });
+  await updateLocal(data => { data.groups.find(item => item.id === group.id).rules.consecutiveAbsenceLimit = 0; });
+  for (const index of [0, 1, 2, 3]) await lesson(group, index, { id, state: 'PRESENTE' });
+  assert.equal(enrollmentOf(id).quotaIssued, false, 'termo pendente: a entrega automática da 4ª aula espera');
+  await setStaff('professor');
+  const fifth = group.lessons[4];
+  await assert.rejects(deliverStudentTickets(id, fifth.id, true), /aberta ou encerrada/);
+  await changeLesson(group.id, fifth.id, 'abrir');
+  const result = await deliverStudentTickets(id, fifth.id, true);
+  assert.equal(result.lesson, 5);
+  const enrollment = enrollmentOf(id);
+  assert.equal(enrollment.quotaIssued, true);
+  assert.equal(enrollment.attendance[fifth.id].state, 'PRESENTE', 'presença registrada na aula da entrega');
+  assert.equal(enrollment.quotaLesson.number, 5);
+  assert.ok(readLocal().tickets.filter(item => item.enrollmentId === id).length > 0);
+  await assert.rejects(deliverStudentTickets(id, fifth.id, true), /já foram entregues/);
+});
+
+test('reativar vários de uma vez: todos os bloqueados selecionados voltam a ficar ativos', async () => {
+  const { id } = await student();
+  await setStaff('professor');
+  await openPendency(id, { type: 'BLOQUEIO_ADMINISTRATIVO', description: 'Bloqueio do teste em lote' });
+  assert.equal(info(id).status, 'BLOQUEADO');
+  await assert.rejects(releaseStudents([], 'Reativação em lote'), /Selecione/);
+  assert.equal(await releaseStudents([id], 'Reativação em lote da turma'), 1);
+  assert.equal(info(id).status, 'ATIVO');
 });

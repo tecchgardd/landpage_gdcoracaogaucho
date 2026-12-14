@@ -2,7 +2,8 @@ import { audit } from './audit';
 import { command } from './command';
 import { LocalError } from './mode';
 import { onCommit, updateLocal } from './storage';
-import { grantsOf, requireStaff } from './workflow';
+import { attendanceCount, findGroup, grantsOf, issueQuota, reconcileQuotas, requireStaff } from './workflow';
+import { eventAvailability } from './catalog';
 import type { Account } from './types';
 import { queueEnrollmentBlocked, queueEnrollmentReactivated } from './welcome';
 import type { Enrollment, Group, LocalData, Pendency, PendencyLevel, PendencyStatus, PendencyType } from './types';
@@ -278,12 +279,10 @@ export const issueBadges = command('crachas/emitir', (enrollmentIds: string[]) =
   return badges;
 }));
 
-// Liberar aluno: a equipe resolve de uma vez as suspensões e pendências manuais abertas e faz o termo e os pagamentos
-// pendentes deixarem de restringir o aluno (seguem visíveis e saem sozinhos quando cumpridos). Faltas novas contam de novo.
-export const releaseStudent = command('pendencias/liberar', (enrollmentId: string, justification: string) => updateLocal(data => {
-  const { actor, enrollment } = staffEnrollment(data, enrollmentId);
-  const text = clean(justification);
-  if (text.length < 5) throw new LocalError('Escreva o motivo da liberação.');
+// Liberar (reativar) aluno: a equipe resolve de uma vez as suspensões e pendências manuais abertas e faz o termo e os
+// pagamentos pendentes deixarem de restringir o aluno (seguem visíveis e saem sozinhos quando cumpridos). Faltas novas
+// contam de novo a partir daqui. Volta a valer o acesso à plataforma, o QR e a entrega automática de ingressos.
+function releaseOne(data: LocalData, actor: ReturnType<typeof requireStaff>, enrollment: Enrollment, text: string) {
   const at = now(), by = who(data);
   const list = activePendencies(data, enrollment);
   const wasSuspended = list.some(item => item.level === 'SUSPENSAO');
@@ -291,10 +290,53 @@ export const releaseStudent = command('pendencias/liberar', (enrollmentId: strin
     const stored = (enrollment.pendencies ?? []).find(entry => entry.id === item.id);
     if (!stored) continue;
     Object.assign(stored, { status: 'RESOLVIDA', resolvedAt: at, resolvedBy: by, justification: text });
-    stored.history.push({ at, by, action: 'Aluno liberado pela equipe', note: text });
+    stored.history.push({ at, by, action: 'Aluno reativado pela equipe', note: text });
   }
   enrollment.release = { at, by, justification: text };
-  audit(data, actor, 'Aluno reativado', enrollment.id, { after: 'Liberado pela equipe', reason: text });
+  audit(data, actor, 'Aluno reativado', enrollment.id, { after: 'Reativado pela equipe', reason: text });
   if (wasSuspended) queueEnrollmentReactivated(data, enrollment, `liberacao-${at}`);
+}
+const releaseText = (value: unknown) => { const text = clean(value); if (text.length < 5) throw new LocalError('Escreva o motivo da reativação.'); return text; };
+
+export const releaseStudent = command('pendencias/liberar', (enrollmentId: string, justification: string) => updateLocal(data => {
+  const { actor, enrollment } = staffEnrollment(data, enrollmentId);
+  releaseOne(data, actor, enrollment, releaseText(justification));
+  reconcileQuotas(data);
   return { status: studentStatus(data, enrollment) };
+}));
+
+// Reativar vários de uma vez (lista de Alunos › Bloqueados › Selecionar todos).
+export const releaseStudents = command('pendencias/liberar-varios', (enrollmentIds: string[], justification: string) => updateLocal(data => {
+  const text = releaseText(justification);
+  const ids = [...new Set(Array.isArray(enrollmentIds) ? enrollmentIds.filter(item => typeof item === 'string') : [])];
+  if (!ids.length) throw new LocalError('Selecione ao menos um aluno.');
+  if (ids.length > 500) throw new LocalError('Reative até 500 alunos por vez.');
+  for (const id of ids) { const { actor, enrollment } = staffEnrollment(data, id); releaseOne(data, actor, enrollment, text); }
+  reconcileQuotas(data);
+  return ids.length;
+}));
+
+// Entrega dos ingressos pelo cadastro do aluno, numa aula já aberta ou encerrada: registra a presença nessa aula (se
+// marcado) e guarda em qual aula a entrega foi feita. A equipe entrega mesmo com termo ou pagamento pendente.
+export const deliverStudentTickets = command('pendencias/entregar-ingressos', (enrollmentId: string, lessonId: string, markPresent: boolean) => updateLocal(data => {
+  const { actor, enrollment } = staffEnrollment(data, enrollmentId);
+  if (enrollment.status !== 'ATIVA') throw new LocalError('A inscrição não está ativa.');
+  if (enrollment.quotaIssued) throw new LocalError('Os ingressos deste aluno já foram entregues.', 409);
+  const group = findGroup(data, enrollment.groupId);
+  const index = group.lessons.findIndex(item => item.id === lessonId);
+  const lesson = group.lessons[index];
+  if (!lesson || lesson.status === 'AGENDADA') throw new LocalError('Escolha uma aula já aberta ou encerrada.');
+  const event = data.events.find(item => item.id === group.rules.eventId);
+  if (!event) throw new LocalError('A turma ainda não tem o baile dos ingressos (Combinado de ingressos).');
+  const count = group.details?.initialTickets ?? 10;
+  if (eventAvailability(data, event) < count) throw new LocalError(`O baile não tem ${count} ingressos livres.`, 409);
+  const at = now(), by = who(data);
+  if (markPresent && enrollment.attendance[lesson.id]?.state !== 'PRESENTE') {
+    const before = enrollment.attendance[lesson.id]?.state;
+    enrollment.attendance[lesson.id] = { state: 'PRESENTE', at, actor, reason: `Presença registrada na entrega dos ingressos (${index + 1}ª aula)` };
+    audit(data, actor, 'Frequência registrada', `${enrollment.id}/${lesson.id}`, { before, after: 'PRESENTE', reason: 'Entrega dos ingressos' });
+  }
+  issueQuota(data, group, enrollment, event, actor);
+  enrollment.quotaLesson = { lessonId: lesson.id, number: index + 1, at, by };
+  return { count, lesson: index + 1, present: attendanceCount(enrollment, 'PRESENTE') };
 }));

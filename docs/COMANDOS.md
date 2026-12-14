@@ -6,7 +6,7 @@ Cada regra de negócio de `src/app/_shared/services/local/*.ts` é registrada co
 
 **Nível de acesso** (fixo, conferido antes da regra em `server/access.ts`): `público` (sem login), `conta` (cliente logado; a regra confere se o registro é dele), `equipe` (sessão do painel; a regra confere a permissão) e `bloqueado` (só existe no modo local; no servidor tem rota própria). **Permissão** é a capacidade exigida por `requireStaff`; **Telas** são as páginas do painel que precisam estar liberadas para perfis com menus escolhidos.
 
-Total: **119** comandos em 29 domínios · público 4 · conta 11 · equipe 89 · bloqueado 15.
+Total: **121** comandos em 29 domínios · público 4 · conta 11 · equipe 91 · bloqueado 15.
 
 ## Índice
 
@@ -88,7 +88,7 @@ Total: **119** comandos em 29 domínios · público 4 · conta 11 · equipe 89 �
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `crachas/emitir` | `(enrollmentIds)` | equipe | — | crachas | — | [pendencies.ts:262](../src/app/_shared/services/local/pendencies.ts#L262) `issueBadges` |
+| `crachas/emitir` | `(enrollmentIds)` | equipe | — | crachas | — | [pendencies.ts:263](../src/app/_shared/services/local/pendencies.ts#L263) `issueBadges` |
 
 ## empresa
 
@@ -212,10 +212,12 @@ Total: **119** comandos em 29 domínios · público 4 · conta 11 · equipe 89 �
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `pendencias/abrir` | `(enrollmentId, input)` | equipe | — | regularizacao, pendencias | — | [pendencies.ts:175](../src/app/_shared/services/local/pendencies.ts#L175) `openPendency` |
-| `pendencias/liberar` | `(enrollmentId, justification)` | equipe | — | regularizacao, pendencias | Liberar aluno: a equipe resolve de uma vez as suspensões e pendências manuais abertas e faz o termo e os pagamentos pendentes deixarem de restringir o aluno (seguem visíveis e saem sozinhos quando cumpridos). Faltas novas contam de novo. | [pendencies.ts:283](../src/app/_shared/services/local/pendencies.ts#L283) `releaseStudent` |
-| `pendencias/reativar` | `(enrollmentId, justification, confirmed)` | equipe | — | regularizacao, pendencias | Reativação: justificativa obrigatória e confirmação de cada suspensão aberta. Termo, pagamentos e as demais pendências continuam como estão; se sobrar suspensão que a pessoa não pode resolver, nada muda. | [pendencies.ts:239](../src/app/_shared/services/local/pendencies.ts#L239) `reactivate` |
-| `pendencias/regularizar` | `(enrollmentId, pendencyId, action, note, evidence = '')` | equipe | — | regularizacao, pendencias | Uma ação sobre uma pendência. Nada aqui reativa a inscrição: a suspensão só sai em pendencias/reativar. | [pendencies.ts:197](../src/app/_shared/services/local/pendencies.ts#L197) `regularize` |
+| `pendencias/abrir` | `(enrollmentId, input)` | equipe | — | alunos | — | [pendencies.ts:176](../src/app/_shared/services/local/pendencies.ts#L176) `openPendency` |
+| `pendencias/entregar-ingressos` | `(enrollmentId, lessonId, markPresent)` | equipe | — | alunos | Entrega dos ingressos pelo cadastro do aluno, numa aula já aberta ou encerrada: registra a presença nessa aula (se marcado) e guarda em qual aula a entrega foi feita. A equipe entrega mesmo com termo ou pagamento pendente. | [pendencies.ts:321](../src/app/_shared/services/local/pendencies.ts#L321) `deliverStudentTickets` |
+| `pendencias/liberar` | `(enrollmentId, justification)` | equipe | — | alunos | — | [pendencies.ts:301](../src/app/_shared/services/local/pendencies.ts#L301) `releaseStudent` |
+| `pendencias/liberar-varios` | `(enrollmentIds, justification)` | equipe | — | alunos | Reativar vários de uma vez (lista de Alunos › Bloqueados › Selecionar todos). | [pendencies.ts:309](../src/app/_shared/services/local/pendencies.ts#L309) `releaseStudents` |
+| `pendencias/reativar` | `(enrollmentId, justification, confirmed)` | equipe | — | alunos | Reativação: justificativa obrigatória e confirmação de cada suspensão aberta. Termo, pagamentos e as demais pendências continuam como estão; se sobrar suspensão que a pessoa não pode resolver, nada muda. | [pendencies.ts:240](../src/app/_shared/services/local/pendencies.ts#L240) `reactivate` |
+| `pendencias/regularizar` | `(enrollmentId, pendencyId, action, note, evidence = '')` | equipe | — | alunos | Uma ação sobre uma pendência. Nada aqui reativa a inscrição: a suspensão só sai em pendencias/reativar. | [pendencies.ts:198](../src/app/_shared/services/local/pendencies.ts#L198) `regularize` |
 
 ## perfis
 

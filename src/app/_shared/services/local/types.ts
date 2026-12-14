@@ -126,6 +126,8 @@ export type Enrollment = {
   quotaIssued: boolean;
   // Liberação da equipe: termo e pagamentos pendentes deixam de restringir o aluno (continuam visíveis e saem sozinhos pela regra).
   release?: { at: string; by: string; justification: string };
+  // Entrega dos ingressos feita pela equipe numa aula (ex.: devia ser na 4ª, saiu na 5ª), com a presença registrada junto.
+  quotaLesson?: { lessonId: string; number: number; at: string; by: string };
   // Entrega da cota desfeita pela equipe: a entrega automática não refaz; a próxima entrega manual limpa.
   quotaCanceled?: { at: string; by: Role; reason: string };
   // Recibos de entrega dos ingressos: quem recebeu assina no painel (PNG do quadro) os ingressos entregues naquele momento.
