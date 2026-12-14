@@ -402,7 +402,7 @@ export const validatePhysicalTerm = command('termos/validar-fisico', (enrollment
 // ---------- Painel de controle ----------
 
 export type QuotaSituation = 'ENTREGUE' | 'LIBERADA' | 'BLOQUEADA' | 'AGUARDANDO_AULA' | 'SEM_COTA';
-export const quotaLabels: Record<QuotaSituation, string> = { ENTREGUE: 'Cota entregue', LIBERADA: 'Cota liberada', BLOQUEADA: 'Cota bloqueada pelo termo', AGUARDANDO_AULA: 'Aguardando a aula da cota', SEM_COTA: 'Turma sem cota' };
+export const quotaLabels: Record<QuotaSituation, string> = { ENTREGUE: 'Ingressos entregues', LIBERADA: 'Ingressos liberados', BLOQUEADA: 'Ingressos bloqueados pelo termo', AGUARDANDO_AULA: 'Aguardando a aula da entrega', SEM_COTA: 'Turma sem ingressos' };
 export function quotaSituation(data: LocalData, enrollment: Enrollment): QuotaSituation {
   const group = data.groups.find(item => item.id === enrollment.groupId);
   if (!group?.rules.quotaSize) return 'SEM_COTA';

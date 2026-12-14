@@ -65,7 +65,7 @@ function StudentTicketsList() {
   if (!data) return <Loading />;
   const enrollments = studentQuotaEnrollments(data);
   const tickets = data.tickets.filter(ticket => Boolean(data.session) && !ticket.enrollmentId && ticket.accountId === data.session && ticket.finance === 'PAGO');
-  if (!enrollments.length && !tickets.length) return <Empty title="Nenhum ingresso ou cota disponível" text="Seus ingressos comprados aparecem após a confirmação do pagamento. As cotas aparecem quando habilitadas pela equipe para a sua turma." />;
+  if (!enrollments.length && !tickets.length) return <Empty title="Nenhum ingresso disponível" text="Seus ingressos comprados aparecem após a confirmação do pagamento. Os ingressos da turma aparecem quando habilitados pela equipe para a sua turma." />;
   return <div className="grid gap-5">{enrollments.map(enrollment => <StudentQuotaSummary key={enrollment.id} data={data} enrollment={enrollment} group={data.groups.find(group => group.id === enrollment.groupId)!} />)}
     {tickets.length > 0 && <section className="grid gap-4"><h2 className="font-display text-xl font-bold">Ingressos comprados</h2><Cards kind="ticket" data={tickets.map(ticket => { const event = data.events.find(item => item.id === ticket.eventId); return { id: ticket.code, numero: ticketNumberLabel(ticket.number), qrcode: ticket.code, holder: ticket.holder, status: ticket.access, statusLabel: ticket.access === 'UTILIZADO' ? 'Utilizado' : ticket.access === 'INVALIDO' ? 'Inválido' : 'Disponível', evento: { nome: event?.title, local: event?.place, cidade: event?.city }, documento: ticket.access === 'INVALIDO' ? undefined : ticketValues(data, ticket) ?? undefined }; })} /></section>}
   </div>;
@@ -84,7 +84,7 @@ function PurchasedTicketsList() {
   if (!state.data) return <Loading />;
   if (state.error) return <ErrorState title="Não foi possível carregar seus ingressos" message={state.error} />;
   const { tickets, quotas } = state.data;
-  if (!tickets.length && !quotas.length) return <Empty title="Você ainda não possui ingressos" text="Ingressos pagos e válidos aparecem aqui com o QR Code para acesso ao evento. As cotas da turma aparecem quando a equipe libera." />;
+  if (!tickets.length && !quotas.length) return <Empty title="Você ainda não possui ingressos" text="Ingressos pagos e válidos aparecem aqui com o QR Code para acesso ao evento. Os ingressos da turma aparecem quando a equipe libera." />;
   return <div className="grid gap-8">
     {quotas.map(quota => <QuotaSection key={quota.enrollmentId} quota={quota} />)}
     {tickets.length > 0 && <section className="grid gap-4" aria-labelledby="ingressos-comprados"><h2 id="ingressos-comprados" className="font-display text-xl font-bold">Ingressos comprados</h2><Cards data={tickets} kind="ticket" /></section>}
@@ -92,14 +92,14 @@ function PurchasedTicketsList() {
 }
 
 const dateLabel = (value?: string) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString('pt-BR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Sao_Paulo' }) : '';
-const kindLabel: Record<string, string> = { COTA: 'Cota', EXTRA: 'Adicional', CORTESIA: 'Cortesia', VENDA: 'Ingresso' };
+const kindLabel: Record<string, string> = { COTA: 'Da turma', EXTRA: 'Adicional', CORTESIA: 'Cortesia', VENDA: 'Ingresso' };
 
 function QuotaSection({ quota }: { quota: QuotaView }) {
   const valid = quota.tickets.filter(ticket => ticket.qrcode);
   const waiting = quota.tickets.filter(ticket => !ticket.qrcode && ticket.finance !== 'CANCELADO');
   const titleId = `cota-${quota.enrollmentId}`;
   return <section className="grid gap-4 rounded-2xl border border-black/5 bg-white p-5 shadow-lg" aria-labelledby={titleId}>
-    <div><span className="text-xs font-black uppercase tracking-wider text-gaucho-red">Cota da turma</span><h2 id={titleId} className="mt-1 text-xl font-black">{quota.turma}</h2>
+    <div><span className="text-xs font-black uppercase tracking-wider text-gaucho-red">Ingressos da turma</span><h2 id={titleId} className="mt-1 text-xl font-black">{quota.turma}</h2>
       <p className="text-sm text-black/60">{[quota.evento.nome, dateLabel(quota.evento.data), quota.evento.local, quota.evento.cidade].filter(Boolean).join(' • ')}{quota.aluno ? ` · ${quota.aluno}` : ''}</p></div>
     {quota.issued ? <>
       <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">{([['Entregues', quota.delivered], ['Pagos', quota.paid], ['Aguardando baixa', quota.pending], ['Saldo em aberto', money.format(quota.balance)]] as const).map(([label, value]) => <div key={label} className="rounded-xl bg-gaucho-paper/60 px-3 py-2"><dt className="text-black/60">{label}</dt><dd className="text-lg font-black tabular-nums">{value}</dd></div>)}</dl>
@@ -113,7 +113,7 @@ function QuotaSection({ quota }: { quota: QuotaView }) {
       {waiting.length > 0 && <div><h3 className="text-sm font-black">Aguardando baixa ({waiting.length})</h3><p className="text-xs text-black/60">O QR Code aparece quando a equipe confirmar o pagamento do ingresso.</p>
         <ul className="mt-2 grid gap-1.5 text-sm sm:grid-cols-2">{waiting.map(ticket => <li key={ticket.id} className="flex items-center justify-between gap-2 rounded-lg bg-gaucho-paper/60 px-3 py-2"><span className="min-w-0 truncate font-mono text-xs" title={ticket.id}>{ticket.numero ? `Nº ${ticket.numero}` : ticket.id}</span><span className="shrink-0 text-xs font-bold">{ticket.statusLabel} · {money.format(ticket.price)}</span></li>)}</ul></div>}
       <Link href={`/minha-conta/inscricoes/${quota.enrollmentId}/cota`} className="inline-flex w-fit items-center rounded-lg bg-gaucho-green px-4 py-2.5 text-sm font-bold text-white hover:bg-gaucho-ink">Pedir baixa dos ingressos vendidos</Link>
-    </> : <p className="text-sm">Sua cota ainda não foi liberada. A equipe entrega os ingressos conforme as regras da turma.</p>}
+    </> : <p className="text-sm">Seus ingressos da turma ainda não foram liberados. A equipe entrega os ingressos conforme as regras da turma.</p>}
   </section>;
 }
 

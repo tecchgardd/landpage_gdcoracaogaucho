@@ -19,7 +19,7 @@ export const roles: Record<Role, { label: string; grants: Capability[] }> = {
   suporte: { label: 'Suporte', grants: ['alunos', 'clientes'] }
 };
 const roleDescriptions: Record<Role, string> = {
-  admin: 'Acesso total ao painel, inclusive configurações.', professor: 'Chamada das aulas e check-in.', financeiro: 'Pedidos, pagamentos, cotas e caixa.',
+  admin: 'Acesso total ao painel, inclusive configurações.', professor: 'Chamada das aulas e check-in.', financeiro: 'Pedidos, pagamentos, ingressos e caixa.',
   evento: 'Portaria dos bailes e validação de ingressos.', suporte: 'Atendimento a alunos e inscrições.'
 };
 
@@ -104,7 +104,7 @@ export function issueQuota(data: LocalData, group: Group, enrollment: Enrollment
   emitTickets(data, event, repeat(count, { enrollmentId: enrollment.id, price: event.price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'COTA' }), { prefix: 'COTA' });
   enrollment.quotaIssued = true;
   delete enrollment.quotaCanceled;
-  audit(data, actor, 'Cota atribuída', enrollment.id, { after: `${count} ingressos · compromisso ${enrollment.commitment ?? group.rules.quotaSize}` });
+  audit(data, actor, 'Ingressos entregues ao aluno', enrollment.id, { after: `${count} ingressos · compromisso ${enrollment.commitment ?? group.rules.quotaSize}` });
   enqueue(data, { key: `cota:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, 'cota-disponivel', { turma: group.title, quantidade: count }) });
 }
 
@@ -249,8 +249,8 @@ function quotaSelection(data: LocalData, enrollmentId: string, codes: string[]) 
 
 export const requestQuota = command('cotas/solicitar-baixa', (id: string, codes: string[]) => updateLocal(data => {
   const enrollment = ownEnrollment(data, id);
-  if (!studentTicketsEnabled(findGroup(data, enrollment.groupId))) throw new LocalError('Ingressos e cotas não estão habilitados para esta turma.', 403);
-  if (enrollment.status !== 'ATIVA' || !enrollment.quotaIssued) throw new LocalError('A cota ainda não está disponível.');
+  if (!studentTicketsEnabled(findGroup(data, enrollment.groupId))) throw new LocalError('Os ingressos não estão habilitados para esta turma.', 403);
+  if (enrollment.status !== 'ATIVA' || !enrollment.quotaIssued) throw new LocalError('Os ingressos ainda não estão disponíveis.');
   expireQuotaRequests(data);
   const tickets = quotaSelection(data, id, codes);
   const request: QuotaRequest = {

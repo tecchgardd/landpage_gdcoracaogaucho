@@ -21,7 +21,7 @@ export const capabilityInfo: Record<Capability, { label: string; text: string }>
   alunos: { label: 'Alunos e inscrições', text: 'Cadastro de alunos, inscrições, situação e acompanhamento.' },
   frequencia: { label: 'Presenças', text: 'Abre aulas, faz a chamada e o check-in das turmas.' },
   evento: { label: 'Portaria', text: 'Valida ingressos na entrada dos bailes.' },
-  financeiro: { label: 'Financeiro', text: 'Pedidos, pagamentos, cotas, caixa e lançamentos.' },
+  financeiro: { label: 'Financeiro', text: 'Pedidos, pagamentos, ingressos, caixa e lançamentos.' },
   termos: { label: 'Termos e ocorrências', text: 'Publica termos e decide ocorrências.' },
   formatura: { label: 'Formaturas', text: 'Dados dos formandos e emissão de certificados.' },
   automacoes: { label: 'Mensagens', text: 'Fila de comunicação com os alunos.' },

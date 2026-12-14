@@ -122,18 +122,18 @@ export const issueGroupQuotas = command('cotas/gerar-turma', (groupId: number) =
   const actor = requireStaff(data, 'financeiro');
   const group = findGroup(data, groupId);
   const event = data.events.find(item => item.id === group.rules.eventId);
-  if (!event) throw new LocalError('Escolha o baile das cotas no combinado de ingressos da turma.');
+  if (!event) throw new LocalError('Escolha o baile dos ingressos no combinado de ingressos da turma.');
   const count = group.details?.initialTickets ?? 10;
   const pending = data.enrollments.filter(item => item.groupId === groupId && item.status === 'ATIVA' && !item.quotaIssued);
   const skipped: string[] = [];
   let issued = 0;
   for (const enrollment of pending) {
     if (group.rules.requireTerm && !currentAcceptance(data, enrollment)) { skipped.push(enrollment.participant.name); continue; }
-    if (eventAvailability(data, event) < count) throw new LocalError(`O baile não tem ${count} ingressos livres para a próxima cota. ${issued} cota(s) entregue(s).`, 409);
+    if (eventAvailability(data, event) < count) throw new LocalError(`O baile não tem ${count} ingressos livres para o próximo aluno. Ingressos entregues a ${issued} aluno(s).`, 409);
     issueQuota(data, group, enrollment, event, actor);
     issued += 1;
   }
-  if (issued) audit(data, actor, 'Cotas da turma geradas', String(groupId), { after: `${issued} aluno(s) · ${count} ingressos cada` });
+  if (issued) audit(data, actor, 'Ingressos da turma entregues', String(groupId), { after: `${issued} aluno(s) · ${count} ingressos cada` });
   return { issued, skipped };
 }));
 
@@ -144,7 +144,7 @@ export const addExtraTickets = command('cotas/adicionar', (enrollmentId: string,
   if (!enrollment) throw new LocalError('Inscrição não encontrada ou cancelada.', 404);
   const group = findGroup(data, enrollment.groupId);
   const event = data.events.find(item => item.id === group.rules.eventId);
-  if (!event) throw new LocalError('Escolha o baile das cotas no combinado de ingressos da turma.');
+  if (!event) throw new LocalError('Escolha o baile dos ingressos no combinado de ingressos da turma.');
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 30) throw new LocalError('Informe de 1 a 30 ingressos.');
   if (eventAvailability(data, event) < quantity) throw new LocalError('O baile não tem ingressos livres suficientes.', 409);
   emitTickets(data, event, repeat(quantity, { enrollmentId, price: enrollment.quotaPlan?.price ?? event.price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'EXTRA' }), { prefix: 'COTA' });
@@ -160,7 +160,7 @@ export const registerPaperQuota = command('cotas/registrar-papel', (enrollmentId
   if (!enrollment) throw new LocalError('Inscrição não encontrada ou cancelada.', 404);
   const group = findGroup(data, enrollment.groupId);
   const event = data.events.find(item => item.id === group.rules.eventId);
-  if (!event) throw new LocalError('Escolha o baile das cotas no combinado de ingressos da turma.');
+  if (!event) throw new LocalError('Escolha o baile dos ingressos no combinado de ingressos da turma.');
   if (group.rules.requireTerm && !currentAcceptance(data, enrollment)) throw new LocalError('Sem o termo assinado nenhum ingresso pode ser entregue.', 409);
   const value = price === undefined || price === null || Number.isNaN(Number(price)) ? enrollment.quotaPlan?.price ?? event.price : Number(price);
   if (value < 0 || value > 10000) throw new LocalError('Valor do ingresso inválido.');
@@ -244,14 +244,14 @@ export const cancelQuotaDelivery = command('cotas/cancelar-entrega', (enrollment
   if (note.length < 3) throw new LocalError('Informe o motivo.');
   const enrollment = data.enrollments.find(item => item.id === enrollmentId);
   if (!enrollment) throw new LocalError('Inscrição não encontrada.', 404);
-  if (!enrollment.quotaIssued) throw new LocalError('A cota deste aluno não está entregue.', 409);
+  if (!enrollment.quotaIssued) throw new LocalError('Os ingressos deste aluno não estão entregues.', 409);
   const tickets = data.tickets.filter(item => item.enrollmentId === enrollmentId && item.finance !== 'CANCELADO');
   const total = tickets.length ? closeTickets(data, actor, enrollmentId, tickets, outcome, note) : 0;
   enrollment.quotaIssued = false;
   enrollment.quotaCanceled = { at: nowIso(), by: actor, reason: note };
   delete enrollment.quotaPlan;
   for (const notice of data.notices) if (notice.status === 'AGENDADA' && notice.key.startsWith(`cota-prazo:${enrollment.id}:`)) notice.status = 'CANCELADA';
-  audit(data, actor, 'Entrega da cota desfeita', enrollmentId, { after: `${total} ingresso(s) ${outcome === 'DEVOLVIDO' ? 'devolvido(s)' : 'cancelado(s)'}`, reason: note });
+  audit(data, actor, 'Entrega dos ingressos desfeita', enrollmentId, { after: `${total} ingresso(s) ${outcome === 'DEVOLVIDO' ? 'devolvido(s)' : 'cancelado(s)'}`, reason: note });
   return total;
 }));
 

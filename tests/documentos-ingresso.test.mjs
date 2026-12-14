@@ -34,7 +34,7 @@ test('o ingresso leva os dados do evento, o número, o código e o QR do própri
   assert.ok(all.includes('GRANDE BAILE DE FORMATURA'));
   assert.ok(all.includes('Nº 007'));
   assert.ok(all.includes('ING-ABC123'));
-  assert.ok(all.includes('Maria da Silva · cota do aluno'));
+  assert.ok(all.includes('Maria da Silva · ingresso do aluno'));
   assert.ok(all.includes('CTG Os Praianos - Palhoça'));
   assert.deepEqual(doc.pages[0].items.filter(item => item.kind === 'qr').map(item => item.value), ['ING-ABC123'], 'o QR leva o código, nunca o número');
   assert.equal(doc.pages[0].background, 'ingresso');

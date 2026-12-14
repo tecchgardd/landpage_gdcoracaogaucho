@@ -46,7 +46,7 @@ export function EventTicketsPanel({ data, event, canValidate }: { data: LocalDat
       ticket,
       state: stateOf(ticket),
       holder: ticket.holder,
-      reference: ticket.orderId ? `Pedido #${ticket.orderId}` : quotaOwner ? `Cota de ${quotaOwner}` : ticket.enrollmentId ? 'Cota de matrícula' : ''
+      reference: ticket.orderId ? `Pedido #${ticket.orderId}` : quotaOwner ? `Entregue a ${quotaOwner}` : ticket.enrollmentId ? 'Entregue a aluno' : ''
     };
   }).filter(item => (!status || item.state === status) && ticketMatches(search, data, item.ticket));
   const last = lastTicketNumber(data, event.id);

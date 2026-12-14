@@ -112,7 +112,7 @@ export const saveTicketDeal = command('turmas/combinado-ingressos', (groupId: nu
   const group = data.groups.find(item => item.id === groupId);
   if (!group) throw new LocalError('Turma não encontrada.', 404);
   const lessons = group.lessons.length;
-  if (deal.studentTicketsEnabled !== undefined && typeof deal.studentTicketsEnabled !== 'boolean') throw new LocalError('Informe se os ingressos e cotas estão habilitados para os alunos.');
+  if (deal.studentTicketsEnabled !== undefined && typeof deal.studentTicketsEnabled !== 'boolean') throw new LocalError('Informe se os ingressos estão habilitados para os alunos.');
   const counts = [deal.quotaSize, deal.initialTickets, deal.courtesyEvery, deal.tableLimit];
   if (!counts.every(value => Number.isInteger(value) && value >= 0 && value <= 200)) throw new LocalError('Use números inteiros de 0 a 200 nas quantidades.');
   if (!Number.isInteger(deal.quotaLesson) || deal.quotaLesson < 1 || deal.quotaLesson > lessons) throw new LocalError(`A liberação precisa ser entre a aula 1 e a aula ${lessons}.`);

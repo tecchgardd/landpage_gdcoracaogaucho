@@ -68,7 +68,7 @@ function GroupSelect({ groups, value, onChange }: { groups: Group[]; value: numb
 
 function quotaRows(data: LocalData, group: Group, quantity: number): Row[] {
   return activeIn(data, group).map(enrollment => {
-    if (enrollment.quotaIssued) { const open = openQuotaTickets(data, enrollment).length; return { enrollment, status: open ? `Já recebeu · ${open} sem baixa${enrollment.quotaPlan ? ` · até ${dueLabel(enrollment.quotaPlan)}` : ''}` : 'Cota quitada', tone: 'off', disabled: !open, preset: false }; }
+    if (enrollment.quotaIssued) { const open = openQuotaTickets(data, enrollment).length; return { enrollment, status: open ? `Já recebeu · ${open} sem baixa${enrollment.quotaPlan ? ` · até ${dueLabel(enrollment.quotaPlan)}` : ''}` : 'Ingressos quitados', tone: 'off', disabled: !open, preset: false }; }
     if (group.rules.requireTerm && !currentAcceptance(data, enrollment)) return { enrollment, status: 'Sem termo assinado', tone: 'warn', disabled: true, preset: false };
     return { enrollment, status: `Recebe ${quantity} ingressos`, tone: 'ok', disabled: false, preset: true };
   });
@@ -111,15 +111,15 @@ export function QuotaDeliveryDialog({ data, groups, groupId, onClose, onDone }: 
   const missingRange = blocks.some((block, index) => !block.value.trim() || problems[index]);
   const submit = () => void action.run(() => deliverQuotas(group.id, form.selected, { ...form.deadline, quantity: form.quantity, price: form.price, ...(paper ? { paper: Object.fromEntries(blocks.map(block => [block.row.enrollment.id, block.value])) } : {}) })).then(result => {
     if (!result) return;
-    onDone([result.delivered && `${result.delivered} cota(s) entregue(s) com ${form.quantity} ingressos de ${brl(form.price)}${paper && blocks.length ? ' em papel' : ''}`, result.updated && `${result.updated} prazo(s) atualizado(s)`, result.skipped.length && `sem termo: ${result.skipped.join(', ')}`].filter(Boolean).join(' · ') + '.', group.id);
+    onDone([result.delivered && `ingressos entregues a ${result.delivered} aluno(s), ${form.quantity} para cada, a ${brl(form.price)}${paper && blocks.length ? ' em papel' : ''}`, result.updated && `${result.updated} prazo(s) atualizado(s)`, result.skipped.length && `sem termo: ${result.skipped.join(', ')}`].filter(Boolean).join(' · ') + '.', group.id);
     onClose();
   });
-  return <AdminDialog wide title="Entregar cotas de ingressos" subtitle="Escolha a turma, os alunos, o valor e o prazo de pagamento." busy={action.busy} onClose={onClose}
-    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button form={formId} className={primary} disabled={action.busy || !form.selected.length || !event || short || (paper && fresh > 0 && missingRange)}><FontAwesomeIcon icon={faTicket} className="mr-2" aria-hidden="true" />{fresh ? `Entregar a ${fresh} aluno(s) · ${fresh * form.quantity} ingressos` : updates ? `Atualizar prazo de ${updates} aluno(s)` : 'Entregar cotas'}</button></>}>
+  return <AdminDialog wide title="Entregar ingressos aos alunos" subtitle="Escolha a turma, os alunos, o valor e o prazo de pagamento." busy={action.busy} onClose={onClose}
+    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button form={formId} className={primary} disabled={action.busy || !form.selected.length || !event || short || (paper && fresh > 0 && missingRange)}><FontAwesomeIcon icon={faTicket} className="mr-2" aria-hidden="true" />{fresh ? `Entregar a ${fresh} aluno(s) · ${fresh * form.quantity} ingressos` : updates ? `Atualizar prazo de ${updates} aluno(s)` : 'Entregar ingressos'}</button></>}>
     <form id={formId} className="grid gap-5" onSubmit={submitEvent => { submitEvent.preventDefault(); submit(); }}>
       <GroupSelect groups={groups} value={group.id} onChange={pick} />
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4"><Stat label="Alunos ativos" value={rows.length} /><Stat label="A receber" value={rows.filter(row => row.preset).length} tone="ok" /><Stat label="Já com cota" value={rows.filter(row => row.enrollment.quotaIssued).length} /><Stat label="Sem termo" value={rows.filter(row => row.disabled && !row.enrollment.quotaIssued).length} tone={rows.some(row => row.disabled && !row.enrollment.quotaIssued) ? 'warn' : undefined} /></dl>
-      {event ? <p className="text-sm text-[var(--muted)]">Baile: <b className="text-[var(--ink)]">{event.title}</b> · {free} ingressos livres · compromisso de venda: <b className="text-[var(--ink)]">{group.rules.quotaSize}</b> por aluno.</p> : <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">Escolha o baile das cotas no combinado de ingressos da turma.</p>}
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4"><Stat label="Alunos ativos" value={rows.length} /><Stat label="A receber" value={rows.filter(row => row.preset).length} tone="ok" /><Stat label="Já com ingressos" value={rows.filter(row => row.enrollment.quotaIssued).length} /><Stat label="Sem termo" value={rows.filter(row => row.disabled && !row.enrollment.quotaIssued).length} tone={rows.some(row => row.disabled && !row.enrollment.quotaIssued) ? 'warn' : undefined} /></dl>
+      {event ? <p className="text-sm text-[var(--muted)]">Baile: <b className="text-[var(--ink)]">{event.title}</b> · {free} ingressos livres · compromisso de venda: <b className="text-[var(--ink)]">{group.rules.quotaSize}</b> por aluno.</p> : <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">Escolha o baile dos ingressos no combinado de ingressos da turma.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1.5 text-sm font-semibold">Ingressos por aluno<input aria-label="Ingressos por aluno" type="number" min={1} max={50} required className={inputStyle} value={form.quantity} onChange={change => setForm(value => ({ ...value, quantity: Number(change.target.value) }))} /></label>
         <label className="grid gap-1.5 text-sm font-semibold">Valor de cada ingresso (R$)<input aria-label="Valor de cada ingresso" type="number" min={0} max={10000} step="0.01" required className={inputStyle} value={form.price} onChange={change => setForm(value => ({ ...value, price: Number(change.target.value) }))} /></label>
@@ -136,7 +136,7 @@ export function QuotaDeliveryDialog({ data, groups, groupId, onClose, onDone }: 
       </fieldset>
       <DeadlineFields label="Data limite para pagamento" value={form.deadline} onChange={deadline => setForm(value => ({ ...value, deadline }))} />
       <StudentChecklist rows={rows} selected={form.selected} onChange={selected => setForm(value => ({ ...value, selected }))} />
-      {fresh > 0 && <p className="rounded-lg bg-[var(--soft)] px-4 py-3 text-sm leading-relaxed"><b>{fresh} aluno(s) × {form.quantity} ingressos = {fresh * form.quantity} ingressos</b> · {brl(fresh * form.quantity * form.price)} a receber{updates ? ` · ${updates} aluno(s) com cota só terão o prazo atualizado` : ''}.</p>}
+      {fresh > 0 && <p className="rounded-lg bg-[var(--soft)] px-4 py-3 text-sm leading-relaxed"><b>{fresh} aluno(s) × {form.quantity} ingressos = {fresh * form.quantity} ingressos</b> · {brl(fresh * form.quantity * form.price)} a receber{updates ? ` · ${updates} aluno(s) que já têm ingressos só terão o prazo atualizado` : ''}.</p>}
       {short && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-800">O baile tem só {free} ingressos livres.</p>}
       <Feedback error={action.error} />
     </form>

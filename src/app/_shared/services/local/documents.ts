@@ -100,7 +100,7 @@ export function formValues(data: LocalData, enrollment: Enrollment, signed = fal
 }
 
 // Ingresso: dados do evento (título, data, horário, local, atração e destaques) e os do próprio ingresso.
-const ticketKinds: Record<string, string> = { COTA: 'cota do aluno', EXTRA: 'adicional da cota', CORTESIA: 'cortesia' };
+const ticketKinds: Record<string, string> = { COTA: 'ingresso do aluno', EXTRA: 'ingresso adicional', CORTESIA: 'cortesia' };
 export function ticketValues(data: LocalData, ticket: Ticket, holder = ticket.holder ?? ''): TicketValues | null {
   const event = data.events.find(item => item.id === ticket.eventId);
   if (!event) return null;

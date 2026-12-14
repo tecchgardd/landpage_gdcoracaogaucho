@@ -28,13 +28,13 @@ export function EnrollmentDetail({ id, section }: { id: string; section: string 
   return <div className="grid gap-5">
     <Link href="/minha-conta/inscricoes" className="inline-flex min-h-11 items-center text-sm font-bold text-gaucho-green">Voltar às inscrições</Link>
     <nav aria-label="Etapas da matrícula" className="flex flex-wrap gap-2 print:hidden">
-      {[['ficha', 'Ficha e frequência'], ['termo', 'Termo'], ['documentos', 'Documentos'], ...(quotaVisible ? [['cota', 'Ingressos e cotas']] : []), ['formatura', 'Formatura']].map(([key, label]) =>
+      {[['ficha', 'Ficha e frequência'], ['termo', 'Termo'], ['documentos', 'Documentos'], ...(quotaVisible ? [['cota', 'Ingressos']] : []), ['formatura', 'Formatura']].map(([key, label]) =>
         <Link key={key} aria-current={section === key ? 'page' : undefined} href={key === 'ficha' ? base : `${base}/${key}`} className={section === key ? primary : secondary}>{label}</Link>)}
     </nav>
     {section === 'ficha' && <Ficha {...{ group, enrollment, data }} />}
     {section === 'termo' && <TermSigning {...{ group, enrollment, data }} returnTo={`${base}/termo`} />}
     {section === 'documentos' && <EnrollmentDocuments {...{ enrollment, data, base }} />}
-    {section === 'cota' && (quotaVisible ? <QuotaView key={enrollment.id} {...{ group, enrollment, data }} /> : <Panel title="Ingressos e cotas indisponíveis"><p>Esta opção não está habilitada para a sua inscrição. Consulte a equipe da turma.</p></Panel>)}
+    {section === 'cota' && (quotaVisible ? <QuotaView key={enrollment.id} {...{ group, enrollment, data }} /> : <Panel title="Ingressos indisponíveis"><p>Esta opção não está habilitada para a sua inscrição. Consulte a equipe da turma.</p></Panel>)}
     {section === 'formatura' && <GraduationView key={enrollment.id} {...{ group, enrollment, base }} />}
     {section === 'certificado' && <Certificate enrollment={enrollment} base={base} />}
   </div>;
@@ -82,8 +82,8 @@ function QuotaView({ group, enrollment, data }: { group: Group; enrollment: Enro
   const { tickets, paid, pending, commitment, remaining, balance } = quotaSummary(data, enrollment, group);
   const tables = (data.eventTables ?? []).filter(table => table.eventId === group.rules.eventId && table.reservation?.enrollmentId === enrollment.id);
   const eligible = tickets.filter(ticket => open(ticket) && selected.includes(ticket.code));
-  if (!enrollment.quotaIssued) return <Panel title="Cota aguardando liberação">
-    <p>{group.rules.quotaSize ? `A partir do encerramento da aula ${group.rules.quotaLesson}, conforme as regras desta turma e a disponibilidade de ingressos.` : 'Esta turma ainda não tem cota configurada.'}</p>
+  if (!enrollment.quotaIssued) return <Panel title="Ingressos aguardando liberação">
+    <p>{group.rules.quotaSize ? `A partir do encerramento da aula ${group.rules.quotaLesson}, conforme as regras desta turma e a disponibilidade de ingressos.` : 'Esta turma ainda não tem ingressos configurados.'}</p>
     {group.rules.requireTerm && !currentAcceptance(data, enrollment) && <div className="space-y-3 rounded-lg bg-gaucho-gold/20 p-3"><p className="font-semibold">Para receber seus ingressos, é necessário realizar a assinatura do Termo de Compromisso.</p>
       <Link className={primary} href={`/minha-conta/inscricoes/${enrollment.id}/termo`}>Assinar Termo de Compromisso</Link></div>}
   </Panel>;

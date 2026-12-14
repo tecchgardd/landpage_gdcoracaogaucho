@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { inputStyle, localDate, Panel, secondary } from '@/app/_shared/components/local/LocalUi';
-import { auditCategories, auditCategory } from '@/app/_shared/services/local/audit';
+import { auditCategories, auditActionLabel, auditCategory } from '@/app/_shared/services/local/audit';
 import type { Audit } from '@/app/_shared/services/local/types';
 import { roles } from '@/app/_shared/services/local/workflow';
 
@@ -35,7 +35,7 @@ export function AuditPanel({ entries }: { entries: Audit[] }) {
     const actor = item.by ? `${item.by} · ${role}` : role;
     const timestamp = new Date(item.at);
     const day = Number.isNaN(timestamp.getTime()) ? '' : dayFormat.format(timestamp);
-    const searchText = normalize([item.action, actor, item.actor, item.target, item.before, item.after, item.reason, auditCategories[category]].join(' '));
+    const searchText = normalize([auditActionLabel(item.action), actor, item.actor, item.target, item.before, item.after, item.reason, auditCategories[category]].join(' '));
     return { item, actor, category, day, searchText };
   }), [entries]);
 
@@ -97,7 +97,7 @@ export function AuditPanel({ entries }: { entries: Audit[] }) {
         {matches.slice(0, limit).map(({ item, actor, category }) => <li key={item.id} className="grid gap-x-4 gap-y-1 py-3 text-sm first:pt-0 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
           <div className="min-w-0 [overflow-wrap:anywhere]">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <strong>{item.action}</strong>
+              <strong>{auditActionLabel(item.action)}</strong>
               <span className="rounded-md bg-[var(--soft)] px-2 py-0.5 text-xs font-semibold text-[var(--muted)]">{auditCategories[category]}</span>
             </div>
             {(item.before || item.after) && <p className="mt-1 text-[var(--ink-2)]">{item.before ? `${item.before} → ${item.after ?? '—'}` : item.after}</p>}

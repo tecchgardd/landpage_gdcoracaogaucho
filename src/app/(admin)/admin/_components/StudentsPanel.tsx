@@ -117,7 +117,7 @@ export function StudentDialog({ data, student, clientId: preset, onClose, onSave
         <Field label="Padrinho ou madrinha 2" autoComplete="off" maxLength={100} value={form.sponsorTwo} onChange={set('sponsorTwo')} />
       </fieldset>
       <fieldset className="grid gap-2 rounded-xl border border-[var(--line)] p-4"><legend className="px-1 font-display text-lg font-black">Plataforma de cursos</legend>
-        <label className={`flex items-center gap-3 text-sm font-semibold ${client && !hasAccess ? 'opacity-60' : ''}`}><input type="checkbox" className="size-5 accent-[#005b25]" disabled={!client || !hasAccess} checked={platform && hasAccess} onChange={event => setPlatform(event.target.checked)} />Liberar acesso à plataforma (Área do Aluno: turmas, ingressos da cota, termos e certificados)</label>
+        <label className={`flex items-center gap-3 text-sm font-semibold ${client && !hasAccess ? 'opacity-60' : ''}`}><input type="checkbox" className="size-5 accent-[#005b25]" disabled={!client || !hasAccess} checked={platform && hasAccess} onChange={event => setPlatform(event.target.checked)} />Liberar acesso à plataforma (Área do Aluno: turmas, ingressos, termos e certificados)</label>
         <p className="text-xs text-[var(--muted)]">{!client ? 'Escolha o cliente primeiro.' : hasAccess ? `Usa o mesmo usuário e senha do cliente${accessLabel(client) ? ` (${accessLabel(client)})` : ''}. Ele continua podendo comprar ingressos e outros cursos na loja.` : 'Este cliente ainda não tem usuário e senha. Crie o acesso em "Editar dados do cliente" e depois marque esta opção.'}</p>
       </fieldset>
       <Feedback error={action.error} message={action.message} />

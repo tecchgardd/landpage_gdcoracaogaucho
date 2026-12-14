@@ -73,7 +73,7 @@ test('a cota sai pelo WhatsApp com o baile, o valor em aberto e o que falta na i
   const delivery = jobs.filter(item => item.key.startsWith('cota:'));
   assert.equal(delivery.length, 2);
   const forA = delivery.find(item => item.key === `cota:${a.id}`);
-  assert.match(forA.text, /^\*Sua cota está disponível\*/);
+  assert.match(forA.text, /^\*Seus ingressos estão disponíveis\*/);
   assert.match(forA.text, /7 ingressos/);
   assert.match(forA.text, new RegExp(readLocal().events.find(item => item.id === 100).title));
   assert.match(forA.text, /o nome do seu par e o nome dos padrinhos/);

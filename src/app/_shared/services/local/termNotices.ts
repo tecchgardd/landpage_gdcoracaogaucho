@@ -49,8 +49,8 @@ function queue(data: LocalData, enrollment: Enrollment, key: string, message: { 
 const stageText = [
   'Lembrete: seu termo de compromisso ainda está pendente.',
   'Reforçando: precisamos do seu aceite no termo de compromisso.',
-  'Atenção: a entrega dos ingressos da cota está chegando e o seu termo ainda está pendente.',
-  'Sua cota de ingressos está bloqueada enquanto o termo de compromisso estiver pendente.'
+  'Atenção: a entrega dos seus ingressos está chegando e o seu termo ainda está pendente.',
+  'A entrega dos seus ingressos está bloqueada enquanto o termo de compromisso estiver pendente.'
 ];
 export function queueTermReminder(data: LocalData, group: Group, enrollment: Enrollment, lesson: number) {
   if (lesson < 1 || lesson > 4 || group.rules.termReminders === false || !latest(data) || !group.rules.requireTerm) return false;
