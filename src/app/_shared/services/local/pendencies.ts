@@ -75,7 +75,8 @@ export function studentStatus(data: LocalData, enrollment: Enrollment, list = ac
   if (enrollment.status === 'CANCELADA') return enrollment.situation === 'DESISTENTE' ? 'DESISTENTE' : 'CANCELADO';
   if (enrollment.situation === 'DESISTENTE') return 'DESISTENTE';
   if (enrollment.situation === 'TRANSFERIDO') return 'CANCELADO';
-  if (enrollment.certificate || enrollment.situation === 'FORMADO') return 'CONCLUIDO';
+  const group = data.groups.find(item => item.id === enrollment.groupId);
+  if (enrollment.certificate || enrollment.situation === 'FORMADO' || (!enrollment.situation && group?.lessons.length && group.lessons.every(lesson => lesson.status === 'ENCERRADA'))) return 'CONCLUIDO';
   const suspensions = list.filter(item => item.level === 'SUSPENSAO');
   if (suspensions.length) return suspensions.every(item => item.status === 'EM_REGULARIZACAO') ? 'EM_REGULARIZACAO' : 'BLOQUEADO';
   return list.some(item => item.level === 'RESTRITIVA') ? 'PENDENTE' : 'ATIVO';

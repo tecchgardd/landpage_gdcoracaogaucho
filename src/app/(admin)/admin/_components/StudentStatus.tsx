@@ -24,7 +24,7 @@ type Dialog = '' | 'reativar' | 'bloquear' | 'ingressos' | 'termo' | { resolve: 
 
 // Situação do aluno no cadastro: o que falta (termo, pagamento, ingressos, crachá, faltas) com a ação de cada um,
 // reativar e bloquear. A equipe nunca é barrada; as restrições valem só do lado do aluno.
-export function StudentSituationCard({ data, enrollment, group }: { data: LocalData; enrollment: Enrollment; group?: Group }) {
+export function StudentSituationCard({ data, enrollment, group, badges = true }: { data: LocalData; enrollment: Enrollment; group?: Group; badges?: boolean }) {
   const [dialog, setDialog] = useState<Dialog>('');
   const [notice, setNotice] = useState('');
   const action = useLocalAction();
@@ -61,7 +61,7 @@ export function StudentSituationCard({ data, enrollment, group }: { data: LocalD
           <span className="mr-auto"><b>Entrega de ingressos</b><span className={`block ${muted}`}>{enrollment.quotaIssued ? `Entregues${enrollment.quotaLesson ? ` na ${enrollment.quotaLesson.number}ª aula` : ''}.` : ticketsDue ? `Era para ter saído na ${group.rules.quotaLesson}ª aula e ainda não foi entregue.` : `Sai na ${group.rules.quotaLesson}ª aula.`}</span></span>
           {!enrollment.quotaIssued && <button type="button" className={small} onClick={() => setDialog('ingressos')}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />Entregar ingressos</button>}
         </li>}
-        {active && group && <li className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] p-3">
+        {active && group && badges && <li className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] p-3">
           <span className="mr-auto"><b>Crachá</b><span className={`block ${muted}`}>{badge ? `Gerado em ${localDate(badge.at)} por ${badge.by}.` : 'Ainda não gerado.'}</span></span>
           <button type="button" className={small} disabled={action.busy} onClick={() => void action.run(async () => { await printIssued([enrollment.id]); }, 'Crachá enviado para impressão.')}><FontAwesomeIcon icon={faIdCard} aria-hidden="true" />{badge ? 'Imprimir de novo' : 'Imprimir crachá'}</button>
         </li>}
@@ -79,12 +79,16 @@ export function StudentSituationCard({ data, enrollment, group }: { data: LocalD
 // Presença no cadastro: clique numa aula aberta ou encerrada para dar presença, falta ou justificar, com o motivo.
 export function AttendanceEditor({ data, enrollment, group }: { data: LocalData; enrollment: Enrollment; group: Group }) {
   const [lessonId, setLessonId] = useState('');
+  const [justify, setJustify] = useState(false);
   const [notice, setNotice] = useState('');
   const editable = enrollment.status === 'ATIVA' && grantsOf(data).includes('frequencia');
-  const present = Object.values(enrollment.attendance).filter(item => item.state === 'PRESENTE').length;
-  const absent = Object.values(enrollment.attendance).filter(item => item.state === 'FALTA').length;
-  return <SettingsCard title="Presença" subtitle={`${present} presença(s) · ${absent} falta(s) · ${group.lessons.filter(item => item.status === 'ENCERRADA').length} de ${group.lessons.length} aulas encerradas`}>
-    <div className="grid gap-3">
+  const count = (state: keyof typeof stateLabels) => Object.values(enrollment.attendance).filter(item => item.state === state).length;
+  const absences = group.lessons.filter(lesson => enrollment.attendance[lesson.id]?.state === 'FALTA');
+  const justified = group.lessons.map((lesson, index) => ({ lesson, index, mark: enrollment.attendance[lesson.id] })).filter(item => item.mark?.state === 'JUSTIFICADA');
+  return <SettingsCard title="Presença" subtitle={`${group.lessons.filter(item => item.status === 'ENCERRADA').length} de ${group.lessons.length} aulas encerradas`}
+    actions={editable && absences.length > 0 && <button type="button" className={small} onClick={() => { setNotice(''); setJustify(true); }}>Justificar faltas ({absences.length})</button>}>
+    <div className="grid gap-4">
+      <dl className="grid grid-cols-3 gap-2 text-center">{(['PRESENTE', 'FALTA', 'JUSTIFICADA'] as const).map(state => <div key={state} className="rounded-xl bg-[var(--soft)] px-2 py-2.5"><dt className={muted}>{state === 'JUSTIFICADA' ? 'Justificadas' : state === 'FALTA' ? 'Faltas' : 'Presenças'}</dt><dd className="font-display text-xl font-black tabular-nums">{count(state)}</dd></div>)}</dl>
       <Feedback message={notice} />
       <ol className="grid grid-cols-5 gap-2 sm:grid-cols-10">{group.lessons.map((lesson, index) => {
         const mark = enrollment.attendance[lesson.id]?.state;
@@ -95,8 +99,11 @@ export function AttendanceEditor({ data, enrollment, group }: { data: LocalData;
         return <li key={lesson.id}>{open ? <button type="button" title={label} aria-label={`${label}. Alterar`} className={`${style} w-full hover:ring-2 hover:ring-gaucho-green`} onClick={() => { setNotice(''); setLessonId(lesson.id); }}>{index + 1}{delivered && <FontAwesomeIcon icon={faTicket} className="absolute right-1 top-1 text-[9px]" aria-hidden="true" />}</button>
           : <span title={label} className={style}>{index + 1}{delivered && <FontAwesomeIcon icon={faTicket} className="absolute right-1 top-1 text-[9px]" aria-hidden="true" />}</span>}</li>;
       })}</ol>
-      <p className={muted}>{editable ? 'Toque numa aula aberta ou encerrada para registrar ou corrigir a presença. O ícone de ingresso marca a aula em que os ingressos foram entregues.' : enrollment.status !== 'ATIVA' ? 'Inscrição inativa: a presença não pode ser alterada.' : 'A presença é registrada por quem tem a permissão Frequência.'}</p>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted)]">{[['bg-gaucho-green', 'Presente'], ['bg-red-200', 'Falta'], ['bg-amber-200', 'Justificada'], ['bg-[var(--soft)] ring-1 ring-[var(--line)]', 'Sem registro']].map(([color, label]) => <li key={label} className="flex items-center gap-1.5"><span className={`size-3 rounded ${color}`} />{label}</li>)}<li className="flex items-center gap-1.5"><FontAwesomeIcon icon={faTicket} className="text-[10px]" aria-hidden="true" />Ingressos entregues</li></ul>
+      {justified.length > 0 && <ul className="grid gap-1 border-t border-[var(--line)] pt-3 text-sm">{justified.map(({ lesson, index, mark }) => <li key={lesson.id}><b>{index + 1}ª aula</b> <span className={muted}>· {localDate(lesson.date)}{mark?.reason ? ` · ${mark.reason}` : ''}</span></li>)}</ul>}
+      <p className={muted}>{editable ? 'Toque numa aula aberta ou encerrada para registrar, corrigir ou justificar.' : enrollment.status !== 'ATIVA' ? 'Inscrição inativa: a presença não pode ser alterada.' : 'A presença é registrada por quem tem a permissão Frequência.'}</p>
     </div>
+    {justify && <JustifyDialog group={group} enrollment={enrollment} lessons={absences} onClose={() => setJustify(false)} onDone={text => { setNotice(text); setJustify(false); }} />}
     {lessonId && <AttendanceDialog group={group} enrollment={enrollment} lessonId={lessonId} onClose={() => setLessonId('')} onDone={text => { setNotice(text); setLessonId(''); }} />}
   </SettingsCard>;
 }
@@ -105,7 +112,7 @@ function AttendanceDialog({ group, enrollment, lessonId, onClose, onDone }: { gr
   const action = useLocalAction();
   const index = group.lessons.findIndex(item => item.id === lessonId);
   const current = enrollment.attendance[lessonId];
-  const [state, setState] = useState<keyof typeof stateLabels>(current?.state === 'PRESENTE' ? 'FALTA' : 'PRESENTE');
+  const [state, setState] = useState<keyof typeof stateLabels>(current?.state === 'FALTA' ? 'JUSTIFICADA' : current?.state === 'PRESENTE' ? 'FALTA' : 'PRESENTE');
   const [reason, setReason] = useState('');
   return <AdminDialog title={`Presença na ${index + 1}ª aula`} subtitle={`${enrollment.participant.name} · ${localDate(group.lessons[index].date)}`} busy={action.busy} onClose={onClose}
     footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button type="button" className={primary} disabled={action.busy || reason.trim().length < 3} onClick={() => void action.run(async () => { const changed = await registerAttendance(group.id, lessonId, enrollment.id, state, reason); onDone(changed ? `${index + 1}ª aula: ${stateLabels[state].toLowerCase()}.` : 'Nada mudou: o registro já era esse.'); })}>Salvar</button></>}>
@@ -113,6 +120,24 @@ function AttendanceDialog({ group, enrollment, lessonId, onClose, onDone }: { gr
       <p>Hoje: <b>{current ? stateLabels[current.state] : 'sem registro'}</b>{current?.reason ? ` · ${current.reason}` : ''}</p>
       <label className="grid gap-1.5 font-semibold">Registrar como<select className={inputStyle} value={state} onChange={event => setState(event.target.value as keyof typeof stateLabels)}>{Object.entries(stateLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
       <label className="grid gap-1.5 font-semibold">Motivo (obrigatório)<input className={inputStyle} value={reason} onChange={event => setReason(event.target.value)} maxLength={300} placeholder="Ex.: veio à aula e não passou o QR" /></label>
+      <Feedback error={action.error} />
+    </div>
+  </AdminDialog>;
+}
+
+// Justifica de uma vez as faltas escolhidas, com o mesmo motivo (atestado, viagem, trabalho...).
+function JustifyDialog({ group, enrollment, lessons, onClose, onDone }: { group: Group; enrollment: Enrollment; lessons: Group['lessons']; onClose: () => void; onDone: (text: string) => void }) {
+  const action = useLocalAction();
+  const [chosen, setChosen] = useState(() => lessons.map(lesson => lesson.id));
+  const [reason, setReason] = useState('');
+  const number = (id: string) => group.lessons.findIndex(lesson => lesson.id === id) + 1;
+  const toggle = (id: string) => setChosen(list => list.includes(id) ? list.filter(item => item !== id) : [...list, id]);
+  return <AdminDialog title="Justificar faltas" subtitle={enrollment.participant.name} busy={action.busy} onClose={onClose}
+    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button type="button" className={primary} disabled={action.busy || !chosen.length || reason.trim().length < 3} onClick={() => void action.run(async () => { for (const id of chosen) await registerAttendance(group.id, id, enrollment.id, 'JUSTIFICADA', reason); onDone(`${chosen.length} falta(s) justificada(s).`); })}>Justificar {chosen.length || ''}</button></>}>
+    <div className="grid gap-3 text-sm">
+      <ul className="grid gap-1">{lessons.map(lesson => <li key={lesson.id}><label className="flex min-h-11 items-center gap-3 rounded-lg px-2 hover:bg-[var(--soft)]"><input type="checkbox" className="size-4 accent-[#005b25]" checked={chosen.includes(lesson.id)} onChange={() => toggle(lesson.id)} /><b>{number(lesson.id)}ª aula</b><span className={muted}>{localDate(lesson.date)}</span></label></li>)}</ul>
+      <label className="grid gap-1.5 font-semibold">Motivo (obrigatório)<input className={inputStyle} value={reason} onChange={event => setReason(event.target.value)} maxLength={300} placeholder="Ex.: atestado médico, viagem a trabalho" /></label>
+      <p className={muted}>Falta justificada não conta para a suspensão por faltas seguidas. Se o aluno já foi suspenso, reative o cadastro na Situação.</p>
       <Feedback error={action.error} />
     </div>
   </AdminDialog>;

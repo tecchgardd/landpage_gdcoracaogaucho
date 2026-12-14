@@ -17,6 +17,7 @@ const { readLocal, updateLocal } = require('../src/app/_shared/services/local/st
 const { signInStaff, staffDemoEmails, staffDemoPassword } = require('../src/app/_shared/services/local/staffSession.ts');
 const { changeLesson, registerAttendance } = require('../src/app/_shared/services/local/workflow.ts');
 const { absenceRun, deliverStudentTickets, issueBadges, openPendency, reactivate, regularize, releaseStudent, releaseStudents, restrictionsOf } = require('../src/app/_shared/services/local/pendencies.ts');
+const { situationOf } = require('../src/app/_shared/services/local/adminPeople.ts');
 if (original) require.extensions['.ts'] = original; else delete require.extensions['.ts'];
 
 const values = new Map();
@@ -211,4 +212,14 @@ test('reativar vários de uma vez: todos os bloqueados selecionados voltam a fic
   await assert.rejects(releaseStudents([], 'Reativação em lote'), /Selecione/);
   assert.equal(await releaseStudents([id], 'Reativação em lote da turma'), 1);
   assert.equal(info(id).status, 'ATIVO');
+});
+
+test('formado automático quando todas as aulas da turma são encerradas; a situação escolhida pela equipe prevalece', () => {
+  const enrollment = { status: 'ATIVA', attendance: { a1: { state: 'PRESENTE' } } };
+  const lessons = status => [{ id: 'a1', status: 'ENCERRADA' }, { id: 'a2', status }];
+  assert.equal(situationOf(enrollment, { lessons: lessons('ABERTA') }), 'ATIVO');
+  assert.equal(situationOf(enrollment, { lessons: lessons('ENCERRADA') }), 'FORMADO');
+  assert.equal(situationOf({ ...enrollment, situation: 'DESISTENTE' }, { lessons: lessons('ENCERRADA') }), 'DESISTENTE');
+  assert.equal(situationOf({ ...enrollment, status: 'CANCELADA' }, { lessons: lessons('ENCERRADA') }), 'DESISTENTE');
+  assert.equal(situationOf(enrollment, { lessons: [] }), 'ATIVO');
 });

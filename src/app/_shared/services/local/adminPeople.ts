@@ -27,10 +27,12 @@ export function stageOf(group: Group): GroupStage {
 
 export const situationLabels: Record<Situation, string> = { INSCRITO: 'Inscrito', ATIVO: 'Ativo', ACOMPANHAMENTO: 'Em acompanhamento', DESISTENTE: 'Desistente', TRANSFERIDO: 'Transferido', FORMADO: 'Formado' };
 // Nunca vira "desistente" por faltas: só por decisão da equipe ou cancelamento.
-export function situationOf(enrollment: Enrollment): Situation {
+// Formado sozinho quando todas as aulas da turma foram encerradas (a equipe pode mudar à mão).
+export const courseFinished = (group?: Group) => Boolean(group?.lessons.length && group.lessons.every(lesson => lesson.status === 'ENCERRADA'));
+export function situationOf(enrollment: Enrollment, group?: Group): Situation {
   if (enrollment.situation) return enrollment.situation;
   if (enrollment.status === 'CANCELADA') return 'DESISTENTE';
-  if (enrollment.certificate) return 'FORMADO';
+  if (enrollment.certificate || courseFinished(group)) return 'FORMADO';
   return Object.values(enrollment.attendance).some(item => item.state === 'PRESENTE') ? 'ATIVO' : 'INSCRITO';
 }
 export const commitmentOf = (group: Group | undefined, enrollment: Enrollment) => enrollment.commitment ?? group?.rules.quotaSize ?? 0;
@@ -56,7 +58,7 @@ export const setSituation = command('inscricoes/situacao', (id: string, situatio
   if (!situations.includes(situation)) throw new LocalError('Situação inválida.');
   if (text(reason).length < 3) throw new LocalError('Informe o motivo da mudança de situação.');
   const enrollment = staffEnrollment(data, id);
-  const before = situationOf(enrollment);
+  const before = situationOf(enrollment, data.groups.find(item => item.id === enrollment.groupId));
   enrollment.situation = situation;
   audit(data, actor, 'Situação do aluno alterada', id, { before, after: situation, reason: text(reason) });
 }));

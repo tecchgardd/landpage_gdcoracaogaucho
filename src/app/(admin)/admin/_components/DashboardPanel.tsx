@@ -86,7 +86,7 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
   const cardPaid = now.paid.filter(order => order.method === 'CARTAO').length;
   const siteRevenue = sum(now.paid.map(order => order.total));
   const upcoming = data.events.filter(event => event.status === 'PUBLICADO' && Date.parse(event.date) >= Date.now() - 864e5).sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).slice(0, 8);
-  const bySituation = situations.map(item => ({ item, count: data.enrollments.filter(entry => situationOf(entry) === item).length }));
+  const bySituation = situations.map(item => ({ item, count: data.enrollments.filter(entry => situationOf(entry, data.groups.find(group => group.id === entry.groupId)) === item).length }));
   const situationTotal = sum(bySituation.map(entry => entry.count));
   const situationMax = Math.max(1, ...bySituation.map(entry => entry.count));
 

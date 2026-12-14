@@ -8,13 +8,13 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faFileCsv, faIdCard, faPen, faPlus, faPrint, faSignature, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
 import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
-import { addNote, adjustCommitment, commitmentOf, lessonsDone, setSituation, situationLabels, situationOf } from '@/app/_shared/services/local/adminPeople';
+import { addNote, adjustCommitment, commitmentOf, setSituation, situationLabels, situationOf } from '@/app/_shared/services/local/adminPeople';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
 import { saveStudent } from '@/app/_shared/services/local/course';
 import { renderMessage } from '@/app/_shared/services/local/messages';
 import { clientHasAccess } from '@/app/_shared/services/local/clients';
 import { attendanceCount, currentAcceptance, issueClaim } from '@/app/_shared/services/local/workflow';
-import { situations, staffPaymentLabels, type Enrollment, type LocalData, type LocalOrder, type Situation, type Student } from '@/app/_shared/services/local/types';
+import { situations, staffPaymentLabels, type Enrollment, type LocalData, type Group, type LocalOrder, type Situation, type Student } from '@/app/_shared/services/local/types';
 import { formatCpf, onlyDigits } from '@/app/_shared/utils/validators';
 import { accountMatches, queryReady, studentMatches } from '@/app/_shared/services/local/search';
 import { AdminDialog } from './AdminDialog';
@@ -154,13 +154,11 @@ const muted = 'text-xs text-[var(--muted)]';
 const channelLabel = { ONLINE: 'Online', PAPEL: 'Papel', PRESENCIAL: 'Na aula' } as const;
 const statusLabel: Record<string, [string, keyof typeof tones]> = { PAGO: ['Paga', 'ok'], PENDENTE: ['Aguardando', 'warn'], PROCESSANDO: ['Processando', 'warn'], EXPIRADO: ['Expirada', 'bad'], CANCELADO: ['Cancelada', 'bad'], FALHOU: ['Falhou', 'bad'], ESTORNADO: ['Estornada', 'off'] };
 const statusOf = (order: LocalOrder) => statusLabel[orderStatus(order)] ?? [orderStatus(order), 'off'] as [string, keyof typeof tones];
-const lessonTone = { PRESENTE: 'bg-gaucho-green text-white', FALTA: 'bg-red-100 text-red-800', JUSTIFICADA: 'bg-amber-100 text-amber-900' } as const;
-const legend: Array<[string, string]> = [['bg-gaucho-green', 'Presente'], ['bg-red-200', 'Falta'], ['bg-amber-200', 'Justificada'], ['bg-[var(--soft)] ring-1 ring-[var(--line)]', 'Sem registro']];
 // Antes → depois só quando os dois existem; senão, o valor que houver.
 const change = (before?: string, after?: string) => before && after ? `${before} → ${after}` : before ?? after ?? '';
 
-// Ficha do aluno: resumo no topo; à esquerda o acompanhamento do curso, à direita cadastro, termo e situação (no celular, primeiro).
-// As colunas são independentes, para cartões de alturas diferentes não deixarem buracos na grade.
+// Ficha do aluno: no topo, os cursos da pessoa (em andamento e realizados) e o resumo de situação, termo e inscrição;
+// à esquerda o acompanhamento do curso, à direita cadastro, termo, carteirinha e situação (no celular, primeiro).
 export function StudentFile({ data, id }: { data: LocalData; id: string }) {
   const enrollment = data.enrollments.find(item => item.id === id);
   if (!enrollment) return <div className="grid gap-4"><Link href={appHref('/admin/alunos')} className="inline-flex min-h-11 items-center text-sm font-bold text-gaucho-green">← Todos os alunos</Link><Empty>Aluno não encontrado.</Empty></div>;
@@ -171,12 +169,14 @@ export function StudentFile({ data, id }: { data: LocalData; id: string }) {
   const paid = tickets.filter(item => item.finance === 'PAGO').length;
   const order = data.orders.find(item => item.id === enrollment.orderId);
   const present = attendanceCount(enrollment, 'PRESENTE');
+  const situation = situationOf(enrollment, group);
+  const info = restrictionsOf(data, enrollment);
   return <div className="grid gap-4 sm:gap-5">
     <Link href={appHref('/admin/alunos')} className="inline-flex min-h-11 w-fit items-center text-sm font-bold text-gaucho-green hover:underline">← Todos os alunos</Link>
     <section className={`${card} grid gap-5 p-4 sm:p-6`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0"><h2 className="font-display text-2xl font-black leading-tight sm:text-3xl">{person.name}</h2><p className="mt-1 text-sm text-[var(--muted)]">{group ? `${group.title} · ${group.city}` : 'Turma removida'} · inscrito em {localDate(enrollment.joinedAt)}</p></div>
-        <div className="flex flex-wrap gap-1.5"><Badge situation={situationOf(enrollment)} />{enrollment.status !== 'ATIVA' && <span className={`${chip} ${tones.bad}`}>Inscrição cancelada</span>}</div>
+        <div className="min-w-0"><h2 className="font-display text-2xl font-black leading-tight sm:text-3xl">{person.name}</h2><p className="mt-1 text-sm text-[var(--muted)]">{group ? `${group.title}${group.city ? ` · ${group.city}` : ''}` : 'Turma removida'} · inscrito em {localDate(enrollment.joinedAt)}</p></div>
+        <div className="flex flex-wrap gap-1.5"><Badge situation={situation} />{enrollment.status === 'ATIVA' ? <span className={`${chip} ${tones[info.regular ? 'ok' : info.suspended ? 'bad' : 'warn']}`}>{studentStatusLabels[info.status]}</span> : <span className={`${chip} ${tones.bad}`}>Inscrição cancelada</span>}</div>
       </div>
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Presenças" value={group ? `${present}/${group.lessons.length}` : '—'} />
@@ -184,25 +184,45 @@ export function StudentFile({ data, id }: { data: LocalData; id: string }) {
         <Stat label="Ingressos pagos" value={`${paid}/${tickets.length}`} tone={tickets.length && paid === tickets.length ? 'ok' : undefined} />
         <Stat label="Inscrição" value={order ? statusOf(order)[0] : '—'} tone={order ? statusOf(order)[1] : undefined} />
       </dl>
+      <CourseSwitcher data={data} enrollment={enrollment} />
     </section>
     <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
       <div className="grid min-w-0 content-start gap-4 sm:gap-5">
-        {group && <StudentSituationCard data={data} enrollment={enrollment} group={group} />}
+        {group && <StudentSituationCard data={data} enrollment={enrollment} group={group} badges={false} />}
         {group && <AttendanceEditor data={data} enrollment={enrollment} group={group} />}
         <Commitment data={data} enrollment={enrollment} ticketsCount={tickets.length} paid={paid} />
         <SettingsCard title="Pagamentos">{order ? <div className="flex flex-wrap items-center justify-between gap-3 text-sm"><div><b>Inscrição · {orderCode(order.id)}</b><p className={muted}>{paymentLabel(order)}</p></div><span className="flex items-center gap-3"><b className="tabular-nums">{brl(order.total)}</b><span className={`${chip} ${tones[statusOf(order)[1]]}`}>{statusOf(order)[0]}</span></span></div> : <Empty>Nenhum pagamento vinculado.</Empty>}</SettingsCard>
-        <SettingsCard title="Formatura" actions={enrollment.certificate && <span className={`${chip} ${tones.ok}`}>Certificado em {localDate(enrollment.certificate.issuedAt)}</span>}>{enrollment.graduation ? <dl className="grid gap-4 text-sm sm:grid-cols-3"><Info label="Nome no certificado"><b>{enrollment.graduation.certificateName}</b></Info><Info label="Par ou convidado">{enrollment.graduation.partner || '—'}</Info><Info label="Padrinhos">{[enrollment.graduation.sponsorOne, enrollment.graduation.sponsorTwo].filter(Boolean).join(' e ') || '—'}</Info></dl> : <Empty>Dados da formatura ainda não enviados.</Empty>}</SettingsCard>
+        <SettingsCard title="Formatura" actions={enrollment.certificate ? <span className={`${chip} ${tones.ok}`}>Certificado em {localDate(enrollment.certificate.issuedAt)}</span> : situation === 'FORMADO' && <span className={`${chip} ${tones.ok}`}>Curso concluído</span>}>{enrollment.graduation ? <dl className="grid gap-4 text-sm sm:grid-cols-3"><Info label="Nome no certificado"><b>{enrollment.graduation.certificateName}</b></Info><Info label="Par ou convidado">{enrollment.graduation.partner || '—'}</Info><Info label="Padrinhos">{[enrollment.graduation.sponsorOne, enrollment.graduation.sponsorTwo].filter(Boolean).join(' e ') || '—'}</Info></dl> : <Empty>Dados da formatura ainda não enviados.</Empty>}</SettingsCard>
         <Notes enrollment={enrollment} />
         <History data={data} enrollment={enrollment} />
       </div>
       <div className="grid min-w-0 content-start gap-4 max-lg:order-first sm:gap-5">
         <PersonalData enrollment={enrollment} />
         <TermCard data={data} enrollment={enrollment} />
-        <Card qr={enrollment.qr} name={person.name} onPrint={group && enrollment.qr ? () => printIssued([enrollment.id]) : undefined} />
+        <Card enrollment={enrollment} group={group} />
+        <SituationForm enrollment={enrollment} situation={situation} />
         <AccessPanel enrollment={enrollment} />
-        <SituationForm enrollment={enrollment} />
       </div>
     </div>
+  </div>;
+}
+
+// Os cursos da mesma pessoa (cadastro do aluno ou CPF): o que está em andamento primeiro, depois os já realizados.
+function CourseSwitcher({ data, enrollment }: { data: LocalData; enrollment: Enrollment }) {
+  const cpf = onlyDigits(enrollment.participant.cpf);
+  const mine = (item: Enrollment) => item.id === enrollment.id || (enrollment.studentId ? item.studentId === enrollment.studentId : false) || (cpf.length === 11 && onlyDigits(item.participant.cpf) === cpf);
+  const rows = data.enrollments.filter(mine).map(item => { const group = data.groups.find(entry => entry.id === item.groupId); const situation = situationOf(item, group); const current = item.status === 'ATIVA' && !['FORMADO', 'DESISTENTE', 'TRANSFERIDO'].includes(situation); return { item, group, situation, current }; })
+    .sort((a, b) => Number(b.current) - Number(a.current) || b.item.joinedAt.localeCompare(a.item.joinedAt));
+  const ongoing = rows.filter(row => row.current);
+  const past = rows.filter(row => !row.current);
+  const link = ({ item, group, situation }: typeof rows[number]) => <Link key={item.id} href={appHref(`/admin/alunos/${item.id}`)} aria-current={item.id === enrollment.id ? 'page' : undefined}
+    className={`flex min-h-11 min-w-0 items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm ${item.id === enrollment.id ? 'border-gaucho-green bg-green-50/60 ring-1 ring-gaucho-green' : 'border-[var(--line)] hover:border-gaucho-green'}`}>
+    <span className="min-w-0"><b className="block truncate">{group?.title ?? 'Turma removida'}</b><span className={muted}>{group?.city ? `${group.city} · ` : ''}{localDate(item.joinedAt)}</span></span>
+    {item.status === 'CANCELADA' ? <span className={`${chip} ${tones.off}`}>Cancelada</span> : <Badge situation={situation} />}
+  </Link>;
+  return <div className="grid gap-3 border-t border-[var(--line)] pt-4 sm:grid-cols-2">
+    <div className="grid content-start gap-2"><p className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Curso em andamento</p>{ongoing.length ? ongoing.map(link) : <p className="rounded-xl border border-dashed border-[var(--line)] p-3 text-sm text-[var(--muted)]">Nenhum curso em andamento. <Link href={appHref('/admin/inscricoes')} className="font-bold text-gaucho-green hover:underline">Fazer nova inscrição</Link></p>}</div>
+    <div className="grid content-start gap-2"><p className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Cursos realizados</p>{past.length ? past.map(link) : <p className="rounded-xl border border-dashed border-[var(--line)] p-3 text-sm text-[var(--muted)]">Nenhum curso concluído ainda.</p>}</div>
   </div>;
 }
 
@@ -235,14 +255,26 @@ function TermCard({ data, enrollment }: { data: LocalData; enrollment: Enrollmen
   </SettingsCard>;
 }
 
-function Card({ qr, name, onPrint }: { qr: string; name: string; onPrint?: () => Promise<void> }) {
+// Carteirinha: QR da matrícula (o mesmo da chamada, sem CPF), com o crachá para imprimir.
+function Card({ enrollment, group }: { enrollment: Enrollment; group?: Group }) {
   const action = useLocalAction();
   const [src, setSrc] = useState('');
-  useEffect(() => { if (qr) QRCode.toDataURL(qr, { width: 240, margin: 1 }).then(setSrc).catch(() => setSrc('')); }, [qr]);
-  return <SettingsCard title="Carteirinha" subtitle="QR individual e permanente durante o curso, sem CPF." actions={onPrint && <button type="button" className={small} disabled={action.busy} onClick={() => void action.run(onPrint)}><FontAwesomeIcon icon={faPrint} aria-hidden="true" />Imprimir</button>}>{!qr ? <p className="text-sm text-[var(--muted)]">QR e crachá liberados quando o aluno não tiver pendência (termo, pagamento ou bloqueio). Veja em Regularização de alunos.</p> : <div className="flex items-center gap-4">
-    {src ? <Image src={src} alt={`QR da carteirinha de ${name}`} width={112} height={112} unoptimized className="shrink-0 rounded-lg border border-[var(--line)] bg-white p-1" /> : <div className="size-28 shrink-0 animate-pulse rounded-lg bg-[var(--soft)]" />}
-    <div className="min-w-0 text-sm"><p className={muted}>Código</p><p className="mt-0.5 break-all font-mono text-xs">{qr}</p><Feedback error={action.error} /></div>
-  </div>}</SettingsCard>;
+  const qr = enrollment.qr;
+  const badge = enrollment.badges?.at(-1);
+  useEffect(() => { if (qr) QRCode.toDataURL(qr, { width: 320, margin: 1 }).then(setSrc).catch(() => setSrc('')); }, [qr]);
+  return <SettingsCard title="Carteirinha" subtitle="QR da matrícula, o mesmo da chamada. Sem CPF." bodyClassName="grid gap-4"
+    footer={qr && group && <><button type="button" className={`${small} flex-1`} disabled={action.busy} onClick={() => void action.run(async () => { await printIssued([enrollment.id]); }, 'Crachá enviado para impressão.')}><FontAwesomeIcon icon={faPrint} aria-hidden="true" />{badge ? 'Imprimir de novo' : 'Imprimir crachá'}</button><span className={`${muted} flex-1`}>{badge ? `Último em ${localDate(badge.at)} · ${badge.by}` : 'Crachá ainda não impresso.'}</span></>}>
+    {!qr ? <p className="text-sm text-[var(--muted)]">Esta inscrição ainda não tem QR.</p> : <>
+      <div className="mx-auto grid w-full max-w-[15rem] justify-items-center gap-2 rounded-2xl border border-[var(--line)] bg-white p-4 text-center text-gaucho-ink shadow-[var(--shadow-sm)]">
+        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-gaucho-green">Curso de Danças · Coração Gaúcho</p>
+        {src ? <Image src={src} alt={`QR da carteirinha de ${enrollment.participant.name}`} width={160} height={160} unoptimized className="size-40" /> : <div className="size-40 animate-pulse rounded-lg bg-[var(--soft)]" />}
+        <p className="font-display text-base font-black leading-tight">{enrollment.participant.name}</p>
+        {group && <p className="text-xs text-gaucho-ink/60">{group.title}{group.city ? ` · ${group.city}` : ''}</p>}
+      </div>
+      <p className="break-all text-center font-mono text-[11px] text-[var(--muted)]">{qr}</p>
+      <Feedback {...action} />
+    </>}
+  </SettingsCard>;
 }
 
 function Commitment({ data, enrollment, ticketsCount, paid }: { data: LocalData; enrollment: Enrollment; ticketsCount: number; paid: number }) {
@@ -261,15 +293,15 @@ function Commitment({ data, enrollment, ticketsCount, paid }: { data: LocalData;
   </div></SettingsCard>;
 }
 
-function SituationForm({ enrollment }: { enrollment: Enrollment }) {
+function SituationForm({ enrollment, situation }: { enrollment: Enrollment; situation: Situation }) {
   const action = useLocalAction();
-  return <SettingsCard title="Situação" subtitle="Faltas nunca mudam a situação sozinhas. Use “Em acompanhamento” para quem precisa de atenção.">
+  return <SettingsCard title="Situação no curso" subtitle={enrollment.situation ? 'Definida pela equipe.' : 'Automática: inscrito, ativo depois da 1ª presença e formado quando todas as aulas da turma forem encerradas.'} actions={<Badge situation={situation} />}>
     <form className="grid gap-3" onSubmit={event => { event.preventDefault(); const form = event.currentTarget; const fields = new FormData(form); void action.run(async () => { await setSituation(enrollment.id, fields.get('situation') as Situation, String(fields.get('reason'))); form.reset(); }, 'Situação atualizada.'); }}>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-        <label className="grid min-w-0 gap-1.5 text-sm font-semibold">Situação<select className={inputStyle} name="situation" defaultValue={situationOf(enrollment)}>{situations.map(item => <option key={item} value={item}>{situationLabels[item]}</option>)}</select></label>
+        <label className="grid min-w-0 gap-1.5 text-sm font-semibold">Mudar para<select className={inputStyle} name="situation" defaultValue={situation}>{situations.map(item => <option key={item} value={item}>{situationLabels[item]}</option>)}</select></label>
         <Field name="reason" label="Motivo" required minLength={3} />
       </div>
-      <button className={`${primary} w-fit`} disabled={action.busy}>Salvar situação</button>
+      <button className={`${primary} w-full sm:w-fit`} disabled={action.busy}>Salvar situação</button>
       <Feedback {...action} />
     </form>
   </SettingsCard>;

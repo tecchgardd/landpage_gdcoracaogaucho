@@ -240,7 +240,7 @@ function ContactPanel({ data, contact, current, onClose }: { data: LocalData; co
       </div>
     </section>
     <section className="border-t border-[var(--line)] px-5 py-4"><h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">No Coração Gaúcho</h3>
-      {enrollment ? <Link href={appHref(`/admin/alunos/${enrollment.id}`)} target="_blank" className="block rounded-xl bg-[var(--soft)] p-3 text-sm hover:ring-1 hover:ring-gaucho-green"><b className="block">Aluno · {situationLabels[situationOf(enrollment)]}</b><span className="text-xs text-[var(--muted)]">{group?.title ?? 'Turma'} · abrir ficha →</span></Link> : <p className="text-xs text-[var(--muted)]">Não encontramos matrícula com este telefone ou e-mail.</p>}
+      {enrollment ? <Link href={appHref(`/admin/alunos/${enrollment.id}`)} target="_blank" className="block rounded-xl bg-[var(--soft)] p-3 text-sm hover:ring-1 hover:ring-gaucho-green"><b className="block">Aluno · {situationLabels[situationOf(enrollment, data.groups.find(group => group.id === enrollment.groupId))]}</b><span className="text-xs text-[var(--muted)]">{group?.title ?? 'Turma'} · abrir ficha →</span></Link> : <p className="text-xs text-[var(--muted)]">Não encontramos matrícula com este telefone ou e-mail.</p>}
       {account && <p className="mt-2 text-xs text-[var(--muted)]">Conta no site · {orders.length} pedido{orders.length === 1 ? '' : 's'} · {orders.filter(order => order.status === 'PAGO').length} pago{orders.filter(order => order.status === 'PAGO').length === 1 ? '' : 's'}</p>}
     </section>
     <section className="border-t border-[var(--line)] px-5 py-4"><h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Anotações</h3>

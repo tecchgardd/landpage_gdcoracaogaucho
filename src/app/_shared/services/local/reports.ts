@@ -57,7 +57,7 @@ export function buildReport(data: LocalData, kind: ReportKind, filter: ReportFil
   const base = { kind, title: reportCatalog[kind].title, filters: describe(data, kind, filter) };
   if (kind === 'alunos') {
     return { ...base, columns: ['Nome', 'CPF', 'Telefone', 'E-mail', 'Cidade', 'Turma', 'Situação', 'Inscrição', 'Par', 'Padrinhos'],
-      rows: enrollments.filter(item => inPeriod(item.joinedAt, filter)).map(item => { const person = item.participant; return [person.name, cpf(person.cpf), phone(person.phone), person.email ?? '', groupOf(item).city, groupOf(item).title, item.status === 'CANCELADA' ? 'Cancelada' : situationLabels[situationOf(item)], day(item.joinedAt), person.partner || '', [person.sponsorOne, person.sponsorTwo].filter(Boolean).join(' e ')]; }) };
+      rows: enrollments.filter(item => inPeriod(item.joinedAt, filter)).map(item => { const person = item.participant; return [person.name, cpf(person.cpf), phone(person.phone), person.email ?? '', groupOf(item).city, groupOf(item).title, item.status === 'CANCELADA' ? 'Cancelada' : situationLabels[situationOf(item, groupOf(item))], day(item.joinedAt), person.partner || '', [person.sponsorOne, person.sponsorTwo].filter(Boolean).join(' e ')]; }) };
   }
   if (kind === 'presencas') {
     const single = filter.groupId ? groups.get(filter.groupId) : undefined;
@@ -101,7 +101,7 @@ export function buildReport(data: LocalData, kind: ReportKind, filter: ReportFil
         return [`#${order.id}`, day(order.createdAt), name, group.title, money(order.total), order.payment ? staffPaymentLabels[order.payment] : order.method === 'CARTAO' ? 'Cartão (site)' : order.method === 'PIX' ? 'Pix (site)' : '', statusLabels[status] ?? status, day(order.paidAt)]; }) };
   }
   return { ...base, columns: ['Nome no certificado', 'Turma', 'Par', 'Padrinhos', 'Presenças', 'Certificado', 'Emitido em'],
-    rows: enrollments.filter(item => item.status === 'ATIVA' && !['DESISTENTE', 'TRANSFERIDO'].includes(situationOf(item))).map(item => {
+    rows: enrollments.filter(item => item.status === 'ATIVA' && !['DESISTENTE', 'TRANSFERIDO'].includes(situationOf(item, groupOf(item)))).map(item => {
       const graduation = item.certificate ?? item.graduation;
       return [graduation?.certificateName || item.participant.name, groupOf(item).title, graduation?.partner || item.participant.partner || '', [graduation?.sponsorOne || item.participant.sponsorOne, graduation?.sponsorTwo || item.participant.sponsorTwo].filter(Boolean).join(' e '),
         String(attendanceCount(item, 'PRESENTE')), item.certificate?.code ?? 'Não emitido', day(item.certificate?.issuedAt)];
