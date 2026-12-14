@@ -61,8 +61,26 @@ function queue(data: LocalData, notice: Omit<Notice, 'at' | 'status' | 'whatsapp
 export const queueAccountWelcome = (data: LocalData, account: Account) =>
   queue(data, { key: `boas-vindas:conta:${account.id}`, accountId: account.id, ...accountWelcome(data, account) }, account.profile.phone);
 
+// Boas-vindas automática da inscrição (modelo "boas-vindas-inscricao"): sem o código da matrícula, que só vale
+// depois de o aluno estar regular. A chave por matrícula impede a mensagem repetida.
+const timeOf = (value?: string) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: zone }) : 'a confirmar';
+const dateOf = (value?: string) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleDateString('pt-BR', { timeZone: zone }) : 'a confirmar';
+export function enrollmentWelcomeAuto(data: LocalData, enrollment: Enrollment) {
+  const group = data.groups.find(item => item.id === enrollment.groupId);
+  const first = group?.lessons[0]?.date;
+  const schedule = [group?.details?.weekday, group?.details?.time].filter(Boolean).join(' às ');
+  return withNote(renderMessage(data, 'boas-vindas-inscricao', { nome: firstName(enrollment.participant.name), curso: group?.title ?? '', turma: [group?.city, schedule].filter(Boolean).join(' · ') || group?.title || '',
+    data_primeira_aula: dateOf(first), horario: first ? timeOf(first) : group?.details?.time || 'a confirmar', local: [group?.place, group?.details?.address, group?.city].filter(Boolean).join(' · ') || 'a confirmar', acesso: `${siteOf(data)}/minha-conta` }), group?.whatsappNote);
+}
+
 export const queueEnrollmentWelcome = (data: LocalData, enrollment: Enrollment) =>
-  queue(data, { key: `boas-vindas:inscricao:${enrollment.id}`, enrollmentId: enrollment.id, ...enrollmentWelcome(data, enrollment) }, enrollment.participant.phone);
+  queue(data, { key: `boas-vindas:inscricao:${enrollment.id}`, enrollmentId: enrollment.id, ...enrollmentWelcomeAuto(data, enrollment) }, enrollment.participant.phone);
+
+// Suspensão e reativação: uma mensagem por ocorrência (a chave leva o id do bloqueio).
+export const queueEnrollmentBlocked = (data: LocalData, enrollment: Enrollment, blockId: string, reason: string) =>
+  queue(data, { key: `boas-vindas:bloqueio:${enrollment.id}:${blockId}`, enrollmentId: enrollment.id, ...renderMessage(data, 'aluno-bloqueado', { nome: firstName(enrollment.participant.name), turma: data.groups.find(item => item.id === enrollment.groupId)?.title ?? '', motivo: reason }) }, enrollment.participant.phone);
+export const queueEnrollmentReactivated = (data: LocalData, enrollment: Enrollment, blockId: string) =>
+  queue(data, { key: `boas-vindas:reativacao:${enrollment.id}:${blockId}`, enrollmentId: enrollment.id, ...renderMessage(data, 'aluno-reativado', { nome: firstName(enrollment.participant.name), turma: data.groups.find(item => item.id === enrollment.groupId)?.title ?? '', acesso: `${siteOf(data)}/minha-conta` }) }, enrollment.participant.phone);
 
 // Um aviso por pedido e evento; só pedidos do site (com conta e telefone no cadastro).
 export function queueOrderTickets(data: LocalData, order: LocalOrder, tickets: Ticket[]) {

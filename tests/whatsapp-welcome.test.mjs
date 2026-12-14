@@ -62,7 +62,7 @@ test('a conta criada pelo login social recebe as boas-vindas ao completar o perf
   assert.equal(welcomes().length, 1);
 });
 
-test('a matrícula confirmada envia as boas-vindas a cada inscrito, sem aparecer duplicada na central', async () => {
+test('a matrícula confirmada envia as boas-vindas a cada inscrito (sem o código da matrícula), sem aparecer duplicada na central', async () => {
   values.clear();
   await enterDemo();
   const person = normalizeParticipant(readLocal().accounts[0].profile);
@@ -78,10 +78,17 @@ test('a matrícula confirmada envia as boas-vindas a cada inscrito, sem aparecer
     assert.ok(notice, enrollment.participant.name);
     assert.equal(notice.whatsapp.status, 'PENDENTE');
     assert.equal(notice.whatsapp.phone, whatsappNumber(enrollment.participant.phone));
-    assert.match(notice.text, new RegExp(enrollment.qr));
+    assert.doesNotMatch(notice.text, new RegExp(enrollment.qr));
+    assert.match(notice.text, /Seja muito bem-vindo\(a\) à família Coração Gaúcho!/);
+    assert.match(notice.text, /foi registrada com sucesso/);
+    assert.match(notice.text, /\/minha-conta/);
     assert.equal(noticeVisible(data, notice), false);
   }
   assert.ok(data.notices.some(item => item.key === `inscricao:${enrollments[0].id}` && noticeVisible(data, item)));
+  const before = data.notices.length;
+  await settleOrder(order, 'PAGO', 'Baixa repetida').catch(() => undefined);
+  assert.equal(readLocal().notices.filter(item => item.key.startsWith('boas-vindas:inscricao:')).length >= enrollments.length, true);
+  assert.equal(readLocal().notices.length, before);
 });
 
 test('o botão da equipe usa o telefone do cadastro e respeita o perfil de acesso', () => {
