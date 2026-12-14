@@ -438,7 +438,7 @@ test('permissões e segurança: sem sessão, aluno no painel, outra origem e ope
 test('auditoria registra quem fez cada operação', async () => {
   const state = await staff.state();
   const actions = new Set(state.audit.map(item => item.action));
-  for (const action of ['Turma salva', 'Cliente salvo', 'Acesso do cliente criado', 'Aluno salvo', 'Acesso do aluno liberado', 'Aluno cadastrado pela equipe', 'Inscrição reservada pela equipe', 'Pedido atualizado', 'Termo em papel registrado', 'Termo enviado com prazo', 'Cotas da turma geradas', 'Cotas entregues com prazo', 'Baixa manual', 'Benefício decidido', 'Contato registrado', 'Mensagem enviada', 'Certificados da turma emitidos', 'Modelo de certificado salvo', 'Modelos de mensagem salvos', 'Senha alterada']) {
+  for (const action of ['Turma salva', 'Cliente salvo', 'Acesso do cliente criado', 'Aluno salvo', 'Acesso do aluno liberado', 'Aluno cadastrado pela equipe', 'Inscrição reservada pela equipe', 'Pedido atualizado', 'Termo em papel registrado', 'Termo enviado com prazo', 'Ingressos da turma entregues', 'Ingressos entregues com prazo', 'Baixa manual', 'Benefício decidido', 'Contato registrado', 'Mensagem enviada', 'Certificados da turma emitidos', 'Modelo de certificado salvo', 'Modelos de mensagem salvos', 'Senha alterada']) {
     assert.ok(actions.has(action), `auditoria: ${action}`);
   }
   assert.ok(state.audit.filter(item => item.action === 'Aluno salvo').every(item => item.by), 'nome de quem fez');

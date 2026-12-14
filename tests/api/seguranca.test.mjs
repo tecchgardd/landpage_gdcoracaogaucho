@@ -102,7 +102,7 @@ test('troca de senha derruba as outras sessões na hora e a saída encerra a ses
   const laptop = client();
   assert.equal((await phone.post('/api/auth/sign-in/email', { email: customer.email, password: customer.password })).status, 200);
   assert.equal((await laptop.post('/api/auth/sign-in/email', { email: customer.email, password: customer.password })).status, 200);
-  assert.equal((await phone.raw('conta/trocar-senha', customer.password, 'Prenda7x')).status, 200);
+  { const changed = await phone.raw('conta/trocar-senha', customer.password, 'Prenda7x'); assert.equal(changed.status, 200, JSON.stringify(changed.body)); }
   assert.equal((await laptop.get('/api/auth/get-session')).body, null, 'a outra sessão caiu');
   assert.equal((await laptop.get('/api/me/profile')).status, 401);
   assert.equal((await phone.get('/api/auth/get-session')).body.user.email, customer.email, 'a sessão de quem trocou continua');
