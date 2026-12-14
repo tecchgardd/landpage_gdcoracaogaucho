@@ -10,7 +10,7 @@ async function remote(name: string, args: unknown[]) {
   const response = await fetch(`/api/painel/comandos/${name}`, {
     method: 'POST', credentials: 'same-origin', cache: 'no-store',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ args })
-  });
+  }).catch(() => { throw new LocalError('Sem conexão com a internet. Esta operação precisa estar online; a chamada da aula pode ser feita no modo offline.', 0, 'OFFLINE'); });
   const payload = await response.json().catch(() => ({})) as { data?: unknown; message?: string; code?: string };
   if (!response.ok) throw new LocalError(payload.message || 'Não foi possível concluir a operação.', response.status, payload.code);
   window.dispatchEvent(new Event(commandChanged));

@@ -176,6 +176,7 @@ function changeLessonImpl(groupId: number, lessonId: string, transition: 'abrir'
     if (!lesson) throw new LocalError('Aula não encontrada.', 404);
     const before = lesson.status;
     if (transition === 'abrir') {
+      if (before === 'ABERTA') return;
       if (before !== 'AGENDADA' || group.lessons.slice(0, index).some(item => item.status !== 'ENCERRADA') || group.status !== 'PUBLICADO') {
         throw new LocalError('Encerre as aulas anteriores para abrir esta aula.');
       }
@@ -202,9 +203,21 @@ function changeLessonImpl(groupId: number, lessonId: string, transition: 'abrir'
 }
 export const changeLesson = command('aulas/alterar', changeLessonImpl);
 
-function registerAttendanceImpl(groupId: number, lessonId: string, identifier: string, state: 'PRESENTE' | 'FALTA' | 'JUSTIFICADA', reason = '') {
+// offline: registro feito sem internet (chamada offline do painel), enviado depois. `at` é a hora da leitura no aparelho;
+// se a presença mudou no servidor depois disso, o registro offline não sobrescreve: vira conflito para a equipe decidir.
+const attendanceLabel = (state: string) => ({ PRESENTE: 'presente', FALTA: 'falta', JUSTIFICADA: 'falta justificada' } as Record<string, string>)[state] ?? state;
+export type OfflineMark = { at: string; id: string };
+function offlineMoment(offline: OfflineMark | undefined) {
+  if (!offline) return undefined;
+  const at = new Date(String(offline.at ?? ''));
+  if (Number.isNaN(at.getTime()) || at.getTime() > Date.now() + 5 * 60_000 || at.getTime() < Date.now() - 7 * 86_400_000) throw new LocalError('Registro offline com data inválida ou com mais de 7 dias.', 422, 'OFFLINE_INVALIDO');
+  if (!/^[\w-]{8,64}$/.test(String(offline.id ?? ''))) throw new LocalError('Registro offline sem identificação.', 422, 'OFFLINE_INVALIDO');
+  return { at: at.toISOString(), id: String(offline.id) };
+}
+function registerAttendanceImpl(groupId: number, lessonId: string, identifier: string, state: 'PRESENTE' | 'FALTA' | 'JUSTIFICADA', reason = '', offlineInput?: OfflineMark) {
   return updateLocal(data => {
     const actor = requireStaff(data, 'frequencia');
+    const offline = offlineMoment(offlineInput);
     const group = findGroup(data, groupId);
     const lesson = group.lessons.find(item => item.id === lessonId);
     const enrollment = data.enrollments.find(item => item.qr === identifier.trim().toUpperCase() || item.id === identifier);
@@ -216,11 +229,14 @@ function registerAttendanceImpl(groupId: number, lessonId: string, identifier: s
     if (restriction && !restriction.regular) throw new LocalError(`${enrollment.participant.name}: QR bloqueado (${restriction.reasons.join(', ')}). Registre a presença manualmente e veja a Regularização de alunos.`, 409, 'ALUNO_IRREGULAR');
     const before = enrollment.attendance[lessonId]?.state;
     if (before === state) return false;
+    const current = enrollment.attendance[lessonId];
+    if (offline && current && current.at > offline.at) throw new LocalError(`${enrollment.participant.name}: a frequência desta aula foi alterada depois do registro offline (${attendanceLabel(current.state)}). Confira e registre de novo, se for o caso.`, 409, 'CONFLITO_OFFLINE');
     if ((before || lesson.status === 'ENCERRADA' || enrollment.id === identifier || state !== 'PRESENTE') && !reason.trim()) {
       throw new LocalError('Informe um motivo para o registro manual ou a correção.');
     }
-    enrollment.attendance[lessonId] = { state, at: nowIso(), actor, reason: reason.trim() || 'Leitura do QR' };
-    audit(data, actor, 'Frequência registrada', `${enrollment.id}/${lessonId}`, { before, after: state, reason: reason.trim() });
+    const note = [reason.trim() || (enrollment.id === identifier ? '' : 'Leitura do QR'), offline ? `registro offline ${offline.id}` : ''].filter(Boolean).join(' · ');
+    enrollment.attendance[lessonId] = { state, at: offline?.at ?? nowIso(), actor, reason: note };
+    audit(data, actor, 'Frequência registrada', `${enrollment.id}/${lessonId}`, { before, after: state, reason: note });
     if (lesson.status === 'ENCERRADA') { updateAbsenceNotice(data, group, enrollment); checkAbsences(data, group, enrollment); }
     reconcileQuotas(data);
     return true;

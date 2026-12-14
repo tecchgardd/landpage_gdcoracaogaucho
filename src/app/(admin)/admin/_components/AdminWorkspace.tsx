@@ -3,6 +3,9 @@
 import { Feedback, localDate, Panel, primary, useLocalAction, useLocalData } from '@/app/_shared/components/local/LocalUi';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
 import { signOutStaff } from '@/app/_shared/services/local/staffSession';
+import { clearOffline, offlineOps, staffKey } from '@/app/_shared/services/offline/store';
+import { OfflineAttendance, OfflineBar, useOnline, useServiceWorker } from './OfflineCenter';
+import { AdminDialog } from './AdminDialog';
 import { grantsOf, processNotices, profileOf, roles } from '@/app/_shared/services/local/workflow';
 import type { LocalData } from '@/app/_shared/services/local/types';
 import { adminMenuLabels, adminSections, canAccessAdminSection, type AdminMenu, type AdminSectionKey } from '@/app/_shared/services/local/adminSections';
@@ -88,6 +91,10 @@ export function AdminWorkspace({ section }: { section: string }) {
   const action = useLocalAction();
   const [theme, toggleTheme] = useTheme();
   const [editingProfile, setEditingProfile] = useState(false);
+  const [offlineAttendance, setOfflineAttendance] = useState(false);
+  const online = useOnline();
+  useServiceWorker();
+  if (error && !online) return <div className="cg-adm min-h-dvh bg-[var(--adm-bg)] text-[var(--ink)]" data-theme={theme}><OfflineBar data={data} onAttendance={() => undefined} /><main className="mx-auto max-w-3xl space-y-4 p-4 sm:p-8"><h1 className="font-display text-3xl font-black">Chamada offline</h1><p className="text-sm text-[var(--muted)]">Sem internet: o restante do painel volta quando a conexão voltar.</p><OfflineAttendance /></main></div>;
   if (error) return <div className="mx-auto max-w-2xl p-8"><Feedback error={error} /></div>;
   if (!data) return <BrandLoader label="Carregando o painel" />;
   const route = aliases[section] ?? section;
@@ -131,11 +138,13 @@ export function AdminWorkspace({ section }: { section: string }) {
     ...(can('check-in') ? [{ href: '/admin/check-in', title: 'Check-in', icon: faQrcode }] : [])
   ];
   return <div className="cg-adm cg-admin-workspace min-h-dvh bg-[var(--adm-bg)] text-[var(--ink)] sm:flex" data-theme={theme}>
-    <AdminSidebar entries={entries} active={target?.key} roleLabel={info.label} theme={theme} onTheme={toggleTheme} busy={action.busy} onSignOut={() => void action.run(signOutStaff)} me={me ? { name: me.name, photo: me.photo } : undefined} onProfile={me ? () => setEditingProfile(true) : undefined} quick={quick} tabs={['', 'alunos', 'check-in']} />
+    <AdminSidebar entries={entries} active={target?.key} roleLabel={info.label} theme={theme} onTheme={toggleTheme} busy={action.busy} onSignOut={() => void action.run(async () => { const unsent = (await offlineOps()).filter(op => op.status !== 'ENVIADA').length; if (unsent && !window.confirm(`Há ${unsent} registro(s) offline não enviados neste aparelho. Sair apaga esses registros. Sair mesmo assim?`)) return; await clearOffline(); await signOutStaff(); })} me={me ? { name: me.name, photo: me.photo } : undefined} onProfile={me ? () => setEditingProfile(true) : undefined} quick={quick} tabs={['', 'alunos', 'check-in']} />
+    {offlineAttendance && <AdminDialog wide title="Chamada offline" subtitle="Registros guardados no aparelho e enviados ao reconectar." onClose={() => setOfflineAttendance(false)}><OfflineAttendance staffUserId={staffKey(data)} /></AdminDialog>}
     <main className="cg-admin-content mx-auto w-full min-w-0 max-w-[1240px] flex-1 space-y-5 px-4 pb-28 pt-6 sm:px-6 sm:pb-12 sm:pt-9 xl:px-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div><h1 className="font-display text-3xl font-black tracking-tight sm:text-[2.1rem]">{pending?.title ?? (target?.key === '' ? 'Olá, equipe!' : target?.title ?? 'Página não encontrada')}</h1>{target && <p className="mt-1 text-[15px] text-[var(--muted)]">{pending ? 'Este módulo estará disponível em breve.' : target.subtitle}</p>}</div>
       </header>
+      <OfflineBar data={data} onAttendance={() => setOfflineAttendance(true)} />
       <Feedback {...action} />
       {allowed ? (pending ? <ModuleComingSoon title={pending.title} /> : route === 'check-in'
         ? <CheckInPanel key={section} data={data} initialMode={attendanceEntry ? 'inscricoes' : 'ingressos'} />

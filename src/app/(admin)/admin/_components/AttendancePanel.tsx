@@ -6,6 +6,7 @@ import type { Group, LocalData } from '@/app/_shared/services/local/types';
 import { changeLesson, currentAcceptance, registerAttendance } from '@/app/_shared/services/local/workflow';
 import { CheckInReader } from './CheckInReader';
 import { InPersonTermDialog } from './InPersonTermDialog';
+import { PrepareOfflineButton, useOfflineStore } from './OfflineCenter';
 import type { Enrollment } from '@/app/_shared/services/local/types';
 
 const selectStyle = `${inputStyle} text-base sm:text-sm`;
@@ -30,6 +31,8 @@ function ClassAttendance({ group, data, groupPicker }: { group: Group; data: Loc
   const [feedbackSection, setFeedbackSection] = useState<'setup' | 'roster'>('setup');
   const [selected, select] = useState('');
   const [collecting, setCollecting] = useState<Enrollment>();
+  const offline = useOfflineStore();
+  const unsent = offline.ops.filter(op => op.groupId === group.id && op.status !== 'ENVIADA').length;
   const lesson = group.lessons.find(item => item.id === selected)
     ?? group.lessons.find(item => item.status !== 'ENCERRADA')
     ?? group.lessons.at(-1);
@@ -60,6 +63,7 @@ function ClassAttendance({ group, data, groupPicker }: { group: Group; data: Loc
       {lesson.status === 'AGENDADA' && !canOpen && <p className="text-sm text-[var(--muted)]">
         {group.status === 'PUBLICADO' ? 'Encerre as aulas anteriores para abrir esta aula.' : 'Publique a turma para abrir a aula.'}
       </p>}
+      <PrepareOfflineButton data={data} groupId={group.id} />
       {feedbackSection === 'setup' && feedback}
     </Panel>
     {isOpen && <CheckInReader key={lesson.id} scope={{ mode: 'inscricoes', group, lesson }} enrollments={students} />}
@@ -90,7 +94,8 @@ function ClassAttendance({ group, data, groupPicker }: { group: Group; data: Loc
           <button className={`${secondary} self-end`} disabled={action.busy}>Salvar frequência</button>
         </form>
       </details>}
-      {isOpen && <button type="button" className={secondary} disabled={action.busy} onClick={() => void action.run(async () => {
+      {isOpen && unsent > 0 && <p className="text-sm text-gaucho-red">Há {unsent} registro(s) offline desta turma ainda não enviados ou em conflito. Sincronize ou resolva na Central de sincronização antes de encerrar a aula.</p>}
+      {isOpen && <button type="button" className={secondary} disabled={action.busy || unsent > 0} onClick={() => void action.run(async () => {
         setFeedbackSection('roster');
         await changeLesson(group.id, lesson.id, 'encerrar');
         select('');
