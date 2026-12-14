@@ -31,6 +31,8 @@ export function DatePicker({ label: text, value, defaultValue = '', onChange, na
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const caret = useRef<number | null>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
   const id = useId();
   const minIso = isoOf(min), maxIso = isoOf(max);
   const problem = dateProblem(typed, minIso, maxIso) || (touched && typed && typed.length < 10 ? 'Data incompleta. Use DD/MM/AAAA.' : '');
@@ -42,6 +44,23 @@ export function DatePicker({ label: text, value, defaultValue = '', onChange, na
 
   useLayoutEffect(() => { const input = field.current; if (caret.current !== null && input && input === document.activeElement) { input.setSelectionRange(caret.current, caret.current); caret.current = null; } });
   useEffect(() => { field.current?.setCustomValidity(dateProblem(typed, minIso, maxIso) || (typed && typed.length < 10 ? 'Data incompleta. Use DD/MM/AAAA.' : '')); }, [typed, minIso, maxIso]);
+  // O calendário flutua em posição fixa (escapa da rolagem dos modais) e se ajusta para caber na tela.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const fit = () => {
+      const anchor = field.current?.getBoundingClientRect(); const panel = pop.current;
+      if (!anchor || !panel) return;
+      const width = panel.offsetWidth, height = panel.offsetHeight, margin = 8, gap = 8;
+      const below = window.innerHeight - anchor.bottom - gap, above = anchor.top - gap;
+      const top = below >= height + margin || below >= above ? Math.min(anchor.bottom + gap, window.innerHeight - height - margin) : Math.max(margin, anchor.top - gap - height);
+      const start = anchor.left + width > window.innerWidth - margin ? anchor.right - width : anchor.left;
+      const left = Math.max(margin, Math.min(start, window.innerWidth - width - margin));
+      setPlace({ top: Math.max(margin, top), left });
+    };
+    fit();
+    window.addEventListener('resize', fit); window.addEventListener('scroll', fit, true);
+    return () => { window.removeEventListener('resize', fit); window.removeEventListener('scroll', fit, true); };
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const outside = (event: MouseEvent | TouchEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false); };
@@ -65,7 +84,7 @@ export function DatePicker({ label: text, value, defaultValue = '', onChange, na
     </div>
     {(problem || hint) && <span id={`${id}-ajuda`} className={`text-xs ${problem ? 'font-semibold text-gaucho-red' : 'opacity-70'}`}>{problem || hint}</span>}
     {name && <input type="hidden" name={name} value={current} />}
-    {open && <div role="dialog" aria-label={`Escolher ${text.toLowerCase()}`} className="absolute left-0 top-full z-50 mt-2 rounded-2xl border border-black/10 bg-white p-3 text-black shadow-2xl [--rdp-accent-background-color:#e8f3ec] [--rdp-accent-color:#005b25] [--rdp-day-height:2.6rem] [--rdp-day-width:2.6rem] [--rdp-day_button-height:2.4rem] [--rdp-day_button-width:2.4rem] [--rdp-today-color:#cf1616]">
+    {open && <div ref={pop} role="dialog" aria-label={`Escolher ${text.toLowerCase()}`} style={place ? { top: place.top, left: place.left } : { top: 0, left: 0, visibility: 'hidden' }} className="fixed z-[80] max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] overflow-auto rounded-2xl border border-black/10 bg-white p-3 text-black shadow-2xl [--rdp-accent-background-color:#e8f3ec] [--rdp-accent-color:#005b25] [--rdp-day-height:2.6rem] [--rdp-day-width:2.6rem] [--rdp-day_button-height:2.4rem] [--rdp-day_button-width:2.4rem] [--rdp-today-color:#cf1616]">
       <DayPicker mode="single" locale={ptBR} captionLayout="dropdown" autoFocus selected={selected} onSelect={pick}
         defaultMonth={selected ?? defaultMonth} startMonth={dateOf(minIso) ?? new Date(today.getFullYear() - 120, 0)} endMonth={dateOf(maxIso) ?? new Date(today.getFullYear() + 5, 11)}
         disabled={[...(minIso ? [{ before: dateOf(minIso)! }] : []), ...(maxIso ? [{ after: dateOf(maxIso)! }] : [])]} />

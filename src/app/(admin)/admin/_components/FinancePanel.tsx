@@ -66,7 +66,7 @@ export function FinancePanel({ data }: { data: LocalData }) {
         {([['PENDENTE', 'A receber'], ['PAGO', 'Pagos'], ['todos', 'Todos']] as const).map(([key, label]) => <button key={key} role="tab" aria-selected={filter === key} onClick={() => setFilter(key)} className={`rounded-md px-3 py-2 ${filter === key ? 'bg-[var(--surface)] shadow-sm' : 'text-[var(--muted)]'}`}>{label} <span className="tabular-nums opacity-60">{counts[key]}</span></button>)}
       </div>
       <Search value={query} onChange={setQuery} label="Buscar pedido" placeholder="Código, nome ou item" />
-      <label className="grid min-w-0 gap-1 text-xs font-semibold">Atividade do pedido<select className={inputStyle} value={segment} onChange={event => setSegment(event.target.value as FinanceFilter['segment'])}><option value="">Todas as atividades</option>{Object.entries(financeSegments).filter(([key]) => key !== 'GERAL').map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+      <label className="min-w-0 basis-52 max-sm:flex-1"><span className="sr-only">Atividade do pedido</span><select className={inputStyle} value={segment} onChange={event => setSegment(event.target.value as FinanceFilter['segment'])}><option value="">Todas as atividades</option>{Object.entries(financeSegments).filter(([key]) => key !== 'GERAL').map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
     </section>
     {notice && <Feedback message={notice} />}
     {linkError && <Feedback error={linkError} />}

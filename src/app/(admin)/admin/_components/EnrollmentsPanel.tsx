@@ -66,14 +66,20 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
   const doneOrder = done ? data.orders.find(item => item.id === done.orderId) : undefined;
   const doneEnrollment = done?.enrollmentId ? data.enrollments.find(item => item.id === done.enrollmentId) : undefined;
   return <div className="grid gap-4">
-    <section className={`${card} flex flex-wrap items-center gap-3 p-3 sm:p-4`}>
+    <section className={`${card} grid gap-3 p-3 sm:p-4`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
       <div role="tablist" aria-label="Situação" className="grid grid-cols-3 rounded-lg bg-[var(--soft)] p-1 text-sm font-bold max-sm:w-full">
         {([['todas', 'Todas', all.length], ['PAGO', 'Confirmadas', all.length - pending], ['PENDENTE', 'A pagar', pending]] as const).map(([key, label, count]) => <button key={key} role="tab" aria-selected={filter === key} onClick={() => setFilter(key)} className={`rounded-md px-3 py-2 ${filter === key ? 'bg-[var(--surface)] shadow-sm' : 'text-[var(--muted)]'}`}>{label} <span className="tabular-nums opacity-60">{count}</span></button>)}
       </div>
-      <Search value={query} onChange={setQuery} label="Buscar inscrição" placeholder="Nome, CPF, telefone, e-mail ou código" />
-      <label className="min-w-0 basis-48 max-sm:flex-1"><span className="sr-only">Turma</span><select className={inputStyle} value={groupId} onChange={event => setGroupId(Number(event.target.value))}><option value={0}>Todas as turmas</option>{data.groups.map(group => <option key={group.id} value={group.id}>{group.title} · {group.city}</option>)}</select></label>
+      <div className="flex gap-2 max-sm:w-full">
       <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setDone(null); setNotice(''); setImporting(true); }}><FontAwesomeIcon icon={faFileCsv} className="mr-2" aria-hidden="true" />Importar CSV</button>
       <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setDone(null); setNotice(''); setCreating(true); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Nova inscrição</button>
+      </div>
+      </div>
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(12rem,18rem)]">
+      <Search value={query} onChange={setQuery} label="Buscar inscrição" placeholder="Nome, CPF, telefone, e-mail ou código" />
+      <label className="min-w-0"><span className="sr-only">Turma</span><select className={inputStyle} value={groupId} onChange={event => setGroupId(Number(event.target.value))}><option value={0}>Todas as turmas</option>{data.groups.map(group => <option key={group.id} value={group.id}>{group.title} · {group.city}</option>)}</select></label>
+      </div>
     </section>
     {notice && <Feedback message={notice} />}
     {linkError && <Feedback error={linkError} />}
@@ -92,8 +98,8 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
       <tbody className="divide-y divide-[var(--line)]">{rows.map(({ key, order, person, enrollment, group }) => { const status = orderStatus(order); const open = expanded === key; const actionsId = `acoes-${key}`; return <Fragment key={key}><tr className={`align-middle ${open ? 'bg-[var(--soft)]' : ''}`}>
         <td data-label="Aluno" className="py-3 pl-5">{enrollment ? <Link href={appHref(`/admin/alunos/${enrollment.id}`)} className="font-bold text-[var(--accent)] hover:underline">{person.name}</Link> : <b>{person.name}</b>}
           <span className="block text-xs text-[var(--muted)]">CPF {maskCpf(person.cpf)}{person.partner ? ` · par: ${person.partner}` : ''}</span>{enrollment?.lateSignup && <span className={`${chip} ${tones.warn} mt-1`}>Fora do prazo</span>}</td>
-        <td data-label="Turma" className="px-3">{group?.title ?? '—'}<span className="block text-xs text-[var(--muted)]">{group?.city}</span></td>
-        <td data-label="Data" className="px-3 text-xs">{localDate(order.createdAt)}<span className="block text-[var(--muted)]">{order.createdBy ? `Equipe · ${order.createdBy}` : order.accountId.startsWith('equipe:') ? 'Equipe' : 'Site'}</span></td>
+        <td data-label="Turma" className="min-w-40 px-3">{group?.title ?? '—'}{group?.city && !group.title.toLowerCase().includes(group.city.toLowerCase()) && <span className="block text-xs text-[var(--muted)]">{group.city}</span>}</td>
+        <td data-label="Data" className="px-3 text-xs"><span className="whitespace-nowrap">{localDate(order.createdAt)}</span><span className="block max-w-44 truncate text-[var(--muted)]">{order.createdBy ? `Equipe · ${order.createdBy}` : order.accountId.startsWith('equipe:') ? 'Equipe' : 'Site'}</span></td>
         <td data-label="Pagamento" className="px-3 text-xs font-semibold">{status === 'PENDENTE' ? 'Link de pagamento' : paymentLabel(order)}</td>
         <td data-label="Situação" className="px-3"><span className={`${chip} ${tones[statusTone[status]]}`}>{labels[status]}</span></td>
         <td data-label="Valor" className="px-3 text-right font-bold tabular-nums">{brl(order.total / order.participants!.length)}</td>

@@ -53,7 +53,7 @@ export function StudentsPanel({ data }: { data: LocalData }) {
   return <div className="grid gap-4">
     <section className={`${card} flex flex-wrap items-center gap-3 p-3 sm:p-4`}>
       <Search value={query} onChange={setQuery} label="Buscar aluno" placeholder="Nome, CPF, telefone ou e-mail" />
-      <label className="grid min-w-[12rem] gap-1 text-xs font-semibold">Situação<select className={inputStyle} value={status} onChange={event => pick(event.target.value as typeof status)}><option value="">Todos os alunos</option><option value="bloqueados">Alunos bloqueados</option><option value="pendentes">Com pendência (inclui bloqueados)</option></select></label>
+      <label className="min-w-0 basis-52 max-sm:flex-1"><span className="sr-only">Situação</span><select className={inputStyle} value={status} onChange={event => pick(event.target.value as typeof status)}><option value="">Todos os alunos</option><option value="bloqueados">Alunos bloqueados</option><option value="pendentes">Com pendência (inclui bloqueados)</option></select></label>
       <span className="text-sm text-[var(--muted)]"><FontAwesomeIcon icon={faUsers} className="mr-1.5" aria-hidden="true" />{status || query.trim() ? `${students.length} de ` : ''}{(data.students ?? []).length} aluno(s)</span>
       {manage && <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setImporting(true); }}><FontAwesomeIcon icon={faFileCsv} className="mr-2" aria-hidden="true" />Importar CSV</button>}
       {manage && <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setEditing(''); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar aluno</button>}
