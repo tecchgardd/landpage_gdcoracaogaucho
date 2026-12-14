@@ -224,9 +224,6 @@ function registerAttendanceImpl(groupId: number, lessonId: string, identifier: s
     if (!lesson || lesson.status === 'AGENDADA' || !enrollment || enrollment.groupId !== groupId || enrollment.status !== 'ATIVA') {
       throw new LocalError('O código não identifica uma matrícula ativa desta turma ou a aula ainda não abriu.');
     }
-    // Aluno com pendência restritiva ou suspensão: o QR não vale; o professor registra a presença à mão, com o motivo.
-    const restriction = enrollment.id !== identifier ? restrictionsOf(data, enrollment) : null;
-    if (restriction && !restriction.regular) throw new LocalError(`${enrollment.participant.name}: QR bloqueado (${restriction.reasons.join(', ')}). Registre a presença manualmente e veja a Regularização de alunos.`, 409, 'ALUNO_IRREGULAR');
     const before = enrollment.attendance[lessonId]?.state;
     if (before === state) return false;
     const current = enrollment.attendance[lessonId];

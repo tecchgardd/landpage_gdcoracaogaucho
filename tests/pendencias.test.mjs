@@ -16,7 +16,7 @@ const { createEnrollmentOrder, selectPayment, settleOrder } = require('../src/ap
 const { readLocal, updateLocal } = require('../src/app/_shared/services/local/storage.ts');
 const { signInStaff, staffDemoEmails, staffDemoPassword } = require('../src/app/_shared/services/local/staffSession.ts');
 const { changeLesson, registerAttendance } = require('../src/app/_shared/services/local/workflow.ts');
-const { absenceRun, issueBadges, openPendency, reactivate, regularize, restrictionsOf } = require('../src/app/_shared/services/local/pendencies.ts');
+const { absenceRun, issueBadges, openPendency, reactivate, regularize, releaseStudent, restrictionsOf } = require('../src/app/_shared/services/local/pendencies.ts');
 if (original) require.extensions['.ts'] = original; else delete require.extensions['.ts'];
 
 const values = new Map();
@@ -49,7 +49,7 @@ async function lesson(group, index, mark) {
   await changeLesson(group.id, target.id, 'encerrar');
 }
 
-test('nova inscrição sem termo fica PENDENTE: crachá e QR bloqueados, pendência gravada com histórico', async () => {
+test('nova inscrição sem termo fica PENDENTE para o aluno; a equipe imprime o crachá mesmo assim', async () => {
   const { id } = await student({ signed: false });
   const state = info(id);
   assert.equal(state.status, 'PENDENTE');
@@ -60,8 +60,9 @@ test('nova inscrição sem termo fica PENDENTE: crachá e QR bloqueados, pendên
   assert.equal(stored.status, 'ABERTA');
   assert.ok(readLocal().audit.some(item => item.action === 'Pendência aberta' && item.target === id));
   await setStaff('professor');
-  await assert.rejects(issueBadges([id]), error => error.code === 'ALUNO_IRREGULAR', 'a API recusa o crachá mesmo sem a tela');
-  assert.equal(enrollmentOf(id).badges, undefined);
+  const [badge] = await issueBadges([id]);
+  assert.equal(badge.qr, enrollmentOf(id).qr, 'pendência do aluno não barra a equipe');
+  assert.equal(enrollmentOf(id).badges.length, 1);
 });
 
 test('assinar o termo resolve a pendência sozinho e libera o crachá, registrado na inscrição e na auditoria', async () => {
@@ -78,7 +79,7 @@ test('assinar o termo resolve a pendência sozinho e libera o crachá, registrad
   assert.ok(readLocal().audit.some(item => item.action === 'Crachá gerado' && item.target === id));
 });
 
-test('duas faltas seguidas em aulas encerradas suspendem; voltar à aula não libera; QR recusado, presença manual aceita', async () => {
+test('duas faltas seguidas em aulas encerradas suspendem o aluno; voltar à aula não libera; a equipe segue livre', async () => {
   const { id, group } = await student();
   await lesson(group, 0, { id, state: 'PRESENTE' });
   await lesson(group, 1);
@@ -93,8 +94,9 @@ test('duas faltas seguidas em aulas encerradas suspendem; voltar à aula não li
   await setStaff('professor');
   const next = group.lessons[3];
   await changeLesson(group.id, next.id, 'abrir');
-  await assert.rejects(registerAttendance(group.id, next.id, enrollmentOf(id).qr, 'PRESENTE'), error => error.code === 'ALUNO_IRREGULAR');
-  assert.equal(await registerAttendance(group.id, next.id, id, 'PRESENTE', 'Compareceu para regularizar'), true);
+  assert.equal(await registerAttendance(group.id, next.id, enrollmentOf(id).qr, 'PRESENTE'), true, 'a equipe lê o QR do aluno suspenso');
+  const [badge] = await issueBadges([id]);
+  assert.equal(badge.enrollmentId, id, 'e imprime o crachá');
   await changeLesson(group.id, next.id, 'encerrar');
   assert.equal(info(id).status, 'BLOQUEADO', 'comparecer não remove a suspensão');
   assert.equal(enrollmentOf(id).quotaIssued, false, 'suspenso não recebe os ingressos da 4ª aula');
@@ -117,7 +119,7 @@ test('regularização e reativação: justificativa obrigatória, confirmação,
   await lesson(group, 2);
   const suspension = info(id).pendencies.find(item => item.type === 'FALTAS_CONSECUTIVAS');
   await setStaff('professor');
-  await assert.rejects(reactivate(id, 'curta', [suspension.id]), /justificativa/);
+  await assert.rejects(reactivate(id, 'ok', [suspension.id]), /justificativa/);
   await assert.rejects(reactivate(id, 'Aluno compareceu presencialmente e justificou as faltas', []), /Confirme/);
   const term = info(id).pendencies.find(item => item.type === 'TERMO_NAO_ASSINADO');
   await assert.rejects(regularize(id, term.id, 'RESOLVER', 'Disse que vai assinar depois'), /sai sozinha/, 'termo não sai por justificativa');
@@ -138,20 +140,34 @@ test('regularização e reativação: justificativa obrigatória, confirmação,
   assert.ok(readLocal().audit.some(item => item.action === 'Aluno reativado' && item.target === id && item.reason));
 });
 
-test('bloqueio administrativo: só a coordenação aplica e resolve; o professor pede autorização', async () => {
+test('bloqueio administrativo: o professor também aplica e resolve, sem depender da coordenação', async () => {
   const { id } = await student();
   await setStaff('professor');
-  await assert.rejects(openPendency(id, { type: 'BLOQUEIO_ADMINISTRATIVO', description: 'Conduta em aula' }), error => error.status === 403);
-  await setStaff('admin');
   const blockId = await openPendency(id, { type: 'BLOQUEIO_ADMINISTRATIVO', description: 'Conduta em aula, aguardando conversa' });
   assert.equal(info(id).status, 'BLOQUEADO');
-  await setStaff('professor');
-  await assert.rejects(reactivate(id, 'Conversamos e está tudo certo agora', [blockId]), error => error.status === 403);
-  await regularize(id, blockId, 'SOLICITAR_AUTORIZACAO', 'Aluno pediu desculpas, peço o retorno');
-  assert.ok(readLocal().incidents.some(item => item.enrollmentId === id && /Autorização da coordenação/.test(item.reason)));
-  await setStaff('admin');
-  await reactivate(id, 'Coordenação autorizou o retorno após conversa', [blockId]);
+  await reactivate(id, 'Conversamos e está tudo certo agora', [blockId]);
   assert.equal(info(id).status, 'ATIVO');
+});
+
+test('LIBERAR ALUNO: o professor tira suspensão e restrições de termo e pagamento de uma vez; o aluno suspenso não compra nem se inscreve', async () => {
+  const { id, group } = await student({ signed: false });
+  await updateLocal(data => { data.groups.find(item => item.id === group.id).rules.consecutiveAbsenceLimit = 2; });
+  await lesson(group, 0, { id, state: 'PRESENTE' });
+  await lesson(group, 1);
+  await lesson(group, 2);
+  assert.equal(info(id).status, 'BLOQUEADO');
+  const person = normalizeParticipant({ ...readLocal().accounts[0].profile, name: 'Outra Pessoa da Família', cpf: '39053344705' });
+  await assert.rejects(createEnrollmentOrder(201, [person], 30, uid()), error => error.code === 'ALUNO_BLOQUEADO', 'suspenso não se inscreve em outra turma');
+  await setStaff('professor');
+  await assert.rejects(releaseStudent(id, 'ok'), /motivo/);
+  const result = await releaseStudent(id, 'Professor liberou o aluno em aula');
+  assert.equal(result.status, 'ATIVO');
+  const state = info(id);
+  assert.equal(state.regular, true, 'termo pendente não restringe mais');
+  assert.ok(state.pendencies.some(item => item.type === 'TERMO_NAO_ASSINADO' && item.level === 'INFORMATIVA'), 'o termo continua visível');
+  assert.equal(enrollmentOf(id).pendencies.find(item => item.type === 'FALTAS_CONSECUTIVAS').status, 'RESOLVIDA');
+  assert.ok(readLocal().audit.some(item => item.action === 'Aluno reativado' && item.target === id && /liberou/.test(item.reason)));
+  assert.ok(await createEnrollmentOrder(201, [person], 30, uid()), 'liberado, volta a se inscrever');
 });
 
 test('pagamento da inscrição pendente bloqueia; a confirmação resolve só a pendência financeira', async () => {
@@ -159,7 +175,7 @@ test('pagamento da inscrição pendente bloqueia; a confirmação resolve só a 
   await updateLocal(data => { const enrollment = data.enrollments.find(item => item.id === id); data.orders.find(item => item.id === enrollment.orderId).status = 'PENDENTE'; });
   assert.equal(info(id).status, 'PENDENTE');
   assert.ok(info(id).reasons.includes('Pagamento da inscrição pendente'));
-  await setStaff('admin');
+  await setStaff('professor');
   const blockId = await openPendency(id, { type: 'BLOQUEIO_ADMINISTRATIVO', description: 'Bloqueio paralelo do teste' });
   await updateLocal(data => { const enrollment = data.enrollments.find(item => item.id === id); data.orders.find(item => item.id === enrollment.orderId).status = 'PAGO'; });
   const pay = enrollmentOf(id).pendencies.find(item => item.type === 'PAGAMENTO_INSCRICAO_PENDENTE');

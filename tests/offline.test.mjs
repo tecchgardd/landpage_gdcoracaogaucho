@@ -53,7 +53,7 @@ async function lesson(group, index, mark) {
 
 const minutesAgo = minutes => new Date(Date.now() - minutes * 60_000).toISOString();
 
-test('o retrato offline guarda só nome, QR de aluno regular e aulas: sem CPF, telefone, e-mail ou valores', async () => {
+test('o retrato offline guarda só nome, QR e aulas: sem CPF, telefone, e-mail ou valores', async () => {
   const { id } = await student();
   const regular = buildSnapshot(readLocal(), 201, 'prof-1');
   assert.equal(studentByQr(regular, enrollmentOf(id).qr.toLowerCase())?.enrollmentId, id, 'aluno regular é achado pelo QR');
@@ -64,9 +64,9 @@ test('o retrato offline guarda só nome, QR de aluno regular e aulas: sem CPF, t
   assert.doesNotMatch(text, /cpf|phone|email|price|total|password/i);
   assert.ok(!text.includes(enrollment.participant.cpf));
   const blocked = snapshot.students.find(item => item.enrollmentId === pending.id);
-  assert.equal(blocked.qr, '', 'aluno com pendência não tem QR no aparelho');
-  assert.match(blocked.blocked, /Termo/);
-  assert.equal(studentByQr(snapshot, enrollment.qr), undefined);
+  assert.equal(blocked.qr, enrollment.qr, 'a equipe lê o QR mesmo com pendência do aluno');
+  assert.match(blocked.blocked, /Termo/, 'a pendência aparece só como aviso');
+  assert.equal(studentByQr(snapshot, enrollment.qr)?.enrollmentId, pending.id);
   assert.ok(new Date(snapshot.expiresAt) > new Date(), 'o retrato expira');
 });
 
@@ -105,7 +105,7 @@ test('envio da fila: aceito vira ENVIADA, recusa da regra vira conflito, sem con
   assert.equal(result.stopped, true);
 });
 
-test('servidor: presença offline grava a hora da leitura, repetir o envio não duplica e o QR de aluno pendente é recusado', async () => {
+test('servidor: presença offline grava a hora da leitura, repetir o envio não duplica e pendência do aluno não barra a equipe', async () => {
   const { id, group } = await student();
   await setStaff('professor');
   const first = group.lessons[0].id;
@@ -119,7 +119,7 @@ test('servidor: presença offline grava a hora da leitura, repetir o envio não 
   assert.equal(record.at, at);
   assert.match(record.reason, /Leitura do QR · registro offline offline-op-0001/);
   await updateLocal(data => { data.enrollments.find(item => item.id === id).terms = []; });
-  await assert.rejects(registerAttendance(201, first, qr, 'FALTA', 'Correção', { at: minutesAgo(1), id: 'offline-op-0002' }), error => error.code === 'ALUNO_IRREGULAR', 'termo pendente: o QR não vale nem no envio offline');
+  assert.equal(await registerAttendance(201, first, qr, 'FALTA', 'Correção', { at: minutesAgo(1), id: 'offline-op-0002' }), true, 'pendência do aluno não barra a equipe no envio offline');
   await assert.rejects(registerAttendance(201, first, qr, 'FALTA', 'x', { at: minutesAgo(60 * 24 * 8), id: 'offline-op-0003' }), error => error.code === 'OFFLINE_INVALIDO');
 });
 

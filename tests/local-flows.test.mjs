@@ -261,10 +261,9 @@ test('pedido com duas pessoas emite duas matrículas únicas e protege vínculo,
   const group = readLocal().groups[0];
   await changeLesson(group.id, group.lessons[0].id, 'abrir');
   await assert.rejects(registerAttendance(202, group.lessons[0].id, mine.qr, 'PRESENTE'), /desta turma/);
-  // Termo pendente: o QR não vale; o professor registra à mão, com o motivo.
-  await assert.rejects(registerAttendance(group.id, group.lessons[0].id, mine.qr, 'PRESENTE'), error => error.code === 'ALUNO_IRREGULAR');
-  assert.equal(await registerAttendance(group.id, group.lessons[0].id, mine.id, 'PRESENTE', 'Chamada manual: termo pendente'), true);
-  assert.equal(await registerAttendance(group.id, group.lessons[0].id, mine.id, 'PRESENTE', 'Chamada manual: termo pendente'), false);
+  // Termo pendente é restrição do aluno: a equipe lê o QR normalmente.
+  assert.equal(await registerAttendance(group.id, group.lessons[0].id, mine.qr, 'PRESENTE'), true);
+  assert.equal(await registerAttendance(group.id, group.lessons[0].id, mine.qr, 'PRESENTE'), false);
   await changeLesson(group.id, group.lessons[0].id, 'encerrar');
   await sign(mine.id);
   assert.equal(readLocal().tickets.length, 0);

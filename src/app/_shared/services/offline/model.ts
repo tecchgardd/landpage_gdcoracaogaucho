@@ -2,6 +2,7 @@ import type { LocalData, Lesson } from '../local/types';
 import { restrictionsOf } from '../local/pendencies';
 
 // Chamada offline: o que fica no aparelho é o mínimo para a aula, sem CPF, telefone, e-mail, valores ou segredos.
+// blocked: pendência do aluno, só como aviso (a equipe registra a presença do mesmo jeito).
 // Os registros feitos sem internet entram numa fila e só valem depois que o servidor os aceita de novo.
 export const OFFLINE_TTL_MS = 72 * 3_600_000;
 export type OfflineStudent = { enrollmentId: string; name: string; qr: string; blocked: string };
@@ -27,7 +28,7 @@ export function buildSnapshot(data: LocalData, groupId: number, staffUserId: str
     students: enrollments.map(item => {
       const restriction = restrictionsOf(data, item);
       const blocked = restriction.regular ? '' : restriction.reasons.join(', ') || 'pendência';
-      return { enrollmentId: item.id, name: item.participant.name, qr: blocked ? '' : (item.qr ?? '').toUpperCase(), blocked };
+      return { enrollmentId: item.id, name: item.participant.name, qr: (item.qr ?? '').toUpperCase(), blocked };
     }).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
     attendance: Object.fromEntries(enrollments.map(item => [item.id, Object.fromEntries(Object.entries(item.attendance).map(([lesson, record]) => [lesson, record.state]))]))
   };

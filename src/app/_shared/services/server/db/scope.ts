@@ -1,6 +1,6 @@
 import { profileOf } from '../../local/workflow';
 import { canAccessAdminSection } from '../../local/adminSections';
-import { restrictionsOf, unpaidTickets } from '../../local/pendencies';
+import { restrictionsOf } from '../../local/pendencies';
 import type { LocalData } from '../../local/types';
 
 // O que cada um recebe em GET /api/painel/estado. Senhas, tokens e códigos de recuperação nunca saem do servidor.
@@ -18,10 +18,9 @@ export function scopeState(data: LocalData): LocalData {
     }));
     // Sem acesso a Termos (ex. professor), a equipe vê só o status da assinatura: sem conteúdo, snapshot nem arquivos.
     const terms = profile.grants.includes('termos');
-    // O QR da matrícula só sai para aluno regular (crachá e check-in); com pendência, a presença é manual.
-    const unpaid = unpaidTickets(data);
+    // A equipe sempre vê o QR da matrícula (crachá e chamada): pendência do aluno nunca barra a equipe.
     const enrollments = data.enrollments.map(item => {
-      const visible = restrictionsOf(data, item, unpaid).regular ? item : { ...item, qr: '' };
+      const visible = item;
       return terms ? visible : { ...visible, terms: item.terms.map(({ document, ...acceptance }) => ({ ...acceptance, text: '', document: document && { code: document.code, contentHash: '' } })) };
     });
     return { ...data, accounts, enrollments, staffUsers,

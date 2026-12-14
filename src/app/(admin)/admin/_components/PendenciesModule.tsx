@@ -2,10 +2,10 @@
 
 import { useMemo, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircleCheck, faLock, faPlus, faRotateLeft, faScrewdriverWrench } from '@fortawesome/free-solid-svg-icons';
+import { faCircleCheck, faLock, faPlus, faRotateLeft, faScrewdriverWrench, faUnlock } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, inputStyle, localDate, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { DateField } from '@/app/_shared/components/ui/DatePicker';
-import { activePendencies, canSeeGroup, derivedTypes, levelLabels, manualTypes, openPendency, pendencyLabels, pendencyStatusLabels, reactivate, regularizationLabels, regularize, restrictionsOf, studentStatusLabels, studentStatuses, type RegularizationAction, type StudentStatus } from '@/app/_shared/services/local/pendencies';
+import { activePendencies, canSeeGroup, derivedTypes, levelLabels, manualTypes, openPendency, pendencyLabels, releaseStudent, pendencyStatusLabels, reactivate, regularizationLabels, regularize, restrictionsOf, studentStatusLabels, studentStatuses, type RegularizationAction, type StudentStatus } from '@/app/_shared/services/local/pendencies';
 import { termState, termStateLabels } from '@/app/_shared/services/local/termNotices';
 import { grantsOf, registerAttendance } from '@/app/_shared/services/local/workflow';
 import { pendencyTypes, type Enrollment, type Group, type LocalData, type Pendency, type PendencyLevel, type PendencyType } from '@/app/_shared/services/local/types';
@@ -96,7 +96,7 @@ export function PendenciesPanel({ data }: { data: LocalData }) {
 
 // Painel consolidado do aluno: pendências, faltas, termo, financeiro, ingressos e histórico.
 function StudentPendencies({ data, row, onClose }: { data: LocalData; row: Row; onClose: () => void }) {
-  const [dialog, setDialog] = useState<'' | 'regularizar' | 'reativar' | 'abrir'>('');
+  const [dialog, setDialog] = useState<'' | 'regularizar' | 'reativar' | 'abrir' | 'liberar'>('');
   const [notice, setNotice] = useState('');
   const { enrollment, group } = row;
   const info = restrictionsOf(data, enrollment);
@@ -106,7 +106,7 @@ function StudentPendencies({ data, row, onClose }: { data: LocalData; row: Row; 
   const lessons = group.lessons.filter(lesson => lesson.status === 'ENCERRADA');
   const mark = { PRESENTE: 'P', FALTA: 'F', JUSTIFICADA: 'J' } as const;
   return <AdminDialog wide title={enrollment.participant.name} subtitle={`${group.title} · ${studentStatusLabels[info.status]}`} onClose={onClose}
-    footer={<div className="flex flex-wrap justify-end gap-2"><button type="button" className={secondary} onClick={() => setDialog('abrir')}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Abrir pendência</button>{info.pendencies.length > 0 && <button type="button" className={secondary} onClick={() => setDialog('regularizar')}><FontAwesomeIcon icon={faScrewdriverWrench} className="mr-2" aria-hidden="true" />REGULARIZAR ALUNO</button>}{info.suspended && <button type="button" className={primary} onClick={() => setDialog('reativar')}><FontAwesomeIcon icon={faRotateLeft} className="mr-2" aria-hidden="true" />REATIVAR ALUNO</button>}</div>}>
+    footer={<div className="flex flex-wrap justify-end gap-2"><button type="button" className={secondary} onClick={() => setDialog('abrir')}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Abrir pendência</button>{info.pendencies.length > 0 && <button type="button" className={secondary} onClick={() => setDialog('regularizar')}><FontAwesomeIcon icon={faScrewdriverWrench} className="mr-2" aria-hidden="true" />REGULARIZAR ALUNO</button>}{!info.regular && <button type="button" className={primary} onClick={() => setDialog('liberar')}><FontAwesomeIcon icon={faUnlock} className="mr-2" aria-hidden="true" />LIBERAR ALUNO</button>}{info.suspended && <button type="button" className={secondary} onClick={() => setDialog('reativar')}><FontAwesomeIcon icon={faRotateLeft} className="mr-2" aria-hidden="true" />REATIVAR ALUNO</button>}</div>}>
     <div className="grid gap-4 text-sm">
       <Feedback message={notice} />
       <section><h3 className="mb-2 font-bold">Pendências em aberto</h3>{info.pendencies.length ? <ul className="grid gap-2">{info.pendencies.map(item => <li key={item.id} className="rounded-xl border border-[var(--line)] p-3"><div className="flex flex-wrap items-center gap-2"><b>{pendencyLabels[item.type]}</b><span className={`${chip} ${tones[levelTone[item.level]]}`}>{levelLabels[item.level]}</span><span className={`${chip} ${tones.off}`}>{item.origin === 'AUTOMATICA' ? 'Automática' : 'Manual'}</span>{item.status === 'EM_REGULARIZACAO' && <span className={`${chip} ${tones.warn}`}>Em regularização</span>}</div><p className="mt-1 text-[var(--ink-2)]">{item.description}</p><p className="mt-1 text-xs text-[var(--muted)]">Desde {localDate(item.openedAt)} · {item.openedBy}</p></li>)}</ul> : <p className="flex items-center gap-2 text-gaucho-green"><FontAwesomeIcon icon={faCircleCheck} aria-hidden="true" />Nenhuma pendência. Aluno regular.</p>}</section>
@@ -120,6 +120,7 @@ function StudentPendencies({ data, row, onClose }: { data: LocalData; row: Row; 
     </div>
     {dialog === 'regularizar' && <RegularizeDialog data={data} row={{ ...row, info }} onClose={() => setDialog('')} onDone={text => { setNotice(text); setDialog(''); }} />}
     {dialog === 'reativar' && <ReactivateDialog data={data} row={{ ...row, info }} onClose={() => setDialog('')} onDone={text => { setNotice(text); setDialog(''); }} />}
+    {dialog === 'liberar' && <ReleaseDialog data={data} row={{ ...row, info }} onClose={() => setDialog('')} onDone={text => { setNotice(text); setDialog(''); }} />}
     {dialog === 'abrir' && <OpenPendencyDialog data={data} enrollment={enrollment} onClose={() => setDialog('')} onDone={text => { setNotice(text); setDialog(''); }} />}
   </AdminDialog>;
 }
@@ -167,13 +168,12 @@ function ReactivateDialog({ data, row, onClose, onDone }: { data: LocalData; row
   const others = row.info.pendencies.filter(item => item.level !== 'SUSPENSAO' && item.level !== 'INFORMATIVA');
   const [confirmed, setConfirmed] = useState<string[]>([]);
   const [text, setText] = useState('');
-  const coordination = grantsOf(data).includes('alunos');
   const examples = ['Aluno compareceu presencialmente e justificou as faltas', 'Aluno assinou o termo de compromisso', 'Pagamento confirmado', 'Ingressos regularizados', 'Cadastro atualizado', 'Coordenação autorizou o retorno'];
   return <AdminDialog title="Reativar aluno" subtitle={`${row.enrollment.participant.name} · responsável: ${data.staff?.name ?? data.staff?.role ?? ''}`} busy={action.busy} onClose={onClose}
-    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button type="button" className={primary} disabled={action.busy || confirmed.length !== suspensions.length || text.trim().length < 10} onClick={() => void action.run(async () => { const result = await reactivate(row.enrollment.id, text, confirmed); onDone(result.remaining.length ? `Aluno reativado. Ainda falta: ${result.remaining.join(', ')}.` : 'Aluno reativado e regular.'); })}>Reativar</button></>}>
+    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button type="button" className={primary} disabled={action.busy || confirmed.length !== suspensions.length || text.trim().length < 5} onClick={() => void action.run(async () => { const result = await reactivate(row.enrollment.id, text, confirmed); onDone(result.remaining.length ? `Aluno reativado. Ainda falta: ${result.remaining.join(', ')}.` : 'Aluno reativado e regular.'); })}>Reativar</button></>}>
     <div className="grid gap-3 text-sm">
-      <fieldset className="grid gap-1.5"><legend className="mb-1 font-semibold">Confirme as suspensões resolvidas</legend>{suspensions.map(item => <label key={item.id} className="flex min-h-11 items-start gap-2 rounded-lg border border-[var(--line)] p-3"><input type="checkbox" className="mt-0.5 size-4 accent-[#005b25]" checked={confirmed.includes(item.id)} disabled={item.type === 'BLOQUEIO_ADMINISTRATIVO' && !coordination} onChange={event => setConfirmed(list => event.target.checked ? [...list, item.id] : list.filter(id => id !== item.id))} /><span><b>{pendencyLabels[item.type]}</b><span className="block text-xs text-[var(--muted)]">{item.description}{item.type === 'BLOQUEIO_ADMINISTRATIVO' && !coordination ? ' · só a coordenação resolve' : ''}</span></span></label>)}</fieldset>
-      {others.length > 0 && <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">A reativação não resolve: {others.map(item => pendencyLabels[item.type]).join(', ')}. Elas seguem abertas e continuam segurando crachá, QR e ingressos.</p>}
+      <fieldset className="grid gap-1.5"><legend className="mb-1 font-semibold">Confirme as suspensões resolvidas</legend>{suspensions.map(item => <label key={item.id} className="flex min-h-11 items-start gap-2 rounded-lg border border-[var(--line)] p-3"><input type="checkbox" className="mt-0.5 size-4 accent-[#005b25]" checked={confirmed.includes(item.id)} onChange={event => setConfirmed(list => event.target.checked ? [...list, item.id] : list.filter(id => id !== item.id))} /><span><b>{pendencyLabels[item.type]}</b><span className="block text-xs text-[var(--muted)]">{item.description}</span></span></label>)}</fieldset>
+      {others.length > 0 && <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">A reativação não resolve: {others.map(item => pendencyLabels[item.type]).join(', ')}. Elas seguem abertas do lado do aluno; para liberar tudo de uma vez, use LIBERAR ALUNO.</p>}
       <label className="grid gap-1.5 font-semibold">Justificativa (obrigatória)<textarea className={`${inputStyle} min-h-24`} value={text} onChange={event => setText(event.target.value)} maxLength={600} /></label>
       <div className="flex flex-wrap gap-1.5">{examples.map(example => <button key={example} type="button" className={small} onClick={() => setText(example)}>{example}</button>)}</div>
       <p className="text-xs text-[var(--muted)]">Fica registrado com o seu nome, a data e o horário. O aluno recebe o aviso pelo WhatsApp.</p>
@@ -182,9 +182,25 @@ function ReactivateDialog({ data, row, onClose, onDone }: { data: LocalData; row
   </AdminDialog>;
 }
 
+// Liberar aluno: resolve de uma vez suspensões e pendências manuais; termo e pagamentos pendentes deixam de restringir.
+function ReleaseDialog({ data, row, onClose, onDone }: { data: LocalData; row: Row; onClose: () => void; onDone: (text: string) => void }) {
+  const action = useLocalAction();
+  const [text, setText] = useState('');
+  const examples = ['Professor liberou o aluno em aula', 'Aluno compareceu e justificou as faltas', 'Termo será assinado na próxima aula', 'Pagamento combinado com a coordenação'];
+  return <AdminDialog title="Liberar aluno" subtitle={`${row.enrollment.participant.name} · responsável: ${data.staff?.name ?? data.staff?.role ?? ''}`} busy={action.busy} onClose={onClose}
+    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button type="button" className={primary} disabled={action.busy || text.trim().length < 5} onClick={() => void action.run(async () => { await releaseStudent(row.enrollment.id, text); onDone('Aluno liberado. O aluno volta a usar a plataforma normalmente.'); })}>Liberar aluno</button></>}>
+    <div className="grid gap-3 text-sm">
+      <p>Resolve agora: {row.info.blocking.map(item => pendencyLabels[item.type]).join(', ') || 'nenhuma pendência restritiva'}. Suspensões e pendências manuais ficam resolvidas; termo e pagamentos seguem visíveis e saem sozinhos quando forem cumpridos, mas não restringem mais o aluno.</p>
+      <label className="grid gap-1.5 font-semibold">Motivo (obrigatório)<textarea className={`${inputStyle} min-h-24`} value={text} onChange={event => setText(event.target.value)} maxLength={600} /></label>
+      <div className="flex flex-wrap gap-1.5">{examples.map(example => <button key={example} type="button" className={small} onClick={() => setText(example)}>{example}</button>)}</div>
+      <p className="text-xs text-[var(--muted)]">Fica registrado com o seu nome, a data e o horário. Faltas novas voltam a contar a partir de agora.</p>
+      <Feedback error={action.error} />
+    </div>
+  </AdminDialog>;
+}
+
 function OpenPendencyDialog({ data, enrollment, onClose, onDone }: { data: LocalData; enrollment: Enrollment; onClose: () => void; onDone: (text: string) => void }) {
   const action = useLocalAction();
-  const coordination = grantsOf(data).includes('alunos');
   const [type, setType] = useState<PendencyType>('DOCUMENTACAO_PENDENTE');
   const [level, setLevel] = useState<PendencyLevel>('RESTRITIVA');
   const [description, setDescription] = useState('');
@@ -192,8 +208,8 @@ function OpenPendencyDialog({ data, enrollment, onClose, onDone }: { data: Local
   return <AdminDialog title="Abrir pendência" subtitle={enrollment.participant.name} busy={action.busy} onClose={onClose}
     footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button type="button" className={primary} disabled={action.busy || description.trim().length < 5} onClick={() => void action.run(async () => { await openPendency(enrollment.id, { type, level, description, evidence }); onDone(`${pendencyLabels[type]} registrada.`); })}>Abrir pendência</button></>}>
     <div className="grid gap-3 text-sm">
-      <label className="grid gap-1.5 font-semibold">Tipo<select className={inputStyle} value={type} onChange={event => setType(event.target.value as PendencyType)}>{manualTypes.filter(item => item !== 'BLOQUEIO_ADMINISTRATIVO' || coordination).map(item => <option key={item} value={item}>{pendencyLabels[item]}</option>)}</select></label>
-      {type !== 'BLOQUEIO_ADMINISTRATIVO' ? <label className="grid gap-1.5 font-semibold">Nível<select className={inputStyle} value={level} onChange={event => setLevel(event.target.value as PendencyLevel)}><option value="INFORMATIVA">Informativa (só aparece)</option><option value="RESTRITIVA">Restritiva (segura crachá, QR e ingressos)</option>{coordination && <option value="SUSPENSAO">Suspensão (bloqueia a inscrição)</option>}</select></label>
+      <label className="grid gap-1.5 font-semibold">Tipo<select className={inputStyle} value={type} onChange={event => setType(event.target.value as PendencyType)}>{manualTypes.map(item => <option key={item} value={item}>{pendencyLabels[item]}</option>)}</select></label>
+      {type !== 'BLOQUEIO_ADMINISTRATIVO' ? <label className="grid gap-1.5 font-semibold">Nível<select className={inputStyle} value={level} onChange={event => setLevel(event.target.value as PendencyLevel)}><option value="INFORMATIVA">Informativa (só aparece)</option><option value="RESTRITIVA">Restritiva (o aluno não recebe ingressos nem vê o QR)</option>{<option value="SUSPENSAO">Suspensão (bloqueia o aluno na plataforma)</option>}</select></label>
         : <p className="rounded-lg bg-red-50 p-3 text-xs text-red-800">O bloqueio administrativo suspende a inscrição e avisa o aluno pelo WhatsApp.</p>}
       <label className="grid gap-1.5 font-semibold">Descrição<textarea className={`${inputStyle} min-h-20`} value={description} onChange={event => setDescription(event.target.value)} maxLength={600} /></label>
       <label className="grid gap-1.5 font-semibold">Evidência (opcional)<input className={inputStyle} value={evidence} onChange={event => setEvidence(event.target.value)} maxLength={300} /></label>

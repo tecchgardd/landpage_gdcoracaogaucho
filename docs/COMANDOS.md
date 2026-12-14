@@ -6,7 +6,7 @@ Cada regra de negócio de `src/app/_shared/services/local/*.ts` é registrada co
 
 **Nível de acesso** (fixo, conferido antes da regra em `server/access.ts`): `público` (sem login), `conta` (cliente logado; a regra confere se o registro é dele), `equipe` (sessão do painel; a regra confere a permissão) e `bloqueado` (só existe no modo local; no servidor tem rota própria). **Permissão** é a capacidade exigida por `requireStaff`; **Telas** são as páginas do painel que precisam estar liberadas para perfis com menus escolhidos.
 
-Total: **118** comandos em 29 domínios · público 4 · conta 11 · equipe 88 · bloqueado 15.
+Total: **119** comandos em 29 domínios · público 4 · conta 11 · equipe 89 · bloqueado 15.
 
 ## Índice
 
@@ -24,20 +24,20 @@ Total: **118** comandos em 29 domínios · público 4 · conta 11 · equipe 88 �
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
 | `aulas/alterar` | `(groupId, lessonId, transition)` | equipe | frequencia | check-in | — | [workflow.ts:204](../src/app/_shared/services/local/workflow.ts#L204) `changeLesson` |
-| `aulas/presenca` | `(groupId, lessonId, identifier, state, reason = '', offlineInput?)` | equipe | frequencia | check-in | — | [workflow.ts:245](../src/app/_shared/services/local/workflow.ts#L245) `registerAttendance` |
+| `aulas/presenca` | `(groupId, lessonId, identifier, state, reason = '', offlineInput?)` | equipe | frequencia | check-in | — | [workflow.ts:242](../src/app/_shared/services/local/workflow.ts#L242) `registerAttendance` |
 
 ## avisos
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `avisos/processar` | `(—)` | equipe | automacoes | automacoes | — | [workflow.ts:386](../src/app/_shared/services/local/workflow.ts#L386) `processNotices` |
+| `avisos/processar` | `(—)` | equipe | automacoes | automacoes | — | [workflow.ts:383](../src/app/_shared/services/local/workflow.ts#L383) `processNotices` |
 
 ## carrinho
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `carrinho/adicionar` | `(line)` | público | — | — | — | [commerce.ts:64](../src/app/_shared/services/local/commerce.ts#L64) `upsertCart` |
-| `carrinho/editar` | `(key?, quantity?, holders?)` | público | — | — | — | [commerce.ts:73](../src/app/_shared/services/local/commerce.ts#L73) `editCart` |
+| `carrinho/adicionar` | `(line)` | público | — | — | — | [commerce.ts:65](../src/app/_shared/services/local/commerce.ts#L65) `upsertCart` |
+| `carrinho/editar` | `(key?, quantity?, holders?)` | público | — | — | — | [commerce.ts:74](../src/app/_shared/services/local/commerce.ts#L74) `editCart` |
 
 ## clientes
 
@@ -73,16 +73,16 @@ Total: **118** comandos em 29 domínios · público 4 · conta 11 · equipe 88 �
 |---|---|---|---|---|---|---|
 | `cotas/adicionar` | `(enrollmentId, quantity, reason)` | equipe | financeiro | solicitacoes-baixa | Ingressos a mais pedidos pelo aluno (na aula ou pelo WhatsApp). | [course.ts:141](../src/app/_shared/services/local/course.ts#L141) `addExtraTickets` |
 | `cotas/assinar-recebimento` | `(enrollmentId, codes, signature, signer = '')` | equipe | financeiro | solicitacoes-baixa | Recibo da entrega: o aluno (ou quem retira por ele) assina no quadro os ingressos que recebeu agora. Vale para ingressos ainda válidos e sem recibo; a assinatura fica na inscrição, como prova da entrega. | [course.ts:218](../src/app/_shared/services/local/course.ts#L218) `signTicketReceipt` |
-| `cotas/atualizar-solicitacao` | `(id, status, evidence = '')` | equipe | financeiro | solicitacoes-baixa | — | [workflow.ts:288](../src/app/_shared/services/local/workflow.ts#L288) `updateQuotaRequest` |
-| `cotas/baixa-manual` | `(id, codes, evidence)` | equipe | financeiro | solicitacoes-baixa | — | [workflow.ts:316](../src/app/_shared/services/local/workflow.ts#L316) `settleQuotaManually` |
+| `cotas/atualizar-solicitacao` | `(id, status, evidence = '')` | equipe | financeiro | solicitacoes-baixa | — | [workflow.ts:285](../src/app/_shared/services/local/workflow.ts#L285) `updateQuotaRequest` |
+| `cotas/baixa-manual` | `(id, codes, evidence)` | equipe | financeiro | solicitacoes-baixa | — | [workflow.ts:313](../src/app/_shared/services/local/workflow.ts#L313) `settleQuotaManually` |
 | `cotas/beneficio` | `(id, decision, note = '')` | equipe | financeiro | solicitacoes-baixa | Benefício por vendas: cortesia vira um ingresso pago de valor zero; mesa fica registrada para a reserva no baile. | [course.ts:316](../src/app/_shared/services/local/course.ts#L316) `decideBenefit` |
 | `cotas/cancelar-entrega` | `(enrollmentId, outcome, reason = '')` | equipe | financeiro | solicitacoes-baixa | Desfaz a entrega da cota (erro ou teste): fecha todos os ingressos ainda válidos do aluno e volta a cota para "não entregue". A entrega automática não refaz sozinha; só uma nova entrega da equipe (Entregar cotas, papel ou gerar da turma). | [course.ts:240](../src/app/_shared/services/local/course.ts#L240) `cancelQuotaDelivery` |
 | `cotas/devolver` | `(enrollmentId, codes, outcome, reason = '')` | equipe | financeiro | solicitacoes-baixa | Devolução ou cancelamento de ingressos da cota (em aberto ou pagos; pago exige motivo e entra como estorno no financeiro). Usado na portaria e baixa em análise não saem. O ingresso sai do saldo do aluno e libera a vaga do baile; o número não é reaproveitado. | [course.ts:177](../src/app/_shared/services/local/course.ts#L177) `closeQuotaTickets` |
 | `cotas/editar-ingresso` | `(enrollmentId, code, input)` | equipe | financeiro | solicitacoes-baixa | Correção de um ingresso da cota: valor (enquanto em aberto), número do papel (único no baile e na capacidade) e portador. | [course.ts:259](../src/app/_shared/services/local/course.ts#L259) `editQuotaTicket` |
-| `cotas/entregar` | `(groupId, enrollmentIds, input)` | equipe | financeiro | solicitacoes-baixa | Entrega a cota aos alunos escolhidos (quantidade e valor por ingresso) com prazo de pagamento. Quem já recebeu a cota tem só o prazo e os lembretes atualizados. Sem termo assinado, quando a turma exige, o aluno fica de fora. | [deadlines.ts:85](../src/app/_shared/services/local/deadlines.ts#L85) `deliverQuotas` |
+| `cotas/entregar` | `(groupId, enrollmentIds, input)` | equipe | financeiro | solicitacoes-baixa | Entrega a cota aos alunos escolhidos (quantidade e valor por ingresso) com prazo de pagamento. Quem já recebeu a cota tem só o prazo e os lembretes atualizados. Sem termo assinado, quando a turma exige, o aluno fica de fora. | [deadlines.ts:84](../src/app/_shared/services/local/deadlines.ts#L84) `deliverQuotas` |
 | `cotas/gerar-turma` | `(groupId)` | equipe | financeiro | solicitacoes-baixa | Entrega a cota (10 ingressos para o compromisso de 7) a todos os inscritos ativos da turma. Quem ainda não assinou o termo fica de fora quando a turma exige o termo. | [course.ts:121](../src/app/_shared/services/local/course.ts#L121) `issueGroupQuotas` |
 | `cotas/registrar-papel` | `(enrollmentId, numbers, price?)` | equipe | financeiro | solicitacoes-baixa | Ingressos em papel entregues ao aluno (bloco impresso): entram na cota como os da plataforma, com os números do papel. A primeira entrega é a cota; as seguintes, adicionais. Sem o termo vigente (quando a turma exige), não entrega. | [course.ts:157](../src/app/_shared/services/local/course.ts#L157) `registerPaperQuota` |
-| `cotas/solicitar-baixa` | `(id, codes)` | conta (cliente logado) | — | — | — | [workflow.ts:272](../src/app/_shared/services/local/workflow.ts#L272) `requestQuota` |
+| `cotas/solicitar-baixa` | `(id, codes)` | conta (cliente logado) | — | — | — | [workflow.ts:269](../src/app/_shared/services/local/workflow.ts#L269) `requestQuota` |
 
 ## crachas
 
@@ -123,15 +123,15 @@ Total: **118** comandos em 29 domínios · público 4 · conta 11 · equipe 88 �
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `formatura/dados` | `(id, values)` | conta (cliente logado) | — | — | — | [workflow.ts:345](../src/app/_shared/services/local/workflow.ts#L345) `saveGraduation` |
-| `formatura/emitir` | `(id)` | equipe | formatura | formaturas | — | [workflow.ts:352](../src/app/_shared/services/local/workflow.ts#L352) `issueCertificate` |
+| `formatura/dados` | `(id, values)` | conta (cliente logado) | — | — | — | [workflow.ts:342](../src/app/_shared/services/local/workflow.ts#L342) `saveGraduation` |
+| `formatura/emitir` | `(id)` | equipe | formatura | formaturas | — | [workflow.ts:349](../src/app/_shared/services/local/workflow.ts#L349) `issueCertificate` |
 | `formatura/emitir-turma` | `(groupId)` | equipe | formatura | formaturas | Formatura da turma: um certificado por aluno e um por casal de padrinhos. Quem não cumpre as presenças mínimas fica de fora. | [course.ts:368](../src/app/_shared/services/local/course.ts#L368) `issueGroupCertificates` |
 
 ## ingressos
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `ingressos/check-in` | `(eventId, code)` | equipe | evento | check-in, eventos/ingressos | — | [workflow.ts:330](../src/app/_shared/services/local/workflow.ts#L330) `checkIn` |
+| `ingressos/check-in` | `(eventId, code)` | equipe | evento | check-in, eventos/ingressos | — | [workflow.ts:327](../src/app/_shared/services/local/workflow.ts#L327) `checkIn` |
 | `ingressos/numerar-antigos` | `(eventId)` | equipe | financeiro | check-in, eventos/ingressos | Numera os ingressos emitidos antes da numeração (menores números livres, na ordem de emissão), sem trocar o código. | [course.ts:308](../src/app/_shared/services/local/course.ts#L308) `numberOldTickets` |
 | `ingressos/registrar-papel` | `(eventId, numbers, input)` | equipe | financeiro | check-in, eventos/ingressos | Ingressos em papel vendidos fora da plataforma (avulsos, já pagos): nome de quem comprou; valem na portaria pelo número. | [course.ts:292](../src/app/_shared/services/local/course.ts#L292) `registerPaperSale` |
 
@@ -140,16 +140,16 @@ Total: **118** comandos em 29 domínios · público 4 · conta 11 · equipe 88 �
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
 | `inscricoes/anotacao` | `(id, note)` | equipe | alunos | alunos | — | [adminPeople.ts:64](../src/app/_shared/services/local/adminPeople.ts#L64) `addNote` |
-| `inscricoes/cadastrar-equipe` | `(groupId, input, payment, release?)` | equipe | alunos | inscricoes | — | [commerce.ts:157](../src/app/_shared/services/local/commerce.ts#L157) `enrollByStaff` |
+| `inscricoes/cadastrar-equipe` | `(groupId, input, payment, release?)` | equipe | alunos | inscricoes | — | [commerce.ts:160](../src/app/_shared/services/local/commerce.ts#L160) `enrollByStaff` |
 | `inscricoes/compromisso` | `(id, value, reason)` | equipe | alunos | alunos | Acordo individual: muda só este aluno, nunca o padrão da turma nem o par. O motivo é interno. | [adminPeople.ts:74](../src/app/_shared/services/local/adminPeople.ts#L74) `adjustCommitment` |
 | `inscricoes/contato` | `(enrollmentId, channel, reason, note = '')` | equipe | — | alunos, ocorrencias, solicitacoes-baixa | Contato feito com o aluno (faltas, ingressos sem baixa, outros). | [course.ts:338](../src/app/_shared/services/local/course.ts#L338) `registerContact` |
-| `inscricoes/convite-vinculo` | `(id)` | equipe | alunos | alunos | — | [workflow.ts:365](../src/app/_shared/services/local/workflow.ts#L365) `issueClaim` |
-| `inscricoes/editar` | `(orderId, cpf, changes)` | equipe | alunos, financeiro | inscricoes, alunos | — | [commerce.ts:221](../src/app/_shared/services/local/commerce.ts#L221) `editEnrollment` |
+| `inscricoes/convite-vinculo` | `(id)` | equipe | alunos | alunos | — | [workflow.ts:362](../src/app/_shared/services/local/workflow.ts#L362) `issueClaim` |
+| `inscricoes/editar` | `(orderId, cpf, changes)` | equipe | alunos, financeiro | inscricoes, alunos | — | [commerce.ts:224](../src/app/_shared/services/local/commerce.ts#L224) `editEnrollment` |
 | `inscricoes/importar` | `(rows, options = {})` | equipe | alunos | inscricoes | — | [bulkImport.ts:220](../src/app/_shared/services/local/bulkImport.ts#L220) `importEnrollments` |
 | `inscricoes/liberar-fora-do-prazo` | `(groupId, password)` | equipe | alunos | inscricoes | Inscrição fora do prazo: a equipe confirma a própria senha e recebe uma liberação de uso único, válida por 15 minutos. | [staffSession.ts:105](../src/app/_shared/services/local/staffSession.ts#L105) `releaseLateSignup` |
-| `inscricoes/reservar` | `(groupId, entries, expectedPrice, requestKey)` | conta (cliente logado) | — | — | — | [commerce.ts:124](../src/app/_shared/services/local/commerce.ts#L124) `createEnrollmentOrder` |
+| `inscricoes/reservar` | `(groupId, entries, expectedPrice, requestKey)` | conta (cliente logado) | — | — | — | [commerce.ts:126](../src/app/_shared/services/local/commerce.ts#L126) `createEnrollmentOrder` |
 | `inscricoes/situacao` | `(id, situation, reason)` | equipe | alunos | alunos | — | [adminPeople.ts:54](../src/app/_shared/services/local/adminPeople.ts#L54) `setSituation` |
-| `inscricoes/vincular` | `(token)` | conta (cliente logado) | — | — | — | [workflow.ts:374](../src/app/_shared/services/local/workflow.ts#L374) `claimEnrollment` |
+| `inscricoes/vincular` | `(token)` | conta (cliente logado) | — | — | — | [workflow.ts:371](../src/app/_shared/services/local/workflow.ts#L371) `claimEnrollment` |
 
 ## loja
 
@@ -190,31 +190,32 @@ Total: **118** comandos em 29 domínios · público 4 · conta 11 · equipe 88 �
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `ocorrencias/abrir` | `(id, reason)` | equipe | termos | ocorrencias | — | [workflow.ts:394](../src/app/_shared/services/local/workflow.ts#L394) `fileIncident` |
-| `ocorrencias/resolver` | `(id, decision, resolution)` | equipe | termos | ocorrencias | — | [workflow.ts:402](../src/app/_shared/services/local/workflow.ts#L402) `resolveIncident` |
+| `ocorrencias/abrir` | `(id, reason)` | equipe | termos | ocorrencias | — | [workflow.ts:391](../src/app/_shared/services/local/workflow.ts#L391) `fileIncident` |
+| `ocorrencias/resolver` | `(id, decision, resolution)` | equipe | termos | ocorrencias | — | [workflow.ts:399](../src/app/_shared/services/local/workflow.ts#L399) `resolveIncident` |
 
 ## pagamentos
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `pagamentos/baixa` | `(id, target, reason, payment?)` | equipe | financeiro | financeiro | — | [commerce.ts:394](../src/app/_shared/services/local/commerce.ts#L394) `settleOrder` |
-| `pagamentos/escolher-forma` | `(id, method, holders, Array<TicketHolder \| string>>)` | conta (cliente logado) | — | — | — | [commerce.ts:305](../src/app/_shared/services/local/commerce.ts#L305) `selectPayment` |
-| `pagamentos/reabrir` | `(id)` | conta (cliente logado) | — | — | — | [commerce.ts:450](../src/app/_shared/services/local/commerce.ts#L450) `retryOrder` |
-| `pagamentos/simular` | `(id, method, holders, Array<TicketHolder \| string>>)` | conta (cliente logado) | — | — | — | [commerce.ts:345](../src/app/_shared/services/local/commerce.ts#L345) `simulatePayment` |
+| `pagamentos/baixa` | `(id, target, reason, payment?)` | equipe | financeiro | financeiro | — | [commerce.ts:397](../src/app/_shared/services/local/commerce.ts#L397) `settleOrder` |
+| `pagamentos/escolher-forma` | `(id, method, holders, Array<TicketHolder \| string>>)` | conta (cliente logado) | — | — | — | [commerce.ts:308](../src/app/_shared/services/local/commerce.ts#L308) `selectPayment` |
+| `pagamentos/reabrir` | `(id)` | conta (cliente logado) | — | — | — | [commerce.ts:453](../src/app/_shared/services/local/commerce.ts#L453) `retryOrder` |
+| `pagamentos/simular` | `(id, method, holders, Array<TicketHolder \| string>>)` | conta (cliente logado) | — | — | — | [commerce.ts:348](../src/app/_shared/services/local/commerce.ts#L348) `simulatePayment` |
 
 ## pedidos
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `pedidos/criar` | `(lines, requestKey)` | conta (cliente logado) | — | — | — | [commerce.ts:112](../src/app/_shared/services/local/commerce.ts#L112) `createCartOrder` |
+| `pedidos/criar` | `(lines, requestKey)` | conta (cliente logado) | — | — | — | [commerce.ts:113](../src/app/_shared/services/local/commerce.ts#L113) `createCartOrder` |
 
 ## pendencias
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `pendencias/abrir` | `(enrollmentId, input)` | equipe | — | regularizacao, pendencias | — | [pendencies.ts:170](../src/app/_shared/services/local/pendencies.ts#L170) `openPendency` |
-| `pendencias/reativar` | `(enrollmentId, justification, confirmed)` | equipe | — | regularizacao, pendencias | Reativação: justificativa obrigatória e confirmação de cada suspensão aberta. Termo, pagamentos e as demais pendências continuam como estão; se sobrar suspensão que a pessoa não pode resolver, nada muda. | [pendencies.ts:236](../src/app/_shared/services/local/pendencies.ts#L236) `reactivate` |
-| `pendencias/regularizar` | `(enrollmentId, pendencyId, action, note, evidence = '')` | equipe | — | regularizacao, pendencias | Uma ação sobre uma pendência. Nada aqui reativa a inscrição: a suspensão só sai em pendencias/reativar. | [pendencies.ts:194](../src/app/_shared/services/local/pendencies.ts#L194) `regularize` |
+| `pendencias/abrir` | `(enrollmentId, input)` | equipe | — | regularizacao, pendencias | — | [pendencies.ts:175](../src/app/_shared/services/local/pendencies.ts#L175) `openPendency` |
+| `pendencias/liberar` | `(enrollmentId, justification)` | equipe | — | regularizacao, pendencias | Liberar aluno: a equipe resolve de uma vez as suspensões e pendências manuais abertas e faz o termo e os pagamentos pendentes deixarem de restringir o aluno (seguem visíveis e saem sozinhos quando cumpridos). Faltas novas contam de novo. | [pendencies.ts:283](../src/app/_shared/services/local/pendencies.ts#L283) `releaseStudent` |
+| `pendencias/reativar` | `(enrollmentId, justification, confirmed)` | equipe | — | regularizacao, pendencias | Reativação: justificativa obrigatória e confirmação de cada suspensão aberta. Termo, pagamentos e as demais pendências continuam como estão; se sobrar suspensão que a pessoa não pode resolver, nada muda. | [pendencies.ts:239](../src/app/_shared/services/local/pendencies.ts#L239) `reactivate` |
+| `pendencias/regularizar` | `(enrollmentId, pendencyId, action, note, evidence = '')` | equipe | — | regularizacao, pendencias | Uma ação sobre uma pendência. Nada aqui reativa a inscrição: a suspensão só sai em pendencias/reativar. | [pendencies.ts:197](../src/app/_shared/services/local/pendencies.ts#L197) `regularize` |
 
 ## perfis
 
@@ -249,9 +250,9 @@ Total: **118** comandos em 29 domínios · público 4 · conta 11 · equipe 88 �
 | `termos/anexar-fisico` | `(input)` | bloqueado (404 em /api/painel/comandos; tem rota própria) | — | — | Demonstração: o arquivo fica no próprio registro (até 1,5 MB). No servidor, POST /api/termos/fisico guarda o arquivo original na área privada do Cloudflare R2 (comando bloqueado). | [termAcceptance.ts:366](../src/app/_shared/services/local/termAcceptance.ts#L366) `attachPhysicalTerm` |
 | `termos/assinatura-papel` | `(enrollmentId)` | equipe | termos | termos | Termo assinado no papel, na aula: a equipe registra o aceite da versão vigente. | [course.ts:77](../src/app/_shared/services/local/course.ts#L77) `registerPaperTerm` |
 | `termos/desfazer-papel` | `(enrollmentId, reason)` | equipe | termos | termos | Desfaz um aceite em papel registrado por engano: o aluno volta a assinar online na Minha Conta. Só o papel pode ser desfeito (o termo assinado online é definitivo). O motivo fica na auditoria; cotas já entregues continuam valendo. | [course.ts:104](../src/app/_shared/services/local/course.ts#L104) `undoPaperTerm` |
-| `termos/enviar` | `(groupId, enrollmentIds, input)` | equipe | termos | termos | Envia o termo vigente aos alunos escolhidos, com prazo para o aceite. O termo fica liberado na Área do Aluno na hora. | [deadlines.ts:130](../src/app/_shared/services/local/deadlines.ts#L130) `sendTerms` |
+| `termos/enviar` | `(groupId, enrollmentIds, input)` | equipe | termos | termos | Envia o termo vigente aos alunos escolhidos, com prazo para o aceite. O termo fica liberado na Área do Aluno na hora. | [deadlines.ts:129](../src/app/_shared/services/local/deadlines.ts#L129) `sendTerms` |
 | `termos/liberar-online` | `(enrollmentId)` | equipe | termos | termos | Libera a assinatura online antes do fim da primeira aula, sem prazo (o "Enviar termo com prazo" também libera). | [course.ts:91](../src/app/_shared/services/local/course.ts#L91) `openOnlineTerm` |
-| `termos/publicar` | `(value)` | equipe | termos | configuracoes/termo | — | [workflow.ts:249](../src/app/_shared/services/local/workflow.ts#L249) `publishTerm` |
+| `termos/publicar` | `(value)` | equipe | termos | configuracoes/termo | — | [workflow.ts:246](../src/app/_shared/services/local/workflow.ts#L246) `publishTerm` |
 | `termos/recusar` | `(enrollmentId, reason = '')` | conta (cliente logado) | — | — | Recusa pela Minha Conta (o próprio aluno, com a sessão). | [termAcceptance.ts:321](../src/app/_shared/services/local/termAcceptance.ts#L321) `refuseOwnTerm` |
 | `termos/registrar-envio` | `(results)` | equipe | — | termos | — | [termAcceptance.ts:141](../src/app/_shared/services/local/termAcceptance.ts#L141) `recordTermDelivery` |
 | `termos/revogar-solicitacao` | `(enrollmentId, requestId, reason = '')` | equipe | — | termos | — | [termAcceptance.ts:143](../src/app/_shared/services/local/termAcceptance.ts#L143) `revokeTermRequest` |

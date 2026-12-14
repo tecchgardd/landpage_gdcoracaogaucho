@@ -3,6 +3,7 @@ import { command } from './command';
 import { LocalError } from './mode';
 import { onCommit, updateLocal } from './storage';
 import { grantsOf, requireStaff } from './workflow';
+import type { Account } from './types';
 import { queueEnrollmentBlocked, queueEnrollmentReactivated } from './welcome';
 import type { Enrollment, Group, LocalData, Pendency, PendencyLevel, PendencyStatus, PendencyType } from './types';
 
@@ -58,7 +59,8 @@ export function activePendencies(data: LocalData, enrollment: Enrollment, unpaid
   const stored = enrollment.pendencies ?? [];
   const live = liveDerived(data, enrollment, unpaid ? unpaid.get(enrollment.id) ?? 0 : undefined).map(item => {
     const saved = stored.find(entry => entry.type === item.type && open(entry));
-    return saved ? { ...saved, description: item.description } : { id: `auto:${item.type}`, type: item.type, description: item.description, level: item.level, openedAt: item.since, origin: 'AUTOMATICA' as const, openedBy: 'sistema', status: 'ABERTA' as const, history: [] };
+    const level: PendencyLevel = enrollment.release ? 'INFORMATIVA' : saved?.level ?? item.level;
+    return saved ? { ...saved, level, description: item.description } : { id: `auto:${item.type}`, type: item.type, description: item.description, level, openedAt: item.since, origin: 'AUTOMATICA' as const, openedBy: 'sistema', status: 'ABERTA' as const, history: [] };
   });
   return [...live, ...stored.filter(item => open(item) && !derivedTypes.includes(item.type))];
 }
@@ -78,7 +80,8 @@ export function studentStatus(data: LocalData, enrollment: Enrollment, list = ac
   return list.some(item => item.level === 'RESTRITIVA') ? 'PENDENTE' : 'ATIVO';
 }
 
-// O que a inscrição pode usar agora. regular: crachá, QR na Área do Aluno, entrega de ingressos e documentos.
+// O que a inscrição pode usar agora, do lado do aluno: QR na Área do Aluno, entrega automática de ingressos e
+// documentos. A equipe nunca é barrada por isso (crachá, chamada, entrega manual, inscrição e baixas seguem livres).
 export function restrictionsOf(data: LocalData, enrollment: Enrollment, unpaid?: Map<string, number>) {
   const list = activePendencies(data, enrollment, unpaid);
   const blocking = list.filter(item => item.level !== 'INFORMATIVA');
@@ -87,9 +90,11 @@ export function restrictionsOf(data: LocalData, enrollment: Enrollment, unpaid?:
     suspended: list.some(item => item.level === 'SUSPENSAO') };
 }
 
-export function requireRegular(data: LocalData, enrollment: Enrollment, what: string) {
-  const { regular, reasons } = restrictionsOf(data, enrollment);
-  if (!regular) throw new LocalError(`${enrollment.participant.name}: ${what} bloqueado(a) — ${reasons.join(', ') || 'inscrição inativa'}.`, 409, 'ALUNO_IRREGULAR');
+// Ações do próprio aluno (comprar, se inscrever, pedir baixa): recusadas enquanto alguma inscrição dele estiver suspensa.
+export function requireStudentFree(data: LocalData, account: Account) {
+  const cpf = account.profile.cpf?.replace(/\D/g, '');
+  const blocked = data.enrollments.find(item => item.status === 'ATIVA' && (item.accountId === account.id || (cpf && item.participant.cpf?.replace(/\D/g, '') === cpf)) && restrictionsOf(data, item).suspended);
+  if (blocked) throw new LocalError('Sua inscrição está bloqueada. Procure o professor ou a coordenação para regularizar antes de continuar.', 409, 'ALUNO_BLOQUEADO');
 }
 
 // Grava as automáticas com histórico: abre quando a regra aparece, resolve quando some (assinatura, pagamento, baixa).
@@ -163,19 +168,17 @@ function staffEnrollment(data: LocalData, id: string) {
   return { actor, enrollment, coordination: grants.includes('alunos') };
 }
 
-// Quem pode resolver cada tipo: faltas e documentos, professor (Frequência) ou coordenação (Alunos); bloqueio
-// administrativo, só a coordenação; termo e pagamentos, só a regra (assinatura, Asaas ou baixa do Financeiro).
-const mayResolve = (type: PendencyType, coordination: boolean) => !derivedTypes.includes(type) && (type !== 'BLOQUEIO_ADMINISTRATIVO' || coordination);
+// A equipe (professor ou coordenação) resolve qualquer pendência manual e qualquer suspensão. Termo e pagamentos
+// saem pela regra (assinatura, Asaas ou baixa) ou deixam de restringir com a liberação do aluno (pendencias/liberar).
+const mayResolve = (type: PendencyType) => !derivedTypes.includes(type);
 
 export const openPendency = command('pendencias/abrir', (enrollmentId: string, input: { type: PendencyType; description: string; level?: PendencyLevel; evidence?: string }) => updateLocal(data => {
-  const { actor, enrollment, coordination } = staffEnrollment(data, enrollmentId);
+  const { actor, enrollment } = staffEnrollment(data, enrollmentId);
   const type = input?.type;
   if (!manualTypes.includes(type)) throw new LocalError('Escolha documentação pendente, bloqueio administrativo ou outros. As demais pendências são automáticas.');
-  if (type === 'BLOQUEIO_ADMINISTRATIVO' && !coordination) throw new LocalError('Só a coordenação (permissão Alunos) aplica bloqueio administrativo.', 403);
   const description = clean(input.description);
   if (description.length < 5) throw new LocalError('Descreva a pendência.');
   const level: PendencyLevel = type === 'BLOQUEIO_ADMINISTRATIVO' ? 'SUSPENSAO' : input.level === 'INFORMATIVA' || input.level === 'SUSPENSAO' ? input.level : 'RESTRITIVA';
-  if (level === 'SUSPENSAO' && !coordination) throw new LocalError('Só a coordenação suspende a inscrição.', 403);
   const at = now(), by = who(data);
   const pendency: Pendency = { id: crypto.randomUUID(), type, description, level, openedAt: at, origin: 'MANUAL', openedBy: by, status: 'ABERTA', evidence: clean(input.evidence) ? [clean(input.evidence)] : undefined, history: [{ at, by, action: 'Aberta', note: description }] };
   enrollment.pendencies = [...(enrollment.pendencies ?? []), pendency];
@@ -192,7 +195,7 @@ export const regularizationLabels: Record<RegularizationAction, string> = {
 
 // Uma ação sobre uma pendência. Nada aqui reativa a inscrição: a suspensão só sai em pendencias/reativar.
 export const regularize = command('pendencias/regularizar', (enrollmentId: string, pendencyId: string, action: RegularizationAction, note: string, evidence = '') => updateLocal(data => {
-  const { actor, enrollment, coordination } = staffEnrollment(data, enrollmentId);
+  const { actor, enrollment } = staffEnrollment(data, enrollmentId);
   const text = clean(note);
   if (text.length < 5) throw new LocalError('Escreva a justificativa ou observação.');
   if (!regularizationLabels[action]) throw new LocalError('Escolha a ação.');
@@ -204,7 +207,7 @@ export const regularize = command('pendencias/regularizar', (enrollmentId: strin
   const at = now(), by = who(data);
   const group = data.groups.find(item => item.id === enrollment.groupId);
   if (action === 'RESOLVER') {
-    if (!mayResolve(pendency.type, coordination)) throw new LocalError(derivedTypes.includes(pendency.type) ? 'Esta pendência sai sozinha quando a regra é cumprida (assinatura do termo, pagamento confirmado ou baixa dos ingressos).' : 'Só a coordenação resolve esta pendência.', 403);
+    if (!mayResolve(pendency.type)) throw new LocalError('Esta pendência sai sozinha quando a regra é cumprida (assinatura do termo, pagamento confirmado ou baixa dos ingressos). Para não restringir o aluno, use Liberar aluno.');
     if (pendency.level === 'SUSPENSAO') throw new LocalError('Suspensão sai pela reativação do aluno, com a justificativa.');
     Object.assign(pendency, { status: 'RESOLVIDA', resolvedAt: at, resolvedBy: by, justification: text });
     audit(data, actor, 'Pendência resolvida', enrollment.id, { after: pendencyLabels[pendency.type], reason: text });
@@ -234,16 +237,14 @@ export const regularize = command('pendencias/regularizar', (enrollmentId: strin
 // Reativação: justificativa obrigatória e confirmação de cada suspensão aberta. Termo, pagamentos e as demais
 // pendências continuam como estão; se sobrar suspensão que a pessoa não pode resolver, nada muda.
 export const reactivate = command('pendencias/reativar', (enrollmentId: string, justification: string, confirmed: string[]) => updateLocal(data => {
-  const { actor, enrollment, coordination } = staffEnrollment(data, enrollmentId);
+  const { actor, enrollment } = staffEnrollment(data, enrollmentId);
   const text = clean(justification);
-  if (text.length < 10) throw new LocalError('Escreva a justificativa da reativação (pelo menos 10 letras).');
+  if (text.length < 5) throw new LocalError('Escreva a justificativa da reativação.');
   const suspensions = activePendencies(data, enrollment).filter(item => item.level === 'SUSPENSAO');
   if (!suspensions.length) throw new LocalError('A inscrição não está suspensa.');
   const ids = new Set(Array.isArray(confirmed) ? confirmed : []);
   const missing = suspensions.filter(item => !ids.has(item.id));
   if (missing.length) throw new LocalError(`Confirme a resolução de: ${missing.map(item => pendencyLabels[item.type]).join(', ')}.`);
-  const denied = suspensions.filter(item => !mayResolve(item.type, coordination));
-  if (denied.length) throw new LocalError(`Seu perfil não resolve ${denied.map(item => pendencyLabels[item.type]).join(', ')}: solicite a autorização da coordenação.`, 403);
   const at = now(), by = who(data);
   for (const item of suspensions) {
     const stored = enrollment.pendencies!.find(entry => entry.id === item.id)!;
@@ -256,8 +257,7 @@ export const reactivate = command('pendencias/reativar', (enrollmentId: string, 
   return { status: left.status, remaining: left.reasons };
 }));
 
-// Crachá: o servidor confere cada aluno antes de devolver nome e QR; quem tem pendência restritiva ou suspensão fica de
-// fora mesmo que a chamada venha direto à API. Cada emissão fica registrada na inscrição e na auditoria.
+// Crachá: ação da equipe, nunca barrada por pendência do aluno. Cada emissão fica registrada na inscrição e na auditoria.
 export type BadgeData = { enrollmentId: string; name: string; qr: string; group: string; footer: string };
 export const issueBadges = command('crachas/emitir', (enrollmentIds: string[]) => updateLocal(data => {
   const grants = grantsOf(data);
@@ -267,17 +267,34 @@ export const issueBadges = command('crachas/emitir', (enrollmentIds: string[]) =
   if (ids.length > 300) throw new LocalError('Imprima até 300 crachás por vez.');
   const at = now(), by = who(data);
   const badges: BadgeData[] = [];
-  const refused: string[] = [];
   for (const id of ids) {
     const enrollment = data.enrollments.find(item => item.id === id);
     const group = enrollment && data.groups.find(item => item.id === enrollment.groupId);
-    if (!enrollment || !group || !canSeeGroup(data, group.id)) { refused.push('aluno não encontrado'); continue; }
-    const { regular, reasons } = restrictionsOf(data, enrollment);
-    if (!regular) { refused.push(`${enrollment.participant.name} (${reasons.join(', ') || 'inscrição inativa'})`); continue; }
+    if (!enrollment || !group) throw new LocalError('Aluno não encontrado. Atualize a página e tente de novo.', 404);
     enrollment.badges = [...(enrollment.badges ?? []), { at, by }].slice(-20);
     audit(data, actor, 'Crachá gerado', enrollment.id);
     badges.push({ enrollmentId: enrollment.id, name: enrollment.participant.name, qr: enrollment.qr, group: group.title, footer: group.city?.trim() ? `Curso de Danças ${group.city.trim()}` : group.title });
   }
-  if (refused.length) throw new LocalError(`Crachá bloqueado: ${refused.join('; ')}. Nenhum crachá foi gerado.`, 409, 'ALUNO_IRREGULAR');
   return badges;
+}));
+
+// Liberar aluno: a equipe resolve de uma vez as suspensões e pendências manuais abertas e faz o termo e os pagamentos
+// pendentes deixarem de restringir o aluno (seguem visíveis e saem sozinhos quando cumpridos). Faltas novas contam de novo.
+export const releaseStudent = command('pendencias/liberar', (enrollmentId: string, justification: string) => updateLocal(data => {
+  const { actor, enrollment } = staffEnrollment(data, enrollmentId);
+  const text = clean(justification);
+  if (text.length < 5) throw new LocalError('Escreva o motivo da liberação.');
+  const at = now(), by = who(data);
+  const list = activePendencies(data, enrollment);
+  const wasSuspended = list.some(item => item.level === 'SUSPENSAO');
+  for (const item of list.filter(entry => !derivedTypes.includes(entry.type))) {
+    const stored = (enrollment.pendencies ?? []).find(entry => entry.id === item.id);
+    if (!stored) continue;
+    Object.assign(stored, { status: 'RESOLVIDA', resolvedAt: at, resolvedBy: by, justification: text });
+    stored.history.push({ at, by, action: 'Aluno liberado pela equipe', note: text });
+  }
+  enrollment.release = { at, by, justification: text };
+  audit(data, actor, 'Aluno reativado', enrollment.id, { after: 'Liberado pela equipe', reason: text });
+  if (wasSuspended) queueEnrollmentReactivated(data, enrollment, `liberacao-${at}`);
+  return { status: studentStatus(data, enrollment) };
 }));

@@ -16,6 +16,7 @@ import { renderMessage } from './messages';
 import { queueEnrollmentReserved, queueEnrollmentWelcome, queueOrderTickets, queueStoreOrder } from './welcome';
 import { queueEnrollmentConfirmed, queueEnrollmentReceived } from './emails';
 import { emitTickets } from './tickets';
+import { requireStudentFree } from './pendencies';
 
 type InputLine = { eventId?: number; productId?: string; variantId?: string; courseId?: string; quantity: number; holders?: TicketHolder[] };
 type Quote = { item: ValidatedItem; cartItem: CartItem };
@@ -113,6 +114,7 @@ export const createCartOrder = command('pedidos/criar', (lines: InputLine[], req
   const account = requireAccount(data);
   const previous = data.orders.find(item => item.accountId === account.id && item.requestKey === requestKey);
   if (previous) return previous;
+  requireStudentFree(data, account);
   if (!account.profile.complete) throw new LocalError('Complete o perfil para continuar.', 422);
   const validated = validateCart(data, lines);
   if (!validated.validItems.length || validated.invalidItems.length) throw new LocalError('Revise a disponibilidade do carrinho.', 409);
@@ -125,6 +127,7 @@ export const createEnrollmentOrder = command('inscricoes/reservar', (groupId: nu
   const account = requireAccount(data);
   const previous = data.orders.find(item => item.accountId === account.id && item.requestKey === requestKey);
   if (previous) return previous.id;
+  requireStudentFree(data, account);
   const group = findGroup(data, groupId);
   if (!entries.length || entries.length > 20 || group.status !== 'PUBLICADO' || groupAvailability(data, group) < entries.length) {
     throw new LocalError('A turma não tem vagas suficientes para esta inscrição.', 409);

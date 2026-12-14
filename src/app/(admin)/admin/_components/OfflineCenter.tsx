@@ -120,11 +120,11 @@ export function OfflineAttendance({ staffUserId }: { staffUserId?: string }) {
   };
   const scan = (code: string) => {
     const student = studentByQr(group, code);
-    if (!student) { setFeedback({ error: 'QR não reconhecido nesta turma, ou aluno com pendência. Confira a lista abaixo.', message: '' }); return; }
+    if (!student) { setFeedback({ error: 'QR não reconhecido nesta turma. Confira a lista abaixo.', message: '' }); return; }
     void mark(student, code.trim().toUpperCase());
   };
   const manual = (student: OfflineGroup['students'][number]) => {
-    const reason = window.prompt(`Motivo da presença manual de ${student.name}:`, student.blocked ? 'Presença registrada manualmente (QR bloqueado)' : 'Sem o QR em mãos')?.trim();
+    const reason = window.prompt(`Motivo da presença manual de ${student.name}:`, 'Sem o QR em mãos')?.trim();
     if (reason) void mark(student, student.enrollmentId, reason);
   };
   const open = lesson.status === 'ABERTA';
@@ -144,7 +144,7 @@ export function OfflineAttendance({ staffUserId }: { staffUserId?: string }) {
     {open && <QrScanner onScan={scan} prompt="Aponte a câmera para o QR do aluno. A presença fica guardada no aparelho." />}
     {open && <Panel title={`Alunos (${group.students.length})`}>
       <ul className="grid gap-2">{group.students.map(student => { const state = view.attendance[student.enrollmentId]?.[lesson.id]; return <li key={student.enrollmentId} className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--line)] p-2 text-sm">
-        <span className="mr-auto"><b>{student.name}</b>{student.blocked && <span className="block text-xs text-gaucho-red">QR bloqueado: {student.blocked}. Presença só manual.</span>}</span>
+        <span className="mr-auto"><b>{student.name}</b>{student.blocked && <span className="block text-xs text-amber-800">Pendência do aluno: {student.blocked}.</span>}</span>
         {state ? <span className="font-semibold text-gaucho-green">{stateLabel[state] ?? state}</span> : <button type="button" className={`${secondary} min-h-11`} onClick={() => manual(student)}>Presença manual</button>}
       </li>; })}</ul>
     </Panel>}

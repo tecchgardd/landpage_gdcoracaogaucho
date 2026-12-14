@@ -124,6 +124,8 @@ export type Enrollment = {
   graduation?: Graduation;
   certificate?: Graduation & { code: string; issuedAt: string; operator: Role; course: string; ceremony: string };
   quotaIssued: boolean;
+  // Liberação da equipe: termo e pagamentos pendentes deixam de restringir o aluno (continuam visíveis e saem sozinhos pela regra).
+  release?: { at: string; by: string; justification: string };
   // Entrega da cota desfeita pela equipe: a entrega automática não refaz; a próxima entrega manual limpa.
   quotaCanceled?: { at: string; by: Role; reason: string };
   // Recibos de entrega dos ingressos: quem recebeu assina no painel (PNG do quadro) os ingressos entregues naquele momento.
@@ -150,7 +152,8 @@ export type Enrollment = {
 };
 export const pendencyTypes = ['TERMO_NAO_ASSINADO', 'PAGAMENTO_INSCRICAO_PENDENTE', 'PAGAMENTO_EM_ATRASO', 'FALTAS_CONSECUTIVAS', 'INGRESSOS_PENDENTES', 'DOCUMENTACAO_PENDENTE', 'CADASTRO_INCOMPLETO', 'BLOQUEIO_ADMINISTRATIVO', 'OUTROS'] as const;
 export type PendencyType = typeof pendencyTypes[number];
-// INFORMATIVA só aparece; RESTRITIVA segura crachá, QR, ingressos e documentos; SUSPENSAO também fecha a Área do Aluno da inscrição.
+// Restrições valem só do lado do aluno (a equipe nunca é barrada). INFORMATIVA só aparece; RESTRITIVA tira o QR da Área do
+// Aluno e a entrega automática de ingressos; SUSPENSAO também fecha a Área do Aluno da inscrição e as compras e inscrições dele.
 export type PendencyLevel = 'INFORMATIVA' | 'RESTRITIVA' | 'SUSPENSAO';
 export type PendencyStatus = 'ABERTA' | 'EM_REGULARIZACAO' | 'RESOLVIDA' | 'CANCELADA';
 export type PendencyEvent = { at: string; by: string; action: string; note?: string };
