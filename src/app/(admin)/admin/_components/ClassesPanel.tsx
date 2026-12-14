@@ -179,7 +179,7 @@ function GroupDialog({ data, group, onClose, onSaved }: { data: LocalData; group
     void action.run(async () => {
       const id = await saveGroup({
         id: group?.id ?? 0, title: get(fields, 'title'), city: get(fields, 'city'), place: get(fields, 'place'), description: get(fields, 'description'), whatsappNote: get(fields, 'whatsappNote'), program: group?.program ?? '', image, imageFocus: focus,
-        price: num(fields, 'price'), capacity: num(fields, 'capacity'), status: group?.status ?? groupStageStatus[stage], firstDate: date, lessonCount: num(fields, 'lessonCount'), rules: { signupUntilLesson: until },
+        price: num(fields, 'price'), capacity: num(fields, 'capacity'), status: group?.status ?? groupStageStatus[stage], firstDate: date, lessonCount: num(fields, 'lessonCount'), rules: { signupUntilLesson: until, consecutiveAbsenceLimit: num(fields, 'consecutiveAbsenceLimit') },
         details: { address: get(fields, 'address'), weekday, time: date.slice(11, 16) || '20:00', ...(group ? {} : { stage }) }
       });
       if (group && stage !== stageOf(group)) await setGroupStage(id, stage);
@@ -226,6 +226,8 @@ function GroupDialog({ data, group, onClose, onSaved }: { data: LocalData; group
       <Field name="price" label="Valor da inscrição (R$)" type="number" min={0} step="0.01" defaultValue={group?.price ?? 30} required />
       <label className="grid gap-1.5 text-sm font-semibold">Situação<select className={inputStyle} value={stage} onChange={event => setStage(event.target.value as GroupStage)}>{stages.map(key => <option key={key} value={key} disabled={locked && (key === 'PREPARACAO' || key === 'INSCRICOES')}>{groupStageLabels[key]}</option>)}</select>
         <span className="text-xs font-normal text-[var(--muted)]">{stageHints[stage]}</span></label>
+      <label className="grid gap-1.5 text-sm font-semibold">Suspender após faltas seguidas<input className={inputStyle} type="number" name="consecutiveAbsenceLimit" min={0} max={52} defaultValue={group?.rules.consecutiveAbsenceLimit ?? 2} required />
+        <span className="text-xs font-normal text-[var(--muted)]">Faltas seguidas em aulas encerradas que suspendem o aluno até a regularização. 0 desliga.</span></label>
 
       <div className="sm:col-span-2"><Feedback {...action} /></div>
     </MediaForm>

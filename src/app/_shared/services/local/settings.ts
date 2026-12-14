@@ -97,7 +97,7 @@ async function createStaffUserImpl(input: StaffDetailsInput & { name: string; em
 }
 export const createStaffUser = command('usuarios/criar', createStaffUserImpl);
 
-export const updateStaffUser = command('usuarios/atualizar', (id: string, input: StaffDetailsInput & { name: string; profileId: string; active: boolean }) => updateLocal(data => {
+export const updateStaffUser = command('usuarios/atualizar', (id: string, input: StaffDetailsInput & { name: string; profileId: string; active: boolean; groupIds?: number[] }) => updateLocal(data => {
   const actor = requireSettingsSection(data, 'configuracoes/usuarios');
   const user = data.staffUsers?.find(item => item.id === id);
   if (!user) throw new LocalError('Usuário não encontrado.', 404);
@@ -110,9 +110,11 @@ export const updateStaffUser = command('usuarios/atualizar', (id: string, input:
   const currentProfile = profiles.find(item => item.id === user.profileId);
   if (currentProfile) requireManageableProfile(data, currentProfile);
   requireManageableProfile(data, nextProfile);
-  const before = `${user.name} · ${user.profileId} · ${user.active ? 'ativo' : 'inativo'}`;
-  Object.assign(user, { name: clean.name, profileId: clean.profileId, active: input.active, ...staffDetails(data, input, user) });
-  audit(data, actor, 'Usuário atualizado', user.email, { before, after: `${user.name} · ${user.profileId} · ${user.active ? 'ativo' : 'inativo'}` });
+  const groupIds = input.groupIds === undefined ? user.groupIds : [...new Set(input.groupIds)];
+  if (groupIds && (!Array.isArray(groupIds) || groupIds.some(groupId => !data.groups.some(group => group.id === groupId)))) throw new LocalError('Escolha turmas existentes.');
+  const before = `${user.name} · ${user.profileId} · ${user.active ? 'ativo' : 'inativo'} · turmas ${user.groupIds?.join(',') || 'todas'}`;
+  Object.assign(user, { groupIds: groupIds?.length ? groupIds : undefined, name: clean.name, profileId: clean.profileId, active: input.active, ...staffDetails(data, input, user) });
+  audit(data, actor, 'Usuário atualizado', user.email, { before, after: `${user.name} · ${user.profileId} · ${user.active ? 'ativo' : 'inativo'} · turmas ${user.groupIds?.join(',') || 'todas'}` });
 }));
 
 export const updateOwnStaffProfile = command('equipe/perfil', (input: StaffDetailsInput & { name: string }) => updateLocal(data => {

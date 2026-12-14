@@ -76,7 +76,7 @@ export const saveGroup = command('turmas/salvar', (input: GroupInput) => updateL
   if (input.id && !previous) throw new LocalError('Turma não encontrada.', 404);
   const merged = { ...ruleDefaults, ...previous?.rules, ...input.rules };
   const fit = (value: number, min: number) => Math.max(min, Math.min(value, input.lessonCount));
-  const rules = { ...merged, quotaLesson: fit(merged.quotaLesson, 1), graduationLesson: fit(merged.graduationLesson, 1), minimumAttendances: fit(merged.minimumAttendances, 0), minimumCertificateAttendances: fit(merged.minimumCertificateAttendances, 0), absenceAlert: fit(merged.absenceAlert, 0), signupUntilLesson: fit(merged.signupUntilLesson ?? 3, 1) };
+  const rules = { ...merged, quotaLesson: fit(merged.quotaLesson, 1), graduationLesson: fit(merged.graduationLesson, 1), minimumAttendances: fit(merged.minimumAttendances, 0), minimumCertificateAttendances: fit(merged.minimumCertificateAttendances, 0), absenceAlert: fit(merged.absenceAlert, 0), signupUntilLesson: fit(merged.signupUntilLesson ?? 3, 1), consecutiveAbsenceLimit: Math.max(0, Math.min(Math.trunc(Number(merged.consecutiveAbsenceLimit ?? 2)) || 0, input.lessonCount)) };
   if (previous && input.capacity < previous.capacity - groupAvailability(data, previous)) throw new LocalError('A capacidade ficaria abaixo das matrículas e reservas.');
   const firstDate = dateInSaoPaulo(input.firstDate).toISOString();
   const scheduleChanged = !previous || previous.lessons.length !== input.lessonCount || previous.lessons[0]?.date !== firstDate ||
