@@ -58,7 +58,9 @@ async function couple() {
   const [mine, other] = readLocal().enrollments;
   return { mine, other, group: readLocal().groups.find(item => item.id === 201) };
 }
+// Estes testes tratam do termo: a suspensão por faltas seguidas (aulas encerradas sem chamada) fica desligada aqui.
 async function closeLessons(group, from, to) {
+  await updateLocal(data => { data.groups.find(item => item.id === group.id).rules.consecutiveAbsenceLimit = 0; });
   await setStaff('professor');
   for (const lesson of group.lessons.slice(from, to)) { await changeLesson(group.id, lesson.id, 'abrir'); await changeLesson(group.id, lesson.id, 'encerrar'); }
 }

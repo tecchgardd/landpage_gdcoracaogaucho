@@ -21,7 +21,7 @@ const { issueGroupQuotas } = require('../src/app/_shared/services/local/course.t
 const { accountEntitlementsFromState, quotaSummary, studentQuotaEnrollments } = require('../src/app/_shared/services/local/studentTickets.ts');
 const { cancelEventTableReservation, reserveEventTable, saveEventTable } = require('../src/app/_shared/services/local/eventTables.ts');
 const { trialCourse } = require('../src/app/_shared/services/local/seed.ts');
-const { localKey, readLocal } = require('../src/app/_shared/services/local/storage.ts');
+const { localKey, readLocal, updateLocal } = require('../src/app/_shared/services/local/storage.ts');
 const { signInStaff, signOutStaff, staffDemoEmails, staffDemoPassword } = require('../src/app/_shared/services/local/staffSession.ts');
 const { changeLesson, checkIn, claimEnrollment, issueClaim, ownEnrollment, registerAttendance, requestQuota, requireStaff, updateQuotaRequest } = require('../src/app/_shared/services/local/workflow.ts');
 const { signTerm } = require('../src/app/_shared/services/local/termSigning.ts');
@@ -261,11 +261,15 @@ test('pedido com duas pessoas emite duas matrículas únicas e protege vínculo,
   const group = readLocal().groups[0];
   await changeLesson(group.id, group.lessons[0].id, 'abrir');
   await assert.rejects(registerAttendance(202, group.lessons[0].id, mine.qr, 'PRESENTE'), /desta turma/);
-  assert.equal(await registerAttendance(group.id, group.lessons[0].id, mine.qr, 'PRESENTE'), true);
-  assert.equal(await registerAttendance(group.id, group.lessons[0].id, mine.qr, 'PRESENTE'), false);
+  // Termo pendente: o QR não vale; o professor registra à mão, com o motivo.
+  await assert.rejects(registerAttendance(group.id, group.lessons[0].id, mine.qr, 'PRESENTE'), error => error.code === 'ALUNO_IRREGULAR');
+  assert.equal(await registerAttendance(group.id, group.lessons[0].id, mine.id, 'PRESENTE', 'Chamada manual: termo pendente'), true);
+  assert.equal(await registerAttendance(group.id, group.lessons[0].id, mine.id, 'PRESENTE', 'Chamada manual: termo pendente'), false);
   await changeLesson(group.id, group.lessons[0].id, 'encerrar');
   await sign(mine.id);
   assert.equal(readLocal().tickets.length, 0);
+  // Este teste trata do termo e da entrega: a suspensão por faltas seguidas fica desligada aqui (tem teste próprio).
+  await updateLocal(data => { data.groups.find(item => item.id === group.id).rules.consecutiveAbsenceLimit = 0; });
   for (const lesson of group.lessons.slice(1, 4)) {
     await changeLesson(group.id, lesson.id, 'abrir');
     await changeLesson(group.id, lesson.id, 'encerrar');

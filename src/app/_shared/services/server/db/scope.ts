@@ -1,5 +1,6 @@
 import { profileOf } from '../../local/workflow';
 import { canAccessAdminSection } from '../../local/adminSections';
+import { restrictionsOf, unpaidTickets } from '../../local/pendencies';
 import type { LocalData } from '../../local/types';
 
 // O que cada um recebe em GET /api/painel/estado. Senhas, tokens e códigos de recuperação nunca saem do servidor.
@@ -17,7 +18,12 @@ export function scopeState(data: LocalData): LocalData {
     }));
     // Sem acesso a Termos (ex. professor), a equipe vê só o status da assinatura: sem conteúdo, snapshot nem arquivos.
     const terms = profile.grants.includes('termos');
-    const enrollments = terms ? data.enrollments : data.enrollments.map(item => ({ ...item, terms: item.terms.map(({ document, ...acceptance }) => ({ ...acceptance, text: '', document: document && { code: document.code, contentHash: '' } })) }));
+    // O QR da matrícula só sai para aluno regular (crachá e check-in); com pendência, a presença é manual.
+    const unpaid = unpaidTickets(data);
+    const enrollments = data.enrollments.map(item => {
+      const visible = restrictionsOf(data, item, unpaid).regular ? item : { ...item, qr: '' };
+      return terms ? visible : { ...visible, terms: item.terms.map(({ document, ...acceptance }) => ({ ...acceptance, text: '', document: document && { code: document.code, contentHash: '' } })) };
+    });
     return { ...data, accounts, enrollments, staffUsers,
       accessProfiles: showDirectory ? data.accessProfiles : [profile], recovery: [], signupReleases: [],
       staff: data.staff && { ...data.staff, mustChangePassword: Boolean(staffUser?.mustChangePassword) } } as LocalData;
@@ -37,7 +43,9 @@ export function scopeState(data: LocalData): LocalData {
       id: order.id, status: order.status, createdAt: order.createdAt, expiresAt: order.expiresAt, paidAt: order.paidAt, total: order.total, accountId: '', requestKey: '',
       items: order.items.map(({ holders: _holders, ...item }) => item), participants: order.participants?.map(() => ({}) as never), holders: {}
     }),
-    enrollments: data.enrollments.map(item => mine.has(item.id) ? item : {
+    // Pendências do próprio aluno: tipo, nível e situação; descrição só das automáticas (as da equipe podem ter nota interna).
+    enrollments: data.enrollments.map(item => mine.has(item.id) ? { ...item, qr: restrictionsOf(data, item).regular ? item.qr : '', badges: undefined,
+      pendencies: item.pendencies?.map(({ id, type, level, status, openedAt, origin, description }) => ({ id, type, level, status, openedAt, origin, openedBy: '', history: [], description: origin === 'AUTOMATICA' ? description : '' })) } : {
       id: item.id, groupId: item.groupId, orderId: item.orderId, status: item.status, joinedAt: item.joinedAt, quotaIssued: item.quotaIssued,
       qr: '', participant: { name: '' } as never, attendance: {}, terms: []
     }),

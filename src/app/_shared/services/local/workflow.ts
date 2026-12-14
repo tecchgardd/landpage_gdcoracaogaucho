@@ -10,6 +10,7 @@ import { noticeStillDue } from './deadlines';
 import { studentTicketsEnabled } from './studentTickets';
 import { emitTickets, repeat } from './tickets';
 import { queueTermReminder } from './termNotices';
+import { checkAbsences, restrictionsOf } from './pendencies';
 
 export const roles: Record<Role, { label: string; grants: Capability[] }> = {
   admin: { label: 'Administração', grants: ['catalogo', 'frequencia', 'financeiro', 'evento', 'alunos', 'clientes', 'formatura', 'termos', 'automacoes', 'auditoria', 'configuracoes'] },
@@ -93,10 +94,11 @@ export const lessonClosed = (group: Group, position: number) => group.lessons[po
 export const maySign = (group: Group, enrollment: Enrollment) => enrollment.status === 'ATIVA' && (lessonClosed(group, 1) || Boolean(enrollment.termPlan || enrollment.termOpenedAt) || enrollment.terms.length > 0);
 export const mayGraduate = (group: Group, enrollment: Enrollment) => enrollment.status === 'ATIVA' && lessonClosed(group, group.rules.graduationLesson);
 export const currentAcceptance = (data: LocalData, enrollment: Enrollment) => enrollment.terms.find(item => item.version === data.terms.at(-1)?.version);
+// Entrega automática só para aluno regular: sem termo pendente, pagamento em aberto ou suspensão (pendencies.ts).
 export const quotaReady = (data: LocalData, group: Group, enrollment: Enrollment) =>
   enrollment.status === 'ATIVA' && lessonClosed(group, group.rules.quotaLesson) &&
   (!group.rules.requireTerm || Boolean(currentAcceptance(data, enrollment))) &&
-  attendanceCount(enrollment, 'PRESENTE') >= group.rules.minimumAttendances;
+  attendanceCount(enrollment, 'PRESENTE') >= group.rules.minimumAttendances && restrictionsOf(data, enrollment).regular;
 
 // Entrega da cota: `initialTickets` ingressos (padrão 10) para o compromisso de `quotaSize` (padrão 7).
 export function issueQuota(data: LocalData, group: Group, enrollment: Enrollment, event: LocalData['events'][number], actor: Audit['actor'] = 'sistema') {
@@ -186,6 +188,7 @@ function changeLessonImpl(groupId: number, lessonId: string, transition: 'abrir'
       for (const enrollment of data.enrollments.filter(item => item.groupId === groupId && item.status === 'ATIVA' && item.joinedAt <= (lesson.openedAt ?? lesson.closedAt!))) {
         enrollment.attendance[lesson.id] ??= { state: 'FALTA', at: lesson.closedAt, actor, reason: 'Encerramento da aula' };
         updateAbsenceNotice(data, group, enrollment);
+        checkAbsences(data, group, enrollment);
         if (index === 0) {
           const present = enrollment.attendance[lesson.id].state === 'PRESENTE';
           enqueue(data, { key: `primeira-aula:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, present ? 'primeira-aula-presente' : 'primeira-aula-ausente', { turma: group.title }) });
@@ -208,6 +211,9 @@ function registerAttendanceImpl(groupId: number, lessonId: string, identifier: s
     if (!lesson || lesson.status === 'AGENDADA' || !enrollment || enrollment.groupId !== groupId || enrollment.status !== 'ATIVA') {
       throw new LocalError('O código não identifica uma matrícula ativa desta turma ou a aula ainda não abriu.');
     }
+    // Aluno com pendência restritiva ou suspensão: o QR não vale; o professor registra a presença à mão, com o motivo.
+    const restriction = enrollment.id !== identifier ? restrictionsOf(data, enrollment) : null;
+    if (restriction && !restriction.regular) throw new LocalError(`${enrollment.participant.name}: QR bloqueado (${restriction.reasons.join(', ')}). Registre a presença manualmente e veja a Regularização de alunos.`, 409, 'ALUNO_IRREGULAR');
     const before = enrollment.attendance[lessonId]?.state;
     if (before === state) return false;
     if ((before || lesson.status === 'ENCERRADA' || enrollment.id === identifier || state !== 'PRESENTE') && !reason.trim()) {
@@ -215,7 +221,7 @@ function registerAttendanceImpl(groupId: number, lessonId: string, identifier: s
     }
     enrollment.attendance[lessonId] = { state, at: nowIso(), actor, reason: reason.trim() || 'Leitura do QR' };
     audit(data, actor, 'Frequência registrada', `${enrollment.id}/${lessonId}`, { before, after: state, reason: reason.trim() });
-    if (lesson.status === 'ENCERRADA') updateAbsenceNotice(data, group, enrollment);
+    if (lesson.status === 'ENCERRADA') { updateAbsenceNotice(data, group, enrollment); checkAbsences(data, group, enrollment); }
     reconcileQuotas(data);
     return true;
   });
@@ -251,6 +257,7 @@ export const requestQuota = command('cotas/solicitar-baixa', (id: string, codes:
   const enrollment = ownEnrollment(data, id);
   if (!studentTicketsEnabled(findGroup(data, enrollment.groupId))) throw new LocalError('Os ingressos não estão habilitados para esta turma.', 403);
   if (enrollment.status !== 'ATIVA' || !enrollment.quotaIssued) throw new LocalError('Os ingressos ainda não estão disponíveis.');
+  if (restrictionsOf(data, enrollment).suspended) throw new LocalError('Sua inscrição está bloqueada. Procure o professor ou a coordenação na próxima aula.', 409, 'ALUNO_BLOQUEADO');
   expireQuotaRequests(data);
   const tickets = quotaSelection(data, id, codes);
   const request: QuotaRequest = {

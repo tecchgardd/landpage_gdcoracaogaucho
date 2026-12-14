@@ -49,6 +49,8 @@ export type Group = {
     signupUntilLesson?: number;
     // Lembretes automáticos do termo ao encerrar as aulas 1 a 4 (padrão: ligados).
     termReminders?: boolean;
+    // Faltas seguidas (aulas encerradas, sem justificativa) que suspendem a inscrição. Sem valor, 2; 0 desliga.
+    consecutiveAbsenceLimit?: number;
   };
 };
 export type LocalEvent = {
@@ -141,6 +143,23 @@ export type Enrollment = {
   physicalTerms?: PhysicalTerm[];
   termRefusal?: TermRefusal;
   contacts?: Array<{ id: string; at: string; channel: 'WHATSAPP' | 'EMAIL' | 'TELEFONE' | 'PRESENCIAL'; reason: string; note: string; by: string }>;
+  // Pendências independentes da inscrição (pendencies.ts): as automáticas e as abertas pela equipe, com histórico.
+  pendencies?: Pendency[];
+  // Crachás emitidos pelo servidor (crachas/emitir): quando e por quem.
+  badges?: Array<{ at: string; by: string }>;
+};
+export const pendencyTypes = ['TERMO_NAO_ASSINADO', 'PAGAMENTO_INSCRICAO_PENDENTE', 'PAGAMENTO_EM_ATRASO', 'FALTAS_CONSECUTIVAS', 'INGRESSOS_PENDENTES', 'DOCUMENTACAO_PENDENTE', 'CADASTRO_INCOMPLETO', 'BLOQUEIO_ADMINISTRATIVO', 'OUTROS'] as const;
+export type PendencyType = typeof pendencyTypes[number];
+// INFORMATIVA só aparece; RESTRITIVA segura crachá, QR, ingressos e documentos; SUSPENSAO também fecha a Área do Aluno da inscrição.
+export type PendencyLevel = 'INFORMATIVA' | 'RESTRITIVA' | 'SUSPENSAO';
+export type PendencyStatus = 'ABERTA' | 'EM_REGULARIZACAO' | 'RESOLVIDA' | 'CANCELADA';
+export type PendencyEvent = { at: string; by: string; action: string; note?: string };
+export type Pendency = {
+  id: string; type: PendencyType; description: string; level: PendencyLevel; openedAt: string; origin: 'AUTOMATICA' | 'MANUAL'; openedBy: string;
+  status: PendencyStatus; resolvedAt?: string; resolvedBy?: string; justification?: string; evidence?: string[];
+  // Faltas seguidas: as aulas que abriram a suspensão.
+  lessons?: string[];
+  history: PendencyEvent[];
 };
 // Cadastro da pessoa (aluno). A inscrição liga o aluno a uma turma; a conta de acesso é opcional.
 // clientId: cadastro do cliente (contas) de onde vêm os dados pessoais; accountId: acesso à plataforma liberado.
@@ -212,7 +231,8 @@ export type LedgerEntry = {
   removed?: { at: string; actor: Role; reason: string };
 };
 export type AccessProfile = { id: string; label: string; description: string; grants: Capability[]; sections?: AdminSectionKey[]; base: Role; builtIn?: boolean; removed?: boolean };
-export type StaffUser = { id: string; name: string; email: string; cpf?: string; username?: string; photo?: string; profileId: string; active: boolean; password: { salt: string; digest: string }; createdAt: string; lastLoginAt?: string; mustChangePassword?: boolean };
+// groupIds: turmas sob responsabilidade (professor); vazio ou ausente = todas.
+export type StaffUser = { groupIds?: number[]; id: string; name: string; email: string; cpf?: string; username?: string; photo?: string; profileId: string; active: boolean; password: { salt: string; digest: string }; createdAt: string; lastLoginAt?: string; mustChangePassword?: boolean };
 export type { CompanyProfile, SiteContent } from '../site/siteContent';
 export type InboxChannel = 'WHATSAPP' | 'INSTAGRAM' | 'SITE';
 export type InboxQueue = 'GERAL' | 'CURSO' | 'BAILES' | 'FINANCEIRO' | 'LOJA';

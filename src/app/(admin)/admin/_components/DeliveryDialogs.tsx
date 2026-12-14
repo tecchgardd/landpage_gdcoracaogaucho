@@ -111,7 +111,7 @@ export function QuotaDeliveryDialog({ data, groups, groupId, onClose, onDone }: 
   const missingRange = blocks.some((block, index) => !block.value.trim() || problems[index]);
   const submit = () => void action.run(() => deliverQuotas(group.id, form.selected, { ...form.deadline, quantity: form.quantity, price: form.price, ...(paper ? { paper: Object.fromEntries(blocks.map(block => [block.row.enrollment.id, block.value])) } : {}) })).then(result => {
     if (!result) return;
-    onDone([result.delivered && `ingressos entregues a ${result.delivered} aluno(s), ${form.quantity} para cada, a ${brl(form.price)}${paper && blocks.length ? ' em papel' : ''}`, result.updated && `${result.updated} prazo(s) atualizado(s)`, result.skipped.length && `sem termo: ${result.skipped.join(', ')}`].filter(Boolean).join(' · ') + '.', group.id);
+    onDone([result.delivered && `ingressos entregues a ${result.delivered} aluno(s), ${form.quantity} para cada, a ${brl(form.price)}${paper && blocks.length ? ' em papel' : ''}`, result.updated && `${result.updated} prazo(s) atualizado(s)`, result.skipped.length && `com pendência (termo, pagamento ou bloqueio): ${result.skipped.join(', ')}`].filter(Boolean).join(' · ') + '.', group.id);
     onClose();
   });
   return <AdminDialog wide title="Entregar ingressos aos alunos" subtitle="Escolha a turma, os alunos, o valor e o prazo de pagamento." busy={action.busy} onClose={onClose}

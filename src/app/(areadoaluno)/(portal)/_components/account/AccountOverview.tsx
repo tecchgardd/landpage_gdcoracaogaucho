@@ -1,5 +1,7 @@
 'use client';
 
+import { restrictionsOf } from '@/app/_shared/services/local/pendencies';
+import { qrAllowed } from './StudentSituation';
 import { appHref } from '@/app/_shared/utils/hosts';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -82,7 +84,7 @@ function EnrollmentDashboard({ data, enrollment }: { data: LocalData; enrollment
     <Panel title="Sua inscrição presencial">
       <div className="grid gap-5 lg:grid-cols-[1fr_auto]">
         <div className="space-y-2"><p className="text-sm font-bold uppercase tracking-wider text-gaucho-green">{enrollment.status === 'ATIVA' ? 'Inscrição ativa' : 'Inscrição cancelada'}</p><h2 className="font-display text-3xl font-black">{group.title}</h2><p className="text-black/65">Aluno: <b>{enrollment.participant.name}</b></p><dl className="grid gap-2 pt-2 text-sm sm:grid-cols-2"><div><dt className="text-black/55">Próxima aula</dt><dd className="font-bold">{nextLabel}</dd></div><div><dt className="text-black/55">Local</dt><dd className="font-bold">{group.place} · {group.city}</dd></div><div><dt className="text-black/55">Professor</dt><dd className="font-bold">{(group as Group & { teacher?: string }).teacher || 'A confirmar pelo administrativo'}</dd></div><div><dt className="text-black/55">Matrícula</dt><dd className="break-all font-mono text-xs font-bold">{enrollment.id}</dd></div></dl>{closed === 0 && enrollment.status === 'ATIVA' && <p className="mt-4 rounded-xl bg-gaucho-gold/20 p-4 text-sm font-semibold text-gaucho-ink">Seja bem-vindo(a)! Estamos preparando tudo para receber você na primeira aula.</p>}</div>
-        <div className="rounded-xl border border-gaucho-green/20 bg-gaucho-green/5 p-4 text-center"><TicketQrCode value={enrollment.qr} /><p className="mt-2 break-all text-xs text-black/55">QR Code da matrícula</p></div>
+        {qrAllowed(data, enrollment) ? <div className="rounded-xl border border-gaucho-green/20 bg-gaucho-green/5 p-4 text-center"><TicketQrCode value={enrollment.qr} /><p className="mt-2 break-all text-xs text-black/55">QR Code da matrícula</p></div> : <div className="max-w-56 rounded-xl border border-amber-300 bg-amber-50 p-4 text-center text-sm text-amber-950"><b className="block">{restrictionsOf(data, enrollment).suspended ? 'Inscrição bloqueada' : 'QR aguardando liberação'}</b>{restrictionsOf(data, enrollment).reasons.join(', ')}</div>}
       </div>
       <div className="flex flex-wrap gap-2"><Link href={`/minha-conta/inscricoes/${enrollment.id}`} className={primary}>Ver detalhes da matrícula</Link><button type="button" className={secondary} onClick={() => window.print()}>Baixar ficha</button></div>
     </Panel>

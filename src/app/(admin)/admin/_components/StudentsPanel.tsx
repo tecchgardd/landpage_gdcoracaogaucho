@@ -21,8 +21,7 @@ import { AdminDialog } from './AdminDialog';
 import { InPersonTermDialog } from './InPersonTermDialog';
 import { SettingsCard } from './SettingsCard';
 import { BulkImportDialog } from './BulkImportDialog';
-import { badgeOf } from './BadgesPanel';
-import { printStudentBadges } from './printStudentBadges';
+import { printIssued } from './BadgesPanel';
 import { AccessChip, accessLabel, ClientDialog } from './ClientsPanel';
 import { card, chip, docHref, Empty, formatPhone, maskCpf, orderCode, plain, PrintLink, Search, SendButtons, small, Stat, tones } from './CourseKit';
 
@@ -181,7 +180,7 @@ export function StudentFile({ data, id }: { data: LocalData; id: string }) {
       <div className="grid min-w-0 content-start gap-4 max-lg:order-first sm:gap-5">
         <PersonalData enrollment={enrollment} />
         <TermCard data={data} enrollment={enrollment} />
-        <Card qr={enrollment.qr} name={person.name} onPrint={group ? () => printStudentBadges([{ ...badgeOf(group, enrollment), name: person.name }]) : undefined} />
+        <Card qr={enrollment.qr} name={person.name} onPrint={group && enrollment.qr ? () => printIssued([enrollment.id]) : undefined} />
         <AccessPanel enrollment={enrollment} />
         <SituationForm enrollment={enrollment} />
       </div>
@@ -221,11 +220,11 @@ function TermCard({ data, enrollment }: { data: LocalData; enrollment: Enrollmen
 function Card({ qr, name, onPrint }: { qr: string; name: string; onPrint?: () => Promise<void> }) {
   const action = useLocalAction();
   const [src, setSrc] = useState('');
-  useEffect(() => { QRCode.toDataURL(qr, { width: 240, margin: 1 }).then(setSrc).catch(() => setSrc('')); }, [qr]);
-  return <SettingsCard title="Carteirinha" subtitle="QR individual e permanente durante o curso, sem CPF." actions={onPrint && <button type="button" className={small} disabled={action.busy} onClick={() => void action.run(onPrint)}><FontAwesomeIcon icon={faPrint} aria-hidden="true" />Imprimir</button>}><div className="flex items-center gap-4">
+  useEffect(() => { if (qr) QRCode.toDataURL(qr, { width: 240, margin: 1 }).then(setSrc).catch(() => setSrc('')); }, [qr]);
+  return <SettingsCard title="Carteirinha" subtitle="QR individual e permanente durante o curso, sem CPF." actions={onPrint && <button type="button" className={small} disabled={action.busy} onClick={() => void action.run(onPrint)}><FontAwesomeIcon icon={faPrint} aria-hidden="true" />Imprimir</button>}>{!qr ? <p className="text-sm text-[var(--muted)]">QR e crachá liberados quando o aluno não tiver pendência (termo, pagamento ou bloqueio). Veja em Regularização de alunos.</p> : <div className="flex items-center gap-4">
     {src ? <Image src={src} alt={`QR da carteirinha de ${name}`} width={112} height={112} unoptimized className="shrink-0 rounded-lg border border-[var(--line)] bg-white p-1" /> : <div className="size-28 shrink-0 animate-pulse rounded-lg bg-[var(--soft)]" />}
     <div className="min-w-0 text-sm"><p className={muted}>Código</p><p className="mt-0.5 break-all font-mono text-xs">{qr}</p><Feedback error={action.error} /></div>
-  </div></SettingsCard>;
+  </div>}</SettingsCard>;
 }
 
 function Commitment({ data, enrollment, ticketsCount, paid }: { data: LocalData; enrollment: Enrollment; ticketsCount: number; paid: number }) {

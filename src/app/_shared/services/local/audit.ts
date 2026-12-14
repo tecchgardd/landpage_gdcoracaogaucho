@@ -2,6 +2,7 @@ import type { Audit, LocalData } from './types';
 
 export const auditCategories = {
   ingressos: 'Ingressos',
+  pendencias: 'Pendências e regularização',
   pagamentos: 'Pedidos e pagamentos',
   acessos: 'Acessos e vínculos',
   cadastros: 'Cadastros e matrículas',
@@ -146,7 +147,16 @@ const categoriesByAction = {
   'Perfil de acesso excluído': 'configuracoes',
   'Perfil de acesso restaurado': 'configuracoes',
   'Perfil da empresa salvo': 'configuracoes',
-  'Conteúdo do site salvo': 'configuracoes'
+  'Conteúdo do site salvo': 'configuracoes',
+  'Pendência aberta': 'pendencias',
+  'Pendência resolvida': 'pendencias',
+  'Pendência em regularização': 'pendencias',
+  'Pendência atualizada': 'pendencias',
+  'Aluno suspenso': 'pendencias',
+  'Aluno reativado': 'pendencias',
+  'Autorização administrativa solicitada': 'pendencias',
+  'Regularização financeira solicitada': 'pendencias',
+  'Crachá gerado': 'ingressos'
 } satisfies Record<string, keyof typeof auditCategories>;
 
 type AuditAction = keyof typeof categoriesByAction;

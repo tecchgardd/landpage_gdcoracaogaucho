@@ -33,8 +33,21 @@ export function readLocal(): LocalData {
   return structuredClone(initial);
 }
 
+// Regras que reavaliam o estado depois de cada gravação (ex.: pendências do aluno), nos dois modos.
+const commitHooks = new Set<(data: LocalData) => void>();
+export const onCommit = (hook: (data: LocalData) => void) => { commitHooks.add(hook); };
+function withHooks<T>(action: (data: LocalData) => T) {
+  return (data: LocalData): T => {
+    const result = action(data);
+    if (result instanceof Promise) return result.then(value => { commitHooks.forEach(hook => hook(data)); return value; }) as T;
+    commitHooks.forEach(hook => hook(data));
+    return result;
+  };
+}
+
 // Uma gravação para todo o fluxo. Web Locks serializa abas do mesmo navegador.
-export async function updateLocal<T>(action: (data: LocalData) => T): Promise<T> {
+export async function updateLocal<T>(given: (data: LocalData) => T): Promise<T> {
+  const action = withHooks(given);
   if (driver) return driver.update(action);
   const commit = () => {
     const data = readLocal();
