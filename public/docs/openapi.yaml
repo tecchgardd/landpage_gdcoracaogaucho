@@ -248,6 +248,20 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SessionResponse" }
 
+  /api/auth/saida:
+    post:
+      tags: [Autenticação]
+      summary: "Painel: a aba ou o navegador fechou (beacon)"
+      description: "Modo server. A sessão atual passa a expirar em 45 s no banco do Neon Auth. Se a página não chamar /api/auth/manter nesse prazo (recarregar, voltar), o token fica revogado."
+      responses:
+        "204": { description: "Registrado (também sem sessão)" }
+  /api/auth/manter:
+    post:
+      tags: [Autenticação]
+      summary: "Painel: a página está aberta (desfaz a saída de um recarregamento)"
+      description: "Modo server. Renova a validade da sessão se ela ainda não venceu."
+      responses:
+        "204": { description: "Registrado (também sem sessão)" }
   /api/auth/sign-out:
     post:
       tags: [Autenticação]

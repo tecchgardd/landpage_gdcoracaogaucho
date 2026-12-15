@@ -5,7 +5,7 @@ import { readLocal, updateLocal } from '../local/storage';
 import { onlyDigits } from '../../utils/validators';
 import { auth, enabledProviders } from './auth';
 import { prisma } from './db/prisma';
-import { authEmailOf } from './db/neonAuth';
+import { authEmailOf, isAuthId } from './db/neonAuth';
 import { failure, identityOf, readJson, sameOrigin, withCookies, type SessionUser } from './db/http';
 import { readyDatabase, withState } from './db/state';
 import { staffLoginCpf } from '../local/staffIdentity';
@@ -15,6 +15,7 @@ import { staffLoginCpf } from '../local/staffIdentity';
 //   POST sign-in/email   → e-mail, CPF ou usuário + senha; { scope: 'equipe' } para o painel
 //   POST sign-in/social  → provedores ligados no Neon Auth (AUTH_SOCIAL_PROVIDERS)
 //   POST sign-out        → encerra a sessão
+//   POST saida / manter  → painel: a aba fechou (a sessão expira em 45 s no banco) / a página voltou (recarregar)
 // A volta do login social passa pelo Neon Auth e chega ao site com ?neon_auth_session_verifier (src/proxy.ts troca pela sessão).
 const json = (status: number, message: string, code?: string) => NextResponse.json({ message, code }, { status, headers: { 'Cache-Control': 'no-store' } });
 
@@ -141,6 +142,20 @@ async function social(request: NextRequest) {
   return response;
 }
 
+// Saída automática do painel: ao fechar a aba ou o navegador, a página manda um beacon (saida) e a sessão passa a expirar
+// em 45 s no próprio banco do Neon Auth (a consulta do estado recusa sessão vencida). Recarregar ou voltar à página chama
+// manter dentro desse prazo e a sessão segue; se ninguém voltar, o token fica revogado. Só uma atualização curta, sem
+// carregar o estado.
+async function leave(request: NextRequest, stay: boolean) {
+  const empty = new NextResponse(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
+  const { identity } = await identityOf(request);
+  const id = identity.sessionId;
+  if (!id || !isAuthId(id)) return empty;
+  if (stay) await prisma().$executeRaw`update neon_auth.session set "expiresAt" = now() + interval '7 days', "updatedAt" = now() where id = ${id}::uuid and "expiresAt" > now()`;
+  else await prisma().$executeRaw`update neon_auth.session set "expiresAt" = least("expiresAt", now() + interval '45 seconds'), "updatedAt" = now() where id = ${id}::uuid`;
+  return empty;
+}
+
 export async function serveAuth(request: NextRequest, segments: string[]) {
   const path = segments.join('/');
   const method = request.method;
@@ -152,6 +167,7 @@ export async function serveAuth(request: NextRequest, segments: string[]) {
     if (path === 'sign-in/email') return await signIn(request);
     if (path === 'sign-in/social') return await social(request);
     if (path === 'sign-out') return await neon(request, ['sign-out']);
+    if (path === 'saida' || path === 'manter') return await leave(request, path === 'manter');
     return json(404, 'Rota não encontrada.');
   } catch (caught) { return failure(caught); }
 }

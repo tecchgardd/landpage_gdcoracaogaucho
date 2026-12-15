@@ -8,6 +8,7 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   const response = await fetch(url, { method: 'POST', credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const payload = await response.json().catch(() => ({})) as T & { message?: string; code?: string };
   if (!response.ok) throw new LocalError(payload.message || 'Não foi possível concluir. Tente de novo.', response.status, payload.code);
+  window.dispatchEvent(new Event('cg-local-changed'));
   return payload;
 }
 

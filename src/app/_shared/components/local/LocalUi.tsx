@@ -12,6 +12,17 @@ export const inputStyle = 'min-h-11 min-w-0 w-full max-w-full rounded-lg border 
 export const primary = 'inline-flex items-center justify-center rounded-lg bg-gaucho-green px-4 py-2.5 text-sm font-bold text-white hover:bg-gaucho-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gaucho-green disabled:pointer-events-none disabled:opacity-45';
 export const secondary = 'inline-flex items-center justify-center rounded-lg border border-gaucho-ink/20 bg-white px-4 py-2.5 text-sm font-bold text-gaucho-ink hover:border-gaucho-green focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gaucho-green disabled:pointer-events-none disabled:opacity-45';
 
+// Gravação numa aba avisa as outras abas do mesmo site (BroadcastChannel): a visível atualiza na hora, as escondidas ao voltar.
+const otherTabChanged = 'cg-other-tab-changed';
+let tabsLinked = false;
+function linkTabs() {
+  if (tabsLinked || typeof BroadcastChannel === 'undefined') return;
+  tabsLinked = true;
+  const channel = new BroadcastChannel('cg-dados');
+  window.addEventListener(localChanged, event => { if ((event as CustomEvent).detail !== 'leitura') channel.postMessage('mudou'); });
+  channel.onmessage = () => window.dispatchEvent(new Event(otherTabChanged));
+}
+
 export function useLocalData() {
   const [data, setData] = useState<LocalData | null>(null);
   const [error, setError] = useState('');
@@ -33,10 +44,14 @@ export function useLocalData() {
     // Cada leitura no modo servidor traz o banco inteiro (cota de transferência do Neon): atualiza a cada 2 min só com a
     // aba visível, e ao voltar para a aba no máximo a cada 20 s. Gravações (localChanged) atualizam na hora.
     let last = Date.now();
-    const fetchNow = () => { last = Date.now(); refresh(); };
-    const back = () => { if (document.visibilityState === 'visible' && Date.now() - last > 20_000) fetchNow(); };
+    let stale = false;
+    const fetchNow = () => { last = Date.now(); stale = false; refresh(); };
+    const back = () => { if (document.visibilityState === 'visible' && (stale || Date.now() - last > 20_000)) fetchNow(); };
+    const other = () => { if (document.visibilityState === 'visible') fetchNow(); else stale = true; };
     refresh();
+    if (serverDataMode) linkTabs();
     window.addEventListener(localChanged, fetchNow);
+    window.addEventListener(otherTabChanged, other);
     window.addEventListener('storage', storage);
     window.addEventListener('focus', back);
     document.addEventListener('visibilitychange', back);
@@ -44,6 +59,7 @@ export function useLocalData() {
     return () => {
       clearInterval(timer);
       window.removeEventListener(localChanged, fetchNow);
+      window.removeEventListener(otherTabChanged, other);
       window.removeEventListener('storage', storage);
       window.removeEventListener('focus', back);
       document.removeEventListener('visibilitychange', back);

@@ -42,7 +42,7 @@ function useConnections() {
     if (!serverDataMode) return;
     fetch('/api/painel/mensagens', { credentials: 'same-origin', cache: 'no-store' }).then(response => response.ok ? response.json() : null).then((payload: { data?: Connections } | null) => setState(payload?.data ?? { whatsapp: false, instagram: false })).catch(() => setState({ whatsapp: false, instagram: false }));
     // Mensagens novas chegam pelos webhooks: a central recarrega os dados a cada 8 segundos.
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') window.dispatchEvent(new Event(localChanged)); }, 8_000);
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') window.dispatchEvent(new CustomEvent(localChanged, { detail: 'leitura' })); }, 8_000);
     return () => window.clearInterval(timer);
   }, []);
   return state;
