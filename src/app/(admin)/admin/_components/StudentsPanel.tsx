@@ -24,12 +24,21 @@ import { BulkImportDialog } from './BulkImportDialog';
 import { printIssued } from './BadgesPanel';
 import { AccessChip, accessLabel, ClientDialog } from './ClientsPanel';
 import { AttendanceEditor, ReleaseDialog, StudentSituationCard } from './StudentStatus';
+import { DealCell, DealDetails, DealDialog } from './TicketDealView';
+import { dealSummary, type DealSummary } from '@/app/_shared/services/local/courseRules';
 import { restrictionsOf, studentStatusLabels } from '@/app/_shared/services/local/pendencies';
 import { grantsOf } from '@/app/_shared/services/local/workflow';
 import { card, chip, docHref, Empty, formatPhone, maskCpf, orderCode, plain, PrintLink, Search, SendButtons, small, Stat, tones } from './CourseKit';
 
 const tone: Record<Situation, string> = { INSCRITO: 'bg-gaucho-cream text-gaucho-leather ring-1 ring-gaucho-leather/25', ATIVO: 'bg-gaucho-green text-white', ACOMPANHAMENTO: 'bg-gaucho-red/10 text-gaucho-red ring-1 ring-gaucho-red/25', DESISTENTE: 'bg-gaucho-ink/10 text-gaucho-ink/70', TRANSFERIDO: 'bg-gaucho-leather/15 text-gaucho-leather', FORMADO: 'bg-gaucho-gold text-gaucho-ink' };
 const digits = (value: string) => value.replace(/\D/g, '');
+// Filtros de ingressos da lista de alunos, todos a partir do combinado (dealSummary).
+const ticketFilters = { aguardando: 'Aguardando aula de entrega', nao_recebidos: 'Ingressos não recebidos', sem_recibo: 'Vinculados sem recebimento', recebidos: 'Ingressos recebidos', pendente: 'Acerto pendente', parcial: 'Acerto parcial', concluido: 'Compromisso concluído', vencido: 'Prazo vencido' } as const;
+type TicketFilter = keyof typeof ticketFilters;
+const ticketMatch: Record<TicketFilter, (item: DealSummary) => boolean> = {
+  aguardando: item => ['AGUARDANDO_AULA', 'LIBERADA', 'BLOQUEADA'].includes(item.delivery), nao_recebidos: item => item.delivery === 'NAO_RECEBIDOS', sem_recibo: item => item.delivery === 'SEM_RECIBO', recebidos: item => item.delivery === 'ENTREGUE',
+  pendente: item => item.settlement === 'PENDENTE', parcial: item => item.settlement === 'PARCIAL', concluido: item => item.settlement === 'CONCLUIDO' && item.linked > 0, vencido: item => item.settlement === 'VENCIDO'
+};
 
 export function Badge({ situation }: { situation: Situation }) { return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${tone[situation]}`}>{situationLabels[situation]}</span>; }
 
@@ -41,11 +50,15 @@ export function StudentsPanel({ data, initialStatus = '' }: { data: LocalData; i
   const [status, setStatus] = useState<'' | 'bloqueados' | 'pendentes'>(initialStatus);
   const [selected, setSelected] = useState<string[]>([]);
   const [releasing, setReleasing] = useState(false);
+  const [ticketFilter, setTicketFilter] = useState<TicketFilter | ''>('');
+  const [deal, setDeal] = useState<string | null>(null);
   const manage = grantsOf(data).includes('alunos');
   const enrollmentsOf = (student: Student) => data.enrollments.filter(item => item.studentId === student.id);
   const situation = useMemo(() => new Map(data.enrollments.filter(item => item.status === 'ATIVA').map(item => [item.id, restrictionsOf(data, item)])), [data]);
   const restricted = (student: Student) => enrollmentsOf(student).filter(item => { const info = situation.get(item.id); return info && (status === 'bloqueados' ? info.blocked : !info.regular); });
-  const students = (data.students ?? []).filter(item => studentMatches(query, item) && (!status || restricted(item).length > 0))
+  const deals = useMemo(() => new Map(data.enrollments.filter(item => item.status === 'ATIVA').map(item => [item.id, dealSummary(data, item)])), [data]);
+  const dealsOf = (student: Student) => enrollmentsOf(student).flatMap(item => deals.get(item.id) ?? []).filter(item => item.delivery !== 'SEM_COTA');
+  const students = (data.students ?? []).filter(item => studentMatches(query, item) && (!status || restricted(item).length > 0) && (!ticketFilter || dealsOf(item).some(ticketMatch[ticketFilter])))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   const targets = students.filter(item => selected.includes(item.id)).flatMap(item => enrollmentsOf(item).filter(entry => situation.get(entry.id) && !situation.get(entry.id)!.regular));
   const pick = (value: typeof status) => { setStatus(value); setSelected([]); };
@@ -54,7 +67,8 @@ export function StudentsPanel({ data, initialStatus = '' }: { data: LocalData; i
     <section className={`${card} flex flex-wrap items-center gap-3 p-3 sm:p-4`}>
       <Search value={query} onChange={setQuery} label="Buscar aluno" placeholder="Nome, CPF, telefone ou e-mail" />
       <label className="min-w-0 basis-52 max-sm:flex-1"><span className="sr-only">Situação</span><select className={inputStyle} value={status} onChange={event => pick(event.target.value as typeof status)}><option value="">Todos os alunos</option><option value="bloqueados">Alunos bloqueados</option><option value="pendentes">Com pendência (inclui bloqueados)</option></select></label>
-      <span className="text-sm text-[var(--muted)]"><FontAwesomeIcon icon={faUsers} className="mr-1.5" aria-hidden="true" />{status || query.trim() ? `${students.length} de ` : ''}{(data.students ?? []).length} aluno(s)</span>
+      <label className="min-w-0 basis-52 max-sm:flex-1"><span className="sr-only">Ingressos</span><select className={inputStyle} value={ticketFilter} onChange={event => setTicketFilter(event.target.value as TicketFilter | '')}><option value="">Todos os ingressos</option>{(Object.keys(ticketFilters) as TicketFilter[]).map(key => <option key={key} value={key}>{ticketFilters[key]}</option>)}</select></label>
+      <span className="text-sm text-[var(--muted)]"><FontAwesomeIcon icon={faUsers} className="mr-1.5" aria-hidden="true" />{status || ticketFilter || query.trim() ? `${students.length} de ` : ''}{(data.students ?? []).length} aluno(s)</span>
       {manage && <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setImporting(true); }}><FontAwesomeIcon icon={faFileCsv} className="mr-2" aria-hidden="true" />Importar CSV</button>}
       {manage && <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setEditing(''); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar aluno</button>}
     </section>
@@ -67,13 +81,14 @@ export function StudentsPanel({ data, initialStatus = '' }: { data: LocalData; i
     {releasing && <ReleaseDialog data={data} enrollments={targets} onClose={() => setReleasing(false)} onDone={text => { setReleasing(false); setSelected([]); setNotice(text); }} />}
     {notice && <Feedback message={notice} />}
     {importing && <BulkImportDialog data={data} kind="alunos" onClose={() => setImporting(false)} onDone={message => { setImporting(false); setNotice(message); }} />}
-    {students.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Alunos" className="cg-mobile-table w-full min-w-[56rem] text-sm">
-      <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]">{status && <th className="w-10 py-3 pl-5"><span className="sr-only">Selecionar</span></th>}<th className="py-3 pl-5">Aluno</th><th className="px-3">Contato</th><th className="px-3">Turmas</th><th className="px-3">Par e padrinhos</th><th className="px-3">Plataforma</th><th className="pr-5 text-right">Ações</th></tr></thead>
+    {students.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Alunos" className="cg-mobile-table w-full min-w-[66rem] text-sm">
+      <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]">{status && <th className="w-10 py-3 pl-5"><span className="sr-only">Selecionar</span></th>}<th className="py-3 pl-5">Aluno</th><th className="px-3">Contato</th><th className="px-3">Turmas</th><th className="px-3">Ingressos</th><th className="px-3">Par e padrinhos</th><th className="px-3">Plataforma</th><th className="pr-5 text-right">Ações</th></tr></thead>
       <tbody className="divide-y divide-[var(--line)]">{students.map(student => { const enrollments = enrollmentsOf(student); const account = accountOf(student); const latest = enrollments.at(-1); const flags = enrollments.map(item => situation.get(item.id)).filter(info => info && !info.regular); return <tr key={student.id} className="align-middle">
         {status && <td data-label="Selecionar" className="py-3 pl-5"><input type="checkbox" aria-label={`Selecionar ${student.name}`} className="size-5 accent-[#005b25]" checked={selected.includes(student.id)} onChange={event => setSelected(list => event.target.checked ? [...list, student.id] : list.filter(item => item !== student.id))} /></td>}
         <td data-label="Aluno" className="py-3 pl-5"><b className="block leading-tight">{student.name}</b>{flags.map((info, index) => <span key={index} className={`${chip} ${info!.blocked ? tones.bad : tones.warn} mr-1 mt-1`} title={info!.reasons.join(', ')}>{studentStatusLabels[info!.status]}</span>)}<span className="block text-xs text-[var(--muted)]">CPF {maskCpf(student.cpf)}{student.birthDate ? ` · nasc. ${student.birthDate.split('-').reverse().join('/')}` : ''}</span></td>
         <td data-label="Contato" className="px-3 text-xs">{student.phone ? formatPhone(student.phone) : '—'}<span className="block max-w-[13rem] truncate text-[var(--muted)]" title={student.email}>{student.email || 'Sem e-mail'}</span></td>
         <td data-label="Turmas" className="px-3 text-xs">{enrollments.length ? enrollments.map(item => <span key={item.id} className="block">{data.groups.find(group => group.id === item.groupId)?.title ?? 'Turma removida'}{item.status === 'CANCELADA' ? ' · cancelada' : ''}</span>) : <span className="text-[var(--muted)]">Sem inscrição</span>}</td>
+        <td data-label="Ingressos" className="px-3">{dealsOf(student).length ? <span className="grid gap-2">{dealsOf(student).map(item => <span key={item.enrollment.id} className="grid gap-0.5">{dealsOf(student).length > 1 && <span className="text-xs font-semibold">{item.group?.title}</span>}<DealCell summary={item} onOpen={() => setDeal(item.enrollment.id)} /></span>)}</span> : <span className="text-xs text-[var(--muted)]">—</span>}</td>
         <td data-label="Par e padrinhos" className="px-3 text-xs">{student.partner || <span className="text-[var(--muted)]">Sem par</span>}<span className="block text-[var(--muted)]">{[student.sponsorOne, student.sponsorTwo].filter(Boolean).join(' e ') || 'Sem padrinhos'}</span></td>
         <td data-label="Plataforma" className="px-3">{account ? <AccessChip account={account} /> : <span className={`${chip} ${tones.off}`}>Não liberada</span>}{!student.clientId && <span className="mt-1 block text-xs font-bold text-amber-700">Sem cliente vinculado</span>}</td>
         <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2 sm:flex-nowrap">
@@ -84,6 +99,7 @@ export function StudentsPanel({ data, initialStatus = '' }: { data: LocalData; i
         </div></td>
       </tr>; })}</tbody>
     </table></section> : <Empty>{query.trim() ? 'Nenhum aluno encontrado nessa busca.' : 'Nenhum aluno cadastrado ainda. Cadastre aqui ou inscreva pelo site: a inscrição cria o cadastro do aluno.'}</Empty>}
+    {deal && data.enrollments.some(item => item.id === deal) && <DealDialog data={data} enrollment={data.enrollments.find(item => item.id === deal)!} onClose={() => setDeal(null)} />}
     {editing !== null && <StudentDialog data={data} student={(data.students ?? []).find(item => item.id === editing)} onClose={() => setEditing(null)} onSaved={message => { setEditing(null); setNotice(message); }} />}
   </div>;
 }
@@ -160,6 +176,7 @@ const change = (before?: string, after?: string) => before && after ? `${before}
 // Ficha do aluno: no topo, os cursos da pessoa (em andamento e realizados) e o resumo de situação, termo e inscrição;
 // à esquerda o acompanhamento do curso, à direita cadastro, termo, carteirinha e situação (no celular, primeiro).
 export function StudentFile({ data, id }: { data: LocalData; id: string }) {
+  const [tab, setTab] = useState<'geral' | 'combinado'>('geral');
   const enrollment = data.enrollments.find(item => item.id === id);
   if (!enrollment) return <div className="grid gap-4"><Link href={appHref('/admin/alunos')} className="inline-flex min-h-11 items-center text-sm font-bold text-gaucho-green">← Todos os alunos</Link><Empty>Aluno não encontrado.</Empty></div>;
   const group = data.groups.find(item => item.id === enrollment.groupId);
@@ -167,6 +184,7 @@ export function StudentFile({ data, id }: { data: LocalData; id: string }) {
   const acceptance = currentAcceptance(data, enrollment);
   const tickets = data.tickets.filter(item => item.enrollmentId === enrollment.id);
   const paid = tickets.filter(item => item.finance === 'PAGO').length;
+  const deal = dealSummary(data, enrollment);
   const order = data.orders.find(item => item.id === enrollment.orderId);
   const present = attendanceCount(enrollment, 'PRESENTE');
   const situation = situationOf(enrollment, group);
@@ -181,12 +199,13 @@ export function StudentFile({ data, id }: { data: LocalData; id: string }) {
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Presenças" value={group ? `${present}/${group.lessons.length}` : '—'} />
         <Stat label="Termo" value={acceptance ? 'Assinado' : 'Pendente'} tone={acceptance ? 'ok' : 'warn'} />
-        <Stat label="Ingressos pagos" value={`${paid}/${tickets.length}`} tone={tickets.length && paid === tickets.length ? 'ok' : undefined} />
+        <Stat label="Ingressos acertados" value={deal.delivery === 'SEM_COTA' ? '—' : `${deal.settled}/${deal.commitment}`} tone={deal.settlement === 'CONCLUIDO' && deal.linked ? 'ok' : deal.settlement === 'VENCIDO' ? 'bad' : undefined} />
         <Stat label="Inscrição" value={order ? statusOf(order)[0] : '—'} tone={order ? statusOf(order)[1] : undefined} />
       </dl>
       <CourseSwitcher data={data} enrollment={enrollment} />
     </section>
-    <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
+    <div role="tablist" aria-label="Ficha do aluno" className="flex flex-wrap gap-1 rounded-lg bg-[var(--soft)] p-1 text-sm font-bold">{([['geral', 'Visão geral'], ['combinado', 'Combinado de ingressos']] as const).map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`min-h-11 flex-1 basis-40 rounded-md px-3 ${tab === key ? 'bg-[var(--surface)] shadow-sm' : 'text-[var(--muted)]'}`}>{label}</button>)}</div>
+    {tab === 'combinado' ? <section className={`${card} p-4 sm:p-6`}><DealDetails data={data} enrollment={enrollment} /></section> : <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
       <div className="grid min-w-0 content-start gap-4 sm:gap-5">
         {group && <StudentSituationCard data={data} enrollment={enrollment} group={group} badges={false} />}
         {group && <AttendanceEditor data={data} enrollment={enrollment} group={group} />}
@@ -203,7 +222,7 @@ export function StudentFile({ data, id }: { data: LocalData; id: string }) {
         <SituationForm enrollment={enrollment} situation={situation} />
         <AccessPanel enrollment={enrollment} />
       </div>
-    </div>
+    </div>}
   </div>;
 }
 

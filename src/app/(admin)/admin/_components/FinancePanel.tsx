@@ -30,8 +30,9 @@ import { paymentLabel } from './StudentsPanel';
 import { TicketDealDialog } from './TicketDealPanel';
 import { DueChip } from './DeliveryDialogs';
 import { TicketDeliveryDialog } from './TicketDeliveryDialog';
+import { DealDialog, DeliveryChip } from './TicketDealView';
 import { LinkAuditDialog } from './TicketAuditDialogs';
-import { deliveryLesson, deliveryPending, settlementDeadline, termGate } from '@/app/_shared/services/local/courseRules';
+import { dealSummary, deliveryLesson, deliveryPending, settlementDeadline, termGate } from '@/app/_shared/services/local/courseRules';
 import { PaperTicketsDialog } from './PaperTicketsDialog';
 import { QuotaTicketsDialog } from './QuotaTicketsDialog';
 import { dueLabel, quotaOverdue } from '@/app/_shared/services/local/deadlines';
@@ -175,7 +176,8 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
   const [situation, setSituation] = useState<'' | 'SEM_COTA' | 'NAO_RECEBIDOS' | 'EM_ABERTO' | 'EM_ANALISE' | 'CUMPRIDA'>('');
   const all = students.map(enrollment => ({ enrollment, ...quotaOf(data, group, enrollment) }));
   // Situação dos ingressos a partir dos estados reais dos ingressos.
-  const situationOf = (row: typeof all[number]) => !row.enrollment.quotaIssued ? deliveryPending(data, row.enrollment) ? 'NAO_RECEBIDOS' : 'SEM_COTA' : row.paid >= row.commitment && !row.open ? 'CUMPRIDA' : row.reserved ? 'EM_ANALISE' : 'EM_ABERTO';
+  // Mesma fonte das outras telas (dealSummary): recebido só com recibo; cumprido pelo compromisso mínimo.
+  const situationOf = (row: typeof all[number]) => { const summary = dealSummary(data, row.enrollment); return summary.delivery === 'NAO_RECEBIDOS' ? 'NAO_RECEBIDOS' : !summary.linked ? 'SEM_COTA' : summary.settlement === 'CONCLUIDO' ? 'CUMPRIDA' : summary.reserved ? 'EM_ANALISE' : 'EM_ABERTO'; };
   // Busca por aluno (nome, CPF, telefone, matrícula) ou por ingresso da cota (número 015, código).
   const rows = all.filter(row => (!situation || situationOf(row) === situation) && (enrollmentMatches(query, row.enrollment) || row.tickets.some(ticket => ticketMatches(query, data, ticket))));
   const event = data.events.find(item => item.id === group.rules.eventId);
@@ -187,6 +189,7 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
   const [summary, setSummary] = useState('');
   const [delivering, setDelivering] = useState<string | null>(null);
   const [auditing, setAuditing] = useState(false);
+  const [deal, setDeal] = useState<string | null>(null);
   return <section className={`${card} grid gap-4 p-4 sm:p-6`}>
     <div className="flex flex-wrap items-end gap-3">
       <label className="grid min-w-0 flex-1 basis-64 gap-1.5 text-sm font-semibold">Turma<select className={inputStyle} value={group.id} onChange={event => onPick(Number(event.target.value))}>{groups.map(item => <option key={item.id} value={item.id}>{item.title} · {item.city}</option>)}</select></label>
@@ -210,7 +213,7 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
       {(query || situation) && <span role="status" className="text-sm text-[var(--muted)]">{rows.length} de {all.length} aluno(s)</span>}</div>
     {rows.length ? <div className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-0"><table aria-label="Ingressos por aluno" className="cg-mobile-table w-full min-w-[52rem] text-sm">
       <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Aluno</th><th className="px-3">Termo</th><th className="px-3 text-center">Entregues</th><th className="px-3 text-center">Pagos / compromisso</th><th className="px-3 text-center">Em aberto</th><th className="px-3 text-center">Em análise</th><th className="px-3">Prazo</th><th className="pr-5 text-right">Ações</th></tr></thead>
-      <tbody className="divide-y divide-[var(--line)]">{rows.map(row => { const signed = Boolean(currentAcceptance(data, row.enrollment)); const met = row.paid >= row.commitment; const id = row.enrollment.id; const name = row.enrollment.participant.name;
+      <tbody className="divide-y divide-[var(--line)]">{rows.map(row => { const signed = Boolean(currentAcceptance(data, row.enrollment)); const summary = dealSummary(data, row.enrollment); const met = summary.settled >= summary.commitment; const id = row.enrollment.id; const name = row.enrollment.participant.name;
         const unsigned = data.tickets.filter(ticket => ticket.enrollmentId === id && ticket.finance !== 'CANCELADO' && !(row.enrollment.ticketReceipts ?? []).some(item => item.codes.includes(ticket.code))).length;
         const hasTickets = data.tickets.some(ticket => ticket.enrollmentId === id);
         const blockedPaper = !event ? 'Defina o baile no combinado da turma' : !row.enrollment.quotaIssued ? 'Para a primeira entrega, use “Entregar com assinatura” (aceita os números do bloco)' : '';
@@ -220,8 +223,8 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
         return <Fragment key={id}><tr className={`align-middle ${open ? 'bg-[var(--soft)]' : ''}`}>
         <td data-label="Aluno" className="py-3 pl-5"><b>{row.enrollment.participant.name}</b>{numberRange(row.tickets) && <span className="block text-xs tabular-nums text-[var(--muted)]">{numberRange(row.tickets)}</span>}{row.courtesies > 0 && <span className={`${chip} ${tones.ok} ml-2`}><FontAwesomeIcon icon={faGift} aria-hidden="true" />{row.courtesies} cortesia(s)</span>}</td>
         <td data-label="Termo" className="px-3">{signed ? <span className={`${chip} ${tones.ok}`}>Assinado</span> : <span className={`${chip} ${tones.warn}`}>Pendente</span>}</td>
-        <td data-label="Entregues" className="px-3 text-center tabular-nums">{row.enrollment.quotaIssued ? row.delivered : '—'}</td>
-        <td data-label="Pagos / compromisso" className="px-3 text-center tabular-nums"><b className={met ? 'text-gaucho-green' : ''}>{row.paid}</b> / {row.commitment}</td>
+        <td data-label="Entregues" className="px-3 text-center"><span className="grid justify-items-center gap-1"><DeliveryChip summary={summary} onOpen={() => setDeal(id)} />{summary.linked > 0 && <span className="text-xs tabular-nums text-[var(--muted)]">{summary.received} de {summary.linked} com recibo</span>}</span></td>
+        <td data-label="Pagos / compromisso" className="px-3 text-center tabular-nums"><b className={met ? 'text-gaucho-green' : ''}>{summary.settled}</b> / {summary.commitment}</td>
         <td data-label="Em aberto" className="px-3 text-center tabular-nums">{row.open}</td>
         <td data-label="Em análise" className="px-3 text-center tabular-nums">{row.reserved}</td>
         <td data-label="Prazo" className="px-3">{row.open ? row.enrollment.quotaPlan ? <DueChip plan={row.enrollment.quotaPlan} /> : '—' : row.enrollment.quotaIssued ? <span className={`${chip} ${tones.ok}`}>Em dia</span> : '—'}</td>
@@ -234,6 +237,7 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
         <button type="button" className={small} disabled={Boolean(blockedPaper)} title={blockedPaper || 'Registrar os números do bloco impresso'} onClick={() => setPaper(id)}><FontAwesomeIcon icon={faTicketSimple} aria-hidden="true" />Em papel</button>
         <button type="button" className={small} disabled={!hasTickets} title="Ver, devolver, cancelar ou desfazer a entrega" onClick={() => { setReceiptFor(false); setManaging(id); }}><FontAwesomeIcon icon={faListCheck} aria-hidden="true" />Ingressos</button>
         <button type="button" className={small} disabled={!unsigned} title={unsigned ? `${unsigned} ingresso(s) sem recibo assinado` : 'Nenhum ingresso aguardando recibo'} onClick={() => { setReceiptFor(true); setManaging(id); }}><FontAwesomeIcon icon={faSignature} aria-hidden="true" />Assinar recebimento{unsigned ? ` (${unsigned})` : ''}</button>
+        <button type="button" className={small} onClick={() => setDeal(id)}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />Visualizar combinado</button>
         <Link href={appHref(`/admin/alunos/${id}`)} className={small}><FontAwesomeIcon icon={faUser} aria-hidden="true" />Ficha do aluno</Link>
         <SendButtons row phone={row.enrollment.participant.phone} email={row.enrollment.participant.email} {...renderMessage(data, 'cota-resumo', { nome: firstName(name), entregues: row.delivered, pagos: row.paid, abertos: row.open + row.reserved, compromisso: row.commitment, prazo: row.enrollment.quotaPlan ? dueLabel(row.enrollment.quotaPlan) : 'a combinar' })} target={{ enrollmentId: id }} />
       </ActionsRow>}
@@ -242,6 +246,7 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
     {settling && <QuotaSettleDialog data={data} enrollment={data.enrollments.find(item => item.id === settling)!} onClose={() => setSettling(null)} />}
     {editingDeal && <TicketDealDialog data={data} group={group} onClose={() => setEditingDeal(false)} onSaved={message => { setSummary(message); setEditingDeal(false); }} />}
     {delivering && <TicketDeliveryDialog data={data} group={group} enrollment={data.enrollments.find(item => item.id === delivering)!} onClose={() => setDelivering(null)} onDone={text => { setDelivering(null); setSummary(text); }} />}
+    {deal && <DealDialog data={data} enrollment={data.enrollments.find(item => item.id === deal)!} onClose={() => setDeal(null)} />}
     {auditing && <LinkAuditDialog data={data} groupId={group.id} onClose={() => setAuditing(false)} onDone={text => { setAuditing(false); setSummary(text); }} />}
     {managing && <QuotaTicketsDialog data={data} enrollment={data.enrollments.find(item => item.id === managing)!} receipt={receiptFor} onClose={() => setManaging(null)} onDone={setSummary} />}
     {paper && event && <PaperTicketsDialog data={data} event={event} target={{ kind: 'cota', enrollment: data.enrollments.find(item => item.id === paper)! }} onClose={() => setPaper(null)} onDone={setSummary} />}

@@ -53,3 +53,45 @@ Código em `local/courseRules.ts` (serviço de domínio central), `local/pendenc
 
 - Devolução automática.
 - Isenção do saldo obrigatório. Ficaram fora da entrega porque precisam de aprovação da regra comercial.
+
+## RN04.09 — Visualização integrada (TASK 02.01)
+
+**Fonte única.** A fonte é `dealSummary(data, enrollment)`, em `local/courseRules.ts`, e o componente único é `TicketDealView.tsx`. Os dois são usados em:
+
+- **Inscrições:**
+  - colunas "Ingressos" (situação clicável, recebidos e acertados) e "Compromisso" (acertados/mínimo e situação);
+  - a ação "Visualizar combinado".
+- **Alunos:**
+  - coluna "Ingressos", com uma linha por inscrição ativa quando a pessoa tem mais de uma turma;
+  - filtro com as opções:
+    - aguardando a aula da entrega;
+    - não recebidos;
+    - vinculados sem recebimento;
+    - recebidos;
+    - acerto pendente;
+    - acerto parcial;
+    - compromisso concluído;
+    - prazo vencido.
+- **Ficha do aluno:** a aba "Combinado de ingressos".
+- **Ingressos:** a situação clicável e a ação "Visualizar combinado". O filtro de situação da tela também passou a usar o combinado.
+- **Termos:** `quotaSituation` agora é a situação de entrega do combinado.
+
+**Situações separadas.**
+
+| Tipo | Valores |
+|---|---|
+| Entrega | aguardando a aula, pode receber, aguarda o termo, não recebidos, vinculados sem recebimento, recebidos |
+| Acerto | sem compromisso, aguardando a entrega, pendente, parcial, prazo vencido, concluído |
+| Uso | utilizado, ingresso por ingresso |
+
+**Regras.**
+
+- Recebido é só o ingresso com recibo assinado (`ticketReceipts`). Ingresso vinculado ou reservado sem recibo aparece como "vinculados sem recebimento".
+- A conclusão é `acertados / compromisso mínimo`, limitada a 100%.
+- O saldo mínimo pendente (`faltam × valor unitário`) é diferente dos ingressos sem baixa (todos os ABERTOS).
+- Valor unitário, compromisso e previstos vêm das condições gravadas na inscrição. Inscrições anteriores à TASK 02 usam o combinado atual da turma.
+- As movimentações vêm da auditoria da inscrição, sem controle paralelo.
+- Os valores em R$ aparecem só para quem tem a permissão Alunos ou Financeiro. Professor vê só as quantidades.
+- As ações do modal usam os mesmos comandos e validações do módulo de ingressos:
+  - entrega com assinatura (`ingressos/entregar`);
+  - gerenciar ingressos e assinar recebimento (`QuotaTicketsDialog`, comandos `cotas/*`).

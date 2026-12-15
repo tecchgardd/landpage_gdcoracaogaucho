@@ -23,4 +23,7 @@ Legenda: ✅ teste automatizado que passa (`npm test`), 🔧 teste de API escrit
 | 17 | Entregas em lote fechadas no servidor (404) | 🔧 | `api/curso` |
 | 18 | `/admin/ocorrencias` redireciona para Alunos › Ocorrências | ⬜ | conferência manual |
 | 19 | Telas no celular (< 720 px) sem rolagem horizontal da página | ⬜ | conferência manual |
+| 21 | Combinado: recebido só com recibo, percentual pelo compromisso, sem baixa separado do saldo mínimo, mesma fonte em Termos | ✅ | `cursos-regras` |
+| 22 | Combinado por inscrição quando a pessoa tem duas turmas; prazo vencido | ✅ | `cursos-regras` |
+| 23 | Combinado em Inscrições, Alunos, ficha e Ingressos (celular e desktop, sem rolagem lateral) | ⬜ conferência manual feita em 390 e 1440 px | — |
 | 20 | Estados de turma, publicação separada, reagendamento, ficha em 8 abas | ⬜ não implementado | — |

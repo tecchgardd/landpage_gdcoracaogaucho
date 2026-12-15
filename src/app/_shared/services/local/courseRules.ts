@@ -4,7 +4,7 @@ import { eventAvailability } from './catalog';
 import { command } from './command';
 import { LocalError } from './mode';
 import { updateLocal } from './storage';
-import { emitPaperTickets, emitTickets, numberRanges, parseTicketNumbers, repeat } from './tickets';
+import { emitPaperTickets, emitTickets, numberRanges, parseTicketNumbers, repeat, ticketLabel } from './tickets';
 import { signatureBytes } from './termSigning';
 import { planQuotaDeadline } from './deadlines';
 import { canSeeGroup, derivedTypes, pendencyLabels } from './pendencies';
@@ -12,7 +12,7 @@ import { closeTickets } from './course';
 import { currentAcceptance, enqueue, grantsOf, profileOf, requireStaff } from './workflow';
 import { renderMessage } from './messages';
 import { quotaValues } from './whatsappQueue';
-import { exceptionScopes, type Enrollment, type EnrollmentConditions, type ExceptionScope, type Group, type LocalData, type LocalOrder } from './types';
+import { exceptionScopes, type Audit, type Enrollment, type EnrollmentConditions, type ExceptionScope, type Group, type LocalData, type LocalOrder, type Ticket } from './types';
 
 // Regras do curso num lugar só (TASK 02): combinado de ingressos da turma, condições aceitas na inscrição, entrega
 // individual com assinatura, bloqueio por ingressos não recebidos, autorizações excepcionais e as rotinas de auditoria
@@ -263,3 +263,62 @@ export const reviewAbsenceBlocks = command('pendencias/reavaliar-faltas', (pende
 }));
 
 export const conditionText = (conditions?: EnrollmentConditions) => conditions ? `${conditions.delivery} ingressos entregues, compromisso de ${conditions.commitment}, R$ ${conditions.ticketPrice.toFixed(2).replace('.', ',')} cada, entrega na ${conditions.deliveryLesson}ª aula` : '';
+
+// Combinado de ingressos de uma inscrição (TASK 02.01): fonte única para Inscrições, Alunos, Ingressos e Termos.
+// Recebido = ingresso com recibo assinado; vínculo ou reserva sem recibo não conta. Entrega, acerto financeiro e uso
+// ficam separados. O percentual usa o compromisso mínimo; ingressos sem baixa não se confundem com o saldo obrigatório.
+export type DeliveryState = 'SEM_COTA' | 'AGUARDANDO_AULA' | 'LIBERADA' | 'BLOQUEADA' | 'NAO_RECEBIDOS' | 'SEM_RECIBO' | 'ENTREGUE';
+export const deliveryLabels: Record<DeliveryState, string> = {
+  SEM_COTA: 'Turma sem ingressos', AGUARDANDO_AULA: 'Aguardando a aula da entrega', LIBERADA: 'Pode receber os ingressos', BLOQUEADA: 'Entrega aguarda o termo',
+  NAO_RECEBIDOS: 'Ingressos não recebidos', SEM_RECIBO: 'Vinculados sem recebimento assinado', ENTREGUE: 'Ingressos recebidos'
+};
+export type SettlementState = 'SEM_COMPROMISSO' | 'NAO_INICIADO' | 'PENDENTE' | 'PARCIAL' | 'VENCIDO' | 'CONCLUIDO';
+export const settlementLabels: Record<SettlementState, string> = {
+  SEM_COMPROMISSO: 'Sem compromisso', NAO_INICIADO: 'Aguardando a entrega', PENDENTE: 'Acerto pendente', PARCIAL: 'Acerto parcial', VENCIDO: 'Prazo vencido', CONCLUIDO: 'Compromisso concluído'
+};
+export type DealTicket = { code: string; label: string; price: number; finance: Ticket['finance']; access: Ticket['access']; received: boolean; paidAt?: string; usedAt?: string; paper: boolean; closed?: string };
+export type DealSummary = {
+  enrollment: Enrollment; group?: Group; event?: LocalData['events'][number]; conditions?: EnrollmentConditions;
+  delivery: DeliveryState; settlement: SettlementState;
+  expected: number; linked: number; received: number; commitment: number; settled: number; pendingCommitment: number; open: number; reserved: number; used: number;
+  unitPrice: number; commitmentValue: number; settledValue: number; balance: number; openValue: number; percent: number;
+  deliveredAt?: string; deliveredBy?: string; signer?: string; signature?: string; lesson?: number; dueAt?: string; overdue: boolean;
+  tickets: DealTicket[]; history: Audit[];
+};
+const historyActions = /ingress|cota|baixa|recebimento|benefício|autorização excepcional|compromisso/i;
+export function dealSummary(data: LocalData, enrollment: Enrollment): DealSummary {
+  const group = data.groups.find(item => item.id === enrollment.groupId);
+  const event = group ? data.events.find(item => item.id === (enrollment.conditions?.eventId ?? group.rules.eventId)) : undefined;
+  const conditions = enrollment.conditions ?? (group ? conditionsOf(data, group) : undefined);
+  const all = data.tickets.filter(item => item.enrollmentId === enrollment.id && item.kind === 'COTA');
+  const active = all.filter(item => item.finance !== 'CANCELADO');
+  const receipts = enrollment.ticketReceipts ?? [];
+  const receipted = new Set(receipts.flatMap(item => item.codes));
+  const received = active.filter(item => receipted.has(item.code)).length;
+  const commitment = enrollment.commitment ?? conditions?.commitment ?? group?.rules.quotaSize ?? 0;
+  const paid = active.filter(item => item.finance === 'PAGO');
+  const settled = paid.length, pendingCommitment = Math.max(0, commitment - settled);
+  const open = active.filter(item => item.finance === 'ABERTO'), reserved = active.filter(item => item.finance === 'RESERVADO').length;
+  const unitPrice = conditions?.ticketPrice ?? event?.price ?? 0;
+  const dueAt = enrollment.quotaPlan?.dueAt ?? (group && event ? settlementDeadline(data, group, event.id) : undefined);
+  const overdue = Boolean(dueAt && Date.parse(dueAt) < now() && pendingCommitment > 0 && active.length > 0);
+  const delivery: DeliveryState = !group || !usesTickets(data, group) ? 'SEM_COTA'
+    : enrollment.quotaIssued && active.length ? (received === active.length ? 'ENTREGUE' : 'SEM_RECIBO')
+    : deliveryPending(data, enrollment) ? 'NAO_RECEBIDOS'
+    : (group.lessons[deliveryLesson(group) - 1]?.status ?? 'AGENDADA') === 'AGENDADA' ? 'AGUARDANDO_AULA'
+    : termGate(data, group, enrollment, 'delivery') === null ? 'BLOQUEADA' : 'LIBERADA';
+  const settlement: SettlementState = !commitment ? 'SEM_COMPROMISSO' : settled >= commitment ? 'CONCLUIDO' : !active.length ? 'NAO_INICIADO' : overdue ? 'VENCIDO' : settled ? 'PARCIAL' : 'PENDENTE';
+  const first = receipts[0];
+  return {
+    enrollment, group, event, conditions, delivery, settlement,
+    expected: conditions?.delivery ?? group?.details?.initialTickets ?? 0, linked: active.length, received, commitment, settled, pendingCommitment,
+    open: open.length, reserved, used: active.filter(item => item.access === 'UTILIZADO').length,
+    unitPrice, commitmentValue: commitment * unitPrice, settledValue: paid.reduce((sum, item) => sum + item.price, 0), balance: pendingCommitment * unitPrice,
+    openValue: open.reduce((sum, item) => sum + item.price, 0), percent: commitment ? Math.min(100, Math.round(settled / commitment * 100)) : 100,
+    deliveredAt: first?.at, deliveredBy: first ? data.audit.find(item => item.target === enrollment.id && item.action === 'Recebimento de ingressos assinado' && Math.abs(Date.parse(item.at) - Date.parse(first.at)) < 60_000)?.by ?? first.by : undefined,
+    signer: first?.signer, signature: first?.signature, lesson: enrollment.quotaLesson?.number, dueAt, overdue,
+    tickets: all.map(item => ({ code: item.code, label: ticketLabel(item), price: item.price, finance: item.finance, access: item.access, received: receipted.has(item.code), paidAt: item.paidAt, usedAt: item.usedAt, paper: item.origin === 'PAPEL', closed: item.closed ? `${item.closed.as === 'DEVOLVIDO' ? 'Devolvido' : 'Cancelado'}${item.closed.reason ? `: ${item.closed.reason}` : ''}` : undefined }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR', { numeric: true })),
+    history: data.audit.filter(item => (item.target === enrollment.id || item.target.startsWith(`${enrollment.id}/`)) && historyActions.test(item.action)).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 50)
+  };
+}

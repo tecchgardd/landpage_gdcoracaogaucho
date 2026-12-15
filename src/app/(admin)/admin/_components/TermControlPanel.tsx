@@ -22,7 +22,7 @@ import { card, chip, docHref, Empty, firstName, maskCpf, PrintLink, small, Stat,
 // disparo) e a ficha de cada aluno com todas as ações. Ninguém da equipe aceita pelo aluno: a equipe envia, coleta
 // presencialmente (o próprio aluno confirma e valida o código) ou anexa o termo físico, que precisa ser validado.
 const stateTone: Record<TermState, keyof typeof tones> = { PENDENTE: 'warn', ASSINADO: 'ok', ACEITO: 'ok', FISICO_PENDENTE: 'warn', FISICO_VALIDADO: 'ok', RECUSADO: 'bad' };
-const quotaTone: Record<QuotaSituation, keyof typeof tones> = { ENTREGUE: 'ok', LIBERADA: 'ok', BLOQUEADA: 'bad', NAO_RECEBIDOS: 'bad', AGUARDANDO_AULA: 'off', SEM_COTA: 'off' };
+const quotaTone: Record<QuotaSituation, keyof typeof tones> = { ENTREGUE: 'ok', LIBERADA: 'ok', BLOQUEADA: 'bad', NAO_RECEBIDOS: 'bad', SEM_RECIBO: 'warn', AGUARDANDO_AULA: 'off', SEM_COTA: 'off' };
 const dateTime = (value?: string) => value ? new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' }) : '—';
 const download = (text: string, name: string) => { const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' })); const link = Object.assign(document.createElement('a'), { href: url, download: name }); link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
 

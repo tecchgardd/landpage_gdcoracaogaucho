@@ -16,10 +16,11 @@ const { enterDemo } = require('../src/app/_shared/services/local/accounts.ts');
 const { enrollByStaff } = require('../src/app/_shared/services/local/commerce.ts');
 const { readLocal, updateLocal } = require('../src/app/_shared/services/local/storage.ts');
 const { signInStaff, staffDemoEmails, staffDemoPassword } = require('../src/app/_shared/services/local/staffSession.ts');
-const { currentAcceptance } = require('../src/app/_shared/services/local/workflow.ts');
+const { currentAcceptance, settleQuotaManually } = require('../src/app/_shared/services/local/workflow.ts');
+const { quotaSituation } = require('../src/app/_shared/services/local/termAcceptance.ts');
 const { issueBadges, restrictionsOf } = require('../src/app/_shared/services/local/pendencies.ts');
 const { emitTickets, repeat } = require('../src/app/_shared/services/local/tickets.ts');
-const { deliverTickets, grantException, revokeException, ticketLinkAudit, unlinkTickets } = require('../src/app/_shared/services/local/courseRules.ts');
+const { dealSummary, deliverTickets, grantException, revokeException, ticketLinkAudit, unlinkTickets } = require('../src/app/_shared/services/local/courseRules.ts');
 if (original) require.extensions['.ts'] = original; else delete require.extensions['.ts'];
 
 const values = new Map();
@@ -158,4 +159,67 @@ test('duas inscrições simultâneas do mesmo CPF na mesma turma: só uma é cri
   assert.equal(results.filter(item => item.status === 'fulfilled').length, 1);
   assert.equal(results.find(item => item.status === 'rejected').reason.status, 409);
   assert.equal(readLocal().enrollments.filter(item => item.groupId === 201 && item.participant.cpf === person(9).cpf).length, 1);
+});
+
+test('combinado: recebido só com recibo; percentual pelo compromisso; sem baixa separado do saldo mínimo; mesma fonte nas telas', async () => {
+  await fresh();
+  const { enrollmentId } = await enrollByStaff(201, person(10), 'PIX');
+  const deal = () => dealSummary(readLocal(), enrollmentOf(enrollmentId));
+  let summary = deal();
+  assert.equal(summary.delivery, 'AGUARDANDO_AULA');
+  assert.equal(summary.settlement, 'NAO_INICIADO');
+  assert.deepEqual([summary.linked, summary.received, summary.settled, summary.percent], [0, 0, 0, 0]);
+  const { commitment, expected, unitPrice } = summary;
+  // Vínculo antigo sem recibo não conta como recebido.
+  await updateLocal(data => {
+    const event = data.events.find(item => item.id === data.groups.find(group => group.id === 201).rules.eventId);
+    emitTickets(data, event, repeat(2, { enrollmentId, price: unitPrice, finance: 'RESERVADO', access: 'DISPONIVEL', kind: 'COTA' }), { prefix: 'COTA' });
+    data.enrollments.find(item => item.id === enrollmentId).quotaIssued = true;
+  });
+  summary = deal();
+  assert.equal(summary.delivery, 'SEM_RECIBO');
+  assert.equal(summary.received, 0, 'vinculado ou reservado não é recebido');
+  assert.equal(quotaSituation(readLocal(), enrollmentOf(enrollmentId)), summary.delivery, 'termos e ingressos usam a mesma fonte');
+  await updateLocal(data => { for (const item of data.tickets) if (item.enrollmentId === enrollmentId) item.finance = 'CANCELADO'; data.enrollments.find(item => item.id === enrollmentId).quotaIssued = false; });
+  await setStaff('admin');
+  await sign(enrollmentId);
+  await deliverTickets(enrollmentId, { signature: png, signer: 'Pessoa Teste 10' });
+  summary = deal();
+  assert.equal(summary.delivery, 'ENTREGUE');
+  assert.equal(summary.received, expected);
+  assert.equal(summary.signer, 'Pessoa Teste 10');
+  assert.ok(summary.deliveredAt && summary.dueAt);
+  assert.equal(summary.settlement, 'PENDENTE');
+  assert.equal(summary.open, expected);
+  assert.equal(summary.balance, commitment * unitPrice, 'saldo mínimo = compromisso');
+  assert.equal(summary.openValue, expected * unitPrice, 'sem baixa = tudo em aberto');
+  assert.equal(summary.tickets.filter(item => item.finance === 'CANCELADO').length, 2, 'cancelados continuam listados');
+  await setStaff('financeiro');
+  const open = () => readLocal().tickets.filter(item => item.enrollmentId === enrollmentId && item.finance === 'ABERTO').map(item => item.code);
+  await settleQuotaManually(enrollmentId, open().slice(0, 3), 'Pix parcial');
+  summary = deal();
+  assert.equal(summary.settlement, 'PARCIAL');
+  assert.equal(summary.percent, Math.round(3 / commitment * 100));
+  await settleQuotaManually(enrollmentId, open().slice(0, commitment - 3), 'Pix do restante do compromisso');
+  summary = deal();
+  assert.equal(summary.settlement, 'CONCLUIDO');
+  assert.equal(summary.percent, 100);
+  assert.equal(summary.pendingCommitment, 0);
+  assert.equal(summary.balance, 0);
+  assert.equal(summary.open, expected - commitment, 'ainda há ingressos sem baixa além do compromisso');
+  assert.ok(summary.history.some(item => item.action === 'Ingressos entregues ao aluno'));
+});
+
+test('combinado com prazo vencido e duas inscrições da mesma pessoa, cada uma com o seu', async () => {
+  await fresh();
+  const first = (await enrollByStaff(201, person(11), 'PIX')).enrollmentId;
+  const student = readLocal().students.find(item => item.cpf === person(11).cpf);
+  const second = (await enrollByStaff(202, student.id, 'PIX')).enrollmentId;
+  await sign(first);
+  await deliverTickets(first, { signature: png });
+  await updateLocal(data => { data.enrollments.find(item => item.id === first).quotaPlan.dueAt = new Date(Date.now() - 86_400_000).toISOString(); });
+  assert.equal(dealSummary(readLocal(), enrollmentOf(first)).settlement, 'VENCIDO');
+  const other = dealSummary(readLocal(), enrollmentOf(second));
+  assert.equal(other.linked, 0, 'a outra turma não herda os ingressos');
+  assert.notEqual(other.settlement, 'VENCIDO');
 });

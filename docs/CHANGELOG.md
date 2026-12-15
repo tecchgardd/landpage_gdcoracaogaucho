@@ -1,5 +1,14 @@
 # Changelog
 
+## 15/12/2026 — Combinado de ingressos visível em Inscrições e Alunos (TASK 02.01)
+
+- Fonte única `dealSummary` (`local/courseRules.ts`) e componente único `TicketDealView.tsx` (modal, ficha, células), usados em Inscrições, Alunos, ficha do aluno, Ingressos e Termos.
+- Inscrições: colunas Ingressos e Compromisso, situação clicável e a ação “Visualizar combinado”.
+- Alunos: coluna Ingressos (uma por inscrição ativa) e filtro por situação de entrega e de acerto.
+- Ficha do aluno: aba “Combinado de ingressos”.
+- Recebido só com recibo assinado; percentual pelo compromisso mínimo; saldo mínimo separado dos ingressos sem baixa.
+- 2 testes novos em `tests/cursos-regras.test.mjs`.
+
 ## 15/12/2026 — Módulo de cursos: combinado de ingressos, bloqueios e ocorrências em Alunos (TASK 02)
 
 Regras em [business-rules/](business-rules/) (RN02 a RN08, RN10 e RN11), arquitetura em [architecture/](architecture/) e critérios em [testing/criterios-aceite-cursos.md](testing/criterios-aceite-cursos.md).

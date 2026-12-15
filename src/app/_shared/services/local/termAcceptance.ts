@@ -11,7 +11,7 @@ import { acceptanceLink, courseLabel, formalized, methodOf, queueTermConfirmatio
 import { termCode } from './termSigning';
 import type { Enrollment, LocalData, PhysicalTerm, SignedTerm, TermIdentity, TermRequest, TermRequestChannel } from './types';
 import { whatsappNumber } from './welcome';
-import { deliveryLesson, deliveryPending, termGate, usesTickets } from './courseRules';
+import { dealSummary, deliveryLabels, type DeliveryState } from './courseRules';
 import { currentAcceptance, findGroup, grantsOf, reconcileQuotas, requireStaff } from './workflow';
 
 // Aceite eletrônico do Termo de Compromisso: solicitação individual (link com token), validação de identidade por
@@ -402,19 +402,10 @@ export const validatePhysicalTerm = command('termos/validar-fisico', (enrollment
 
 // ---------- Painel de controle ----------
 
-export type QuotaSituation = 'ENTREGUE' | 'LIBERADA' | 'BLOQUEADA' | 'NAO_RECEBIDOS' | 'AGUARDANDO_AULA' | 'SEM_COTA';
-export const quotaLabels: Record<QuotaSituation, string> = { ENTREGUE: 'Ingressos entregues', LIBERADA: 'Liberado para receber os ingressos', BLOQUEADA: 'Entrega aguarda o termo', NAO_RECEBIDOS: 'Ingressos não recebidos na aula da entrega', AGUARDANDO_AULA: 'Aguardando a aula da entrega', SEM_COTA: 'Turma sem ingressos' };
-export function quotaSituation(data: LocalData, enrollment: Enrollment): QuotaSituation {
-  const group = data.groups.find(item => item.id === enrollment.groupId);
-  if (!group?.rules.quotaSize) return 'SEM_COTA';
-  if (enrollment.quotaIssued) return 'ENTREGUE';
-  if (!usesTickets(data, group)) return 'SEM_COTA';
-  if (deliveryPending(data, enrollment)) return 'NAO_RECEBIDOS';
-  if (termGate(data, group, enrollment, 'delivery') === null) return 'BLOQUEADA';
-  const lesson = group.lessons[deliveryLesson(group) - 1];
-  return lesson && lesson.status !== 'AGENDADA' ? 'LIBERADA' : 'AGUARDANDO_AULA';
-}
-
+// Situação dos ingressos vem do combinado (courseRules.dealSummary): a mesma fonte de Inscrições, Alunos e Ingressos.
+export type QuotaSituation = DeliveryState;
+export const quotaLabels = deliveryLabels;
+export const quotaSituation = (data: LocalData, enrollment: Enrollment): QuotaSituation => dealSummary(data, enrollment).delivery;
 export type TermRow = { enrollment: Enrollment; group: string; groupId: number; city: string; teacher: string; state: TermState; method: string; request?: TermRequest; requestState?: TermRequest['status']; formalizedAt?: string; protocol?: string; quota: QuotaSituation };
 export type TermFilters = { query?: string; groupId?: number; city?: string; teacher?: string; state?: TermState | ''; method?: string; from?: string; to?: string; quota?: QuotaSituation | '' };
 const plain = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
