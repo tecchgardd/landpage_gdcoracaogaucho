@@ -23,7 +23,9 @@ const blockedCommands = new Set([
   // Aceite por link (token e código só na memória da requisição): POST /api/termos/solicitacoes e /api/termos/aceite.
   'termos/solicitar', 'termos/aceite-abrir', 'termos/aceite-codigo', 'termos/aceite-confirmar', 'termos/aceite-recusar',
   // Termo físico: o arquivo vai por POST /api/termos/fisico.
-  'termos/anexar-fisico'
+  'termos/anexar-fisico',
+  // Convite de acesso do cliente (token só na memória da requisição): POST /api/clientes/convite.
+  'clientes/convite', 'clientes/convite-abrir', 'clientes/convite-aceitar'
 ]);
 
 const commandSections: Record<string, readonly AdminSectionKey[]> = {
@@ -31,6 +33,9 @@ const commandSections: Record<string, readonly AdminSectionKey[]> = {
   'aulas': ['check-in'],
   'avisos': ['automacoes'],
   'clientes': ['clientes'],
+  // Formulário compartilhado: o cliente também é cadastrado (e vira aluno) em Alunos e em Inscrições.
+  'clientes/salvar': ['clientes', 'alunos', 'inscricoes'],
+  'clientes/tornar-aluno': ['clientes', 'alunos', 'inscricoes'],
   'configuracoes/certificado': ['configuracoes/certificado'],
   'configuracoes/mensagens': ['configuracoes/mensagens'],
   'cotas': ['solicitacoes-baixa'],

@@ -956,6 +956,82 @@ paths:
         "422": { description: Sem contato para o código (SEM_CONTATO) ou cadastro incompleto }
         "429": { description: 'Limite de tentativas (CODIGO_BLOQUEADO), reenvio cedo (CODIGO_AGUARDE) ou limite por IP' }
         "502": { description: O código não pôde ser enviado (CODIGO_NAO_ENVIADO) }
+  /api/clientes/convite:
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Convite de acesso do cliente à plataforma (RN01.02)
+      description: >
+        action=enviar (equipe com a permissão "Liberar acesso"): cria um token de 256 bits (guardado só como SHA-256,
+        72 h, o novo revoga o anterior) e envia por e-mail o link /acesso/convite/{token}. Se o e-mail falhar, o convite
+        fica FALHOU, o cadastro é mantido e a resposta traz o link para envio manual. action=abrir (público) devolve o nome
+        e o e-mail mascarado; action=aceitar (público) grava a senha escolhida pela pessoa (hash no Neon Auth) e ativa o
+        acesso. Nenhuma senha padrão é gerada. Mesma origem, limite por IP, sem cache.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [enviar, abrir, aceitar] }
+                clientId: { type: string, description: 'Só em enviar' }
+                token: { type: string, pattern: '^[A-Za-z0-9_-]{43}$', description: 'Em abrir e aceitar' }
+                password: { type: string, maxLength: 128, description: 'Só em aceitar' }
+      responses:
+        "200": { description: 'enviar: { clientId, email, expiresAt, delivered, error?, link? }; abrir: { name, email (mascarado), reset }; aceitar: { ok, email }' }
+        "400": { description: 'Senha fraca, e-mail ausente ou operação inválida' }
+        "401": { description: Sem sessão do painel (enviar) }
+        "403": { description: Outra origem ou sem a permissão Liberar acesso }
+        "404": { description: Link inválido ou revogado (CONVITE_INVALIDO) }
+        "409": { description: Acesso desativado ou cliente arquivado }
+        "410": { description: Convite expirado (CONVITE_EXPIRADO) }
+        "429": { description: Limite de tentativas por IP }
+        "503": { description: Fora do modo server }
+  /api/painel/rascunhos:
+    get:
+      tags: [Painel e banco (Next.js)]
+      summary: Lê o rascunho do formulário do operador (RN01.07)
+      description: >
+        Um arquivo privado por operador e contexto no Neon Storage, ignorado depois de 7 dias. O rascunho não cria nada
+        no banco e nunca guarda senha nem token. Sem o armazenamento, responde 503 (SEM_ARMAZENAMENTO) e o navegador usa a
+        sessão da aba.
+      parameters:
+        - { name: contexto, in: query, required: true, schema: { type: string, pattern: '^[a-z0-9][a-z0-9:_-]{2,80}$' } }
+      responses:
+        "200": { description: '{ at, data }' }
+        "401": { description: Sem sessão do painel }
+        "403": { description: Não é da equipe }
+        "404": { description: Sem rascunho }
+        "503": { description: Armazenamento não configurado (SEM_ARMAZENAMENTO) }
+    put:
+      tags: [Painel e banco (Next.js)]
+      summary: Grava o rascunho (só textos e marcações; campos com senha, password ou token são descartados)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contexto, data]
+              properties:
+                contexto: { type: string }
+                data: { type: object, additionalProperties: { oneOf: [{ type: string, maxLength: 1000 }, { type: boolean }] } }
+      responses:
+        "200": { description: '{ at }' }
+        "400": { description: Contexto ou rascunho inválido }
+        "401": { description: Sem sessão do painel }
+        "403": { description: Outra origem ou não é da equipe }
+        "503": { description: Armazenamento não configurado }
+    delete:
+      tags: [Painel e banco (Next.js)]
+      summary: Descarta o rascunho
+      parameters:
+        - { name: contexto, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: '{ ok: true }' }
+        "401": { description: Sem sessão do painel }
+        "403": { description: Outra origem ou não é da equipe }
   /api/termos/fisico:
     post:
       tags: [Painel e banco (Next.js)]
@@ -1438,7 +1514,7 @@ paths:
           SiteContent. site/restaurar `(secao)` → true. Seção desconhecida responde 404. Valores
           antigos malformados recebem os padrões na leitura para preservar a renderização do site.
       parameters:
-        - { name: nome, in: path, required: true, schema: { type: string, enum: [alunos/importar, alunos/salvar, aulas/alterar, aulas/presenca, avisos/processar, carrinho/adicionar, carrinho/editar, clientes/importar, clientes/redefinir-senha, clientes/salvar, configuracoes/certificado, configuracoes/mensagens, conta/perfil, conta/recuperar-senha, conta/redefinir-senha, conta/trocar-senha, cotas/adicionar, cotas/assinar-recebimento, cotas/atualizar-solicitacao, cotas/baixa-manual, cotas/beneficio, cotas/cancelar-entrega, cotas/devolver, cotas/editar-ingresso, cotas/entregar, cotas/gerar-turma, cotas/registrar-papel, cotas/solicitar-baixa, empresa/salvar, equipe/perfil, equipe/trocar-senha, eventos/salvar, financeiro/lancar, financeiro/remover-lancamento, formatura/dados, formatura/emitir, formatura/emitir-turma, ingressos/check-in, ingressos/numerar-antigos, ingressos/registrar-papel, inscricoes/anotacao, inscricoes/cadastrar-equipe, inscricoes/compromisso, inscricoes/contato, inscricoes/convite-vinculo, inscricoes/importar, inscricoes/liberar-fora-do-prazo, inscricoes/reservar, inscricoes/situacao, inscricoes/vincular, loja/arquivar-produto, loja/entrega, loja/movimentar-estoque, loja/salvar-produto, mensagens/abrir, mensagens/assumir, mensagens/encerrar, mensagens/enviar, mensagens/iniciar, mensagens/marcar-lida, mensagens/reabrir, mensagens/reenviar-email, mensagens/reenviar-whatsapp, mensagens/registrar-envio, mensagens/salvar-contato, mensagens/transferir, mesas/cancelar-reserva, mesas/reservar, mesas/salvar, ocorrencias/abrir, ocorrencias/resolver, pagamentos/baixa, pagamentos/escolher-forma, pagamentos/reabrir, pagamentos/simular, pedidos/criar, perfis/excluir, perfis/restaurar, perfis/salvar, site/restaurar, site/salvar, suporte/recuperacoes, termos/assinatura-papel, termos/desfazer-papel, termos/enviar, termos/liberar-online, termos/publicar, termos/recusar, termos/registrar-envio, termos/revogar-solicitacao, termos/validar-fisico, turmas/arquivar, turmas/combinado-ingressos, turmas/salvar, turmas/situacao, usuarios/atualizar, usuarios/criar, usuarios/redefinir-senha], example: alunos/salvar }, description: "dominio/acao (contém uma barra)" }
+        - { name: nome, in: path, required: true, schema: { type: string, enum: [alunos/importar, alunos/salvar, aulas/alterar, aulas/presenca, avisos/processar, carrinho/adicionar, carrinho/editar, clientes/acesso, clientes/arquivar, clientes/exportar, clientes/importar, clientes/reativar, clientes/redefinir-senha, clientes/salvar, clientes/tornar-aluno, configuracoes/certificado, configuracoes/mensagens, conta/perfil, conta/recuperar-senha, conta/redefinir-senha, conta/trocar-senha, cotas/adicionar, cotas/assinar-recebimento, cotas/atualizar-solicitacao, cotas/baixa-manual, cotas/beneficio, cotas/cancelar-entrega, cotas/devolver, cotas/editar-ingresso, cotas/entregar, cotas/gerar-turma, cotas/registrar-papel, cotas/solicitar-baixa, empresa/salvar, equipe/perfil, equipe/trocar-senha, eventos/salvar, financeiro/lancar, financeiro/remover-lancamento, formatura/dados, formatura/emitir, formatura/emitir-turma, ingressos/check-in, ingressos/numerar-antigos, ingressos/registrar-papel, inscricoes/anotacao, inscricoes/cadastrar-equipe, inscricoes/compromisso, inscricoes/contato, inscricoes/convite-vinculo, inscricoes/importar, inscricoes/liberar-fora-do-prazo, inscricoes/reservar, inscricoes/situacao, inscricoes/vincular, loja/arquivar-produto, loja/entrega, loja/movimentar-estoque, loja/salvar-produto, mensagens/abrir, mensagens/assumir, mensagens/encerrar, mensagens/enviar, mensagens/iniciar, mensagens/marcar-lida, mensagens/reabrir, mensagens/reenviar-email, mensagens/reenviar-whatsapp, mensagens/registrar-envio, mensagens/salvar-contato, mensagens/transferir, mesas/cancelar-reserva, mesas/reservar, mesas/salvar, ocorrencias/abrir, ocorrencias/resolver, pagamentos/baixa, pagamentos/escolher-forma, pagamentos/reabrir, pagamentos/simular, pedidos/criar, perfis/excluir, perfis/restaurar, perfis/salvar, site/restaurar, site/salvar, suporte/recuperacoes, termos/assinatura-papel, termos/desfazer-papel, termos/enviar, termos/liberar-online, termos/publicar, termos/recusar, termos/registrar-envio, termos/revogar-solicitacao, termos/validar-fisico, turmas/arquivar, turmas/combinado-ingressos, turmas/salvar, turmas/situacao, usuarios/atualizar, usuarios/criar, usuarios/redefinir-senha], example: alunos/salvar }, description: "dominio/acao (contém uma barra)" }
       requestBody:
         content:
           application/json:

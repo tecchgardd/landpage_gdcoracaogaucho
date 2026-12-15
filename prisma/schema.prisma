@@ -16,7 +16,7 @@ datasource db {
 model Conta {
   id String @id
   email         String?  @unique
-  cpf           String?
+  cpf           String?  @unique
   usuario       String?  @unique
   troca_senha   Boolean  @default(false)
   dados         Json
@@ -25,7 +25,6 @@ model Conta {
   atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
   alunos        Aluno[]
   
-  @@index([cpf])
 
   @@map("contas")
 }

@@ -1,5 +1,5 @@
 import { areaUrls, hostSplit } from '../../utils/hosts';
-import { onlyDigits } from '../../utils/validators';
+import { isGenericPhone, onlyDigits } from '../../utils/validators';
 import { mergeCompany } from '../site/siteContent';
 import { renderMessage } from './messages';
 import { ticketNumberLabel } from './tickets';
@@ -44,7 +44,8 @@ export function orderTicketsMessage(data: LocalData, order: LocalOrder, tickets:
 }
 
 function queue(data: LocalData, notice: Omit<Notice, 'at' | 'status' | 'whatsapp'>, phone?: string) {
-  const number = whatsappNumber(phone);
+  // Número de preenchimento (cadastro provisório ou importação antiga) não recebe mensagem automática.
+  const number = isGenericPhone(phone ?? '') ? '' : whatsappNumber(phone);
   if (!number || data.notices.some(item => item.key === notice.key)) return false;
   data.notices.unshift({ ...notice, at: new Date().toISOString(), status: 'REGISTRADA', whatsapp: { phone: number, status: 'PENDENTE', attempts: 0 } });
   return true;

@@ -72,7 +72,7 @@ export function seedLocalData(): LocalData {
   return {
     version: 1, session: null, staff: null, carts: {},
     accounts: [{ id: DEMO_ID, profile: {
-      userId: DEMO_ID, name: 'Aluna Demonstração', email: 'aluna@example.test', cpf: '52998224725', phone: '48999999999',
+      userId: DEMO_ID, name: 'Aluna Demonstração', email: 'aluna@example.test', cpf: '52998224725', phone: '48991572046',
       birthDate: '1995-01-01', gender: 'NAO_INFORMADO', cep: '88130000', address: 'Rua de Exemplo',
       number: '10', complement: '', neighborhood: 'Centro', city: 'Palhoça', state: 'SC', complete: true
     } }],

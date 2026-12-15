@@ -5,7 +5,9 @@ import type { LocalData } from '../../local/types';
 // O que cada um recebe em GET /api/painel/estado. Senhas, tokens e códigos de recuperação nunca saem do servidor.
 // Quem não é da equipe vê só os próprios dados; os dos outros vão anonimizados, só para o cálculo de vagas.
 export function scopeState(data: LocalData): LocalData {
-  const accounts = data.accounts.map(({ password, ...account }) => ({ ...account, hasPassword: Boolean(password) }));
+  // O convite de acesso sai sem o hash do token (fica só a situação, a validade e o erro de envio).
+  const accounts = data.accounts.map(({ password, ...account }) => ({ ...account, hasPassword: Boolean(password),
+    ...(account.access?.invite ? { access: { ...account.access, invite: { ...account.access.invite, hash: '' } } } : {}) }));
   const staffUser = data.staff?.userId ? data.staffUsers?.find(item => item.id === data.staff?.userId) : undefined;
   const profile = profileOf(data);
   if (profile?.grants.length) {

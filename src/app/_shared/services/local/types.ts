@@ -8,8 +8,23 @@ import type { MessageTemplates } from './messages';
 import type { TermValues } from '../documents/templates';
 import type { AdminSectionKey } from './adminSections';
 
-// username e mustChangePassword: acesso criado pela equipe com senha temporária, trocada no primeiro login.
-export type Account = { id: string; profile: Profile; password?: { salt: string; digest: string }; username?: string; mustChangePassword?: boolean; createdBy?: string };
+// Cadastro central da pessoa (cliente). username e mustChangePassword: acesso antigo criado pela equipe com senha temporária.
+// Os campos abaixo de createdBy ficam no JSON de `contas.dados` (sem migration). Ver docs/business-rules/RN01-clientes.md.
+export type Account = {
+  id: string; profile: Profile; password?: { salt: string; digest: string }; username?: string; mustChangePassword?: boolean; createdBy?: string;
+  origin?: ClientOrigin; createdAt?: string; updatedAt?: string; updatedBy?: string; notes?: string;
+  // Cadastro provisório (importação antiga sem CPF ou WhatsApp): autorizado pela equipe, com os campos pendentes.
+  provisional?: { fields: ClientPendingField[]; reason: string; by: string; at: string };
+  archived?: { at: string; by: string; reason: string };
+  access?: AccountAccess;
+};
+export type ClientOrigin = 'PAINEL' | 'SITE' | 'SOCIAL' | 'IMPORTACAO' | 'INSCRICAO' | 'LOJA';
+export type ClientPendingField = 'nome' | 'cpf' | 'whatsapp';
+// Convite de acesso: o banco guarda só o SHA-256 do token (o link existe só no e-mail).
+export type ClientInvite = { hash: string; at: string; expiresAt: string; by: string; status: 'PENDENTE' | 'ENVIADO' | 'FALHOU'; error?: string; sentAt?: string; attempts: number };
+export type AccountAccess = { invite?: ClientInvite; grantedAt?: string; disabled?: { at: string; by: string; reason: string }; lastLoginAt?: string };
+export const clientPermissions = ['ver', 'cadastrar', 'editar', 'provisorio', 'acesso', 'aluno', 'cpf', 'arquivar', 'reativar', 'exportar'] as const;
+export type ClientPermission = typeof clientPermissions[number];
 export type Participant = Pick<Profile, 'name' | 'cpf' | 'email' | 'phone' | 'cep' | 'address' | 'number' | 'complement' | 'neighborhood' | 'city' | 'state'> & {
   partner: string;
   sponsorOne: string;
@@ -202,7 +217,8 @@ export type LedgerEntry = {
   method: LedgerMethod; groupId?: number; eventId?: number; createdAt: string; actor: Role;
   removed?: { at: string; actor: Role; reason: string };
 };
-export type AccessProfile = { id: string; label: string; description: string; grants: Capability[]; sections?: AdminSectionKey[]; base: Role; builtIn?: boolean; removed?: boolean };
+// clientPermissions: operações do módulo Clientes. Sem a lista, valem as padrão da permissão (ver clientPermissionsOf).
+export type AccessProfile = { id: string; label: string; description: string; grants: Capability[]; sections?: AdminSectionKey[]; clientPermissions?: ClientPermission[]; base: Role; builtIn?: boolean; removed?: boolean };
 export type StaffUser = { id: string; name: string; email: string; cpf?: string; username?: string; photo?: string; profileId: string; active: boolean; password: { salt: string; digest: string }; createdAt: string; lastLoginAt?: string; mustChangePassword?: boolean };
 export type { CompanyProfile, SiteContent } from '../site/siteContent';
 export type InboxChannel = 'WHATSAPP' | 'INSTAGRAM' | 'SITE';

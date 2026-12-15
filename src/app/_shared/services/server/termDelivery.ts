@@ -5,14 +5,14 @@ import { sendWhatsapp, whatsappConfig, whatsappSendingDisabled } from './whatsap
 
 // Envio das mensagens do termo (link de aceite, código de validação) pelos canais já integrados: Z-API e Gmail.
 // O texto pode conter o link com o token ou o código: nunca vai para log nem para o banco.
-export type TermMessage = { title: string; text: string; link?: string };
+export type TermMessage = { title: string; text: string; link?: string; button?: string };
 export type DeliveryResult = { ok: boolean; error?: string };
 
 const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
 // E-mail responsivo com as cores do grupo; o link vira botão (o texto puro continua como alternativa).
 export function termEmailHtml(message: TermMessage) {
   const body = escape(message.text).split(/\n{2,}/).map(part => part.trim() === escape(message.link ?? '\u0000') ? '' : `<p style="margin:0 0 14px;line-height:1.55">${part.replace(/\n/g, '<br>')}</p>`).join('');
-  const button = message.link ? `<p style="margin:22px 0;text-align:center"><a href="${escape(message.link)}" style="display:inline-block;background:#005b25;color:#fff8ec;padding:14px 22px;border-radius:10px;font-weight:700;text-decoration:none">ACESSAR TERMO DE COMPROMETIMENTO</a></p>` : '';
+  const button = message.link ? `<p style="margin:22px 0;text-align:center"><a href="${escape(message.link)}" style="display:inline-block;background:#005b25;color:#fff8ec;padding:14px 22px;border-radius:10px;font-weight:700;text-decoration:none">${escape(message.button ?? 'ACESSAR TERMO DE COMPROMETIMENTO')}</a></p>` : '';
   return `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#f4ecdc;font-family:Arial,Helvetica,sans-serif;color:#1d1d1b"><div style="max-width:560px;margin:0 auto;padding:24px 16px">
 <div style="height:6px;background:linear-gradient(90deg,#005b25 33%,#f6c545 33% 66%,#cf1616 66%);border-radius:6px 6px 0 0"></div>
 <div style="background:#fff8ec;border-radius:0 0 12px 12px;padding:24px 20px"><p style="margin:0 0 4px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#005b25;font-weight:700">Grupo de Dança Coração Gaúcho</p>

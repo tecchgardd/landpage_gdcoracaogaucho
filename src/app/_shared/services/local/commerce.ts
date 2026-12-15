@@ -168,6 +168,7 @@ export function enrollByStaffIn(data: LocalData, actor: Audit['actor'], groupId:
   if (payment !== 'LINK' && !staffPayments.includes(payment)) throw new LocalError('Escolha a forma de pagamento.');
   const student = typeof input === 'string' ? data.students?.find(item => item.id === input) : undefined;
   if (typeof input === 'string' && !student) throw new LocalError('Aluno não encontrado. Atualize a lista e tente de novo.', 404);
+  if (student?.clientId && data.accounts.find(item => item.id === student.clientId)?.archived) throw new LocalError('O cliente deste aluno está arquivado. Reative o cadastro em Clientes antes da inscrição.', 409);
   const person = normalizeParticipant(student ?? (input as Partial<Participant>));
   if (person.name.split(/\s+/).length < 2) throw new LocalError('Informe o nome completo do aluno.');
   if (!isValidCpf(person.cpf)) throw new LocalError('Informe um CPF válido.');

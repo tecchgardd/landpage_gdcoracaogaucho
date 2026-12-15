@@ -150,6 +150,7 @@ function prepare(data: LocalData, kind: ImportKind, rows: ImportRow[], options: 
     if (seen.has(person.cpf)) return fail(`CPF repetido na planilha (linha ${seen.get(person.cpf)}).`);
     seen.set(person.cpf, row.line);
     const client = data.accounts.find(item => item.profile.cpf === person.cpf);
+    if (client?.archived && kind !== 'clientes') return fail(`Cliente arquivado (${client.profile.name}): reative o cadastro antes.`);
     if (!client && person.email && data.accounts.some(item => item.profile.email === person.email)) return fail('Este e-mail já é de outro cliente.');
     if (!client && person.email && (data.staffUsers ?? []).some(item => item.email.toLowerCase() === person.email)) return fail('Este e-mail é de um usuário da equipe.');
     const ready = { ...plan, client: client ? 'EXISTENTE' as const : 'NOVO' as const };
@@ -173,7 +174,8 @@ function createClient(data: LocalData, actor: Audit['actor'], { person, birthDat
   const { partner: _partner, sponsorOne: _one, sponsorTwo: _two, ...details } = person;
   const id = uid();
   const complete = Boolean(details.cep.length === 8 && details.address && details.number && details.neighborhood && details.city && details.state && birthDate && gender);
-  const account: Account = { id, profile: { ...details, userId: id, birthDate, gender, complete }, createdBy: data.staff?.name ?? actor };
+  const at = new Date().toISOString();
+  const account: Account = { id, profile: { ...details, userId: id, birthDate, gender, complete }, createdBy: data.staff?.name ?? actor, origin: 'IMPORTACAO', createdAt: at, updatedAt: at };
   data.accounts.push(account);
   queueAccountWelcome(data, account);
   audit(data, actor, 'Cliente importado', id, { after: details.name });

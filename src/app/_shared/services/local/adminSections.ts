@@ -5,7 +5,7 @@ export type AdminMenu = keyof typeof adminMenuLabels;
 
 export const adminSections = [
   { key: '', title: 'Visão geral', subtitle: 'Como estão as turmas, os alunos e as pendências da equipe.', grants: [] },
-  { key: 'clientes', title: 'Clientes', subtitle: 'Cadastro único da pessoa: dados pessoais, endereço e o usuário e senha do site. Daqui ela vira aluno, compra ingressos e cursos.', grants: ['clientes', 'alunos'] },
+  { key: 'clientes', title: 'Clientes', subtitle: 'Cadastro único da pessoa: dados pessoais, contato e acesso à plataforma por convite. Daqui ela vira aluno, compra ingressos e cursos.', grants: ['clientes', 'alunos'] },
   { key: 'turmas', title: 'Cadastro de turmas', subtitle: 'Flyer, local, calendário, vagas e valor da inscrição de cada turma.', menu: 'curso', grants: ['catalogo'] },
   { key: 'inscricoes', title: 'Inscrições', subtitle: 'Inscreva alunos nas turmas, com pagamento avulso ou link, e envie a ficha de inscrição.', menu: 'curso', grants: ['alunos'] },
   { key: 'alunos', title: 'Alunos', subtitle: 'Clientes que fazem curso: par, padrinhos e a liberação da plataforma de cursos.', menu: 'curso', grants: ['alunos'] },

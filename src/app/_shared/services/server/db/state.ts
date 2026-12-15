@@ -127,6 +127,13 @@ async function syncAuth(tx: Tx, loaded: Loaded, data: LocalData, identity: Ident
       if (loaded.credentials.has(person.id)) await revokeOtherSessions(tx, person.id, identity.userId === person.id ? identity.sessionId : undefined);
     }
   }
+  // Acesso do cliente desativado (ou cliente arquivado) nesta gravação: as sessões abertas caem na hora.
+  const before = loaded.snapshot.get('contas');
+  for (const account of data.accounts) {
+    if (!(account.access?.disabled || account.archived) || !isAuthId(account.id)) continue;
+    const previous = before?.get(account.id);
+    if (previous && !previous.includes('"disabled"') && !previous.includes('"archived"')) await revokeOtherSessions(tx, account.id);
+  }
   const remaining = new Set(people.map(person => person.id));
   const removed = [...loaded.identities].filter(id => !remaining.has(id));
   if (removed.length) await deleteAuthUsers(tx, removed);
@@ -135,7 +142,8 @@ async function syncAuth(tx: Tx, loaded: Loaded, data: LocalData, identity: Ident
 // Quem está logado: conta do site (contas) e/ou equipe (usuarios_equipe ativo, sessão aberta há menos de 8 h).
 function applyIdentity(data: LocalData, identity: Identity) {
   const userId = identity.userId;
-  data.session = userId && data.accounts.some(account => account.id === userId) ? userId : null;
+  // Cliente com acesso desativado ou arquivado: a sessão não vale (o cadastro e o histórico continuam).
+  data.session = userId && data.accounts.some(account => account.id === userId && !account.access?.disabled && !account.archived) ? userId : null;
   data.staff = null;
   const user = userId ? data.staffUsers?.find(item => item.id === userId) : undefined;
   const expiresAt = (identity.sessionCreatedAt ?? 0) + staffSessionHours * 60 * 60_000;

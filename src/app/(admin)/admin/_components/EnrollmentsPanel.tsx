@@ -6,7 +6,7 @@ import { orderMessageEmail } from '@/app/_shared/services/local/course';
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPix } from '@fortawesome/free-brands-svg-icons';
-import { faCircleCheck, faCreditCard, faFileCsv, faGift, faLink, faLock, faLockOpen, faMoneyBill, faPlus, faReceipt, faUserPlus, faAddressCard, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { faCircleCheck, faCreditCard, faFileCsv, faGift, faLink, faLock, faLockOpen, faMoneyBill, faPlus, faReceipt, faUserPlus, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { brl, Feedback, inputStyle, localDate, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { isCurrent } from '@/app/_shared/services/local/adminPeople';
 import { deadlineLabel, groupAvailability, orderStatus, signupExpired, signupLesson } from '@/app/_shared/services/local/catalog';
@@ -162,7 +162,7 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
           <button type="button" className={small} onClick={() => setStudentId('')}>Trocar aluno</button>
           {enrolledHere(student.id) && <p className="w-full font-bold text-red-700">Este aluno já está inscrito nesta turma.</p>}
         </div> : <>
-          <div className="flex flex-wrap gap-3" onKeyDown={keys}><Search value={query} onChange={value => { setQuery(value); setActive(0); setLimit(8); }} label="Buscar aluno ou cliente" placeholder="Nome, CPF, telefone ou e-mail" /><button type="button" className={secondary} onClick={() => setNewStudent('')}><FontAwesomeIcon icon={faUserPlus} className="mr-2" aria-hidden="true" />Novo aluno</button><button type="button" className={secondary} onClick={() => setNewClient(true)}><FontAwesomeIcon icon={faAddressCard} className="mr-2" aria-hidden="true" />Novo cliente</button></div>
+          <div className="flex flex-wrap gap-3" onKeyDown={keys}><Search value={query} onChange={value => { setQuery(value); setActive(0); setLimit(8); }} label="Buscar aluno ou cliente" placeholder="Nome, CPF, telefone ou e-mail" /><button type="button" className={secondary} onClick={() => setNewClient(true)}><FontAwesomeIcon icon={faUserPlus} className="mr-2" aria-hidden="true" />Novo aluno</button></div>
           {query.trim() && <p role="status" className="text-xs text-[var(--muted)]">{found.length === 1 ? '1 cadastro encontrado' : `${found.length} cadastros encontrados`}{found.length > options.length ? ` · mostrando ${options.length}` : ''}{options.length ? '. Use ↑ ↓ e Enter para escolher.' : ''}</p>}
           {options.length ? <ul role="listbox" aria-label="Alunos e clientes" className="divide-y divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)]">{options.map((item, index) => <li key={item.key}><button type="button" role="option" aria-selected={index === active} onMouseEnter={() => setActive(index)} onClick={() => pick(item)} className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-sm hover:bg-[var(--soft)] ${index === active ? 'bg-[var(--soft)]' : ''}`}><span className="min-w-0"><b>{item.name}</b><span className="block text-xs text-[var(--muted)]">CPF {maskCpf(item.cpf)} · {item.phone ? formatPhone(item.phone) : 'sem WhatsApp'}{item.email && !item.email.endsWith('.invalid') ? ` · ${item.email}` : ''}{item.city ? ` · ${item.city}` : ''}</span></span>{item.client ? <span className={`${chip} ${tones.warn}`}>Cliente · cadastrar como aluno</span> : groupId > 0 && enrolledHere(item.student) && <span className={`${chip} ${tones.off}`}>Já inscrito</span>}</button></li>)}</ul>
             : <Empty>{students.length || data.accounts.length ? 'Nenhum aluno ou cliente com esse nome, CPF, telefone ou e-mail.' : 'Nenhum aluno cadastrado ainda.'} Use “Novo aluno” ou “Novo cliente”.</Empty>}
@@ -185,7 +185,10 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
     </form>
   </AdminDialog>
   {asking && group && <ReleaseDialog group={group} onClose={() => setAsking(false)} onReleased={value => { setRelease({ groupId: group.id, token: value }); setAsking(false); }} />}
-  {newClient && <ClientDialog data={data} onClose={() => setNewClient(false)} onSaved={(message, id) => { setNewClient(false); setNote(`${message} Confirme o cadastro como aluno (par e padrinhos são opcionais).`); setNewStudent(id); }} />}
+  {/* Formulário central do cliente com o perfil de aluno marcado; CPF já cadastrado: usa a pessoa existente. */}
+  {newClient && <ClientDialog data={data} context="inscricao" onClose={() => setNewClient(false)}
+    onExisting={id => { setNewClient(false); const student = (data.students ?? []).find(item => item.clientId === id); if (student) setStudentId(student.id); else setNewStudent(id); }}
+    onSaved={(message, id, result) => { setNewClient(false); setNote(message); if (result?.studentId) setStudentId(result.studentId); else setNewStudent(id); }} />}
   {newStudent !== false && <StudentDialog data={data} clientId={newStudent || undefined} onClose={() => setNewStudent(false)} onSaved={(message, id) => { setNewStudent(false); setStudentId(id); setNote(message); }} />}
   </>;
 }

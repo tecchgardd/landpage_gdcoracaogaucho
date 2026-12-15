@@ -46,6 +46,7 @@ async function saveStudentImpl(input: StudentInput, platformAccess = false) {
     if (input.id && !current) throw new LocalError('Aluno não encontrado. Atualize a lista e tente de novo.', 404);
     const client = data.accounts.find(item => item.id === text(input.clientId));
     if (!client) throw new LocalError('Escolha o cliente. Se a pessoa ainda não tem cadastro, cadastre em Clientes.', 400);
+    if (client.archived) throw new LocalError('Cliente arquivado: reative o cadastro em Clientes antes.', 409);
     try { validatePerson(personOf(client), client.profile.birthDate); }
     catch (caught) { throw new LocalError(`Complete o cadastro do cliente antes: ${(caught as Error).message.toLowerCase()}`, 400); }
     if (data.students.some(item => item.id !== current?.id && (item.clientId === client.id || item.cpf === client.profile.cpf))) throw new LocalError('Este cliente já está cadastrado como aluno.', 409);

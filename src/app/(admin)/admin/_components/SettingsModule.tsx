@@ -9,7 +9,8 @@ import { Feedback, Field, inputStyle, localDate, primary, secondary, useLocalAct
 import { capabilities, capabilityInfo, createStaffUser, deleteAccessProfile, resetStaffPassword, restoreAccessProfile, resetSiteContent, saveAccessProfile, saveCompany, saveSiteContent, updateStaffUser } from '@/app/_shared/services/local/settings';
 import { staffDemoEmails } from '@/app/_shared/services/local/staffSession';
 import { accessProfiles, profileOf, removedProfiles, roles } from '@/app/_shared/services/local/workflow';
-import { staffRoles, type AccessProfile, type Capability, type LocalData, type StaffUser } from '@/app/_shared/services/local/types';
+import { clientPermissions, staffRoles, type AccessProfile, type Capability, type ClientPermission, type LocalData, type StaffUser } from '@/app/_shared/services/local/types';
+import { clientPermissionInfo, defaultClientPermissions } from '@/app/_shared/services/local/clients';
 import { AdminDialog } from './AdminDialog';
 import { SettingsCard } from './SettingsCard';
 import { LandingPreview } from './LandingPreview';
@@ -253,6 +254,7 @@ function ProfileDialog({ profile, actor, users, onClose, onSaved }: { profile?: 
   const [description, setDescription] = useState(profile?.description ?? '');
   const [access, setAccess] = useState(() => ({ grants: profile?.grants ?? [], sections: adminSectionKeys(profile) }));
   const [removing, setRemoving] = useState(false);
+  const [clientOps, setClientOps] = useState<ClientPermission[]>(() => profile?.clientPermissions ?? defaultClientPermissions(profile?.grants ?? []));
   const limited = actor?.sections !== undefined && actor.id !== 'admin';
   const selectableGrants = limited ? capabilities.filter(grant => actor.grants.includes(grant)) : capabilities;
   const admin = profile?.id === 'admin';
@@ -288,7 +290,7 @@ function ProfileDialog({ profile, actor, users, onClose, onSaved }: { profile?: 
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const id = await action.run(() => saveAccessProfile({ id: profile?.id, label, description, ...access }));
+    const id = await action.run(() => saveAccessProfile({ id: profile?.id, label, description, ...access, ...(access.grants.some(grant => grant === 'clientes' || grant === 'alunos') ? { clientPermissions: admin ? [...clientPermissions] : clientOps } : {}) }));
     if (id) onSaved(profile ? 'Perfil atualizado.' : 'Perfil criado.');
   };
   const remove = async () => {
@@ -335,6 +337,13 @@ function ProfileDialog({ profile, actor, users, onClose, onSaved }: { profile?: 
             <input type="checkbox" checked={access.grants.includes(grant)} disabled={grantLocked(grant)} onChange={() => toggleGrant(grant)} className="size-4 shrink-0 accent-gaucho-green" />{capabilityInfo[grant].label}
           </label>)}</div>
         </details>
+        {access.grants.some(grant => grant === 'clientes' || grant === 'alunos') && <details className="rounded-xl border border-[var(--line)] px-3">
+          <summary className="cursor-pointer py-3 text-sm font-bold">Operações de clientes</summary>
+          <p className="pb-2 text-sm text-[var(--muted)]">Conferidas no servidor em cada operação do cadastro central.{admin ? ' A Administração tem todas.' : ''}</p>
+          <div className="grid gap-x-3 pb-3 sm:grid-cols-2">{clientPermissions.map(item => <label key={item} className="flex min-h-11 items-start gap-2 px-1 py-2 text-sm">
+            <input type="checkbox" checked={admin || clientOps.includes(item)} disabled={admin} onChange={() => setClientOps(current => current.includes(item) ? current.filter(entry => entry !== item) : [...current, item])} className="mt-0.5 size-4 shrink-0 accent-gaucho-green" /><span>{clientPermissionInfo[item].label}<span className="block text-xs text-[var(--muted)]">{clientPermissionInfo[item].text}</span></span>
+          </label>)}</div>
+        </details>}
         {profile && users > 0 && <p className="text-sm text-[var(--muted)]">As alterações valem para {users} {users === 1 ? 'usuário' : 'usuários'} com este perfil.</p>}
       </fieldset>
     </form>}

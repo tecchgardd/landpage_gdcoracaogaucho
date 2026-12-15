@@ -40,3 +40,32 @@ export function isValidBirthDate(value: string): boolean {
 }
 
 export const formatCpf = (value?: string) => onlyDigits(value ?? '').slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+
+// Normalização do WhatsApp antes de gravar: só dígitos, sem o 0 de longa distância nem o +55.
+export function normalizePhone(value: string) {
+  let digits = onlyDigits(value);
+  if (digits.length > 11 && digits.startsWith('55')) digits = digits.slice(2);
+  if (digits.length > 11 && digits.startsWith('0')) digits = digits.slice(1);
+  return digits;
+}
+// CPF de preenchimento (000.000.000-00): nunca vale. Os de exemplo (123.456.789-09) têm dígito válido e só entram no relatório.
+export const isGenericCpf = (value: string) => /^(\d)\1{10}$/.test(onlyDigits(value));
+const exampleCpfs = new Set(['12345678909', '01234567890', '98765432100']);
+export const isSuspiciousCpf = (value: string) => exampleCpfs.has(onlyDigits(value));
+// WhatsApp de preenchimento: número da linha com um dígito só (9999-9999, 0000-0000) ou sequência (1234-5678).
+export function isGenericPhone(value: string) {
+  const digits = normalizePhone(value);
+  if (!isValidPhone(digits)) return true;
+  const line = digits.slice(-8);
+  return /^(\d)\1{7}$/.test(line) || '0123456789'.includes(line) || '9876543210'.includes(line);
+}
+// Data de nascimento digitada (DD/MM/AAAA, com ou sem barras) ↔ formato do banco (AAAA-MM-DD).
+export const maskBirthDate = (value: string) => onlyDigits(value).slice(0, 8).replace(/^(\d{2})(\d)/, '$1/$2').replace(/^(\d{2})\/(\d{2})(\d)/, '$1/$2/$3');
+export function birthDateFromBr(value: string) {
+  const digits = onlyDigits(value);
+  if (digits.length !== 8) return '';
+  const iso = `${digits.slice(4)}-${digits.slice(2, 4)}-${digits.slice(0, 2)}`;
+  const date = new Date(`${iso}T12:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === iso ? iso : 'invalida';
+}
+export const birthDateToBr = (iso?: string) => iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : '';

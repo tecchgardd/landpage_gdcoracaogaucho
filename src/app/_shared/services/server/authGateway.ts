@@ -88,7 +88,11 @@ async function signIn(request: NextRequest) {
         return { role: data.staff.role, mustChangePassword: Boolean(data.staff.mustChangePassword) };
       }
       const account = currentAccount(data);
-      if (!account) throw new LocalError('Este acesso é da equipe. Entre pelo painel.', 401);
+      if (!account) {
+        const blocked = data.accounts.find(item => item.id === userId);
+        throw new LocalError(blocked ? 'Seu acesso à plataforma está desativado. Fale com a equipe do Coração Gaúcho.' : 'Este acesso é da equipe. Entre pelo painel.', blocked ? 403 : 401);
+      }
+      account.access = { ...account.access, lastLoginAt: new Date().toISOString() };
       mergeVisitorCart(data, account.id);
       return sessionFrom(account);
     }), { write: true });
@@ -106,7 +110,8 @@ async function ensureAccount(user: SessionUser) {
   if (await db.usuarioEquipe.findUnique({ where: { id: user.id }, select: { id: true } })) return;
   const email = user.email.trim().toLowerCase();
   const profile = { userId: user.id, name: user.name, email, cpf: '', phone: '', cep: '', address: '', number: '', complement: '', neighborhood: '', city: '', state: '', birthDate: '', gender: '', complete: false };
-  await db.conta.create({ data: { id: user.id, email, dados: { id: user.id, profile } } }).catch(caught => { if ((caught as { code?: string }).code !== 'P2002') throw caught; });
+  const at = new Date().toISOString();
+  await db.conta.create({ data: { id: user.id, email, dados: { id: user.id, profile, origin: 'SOCIAL', createdAt: at, updatedAt: at, access: { grantedAt: at } } } }).catch(caught => { if ((caught as { code?: string }).code !== 'P2002') throw caught; });
 }
 
 async function getSession(request: NextRequest) {

@@ -1,5 +1,34 @@
 # Changelog
 
+## 15/12/2026 — Clientes: cadastro centralizado (TASK 01, RN01)
+
+Regras completas em [business-rules/RN01-clientes.md](business-rules/RN01-clientes.md).
+
+### Diagnóstico
+- O cadastro do cliente já era o centro (aluno a partir do cliente, CPF reaproveitado na importação), mas a equipe criava o usuário e a **senha** do site e a repassava à pessoa; não havia situação de acesso, desativação, arquivamento, rascunho, cadastro provisório nem relatório de dados genéricos.
+- O CPF era único só na regra (índice comum no banco). WhatsApp de preenchimento (`(48) 99999-9999`) era aceito e recebia boas-vindas.
+- Inscrições tinham dois botões e dois formulários para pessoa nova.
+
+### Adicionado
+- Acesso por **convite** (`/api/clientes/convite`, página `/acesso/convite/[token]`): token só em SHA-256, 72 h, a pessoa cria a própria senha; falha no envio mantém o cadastro e permite reenviar. Situações Sem acesso, Convite pendente, Convite expirado, Acesso ativo e Acesso desativado; desativar revoga as sessões.
+- Formulário único (`ClientForm.tsx`) para Clientes, Alunos, Inscrições ("Novo aluno") e regularização: validação de CPF e WhatsApp nos dois lados, data digitada em sequência, alertas de CPF, WhatsApp, nome e e-mail, cadastro provisório com motivo, rascunho por operador e contexto (`/api/painel/rascunhos`, Neon Storage, 7 dias).
+- Tela de Clientes: 7 indicadores clicáveis, filtros (aluno, acesso, situação, origem, período), paginação, menu de ações, detalhes em 6 abas, exportação CSV auditada e relatório de regularização.
+- Arquivamento lógico com checagem de pendências e reativação.
+- 10 permissões de operação de clientes por perfil (Configurações › Perfis).
+- Campos opcionais em `Account` (`origin`, `createdAt`, `updatedAt`, `updatedBy`, `notes`, `provisional`, `archived`, `access`), sem migration (JSON).
+- 15 testes em `tests/clientes.test.mjs`.
+
+### Alterado
+- Cadastro do site com CPF já existente sem senha: mensagem genérica e convite ao e-mail do cadastro, em vez de nova conta.
+- Login recusa conta desativada ou arquivada; o último acesso fica registrado.
+- Boas-vindas por WhatsApp não saem para número de preenchimento.
+
+### Banco
+- Migration `20261215120000_contas_cpf_unico` (índice único em `contas.cpf`, com consulta prévia de duplicados e reversão no arquivo). **Não aplicada**: exige backup, conferência de duplicados e aprovação.
+
+### Sem mudança
+- Confirmação de inscrição, pagamentos, cortesias, cotas e entrega de ingressos, bloqueios acadêmicos, frequência, termos e crachás.
+
 ## 03/12/2026 — Animações de checkout e login
 
 - **Checkout animado** (`/checkout/local/[id]`, `(loja)/(vendas)/_components/checkout/AnimatedPayment.tsx`): cartão 3D da marca (inclina com o ponteiro, vira para o verso no Pix), indicador de etapas e transições forma de pagamento → processando → aguardando confirmação → confirmado. A tela de confirmado só aparece quando o pedido está `PAGO` (confirmação do gateway), nunca ao clicar em Pagar. Não há campos de cartão: os dados do cartão ficam no ambiente do gateway (PCI). Respeita `prefers-reduced-motion`.

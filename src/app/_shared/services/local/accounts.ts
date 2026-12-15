@@ -77,13 +77,18 @@ async function registerImpl(input: Partial<Participant> & { password?: string })
   validateParticipant(person);
   const password = await makePassword(input.password ?? '');
   return updateLocal(data => {
-    if (data.accounts.some(account => account.profile.email === person.email || account.profile.cpf === person.cpf)) {
+    // Cadastro central (RN01.08): o CPF já cadastrado pela equipe, ainda sem acesso, não vira outra conta. O servidor
+    // manda o convite ao e-mail do cadastro (a identidade é validada por quem recebe o e-mail), sem mostrar dados.
+    const sameCpf = data.accounts.find(account => account.profile.cpf === person.cpf);
+    if (sameCpf && !sameCpf.password && !sameCpf.archived) throw new LocalError('Já existe um cadastro com este CPF feito pela equipe. Se ele tiver e-mail, enviamos um link para você criar a sua senha. Se não receber, fale com a equipe.', 409, 'CADASTRO_SEM_ACESSO');
+    if (sameCpf || data.accounts.some(account => account.profile.email === person.email)) {
       throw new LocalError('Já existe uma conta com este CPF ou e-mail. Entre ou solicite a recuperação.', 409);
     }
     const id = uid();
     const { partner, sponsorOne, sponsorTwo, ...details } = person;
     const profile: Profile = { ...details, userId: id, birthDate: '', gender: '', complete: true };
-    const account = { id, profile, password };
+    const at = nowIso();
+    const account: Account = { id, profile, password, origin: 'SITE', createdAt: at, updatedAt: at, access: { grantedAt: at } };
     data.accounts.push(account);
     audit(data, 'aluno', 'Conta cadastrada', id);
     queueAccountWelcome(data, account);
@@ -99,7 +104,7 @@ async function signInImpl(identifier: string, password: string) {
   const idValue = identifier.trim().toLowerCase();
   const account = readLocal().accounts.find(entry => entry.profile.email === idValue || entry.username?.toLowerCase() === idValue || (/^[\d.\-]+$/.test(idValue) && entry.profile.cpf === onlyDigits(idValue)));
   const credential = account?.password;
-  if (!account || !credential || !await checkCredential(credential, password)) {
+  if (!account || !credential || account.access?.disabled || account.archived || !await checkCredential(credential, password)) {
     failures += 1;
     if (failures >= 5) { failures = 0; retryAt = Date.now() + 30_000; }
     throw new LocalError('CPF, e-mail ou senha incorretos.', 401);
