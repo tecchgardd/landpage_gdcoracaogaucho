@@ -64,8 +64,12 @@ export type Group = {
     signupUntilLesson?: number;
     // Lembretes automáticos do termo ao encerrar as aulas 1 a 4 (padrão: ligados).
     termReminders?: boolean;
-    // Faltas seguidas (aulas encerradas, sem justificativa) que suspendem a inscrição. Sem valor, 2; 0 desliga.
+    // Legado: faltas seguidas não suspendem mais a inscrição (TASK 02, RN08.07). Mantido só para leitura dos dados antigos.
     consecutiveAbsenceLimit?: number;
+    // O termo pendente segura a entrega dos ingressos e a impressão do crachá (padrão: sim), salvo autorização excepcional.
+    termGates?: { delivery?: boolean; badge?: boolean };
+    // Hora do prazo de acerto no dia do baile (Brasília). Sem valor, 17h.
+    settlementHour?: number;
   };
 };
 export type LocalEvent = {
@@ -83,9 +87,9 @@ export type LocalEvent = {
 };
 export type OrderStatus = 'PENDENTE' | 'PAGO' | 'FALHOU' | 'EXPIRADO' | 'CANCELADO' | 'ESTORNADO';
 // Pagamento avulso registrado pela equipe (sem link de pagamento): o valor é recebido na hora.
-export const staffPayments = ['PIX', 'DEBITO', 'CREDITO', 'DINHEIRO', 'CORTESIA'] as const;
+export const staffPayments = ['PIX', 'DEBITO', 'CREDITO', 'DINHEIRO', 'TRANSFERENCIA', 'CORTESIA'] as const;
 export type StaffPayment = typeof staffPayments[number];
-export const staffPaymentLabels: Record<StaffPayment, string> = { PIX: 'Pix', DEBITO: 'Cartão de débito', CREDITO: 'Cartão de crédito', DINHEIRO: 'Dinheiro', CORTESIA: 'Cortesia' };
+export const staffPaymentLabels: Record<StaffPayment, string> = { PIX: 'Pix', DEBITO: 'Cartão de débito', CREDITO: 'Cartão de crédito', DINHEIRO: 'Dinheiro', TRANSFERENCIA: 'Transferência', CORTESIA: 'Cortesia' };
 export type LocalOrder = {
   refundedAt?: string;
   id: number; accountId: string; requestKey: string; createdAt: string; expiresAt: string; paidAt?: string;
@@ -97,7 +101,12 @@ export type LocalOrder = {
   note?: { text: string; actor: Role; at: string };
   // Retirada dos produtos da loja e cobrança no gateway (Asaas).
   delivery?: OrderDelivery; gateway?: OrderGateway;
+  // Cortesia da inscrição: motivo, valor original e quem autorizou; na indicação, quem indicou (cadastro ou só o nome).
+  courtesy?: Courtesy;
 };
+export const courtesyReasons = ['INDICACAO', 'PROMOCAO', 'ADMINISTRATIVA', 'BENEFICIO', 'OUTRO'] as const;
+export type CourtesyReason = typeof courtesyReasons[number];
+export type Courtesy = { reason: CourtesyReason; note?: string; originalValue: number; by: string; at: string; referrer?: { name: string; studentId?: string; clientId?: string; enrollmentId?: string; pending?: boolean } };
 export type Attendance = { state: 'PRESENTE' | 'FALTA' | 'JUSTIFICADA'; at: string; actor: string; reason: string };
 export type Term = { version: number; text: string; at: string };
 // Assinatura eletrônica do termo: código de autenticação, hash do conteúdo lido e (no servidor) o hash do PDF
@@ -166,8 +175,18 @@ export type Enrollment = {
   pendencies?: Pendency[];
   // Crachás emitidos pelo servidor (crachas/emitir): quando e por quem.
   badges?: Array<{ at: string; by: string }>;
+  // Registro do crachá, criado na confirmação da inscrição (o QR é o da inscrição); impressão e entrega são separadas.
+  badge?: { id: string; createdAt: string };
+  // Condições da turma aceitas na confirmação: mudanças posteriores na turma não alteram estes valores.
+  conditions?: EnrollmentConditions;
+  // Autorizações excepcionais (nunca marcam o termo como assinado): escopo, justificativa, responsável e validade.
+  exceptions?: ExceptionGrant[];
 };
-export const pendencyTypes = ['TERMO_NAO_ASSINADO', 'PAGAMENTO_INSCRICAO_PENDENTE', 'PAGAMENTO_EM_ATRASO', 'FALTAS_CONSECUTIVAS', 'INGRESSOS_PENDENTES', 'DOCUMENTACAO_PENDENTE', 'CADASTRO_INCOMPLETO', 'BLOQUEIO_ADMINISTRATIVO', 'OUTROS'] as const;
+export type EnrollmentConditions = { at: string; price: number; termVersion?: number; eventId?: number; commitment: number; delivery: number; ticketPrice: number; deliveryLesson: number; courtesyEvery: number };
+export const exceptionScopes = ['CRACHA', 'ENTREGA_INGRESSOS', 'AREA_ALUNO', 'ENTREGA_PENDENTE'] as const;
+export type ExceptionScope = typeof exceptionScopes[number];
+export type ExceptionGrant = { id: string; scope: ExceptionScope; reason: string; by: string; at: string; until?: string; usedAt?: string; revokedAt?: string; revokedBy?: string };
+export const pendencyTypes = ['TERMO_NAO_ASSINADO', 'PAGAMENTO_INSCRICAO_PENDENTE', 'PAGAMENTO_EM_ATRASO', 'FALTAS_CONSECUTIVAS', 'INGRESSOS_PENDENTES', 'INGRESSOS_NAO_RECEBIDOS', 'DOCUMENTACAO_PENDENTE', 'CADASTRO_INCOMPLETO', 'BLOQUEIO_ADMINISTRATIVO', 'OUTROS'] as const;
 export type PendencyType = typeof pendencyTypes[number];
 // Restrições valem só do lado do aluno (a equipe nunca é barrada). INFORMATIVA só aparece; RESTRITIVA tira o QR da Área do
 // Aluno e a entrega automática de ingressos; SUSPENSAO também fecha a Área do Aluno da inscrição e as compras e inscrições dele.

@@ -171,7 +171,13 @@ const categoriesByAction = {
   'Aluno reativado': 'pendencias',
   'Autorização administrativa solicitada': 'pendencias',
   'Regularização financeira solicitada': 'pendencias',
-  'Crachá gerado': 'ingressos'
+  'Crachá gerado': 'ingressos',
+  'Cortesia autorizada': 'pagamentos',
+  'Autorização excepcional concedida': 'pendencias',
+  'Autorização excepcional revogada': 'pendencias',
+  'Ingressos desvinculados na auditoria': 'ingressos',
+  'Bloqueio por faltas reavaliado': 'pendencias',
+  'Bloqueio por ingressos não recebidos': 'pendencias'
 } satisfies Record<string, keyof typeof auditCategories>;
 
 type AuditAction = keyof typeof categoriesByAction;

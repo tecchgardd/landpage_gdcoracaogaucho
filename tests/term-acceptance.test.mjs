@@ -27,6 +27,7 @@ const { openOnlineTerm, registerPaperTerm, undoPaperTerm } = require('../src/app
 const { createTermRequests, openTermRequest, sendTermCode, confirmTermAcceptance, refuseTermByLink, revokeTermRequest, attachPhysicalTerm, validatePhysicalTerm, previewTermRequests, termRequestConfig, termRows, termIndicators, quotaSituation, codeDigest, newCode, recordTermDelivery } = require('../src/app/_shared/services/local/termAcceptance.ts');
 const { termState } = require('../src/app/_shared/services/local/termNotices.ts');
 const { termSignatureOf } = require('../src/app/_shared/services/local/documents.ts');
+const { deliverTickets, grantException } = require('../src/app/_shared/services/local/courseRules.ts');
 
 // Os módulos do servidor são carregados sob demanda, com o mesmo transpilador.
 const loader = require.extensions['.ts'];
@@ -254,15 +255,23 @@ test('PDF do aceite eletrônico: bloco de formalização, sem assinatura desenha
   await assert.rejects(sign(mine.id, { mode: 'ACEITE', read: true, signature: '' }).then(value => { if (value !== code) throw new Error('duplicou'); throw Object.assign(new Error('mesmo'), { code: 'MESMO' }); }), { code: 'MESMO' }, 'repetir devolve o mesmo protocolo');
 });
 
-test('ingressos: aceite antes da 4ª aula aguarda; na 4ª aula saem para todos, com ou sem termo; sem duplicar', async () => {
+test('ingressos: nada sai sozinho na 4ª aula; a entrega individual exige o termo ou uma autorização; sem duplicar', async () => {
   const { mine, other, group } = await couple();
   await acceptByLink((await requestLink(other.id)).token);
   assert.equal(enrollmentOf(other.id).quotaIssued, false, 'aceite antes da 4ª aula: cota aguarda');
   assert.equal(quotaSituation(readLocal(), enrollmentOf(other.id)), 'AGUARDANDO_AULA');
   await closeLessons(group, 0, 4);
-  assert.equal(enrollmentOf(other.id).quotaIssued, true, 'na 4ª aula a cota sai para quem formalizou');
-  assert.equal(enrollmentOf(mine.id).quotaIssued, true, 'o termo pendente não segura a entrega');
-  assert.equal(quotaSituation(readLocal(), enrollmentOf(mine.id)), 'ENTREGUE');
+  assert.equal(enrollmentOf(other.id).quotaIssued, false, 'encerrar a aula não vincula ingressos');
+  assert.equal(readLocal().tickets.filter(item => item.enrollmentId === other.id).length, 0);
+  assert.equal(quotaSituation(readLocal(), enrollmentOf(other.id)), 'NAO_RECEBIDOS');
+  await setStaff('admin');
+  await deliverTickets(other.id, { signature: png });
+  assert.equal(quotaSituation(readLocal(), enrollmentOf(other.id)), 'ENTREGUE');
+  await assert.rejects(deliverTickets(mine.id, { signature: png }), error => error.status === 409 && /termo/i.test(error.message), 'termo pendente segura a entrega');
+  await grantException(mine.id, 'ENTREGA_INGRESSOS', 'Autorizado pela coordenação para o baile');
+  await deliverTickets(mine.id, { signature: png });
+  assert.equal(enrollmentOf(mine.id).quotaIssued, true, 'entrega com autorização excepcional');
+  assert.equal(currentAcceptance(readLocal(), enrollmentOf(mine.id)), undefined, 'a autorização não marca o termo como assinado');
   const reminders = readLocal().notices.filter(item => item.key.startsWith(`termo-lembrete:${mine.id}:`));
   assert.equal(reminders.length, 4, 'lembretes da 1ª à 4ª aula para quem está pendente');
   assert.ok(!readLocal().notices.some(item => item.key.startsWith(`termo-lembrete:${other.id}:`)), 'quem formalizou não recebe lembrete');

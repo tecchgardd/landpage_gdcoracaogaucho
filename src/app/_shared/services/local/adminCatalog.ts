@@ -104,7 +104,7 @@ export const saveGroup = command('turmas/salvar', (input: GroupInput) => updateL
   return id;
 }));
 
-export type TicketDeal = Pick<Group['rules'], 'studentTicketsEnabled' | 'eventId' | 'quotaSize' | 'quotaLesson' | 'minimumAttendances' | 'requireTerm'> & Pick<GroupDetails, 'initialTickets' | 'courtesyEvery' | 'tableLimit'>;
+export type TicketDeal = Pick<Group['rules'], 'studentTicketsEnabled' | 'eventId' | 'quotaSize' | 'quotaLesson' | 'minimumAttendances' | 'requireTerm' | 'termGates' | 'settlementHour'> & Pick<GroupDetails, 'initialTickets' | 'courtesyEvery' | 'tableLimit'>;
 
 // Combinado de ingressos do documento mestre, por turma: evento, entrega, compromisso, cortesia e mesas.
 export const saveTicketDeal = command('turmas/combinado-ingressos', (groupId: number, deal: TicketDeal) => updateLocal(data => {
@@ -117,11 +117,13 @@ export const saveTicketDeal = command('turmas/combinado-ingressos', (groupId: nu
   if (!counts.every(value => Number.isInteger(value) && value >= 0 && value <= 200)) throw new LocalError('Use números inteiros de 0 a 200 nas quantidades.');
   if (!Number.isInteger(deal.quotaLesson) || deal.quotaLesson < 1 || deal.quotaLesson > lessons) throw new LocalError(`A liberação precisa ser entre a aula 1 e a aula ${lessons}.`);
   if (!Number.isInteger(deal.minimumAttendances) || deal.minimumAttendances < 0 || deal.minimumAttendances > lessons) throw new LocalError(`As presenças mínimas vão de 0 a ${lessons}.`);
+  if (deal.settlementHour !== undefined && (!Number.isInteger(deal.settlementHour) || deal.settlementHour < 0 || deal.settlementHour > 23)) throw new LocalError('A hora do acerto vai de 0 a 23.');
   if (deal.eventId && !data.events.some(event => event.id === deal.eventId)) throw new LocalError('Evento não encontrado.', 404);
   if (deal.quotaSize > 0 && !deal.eventId) throw new LocalError('Escolha o evento dos ingressos para definir o compromisso.');
   if (group.rules.eventId !== deal.eventId && data.enrollments.some(item => item.groupId === groupId && item.quotaIssued)) throw new LocalError('Os ingressos desta turma já foram atribuídos. O evento não pode mais ser trocado.', 409);
   const before = `${group.rules.quotaSize} ingressos · evento ${group.rules.eventId || '—'} · painel do aluno ${group.rules.studentTicketsEnabled ? 'habilitado' : 'desabilitado'}`;
-  group.rules = { ...group.rules, studentTicketsEnabled: deal.studentTicketsEnabled ?? group.rules.studentTicketsEnabled ?? false, eventId: deal.eventId, quotaSize: deal.quotaSize, quotaLesson: deal.quotaLesson, minimumAttendances: deal.minimumAttendances, requireTerm: Boolean(deal.requireTerm) };
+  group.rules = { ...group.rules, studentTicketsEnabled: deal.studentTicketsEnabled ?? group.rules.studentTicketsEnabled ?? false, eventId: deal.eventId, quotaSize: deal.quotaSize, quotaLesson: deal.quotaLesson, minimumAttendances: deal.minimumAttendances, requireTerm: Boolean(deal.requireTerm),
+    ...(deal.termGates ? { termGates: { delivery: deal.termGates.delivery !== false, badge: deal.termGates.badge === true } } : {}), ...(deal.settlementHour !== undefined ? { settlementHour: deal.settlementHour } : {}) };
   group.details = normalizeDetails({ initialTickets: deal.initialTickets, courtesyEvery: deal.courtesyEvery, tableLimit: deal.tableLimit }, group.details);
   reconcileQuotas(data);
   audit(data, actor, 'Combinado de ingressos salvo', String(groupId), { before, after: `${deal.quotaSize} ingressos · evento ${deal.eventId || '—'} · painel do aluno ${group.rules.studentTicketsEnabled ? 'habilitado' : 'desabilitado'}` });

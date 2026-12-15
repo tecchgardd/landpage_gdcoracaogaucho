@@ -2,10 +2,10 @@ import { audit } from './audit';
 import { command } from './command';
 import { LocalError } from './mode';
 import { onCommit, updateLocal } from './storage';
-import { attendanceCount, findGroup, grantsOf, issueQuota, reconcileQuotas, requireStaff } from './workflow';
-import { eventAvailability } from './catalog';
+import { grantsOf, reconcileQuotas, requireStaff } from './workflow';
 import type { Account } from './types';
 import { queueEnrollmentBlocked, queueEnrollmentReactivated } from './welcome';
+import { activeException, deliveryPending, termGate } from './courseRules';
 import type { Enrollment, Group, LocalData, Pendency, PendencyLevel, PendencyStatus, PendencyType } from './types';
 
 // Central de situação do aluno: pendências independentes por inscrição. A situação consolidada sai de todas as
@@ -15,17 +15,19 @@ import type { Enrollment, Group, LocalData, Pendency, PendencyLevel, PendencySta
 
 export const pendencyLabels: Record<PendencyType, string> = {
   TERMO_NAO_ASSINADO: 'Termo não assinado', PAGAMENTO_INSCRICAO_PENDENTE: 'Pagamento da inscrição pendente', PAGAMENTO_EM_ATRASO: 'Pagamento em atraso',
-  FALTAS_CONSECUTIVAS: 'Faltas consecutivas', INGRESSOS_PENDENTES: 'Ingressos pendentes', DOCUMENTACAO_PENDENTE: 'Documentação pendente',
+  FALTAS_CONSECUTIVAS: 'Faltas consecutivas (regra antiga)', INGRESSOS_PENDENTES: 'Ingressos pendentes de acerto', INGRESSOS_NAO_RECEBIDOS: 'Ingressos não recebidos', DOCUMENTACAO_PENDENTE: 'Documentação pendente',
   CADASTRO_INCOMPLETO: 'Cadastro incompleto', BLOQUEIO_ADMINISTRATIVO: 'Bloqueio administrativo', OUTROS: 'Outros'
 };
-export const levelLabels: Record<PendencyLevel, string> = { INFORMATIVA: 'Informativa', RESTRITIVA: 'Restritiva', SUSPENSAO: 'Suspensão' };
+export const levelLabels: Record<PendencyLevel, string> = { INFORMATIVA: 'Informativa', RESTRITIVA: 'Restrição operacional', SUSPENSAO: 'Bloqueio' };
 export const pendencyStatusLabels: Record<PendencyStatus, string> = { ABERTA: 'Aberta', EM_REGULARIZACAO: 'Em regularização', RESOLVIDA: 'Resolvida', CANCELADA: 'Cancelada' };
 export const studentStatuses = ['ATIVO', 'PENDENTE', 'BLOQUEADO', 'EM_REGULARIZACAO', 'CONCLUIDO', 'DESISTENTE', 'CANCELADO'] as const;
 export type StudentStatus = typeof studentStatuses[number];
 export const studentStatusLabels: Record<StudentStatus, string> = { ATIVO: 'Ativo', PENDENTE: 'Pendente', BLOQUEADO: 'Bloqueado', EM_REGULARIZACAO: 'Em regularização', CONCLUIDO: 'Concluído', DESISTENTE: 'Desistente', CANCELADO: 'Cancelado' };
 
 // Pendências que só saem pela regra (assinatura, pagamento, baixa, cadastro): a equipe não as resolve à mão.
-export const derivedTypes: PendencyType[] = ['TERMO_NAO_ASSINADO', 'PAGAMENTO_INSCRICAO_PENDENTE', 'PAGAMENTO_EM_ATRASO', 'INGRESSOS_PENDENTES', 'CADASTRO_INCOMPLETO'];
+export const derivedTypes: PendencyType[] = ['TERMO_NAO_ASSINADO', 'PAGAMENTO_INSCRICAO_PENDENTE', 'PAGAMENTO_EM_ATRASO', 'INGRESSOS_PENDENTES', 'INGRESSOS_NAO_RECEBIDOS', 'CADASTRO_INCOMPLETO'];
+// Bloqueios que restringem só o próprio assunto: não fecham a Área do Aluno, as compras nem a assinatura do termo.
+const scopedBlocks: PendencyType[] = ['INGRESSOS_NAO_RECEBIDOS'];
 export const manualTypes: PendencyType[] = ['DOCUMENTACAO_PENDENTE', 'BLOQUEIO_ADMINISTRATIVO', 'OUTROS'];
 const financialTypes: PendencyType[] = ['PAGAMENTO_INSCRICAO_PENDENTE', 'PAGAMENTO_EM_ATRASO'];
 const open = (item: Pendency) => item.status === 'ABERTA' || item.status === 'EM_REGULARIZACAO';
@@ -49,6 +51,8 @@ function liveDerived(data: LocalData, enrollment: Enrollment, openTickets?: numb
     if (Date.parse(enrollment.quotaPlan.dueAt) < Date.now()) found.push({ type: 'PAGAMENTO_EM_ATRASO', level: 'RESTRITIVA', description: `${unpaid} ingresso(s) sem baixa desde ${day(enrollment.quotaPlan.dueAt)}.`, since: enrollment.quotaPlan.dueAt });
     else found.push({ type: 'INGRESSOS_PENDENTES', level: 'INFORMATIVA', description: `${unpaid} ingresso(s) sem baixa; prazo até ${day(enrollment.quotaPlan.dueAt)}.`, since: enrollment.quotaPlan.at });
   }
+  const pending = deliveryPending(data, enrollment);
+  if (pending) found.push({ type: 'INGRESSOS_NAO_RECEBIDOS', level: 'SUSPENSAO', description: `Ingressos não recebidos na ${pending.number}ª aula (${pending.present ? 'presente, sem a entrega' : 'ausente'}). A entrega com assinatura desfaz o bloqueio.`, since: pending.since });
   const person = enrollment.participant;
   if (!(person.address?.trim() && person.city?.trim())) found.push({ type: 'CADASTRO_INCOMPLETO', level: 'INFORMATIVA', description: 'Falta o endereço do aluno.', since: enrollment.joinedAt });
   return found;
@@ -60,7 +64,7 @@ export function activePendencies(data: LocalData, enrollment: Enrollment, unpaid
   const stored = enrollment.pendencies ?? [];
   const live = liveDerived(data, enrollment, unpaid ? unpaid.get(enrollment.id) ?? 0 : undefined).map(item => {
     const saved = stored.find(entry => entry.type === item.type && open(entry));
-    const level: PendencyLevel = enrollment.release ? 'INFORMATIVA' : saved?.level ?? item.level;
+    const level: PendencyLevel = enrollment.release || (item.type === 'TERMO_NAO_ASSINADO' && activeException(enrollment, 'AREA_ALUNO')) ? 'INFORMATIVA' : saved?.level ?? item.level;
     return saved ? { ...saved, level, description: item.description } : { id: `auto:${item.type}`, type: item.type, description: item.description, level, openedAt: item.since, origin: 'AUTOMATICA' as const, openedBy: 'sistema', status: 'ABERTA' as const, history: [] };
   });
   return [...live, ...stored.filter(item => open(item) && !derivedTypes.includes(item.type))];
@@ -88,8 +92,9 @@ export function restrictionsOf(data: LocalData, enrollment: Enrollment, unpaid?:
   const list = activePendencies(data, enrollment, unpaid);
   const blocking = list.filter(item => item.level !== 'INFORMATIVA');
   const status = studentStatus(data, enrollment, list);
+  // blocked: qualquer bloqueio (painel); suspended: bloqueio que fecha a Área do Aluno e as compras (não os de escopo próprio).
   return { status, pendencies: list, blocking, reasons: blocking.map(item => pendencyLabels[item.type]), regular: enrollment.status === 'ATIVA' && !blocking.length,
-    suspended: list.some(item => item.level === 'SUSPENSAO') };
+    blocked: list.some(item => item.level === 'SUSPENSAO'), suspended: list.some(item => item.level === 'SUSPENSAO' && !scopedBlocks.includes(item.type)) };
 }
 
 // Ações do próprio aluno (comprar, se inscrever, pedir baixa): recusadas enquanto alguma inscrição dele estiver suspensa.
@@ -116,7 +121,7 @@ export function syncPendencies(data: LocalData) {
     }
     for (const entry of enrollment.pendencies ?? []) {
       if (!open(entry) || !derivedTypes.includes(entry.type) || live.some(item => item.type === entry.type)) continue;
-      const reason = entry.type === 'TERMO_NAO_ASSINADO' ? 'Termo de compromisso aceito' : financialTypes.includes(entry.type) ? 'Pagamento confirmado' : entry.type === 'INGRESSOS_PENDENTES' ? 'Ingressos com baixa ou devolvidos' : enrollment.status !== 'ATIVA' ? 'Inscrição encerrada' : 'Cadastro atualizado';
+      const reason = entry.type === 'TERMO_NAO_ASSINADO' ? 'Termo de compromisso aceito' : entry.type === 'INGRESSOS_NAO_RECEBIDOS' ? 'Ingressos entregues ou entrega autorizada' : financialTypes.includes(entry.type) ? 'Pagamento confirmado' : entry.type === 'INGRESSOS_PENDENTES' ? 'Ingressos com baixa ou devolvidos' : enrollment.status !== 'ATIVA' ? 'Inscrição encerrada' : 'Cadastro atualizado';
       Object.assign(entry, { status: 'RESOLVIDA', resolvedAt: at, resolvedBy: 'sistema', justification: reason });
       entry.history.push({ at, by: 'sistema', action: 'Resolvida automaticamente', note: reason });
       audit(data, 'sistema', 'Pendência resolvida', enrollment.id, { after: pendencyLabels[entry.type], reason });
@@ -139,8 +144,13 @@ export function absenceRun(group: Group, enrollment: Enrollment) {
   return run;
 }
 
-// Chamado ao encerrar a aula e ao corrigir a chamada de aula encerrada.
+// Chamado ao encerrar a aula e ao corrigir a chamada de aula encerrada. Desde a TASK 02 faltas não suspendem a
+// inscrição (o bloqueio automático é o de ingressos não recebidos); a contagem fica só para leitura e relatórios.
 export function checkAbsences(data: LocalData, group: Group, enrollment: Enrollment) {
+  void data; void group; void enrollment;
+  return false;
+}
+export function legacyCheckAbsences(data: LocalData, group: Group, enrollment: Enrollment) {
   const limit = absenceLimit(group);
   if (!limit || enrollment.status !== 'ATIVA' || (enrollment.pendencies ?? []).some(item => item.type === 'FALTAS_CONSECUTIVAS' && open(item))) return false;
   const run = absenceRun(group, enrollment);
@@ -242,8 +252,8 @@ export const reactivate = command('pendencias/reativar', (enrollmentId: string, 
   const { actor, enrollment } = staffEnrollment(data, enrollmentId);
   const text = clean(justification);
   if (text.length < 5) throw new LocalError('Escreva a justificativa da reativação.');
-  const suspensions = activePendencies(data, enrollment).filter(item => item.level === 'SUSPENSAO');
-  if (!suspensions.length) throw new LocalError('A inscrição não está suspensa.');
+  const suspensions = activePendencies(data, enrollment).filter(item => item.level === 'SUSPENSAO' && !derivedTypes.includes(item.type));
+  if (!suspensions.length) throw new LocalError(activePendencies(data, enrollment).some(item => item.type === 'INGRESSOS_NAO_RECEBIDOS') ? 'O bloqueio por ingressos não recebidos sai com a entrega assinada ou com uma autorização de entrega adiada.' : 'A inscrição não está suspensa.');
   const ids = new Set(Array.isArray(confirmed) ? confirmed : []);
   const missing = suspensions.filter(item => !ids.has(item.id));
   if (missing.length) throw new LocalError(`Confirme a resolução de: ${missing.map(item => pendencyLabels[item.type]).join(', ')}.`);
@@ -273,6 +283,10 @@ export const issueBadges = command('crachas/emitir', (enrollmentIds: string[]) =
     const enrollment = data.enrollments.find(item => item.id === id);
     const group = enrollment && data.groups.find(item => item.id === enrollment.groupId);
     if (!enrollment || !group) throw new LocalError('Aluno não encontrado. Atualize a página e tente de novo.', 404);
+    const gate = termGate(data, group, enrollment, 'badge');
+    if (gate === null) throw new LocalError(`${enrollment.participant.name}: termo pendente. A turma exige o termo para imprimir o crachá; peça uma autorização excepcional ou tire o aluno da seleção.`, 409, 'TERMO_PENDENTE');
+    if (gate) gate.usedAt = at;
+    enrollment.badge ??= { id: crypto.randomUUID(), createdAt: at };
     enrollment.badges = [...(enrollment.badges ?? []), { at, by }].slice(-20);
     audit(data, actor, 'Crachá gerado', enrollment.id);
     badges.push({ enrollmentId: enrollment.id, name: enrollment.participant.name, qr: enrollment.qr, group: group.title, footer: group.city?.trim() ? `Curso de Danças ${group.city.trim()}` : group.title });
@@ -317,27 +331,3 @@ export const releaseStudents = command('pendencias/liberar-varios', (enrollmentI
   return ids.length;
 }));
 
-// Entrega dos ingressos pelo cadastro do aluno, numa aula já aberta ou encerrada: registra a presença nessa aula (se
-// marcado) e guarda em qual aula a entrega foi feita. A equipe entrega mesmo com termo ou pagamento pendente.
-export const deliverStudentTickets = command('pendencias/entregar-ingressos', (enrollmentId: string, lessonId: string, markPresent: boolean) => updateLocal(data => {
-  const { actor, enrollment } = staffEnrollment(data, enrollmentId);
-  if (enrollment.status !== 'ATIVA') throw new LocalError('A inscrição não está ativa.');
-  if (enrollment.quotaIssued) throw new LocalError('Os ingressos deste aluno já foram entregues.', 409);
-  const group = findGroup(data, enrollment.groupId);
-  const index = group.lessons.findIndex(item => item.id === lessonId);
-  const lesson = group.lessons[index];
-  if (!lesson || lesson.status === 'AGENDADA') throw new LocalError('Escolha uma aula já aberta ou encerrada.');
-  const event = data.events.find(item => item.id === group.rules.eventId);
-  if (!event) throw new LocalError('A turma ainda não tem o baile dos ingressos (Combinado de ingressos).');
-  const count = group.details?.initialTickets ?? 10;
-  if (eventAvailability(data, event) < count) throw new LocalError(`O baile não tem ${count} ingressos livres.`, 409);
-  const at = now(), by = who(data);
-  if (markPresent && enrollment.attendance[lesson.id]?.state !== 'PRESENTE') {
-    const before = enrollment.attendance[lesson.id]?.state;
-    enrollment.attendance[lesson.id] = { state: 'PRESENTE', at, actor, reason: `Presença registrada na entrega dos ingressos (${index + 1}ª aula)` };
-    audit(data, actor, 'Frequência registrada', `${enrollment.id}/${lesson.id}`, { before, after: 'PRESENTE', reason: 'Entrega dos ingressos' });
-  }
-  issueQuota(data, group, enrollment, event, actor);
-  enrollment.quotaLesson = { lessonId: lesson.id, number: index + 1, at, by };
-  return { count, lesson: index + 1, present: attendanceCount(enrollment, 'PRESENTE') };
-}));

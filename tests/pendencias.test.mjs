@@ -16,8 +16,9 @@ const { createEnrollmentOrder, selectPayment, settleOrder } = require('../src/ap
 const { readLocal, updateLocal } = require('../src/app/_shared/services/local/storage.ts');
 const { signInStaff, staffDemoEmails, staffDemoPassword } = require('../src/app/_shared/services/local/staffSession.ts');
 const { changeLesson, registerAttendance } = require('../src/app/_shared/services/local/workflow.ts');
-const { absenceRun, deliverStudentTickets, issueBadges, openPendency, reactivate, regularize, releaseStudent, releaseStudents, restrictionsOf } = require('../src/app/_shared/services/local/pendencies.ts');
+const { absenceRun, issueBadges, openPendency, reactivate, regularize, releaseStudent, releaseStudents, restrictionsOf } = require('../src/app/_shared/services/local/pendencies.ts');
 const { situationOf } = require('../src/app/_shared/services/local/adminPeople.ts');
+const { deliverTickets, grantException, legacyAbsenceBlocks, reviewAbsenceBlocks } = require('../src/app/_shared/services/local/courseRules.ts');
 if (original) require.extensions['.ts'] = original; else delete require.extensions['.ts'];
 
 const values = new Map();
@@ -42,6 +43,9 @@ async function student({ signed = true } = {}) {
   if (signed) await updateLocal(data => { const item = data.enrollments.find(entry => entry.id === enrollment.id); item.terms.push({ version: data.terms.at(-1).version, at: new Date().toISOString(), text: '' }); });
   return { id: enrollment.id, group: readLocal().groups.find(item => item.id === 201) };
 }
+const png = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(300, 1)]).toString('base64');
+// Bloqueio antigo por faltas seguidas, como ficou gravado antes da TASK 02.
+const legacyBlock = id => updateLocal(data => { const at = new Date().toISOString(); data.enrollments.find(item => item.id === id).pendencies = [{ id: 'faltas-antigas', type: 'FALTAS_CONSECUTIVAS', description: '2 faltas seguidas', level: 'SUSPENSAO', openedAt: at, origin: 'AUTOMATICA', openedBy: 'sistema', status: 'ABERTA', lessons: [data.groups.find(group => group.id === 201).lessons[1].id], history: [] }]; });
 async function lesson(group, index, mark) {
   await setStaff('professor');
   const target = group.lessons[index];
@@ -50,7 +54,7 @@ async function lesson(group, index, mark) {
   await changeLesson(group.id, target.id, 'encerrar');
 }
 
-test('nova inscrição sem termo fica PENDENTE para o aluno; a equipe imprime o crachá mesmo assim', async () => {
+test('nova inscrição sem termo fica PENDENTE para o aluno; a equipe imprime o crachá mesmo assim (padrão da turma)', async () => {
   const { id } = await student({ signed: false });
   const state = info(id);
   assert.equal(state.status, 'PENDENTE');
@@ -80,27 +84,55 @@ test('assinar o termo resolve a pendência sozinho e libera o crachá, registrad
   assert.ok(readLocal().audit.some(item => item.action === 'Crachá gerado' && item.target === id));
 });
 
-test('duas faltas seguidas em aulas encerradas suspendem o aluno; voltar à aula não libera; a equipe segue livre', async () => {
+test('matriz de bloqueio: faltas nas aulas 1 a 3 não bloqueiam; a 4ª aula aberta não bloqueia; encerrada sem entrega bloqueia só a inscrição', async () => {
   const { id, group } = await student();
-  await lesson(group, 0, { id, state: 'PRESENTE' });
+  await lesson(group, 0);
   await lesson(group, 1);
-  assert.equal(info(id).status, 'ATIVO', 'uma falta só não suspende');
   await lesson(group, 2);
-  const state = info(id);
-  assert.equal(state.status, 'BLOQUEADO');
-  assert.equal(state.suspended, true);
-  const pendency = state.pendencies.find(item => item.type === 'FALTAS_CONSECUTIVAS');
-  assert.deepEqual(pendency.lessons, [group.lessons[1].id, group.lessons[2].id]);
-  assert.ok(readLocal().notices.some(item => item.key === `boas-vindas:bloqueio:${id}:${pendency.id}` && item.whatsapp?.status === 'PENDENTE'), 'avisa pelo WhatsApp');
+  assert.equal(info(id).status, 'ATIVO', 'três faltas não bloqueiam mais');
+  assert.equal(enrollmentOf(id).pendencies?.some(item => item.type === 'FALTAS_CONSECUTIVAS') ?? false, false);
   await setStaff('professor');
-  const next = group.lessons[3];
-  await changeLesson(group.id, next.id, 'abrir');
-  assert.equal(await registerAttendance(group.id, next.id, enrollmentOf(id).qr, 'PRESENTE'), true, 'a equipe lê o QR do aluno suspenso');
+  const fourth = group.lessons[3];
+  await changeLesson(group.id, fourth.id, 'abrir');
+  assert.equal(info(id).status, 'ATIVO', 'aula de entrega em andamento: sem bloqueio antecipado');
+  assert.equal(await registerAttendance(group.id, fourth.id, enrollmentOf(id).qr, 'PRESENTE'), true);
+  await changeLesson(group.id, fourth.id, 'encerrar');
+  const state = info(id);
+  assert.equal(state.status, 'BLOQUEADO', 'presente sem receber: bloqueio por ingressos não recebidos');
+  assert.deepEqual(state.blocking.map(item => item.type), ['INGRESSOS_NAO_RECEBIDOS']);
+  assert.match(state.blocking[0].description, /presente, sem a entrega/);
+  assert.equal(state.suspended, false, 'o bloqueio é da inscrição: não fecha compras nem a Área do Aluno');
+  assert.equal(state.blocked, true);
+  assert.ok(readLocal().notices.some(item => item.key === `boas-vindas:bloqueio:${id}:entrega:${fourth.id}`), 'avisa pelo WhatsApp');
+  assert.equal(readLocal().tickets.filter(item => item.enrollmentId === id).length, 0, 'a presença não confirma a entrega');
   const [badge] = await issueBadges([id]);
-  assert.equal(badge.enrollmentId, id, 'e imprime o crachá');
-  await changeLesson(group.id, next.id, 'encerrar');
-  assert.equal(info(id).status, 'BLOQUEADO', 'comparecer não remove a suspensão');
-  assert.equal(enrollmentOf(id).quotaIssued, false, 'suspenso não recebe os ingressos da 4ª aula');
+  assert.equal(badge.enrollmentId, id, 'a equipe identifica e imprime o crachá do aluno bloqueado');
+  const person = normalizeParticipant({ ...readLocal().accounts[0].profile, name: 'Outra Pessoa da Família', cpf: '39053344705' });
+  assert.ok(await createEnrollmentOrder(201, [person], 30, uid()), 'pagamentos e inscrições seguem permitidos');
+  await setStaff('professor');
+  await assert.rejects(reactivate(id, 'Tentando reativar sem entregar', []), /entrega assinada/);
+  await changeLesson(group.id, group.lessons[4].id, 'abrir');
+  const result = await deliverTickets(id, { lessonId: group.lessons[4].id, markPresent: true, signature: png });
+  assert.equal(result.count, group.details?.initialTickets ?? 10);
+  assert.equal(info(id).status, 'ATIVO', 'a entrega regularizada remove o bloqueio');
+  assert.equal(enrollmentOf(id).pendencies.find(item => item.type === 'INGRESSOS_NAO_RECEBIDOS').status, 'RESOLVIDA');
+  await changeLesson(group.id, group.lessons[4].id, 'encerrar');
+  await lesson(group, 5);
+  assert.equal(info(id).status, 'ATIVO', 'falta depois de receber não bloqueia');
+});
+
+test('ausente na aula de entrega: bloqueia depois do encerramento; autorização de entrega adiada é respeitada', async () => {
+  const { id, group } = await student();
+  for (const index of [0, 1, 2]) await lesson(group, index, { id, state: 'PRESENTE' });
+  await lesson(group, 3);
+  assert.match(info(id).blocking[0].description, /ausente/);
+  await setStaff('admin');
+  await assert.rejects(grantException(id, 'ENTREGA_PENDENTE', 'curto'), /justificativa/);
+  await grantException(id, 'ENTREGA_PENDENTE', 'Acabaram os ingressos do bloco na aula 4', new Date(Date.now() + 7 * 86_400_000).toISOString());
+  assert.equal(info(id).status, 'ATIVO', 'exceção administrativa válida: sem bloqueio');
+  assert.equal(enrollmentOf(id).terms.length, 1, 'a autorização não mexe no termo');
+  await setStaff('professor');
+  await assert.rejects(grantException(id, 'CRACHA', 'Professor tentando autorizar sozinho'), /acesso a esta operação|administração/);
 });
 
 test('não contam: aulas antes do ingresso, abertas sem encerrar e faltas justificadas', async () => {
@@ -112,33 +144,32 @@ test('não contam: aulas antes do ingresso, abertas sem encerrar e faltas justif
   assert.deepEqual(absenceRun(fake, { ...enrollment, attendance: { [group.lessons[3].id]: { state: 'FALTA' } } }), [group.lessons[3].id], 'antes do ingresso não há registro');
 });
 
-test('regularização e reativação: justificativa obrigatória, confirmação, permissões e pendências que continuam', async () => {
-  const { id, group } = await student({ signed: false });
-  await updateLocal(data => { data.groups.find(item => item.id === group.id).rules.consecutiveAbsenceLimit = 2; });
-  await lesson(group, 0, { id, state: 'PRESENTE' });
-  await lesson(group, 1);
-  await lesson(group, 2);
-  const suspension = info(id).pendencies.find(item => item.type === 'FALTAS_CONSECUTIVAS');
+test('bloqueios antigos por faltas: prévia, reavaliação só dos escolhidos e justificativa; os demais ficam', async () => {
+  const { id } = await student({ signed: false });
+  await legacyBlock(id);
   await setStaff('professor');
-  await assert.rejects(reactivate(id, 'ok', [suspension.id]), /justificativa/);
-  await assert.rejects(reactivate(id, 'Aluno compareceu presencialmente e justificou as faltas', []), /Confirme/);
+  const blockId = await openPendency(id, { type: 'BLOQUEIO_ADMINISTRATIVO', description: 'Bloqueio administrativo paralelo' });
+  const preview = legacyAbsenceBlocks(readLocal());
+  assert.equal(preview.length, 1);
+  assert.deepEqual(preview[0].others, ['Bloqueio administrativo']);
+  await setStaff('admin');
+  await assert.rejects(reviewAbsenceBlocks(['faltas-antigas'], 'curto'), /justificativa/);
+  assert.equal(await reviewAbsenceBlocks(['faltas-antigas'], 'Regra de faltas seguidas eliminada na TASK 02'), 1);
+  assert.equal(enrollmentOf(id).pendencies.find(item => item.id === 'faltas-antigas').status, 'RESOLVIDA');
+  assert.equal(info(id).status, 'BLOQUEADO', 'o bloqueio administrativo continua');
+  assert.ok(info(id).pendencies.some(item => item.id === blockId));
+  assert.equal(legacyAbsenceBlocks(readLocal()).length, 0);
+  await assert.rejects(reviewAbsenceBlocks(['faltas-antigas'], 'Repetindo a reavaliação de novo'), /ainda abertos/);
+  await setStaff('professor');
   const term = info(id).pendencies.find(item => item.type === 'TERMO_NAO_ASSINADO');
   await assert.rejects(regularize(id, term.id, 'RESOLVER', 'Disse que vai assinar depois'), /sai sozinha/, 'termo não sai por justificativa');
-  await regularize(id, suspension.id, 'JUSTIFICAR_FALTAS', 'Atestado médico apresentado na aula', 'Atestado de 10/03');
-  assert.equal(enrollmentOf(id).attendance[group.lessons[1].id].state, 'JUSTIFICADA');
-  assert.equal(info(id).status, 'EM_REGULARIZACAO');
-  assert.equal(info(id).suspended, true, 'a suspensão continua até a reativação');
-  assert.equal(info(id).regular, false);
-  assert.equal(info(id).pendencies.find(item => item.id === suspension.id).status, 'EM_REGULARIZACAO');
-  const result = await reactivate(id, 'Aluno compareceu presencialmente e justificou as faltas', [suspension.id]);
+  await assert.rejects(reactivate(id, 'ok', [blockId]), /justificativa/);
+  await assert.rejects(reactivate(id, 'Conversamos e está tudo certo agora', []), /Confirme/);
+  const result = await reactivate(id, 'Conversamos e está tudo certo agora', [blockId]);
   assert.equal(result.status, 'PENDENTE', 'o termo pendente segue segurando o aluno');
   assert.deepEqual(result.remaining, ['Termo não assinado']);
-  const resolved = enrollmentOf(id).pendencies.find(item => item.id === suspension.id);
-  assert.equal(resolved.status, 'RESOLVIDA');
-  assert.ok(resolved.resolvedBy);
-  assert.ok(resolved.history.some(item => item.action === 'Reativação'));
   assert.ok(readLocal().notices.some(item => item.key.startsWith(`boas-vindas:reativacao:${id}:`)), 'avisa a reativação pelo WhatsApp');
-  assert.ok(readLocal().audit.some(item => item.action === 'Aluno reativado' && item.target === id && item.reason));
+  assert.ok(readLocal().audit.some(item => item.action === 'Bloqueio por faltas reavaliado' && item.target === id && item.reason));
 });
 
 test('bloqueio administrativo: o professor também aplica e resolve, sem depender da coordenação', async () => {
@@ -151,11 +182,9 @@ test('bloqueio administrativo: o professor também aplica e resolve, sem depende
 });
 
 test('LIBERAR ALUNO: o professor tira suspensão e restrições de termo e pagamento de uma vez; o aluno suspenso não compra nem se inscreve', async () => {
-  const { id, group } = await student({ signed: false });
-  await updateLocal(data => { data.groups.find(item => item.id === group.id).rules.consecutiveAbsenceLimit = 2; });
-  await lesson(group, 0, { id, state: 'PRESENTE' });
-  await lesson(group, 1);
-  await lesson(group, 2);
+  const { id } = await student({ signed: false });
+  await setStaff('professor');
+  await openPendency(id, { type: 'BLOQUEIO_ADMINISTRATIVO', description: 'Conduta em aula, aguardando conversa' });
   assert.equal(info(id).status, 'BLOQUEADO');
   const person = normalizeParticipant({ ...readLocal().accounts[0].profile, name: 'Outra Pessoa da Família', cpf: '39053344705' });
   await assert.rejects(createEnrollmentOrder(201, [person], 30, uid()), error => error.code === 'ALUNO_BLOQUEADO', 'suspenso não se inscreve em outra turma');
@@ -166,7 +195,6 @@ test('LIBERAR ALUNO: o professor tira suspensão e restrições de termo e pagam
   const state = info(id);
   assert.equal(state.regular, true, 'termo pendente não restringe mais');
   assert.ok(state.pendencies.some(item => item.type === 'TERMO_NAO_ASSINADO' && item.level === 'INFORMATIVA'), 'o termo continua visível');
-  assert.equal(enrollmentOf(id).pendencies.find(item => item.type === 'FALTAS_CONSECUTIVAS').status, 'RESOLVIDA');
   assert.ok(readLocal().audit.some(item => item.action === 'Aluno reativado' && item.target === id && /liberou/.test(item.reason)));
   assert.ok(await createEnrollmentOrder(201, [person], 30, uid()), 'liberado, volta a se inscrever');
 });
@@ -185,23 +213,36 @@ test('pagamento da inscrição pendente bloqueia; a confirmação resolve só a 
   assert.ok(info(id).pendencies.some(item => item.id === blockId));
 });
 
-test('entrega de ingressos pelo cadastro: o professor entrega na 5ª aula o que era da 4ª e a presença entra junto', async () => {
+test('entrega individual: termo pendente segura (salvo autorização), assinatura obrigatória, presença junto e sem entrega dupla', async () => {
   const { id, group } = await student({ signed: false });
-  await updateLocal(data => { const rules = data.groups.find(item => item.id === group.id).rules; rules.consecutiveAbsenceLimit = 0; rules.minimumAttendances = 5; });
   for (const index of [0, 1, 2, 3]) await lesson(group, index, { id, state: 'PRESENTE' });
-  assert.equal(enrollmentOf(id).quotaIssued, false, 'sem as presenças mínimas, a entrega automática da 4ª aula espera');
+  assert.equal(enrollmentOf(id).quotaIssued, false, 'nada sai sozinho na 4ª aula');
   await setStaff('professor');
   const fifth = group.lessons[4];
-  await assert.rejects(deliverStudentTickets(id, fifth.id, true), /aberta ou encerrada/);
+  await assert.rejects(deliverTickets(id, { lessonId: fifth.id, markPresent: true, signature: png }), /aberta ou encerrada|termo/);
   await changeLesson(group.id, fifth.id, 'abrir');
-  const result = await deliverStudentTickets(id, fifth.id, true);
-  assert.equal(result.lesson, 5);
+  await assert.rejects(deliverTickets(id, { lessonId: fifth.id, markPresent: true, signature: png }), error => error.code === 'TERMO_PENDENTE');
+  await setStaff('admin');
+  await grantException(id, 'ENTREGA_INGRESSOS', 'Termo será assinado na próxima aula, combinado com a coordenação');
+  await setStaff('professor');
+  await assert.rejects(deliverTickets(id, { lessonId: fifth.id, markPresent: true, signature: 'data:image/png;base64,AAAA' }), /assinatura/);
+  const result = await deliverTickets(id, { lessonId: fifth.id, markPresent: true, signature: png, signer: 'Responsável do aluno' });
+  assert.equal(result.count, group.details?.initialTickets ?? 10);
   const enrollment = enrollmentOf(id);
   assert.equal(enrollment.quotaIssued, true);
   assert.equal(enrollment.attendance[fifth.id].state, 'PRESENTE', 'presença registrada na aula da entrega');
   assert.equal(enrollment.quotaLesson.number, 5);
-  assert.ok(readLocal().tickets.filter(item => item.enrollmentId === id).length > 0);
-  await assert.rejects(deliverStudentTickets(id, fifth.id, true), /já foram entregues/);
+  assert.equal(enrollment.ticketReceipts.at(-1).codes.length, result.count, 'recibo assinado com os códigos entregues');
+  assert.equal(enrollment.ticketReceipts.at(-1).signer, 'Responsável do aluno');
+  assert.ok(enrollment.exceptions[0].usedAt, 'autorização de uma operação fica consumida');
+  assert.equal(enrollment.terms.length, 0, 'a autorização não dá o termo como assinado');
+  const event = readLocal().events.find(item => item.id === group.rules.eventId);
+  const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date(event.date));
+  assert.equal(enrollment.quotaPlan.dueAt, new Date(`${day}T17:00:00-03:00`).toISOString(), 'prazo de acerto: dia do baile, 17h de Brasília');
+  const outcomes = await Promise.allSettled([deliverTickets(id, { signature: png }), deliverTickets(id, { signature: png })]);
+  assert.equal(outcomes.filter(item => item.status === 'fulfilled').length, 0, 'entrega dupla recusada, inclusive simultânea');
+  const codes = readLocal().tickets.filter(item => item.enrollmentId === id).map(item => item.code);
+  assert.equal(new Set(codes).size, codes.length);
 });
 
 test('reativar vários de uma vez: todos os bloqueados selecionados voltam a ficar ativos', async () => {

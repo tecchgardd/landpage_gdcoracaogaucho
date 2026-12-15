@@ -25,7 +25,10 @@ const blockedCommands = new Set([
   // Termo físico: o arquivo vai por POST /api/termos/fisico.
   'termos/anexar-fisico',
   // Convite de acesso do cliente (token só na memória da requisição): POST /api/clientes/convite.
-  'clientes/convite', 'clientes/convite-abrir', 'clientes/convite-aceitar'
+  'clientes/convite', 'clientes/convite-abrir', 'clientes/convite-aceitar',
+  // TASK 02 (RN04.04): ingressos só saem pela entrega individual com assinatura (ingressos/entregar). As entregas em
+  // lote e a entrega sem assinatura ficam fechadas no servidor.
+  'cotas/entregar', 'cotas/gerar-turma'
 ]);
 
 const commandSections: Record<string, readonly AdminSectionKey[]> = {
@@ -49,14 +52,18 @@ const commandSections: Record<string, readonly AdminSectionKey[]> = {
   'inscricoes/cadastrar-equipe': ['inscricoes'],
   'inscricoes/editar': ['inscricoes', 'alunos'],
   'inscricoes/importar': ['inscricoes'],
-  'inscricoes/contato': ['alunos', 'ocorrencias', 'solicitacoes-baixa'],
+  'inscricoes/contato': ['alunos', 'solicitacoes-baixa'],
   'inscricoes/liberar-fora-do-prazo': ['inscricoes'],
   'loja': ['loja/produtos', 'loja/estoque'],
   'loja/entrega': ['loja/pedidos'],
   'mensagens': ['automacoes'],
-  'mensagens/registrar-envio': ['clientes', 'alunos', 'inscricoes', 'termos', 'ocorrencias', 'financeiro', 'solicitacoes-baixa', 'formaturas'],
+  'mensagens/registrar-envio': ['clientes', 'alunos', 'inscricoes', 'termos', 'financeiro', 'solicitacoes-baixa', 'formaturas'],
   'mesas': ['eventos/mesas'],
-  'ocorrencias': ['ocorrencias'],
+  // Ocorrências agora ficam em Alunos (TASK 02, RN08).
+  'ocorrencias': ['alunos', 'termos'],
+  'excecoes': ['alunos'],
+  'ingressos/entregar': ['alunos', 'check-in', 'solicitacoes-baixa'],
+  'ingressos/desvincular': ['solicitacoes-baixa'],
   'pagamentos/baixa': ['financeiro'],
   'pendencias': ['alunos'],
   'pagamentos/link': ['inscricoes', 'financeiro'],

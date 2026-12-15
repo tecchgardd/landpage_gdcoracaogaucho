@@ -10,7 +10,7 @@ import { faCircleCheck, faCreditCard, faPenToSquare, faUser, faFileCsv, faGift, 
 import { brl, Feedback, Field, inputStyle, localDate, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { isCurrent } from '@/app/_shared/services/local/adminPeople';
 import { deadlineLabel, groupAvailability, orderStatus, signupExpired, signupLesson } from '@/app/_shared/services/local/catalog';
-import { editEnrollment, enrollByStaff, type StaffEnrollmentPayment } from '@/app/_shared/services/local/commerce';
+import { courtesyReasonLabels, editEnrollment, enrollByStaff, type CourtesyInput, type StaffEnrollmentPayment } from '@/app/_shared/services/local/commerce';
 import { grantsOf } from '@/app/_shared/services/local/workflow';
 import { renderMessage } from '@/app/_shared/services/local/messages';
 import { mergeCompany } from '@/app/_shared/services/site/siteContent';
@@ -26,7 +26,7 @@ import { ClientDialog } from './ClientsPanel';
 
 const labels: Record<OrderStatus, string> = { PAGO: 'Confirmada', PENDENTE: 'Aguardando pagamento', EXPIRADO: 'Expirada', FALHOU: 'Pagamento falhou', CANCELADO: 'Cancelada', ESTORNADO: 'Estornada' };
 const statusTone: Record<OrderStatus, keyof typeof tones> = { PAGO: 'ok', PENDENTE: 'warn', EXPIRADO: 'off', FALHOU: 'bad', CANCELADO: 'off', ESTORNADO: 'bad' };
-const payIcons: Record<StaffPayment, IconDefinition> = { PIX: faPix, DEBITO: faCreditCard, CREDITO: faCreditCard, DINHEIRO: faMoneyBill, CORTESIA: faGift };
+const payIcons: Record<StaffPayment, IconDefinition> = { PIX: faPix, DEBITO: faCreditCard, CREDITO: faCreditCard, DINHEIRO: faMoneyBill, TRANSFERENCIA: faMoneyBill, CORTESIA: faGift };
 type Row = { key: string; order: LocalOrder; person: Participant; enrollment?: Enrollment; group?: LocalData['groups'][number] };
 
 // Uma linha por pessoa inscrita: inscrições do site e da equipe, confirmadas ou aguardando pagamento.
@@ -185,6 +185,8 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
   const [studentId, setStudentId] = useState('');
   const [query, setQuery] = useState('');
   const [payment, setPayment] = useState<StaffEnrollmentPayment | ''>('');
+  const [courtesy, setCourtesy] = useState<CourtesyInput>({ reason: 'INDICACAO' });
+  const courtesyReady = payment !== 'CORTESIA' || (courtesy.reason === 'INDICACAO' ? Boolean(courtesy.referrerStudentId || (courtesy.referrerName ?? '').trim().length >= 3) : !['OUTRO', 'ADMINISTRATIVA'].includes(courtesy.reason) || (courtesy.note ?? '').trim().length >= 5);
   const [release, setRelease] = useState<{ groupId: number; token: string } | null>(null);
   const [asking, setAsking] = useState(false);
   const [newStudent, setNewStudent] = useState<string | false>(false);
@@ -216,10 +218,10 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!group || !student || !payment) return;
-    void action.run(() => enrollByStaff(group.id, student.id, payment, token)).then(result => { if (result) onDone(result); });
+    void action.run(() => enrollByStaff(group.id, student.id, payment, token, payment === 'CORTESIA' ? courtesy : undefined)).then(result => { if (result) onDone(result); });
   };
   return <><AdminDialog wide title="Nova inscrição" subtitle="Escolha a turma e o aluno, e registre como a inscrição será paga." busy={action.busy} onClose={onClose}
-    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button form={formId} className={primary} disabled={action.busy || !group || !student || !payment || (late && !token) || (student && enrolledHere(student.id))}><FontAwesomeIcon icon={payment === 'LINK' ? faLink : faUserPlus} className="mr-2" aria-hidden="true" />{payment === 'LINK' ? 'Reservar e gerar link' : 'Inscrever e confirmar pagamento'}</button></>}>
+    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button form={formId} className={primary} disabled={action.busy || !group || !student || !payment || !courtesyReady || (late && !token) || (student && enrolledHere(student.id))}><FontAwesomeIcon icon={payment === 'LINK' ? faLink : faUserPlus} className="mr-2" aria-hidden="true" />{payment === 'LINK' ? 'Reservar e gerar link' : 'Inscrever e confirmar pagamento'}</button></>}>
     <form id={formId} onSubmit={submit} className="grid gap-5">
       <fieldset className="grid gap-3"><legend className="mb-2 font-display text-lg font-black">1. Turma</legend>
         <select className={inputStyle} value={groupId || ''} required onChange={event => { setGroupId(Number(event.target.value)); setRelease(null); }} aria-label="Turma">
@@ -251,9 +253,19 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
           <span><b className="block">Link de pagamento</b><span className="text-[var(--muted)]">A vaga fica reservada por 7 dias. O aluno paga depois e a inscrição é confirmada na baixa, em Financeiro.</span></span>
         </label>
         <p className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Ou pagamento avulso, recebido agora</p>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">{(Object.keys(staffPaymentLabels) as StaffPayment[]).map(key => <label key={key} className={`flex cursor-pointer flex-col items-center gap-2 rounded-xl border px-3 py-3 text-center text-sm font-bold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gaucho-green/40 ${payment === key ? 'border-gaucho-green bg-gaucho-green/10 text-gaucho-green' : 'border-[var(--line)] hover:bg-[var(--soft)]'}`}>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{(Object.keys(staffPaymentLabels) as StaffPayment[]).map(key => <label key={key} className={`flex cursor-pointer flex-col items-center gap-2 rounded-xl border px-3 py-3 text-center text-sm font-bold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gaucho-green/40 ${payment === key ? 'border-gaucho-green bg-gaucho-green/10 text-gaucho-green' : 'border-[var(--line)] hover:bg-[var(--soft)]'}`}>
           <input type="radio" name="pagamento" value={key} checked={payment === key} onChange={() => setPayment(key)} className="sr-only" /><FontAwesomeIcon icon={payIcons[key]} className="text-lg" aria-hidden="true" />{staffPaymentLabels[key]}
         </label>)}</div>
+        {payment === 'CORTESIA' && <div className="grid gap-3 rounded-xl border border-[var(--line)] p-4 text-sm">
+          <label className="grid gap-1.5 font-semibold">Motivo da cortesia<select className={inputStyle} value={courtesy.reason} onChange={event => setCourtesy({ reason: event.target.value as CourtesyInput['reason'] })}>{(Object.keys(courtesyReasonLabels) as CourtesyInput['reason'][]).map(key => <option key={key} value={key}>{courtesyReasonLabels[key]}</option>)}</select></label>
+          {courtesy.reason === 'INDICACAO' && <>
+            <label className="grid gap-1.5 font-semibold">Quem indicou (aluno cadastrado)<select className={inputStyle} value={courtesy.referrerStudentId ?? ''} onChange={event => setCourtesy(current => ({ ...current, referrerStudentId: event.target.value || undefined }))}><option value="">Não está cadastrado</option>{students.filter(item => item.id !== student?.id).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+            {!courtesy.referrerStudentId && <label className="grid gap-1.5 font-semibold">Nome de quem indicou<input className={inputStyle} value={courtesy.referrerName ?? ''} maxLength={120} onChange={event => setCourtesy(current => ({ ...current, referrerName: event.target.value }))} /><span className="text-xs font-normal text-[var(--muted)]">Fica como indicação pendente de vínculo até o cadastro de quem indicou.</span></label>}
+            <p className="text-xs text-[var(--muted)]">Indicação não é par nem padrinho: é só o registro de quem trouxe o aluno.</p>
+          </>}
+          <label className="grid gap-1.5 font-semibold">Observação{['OUTRO', 'ADMINISTRATIVA'].includes(courtesy.reason) ? ' (obrigatória)' : ''}<input className={inputStyle} value={courtesy.note ?? ''} maxLength={300} onChange={event => setCourtesy(current => ({ ...current, note: event.target.value }))} /></label>
+          <p className="text-xs text-[var(--muted)]">O valor original da inscrição{group ? ` (${brl(group.price)})` : ''} e quem autorizou ficam registrados. A cortesia não tira o compromisso dos ingressos.</p>
+        </div>}
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-[var(--soft)] px-4 py-3"><span className="text-sm text-[var(--muted)]">{group ? <>Inscrição em <b className="text-[var(--ink)]">{group.title}</b>{payment ? ` · ${payment === 'LINK' ? 'link de pagamento' : staffPaymentLabels[payment]}` : ''}</> : 'Selecione a turma para ver o valor.'}</span><b className="font-display text-2xl tabular-nums">{brl(total)}</b></div>
       </fieldset>
       <Feedback error={action.error} message={note} />

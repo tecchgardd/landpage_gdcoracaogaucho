@@ -108,24 +108,25 @@ export function TermTextEditor({ data }: { data: LocalData; open?: boolean }) {
 }
 
 // Ocorrências: quem atingiu o limite de faltas, quem tem ingressos sem baixa e as ocorrências abertas pela equipe.
-export function IncidentPanel({ data }: { data: LocalData }) {
+export function IncidentPanel({ data, view }: { data: LocalData; view?: 'faltas' | 'ingressos' | 'registros' }) {
   const action = useLocalAction();
   const [contact, setContact] = useState<{ enrollment: Enrollment; reason: string } | null>(null);
-  const [tab, setTab] = useState<'faltas' | 'ingressos' | 'registros'>('faltas');
+  const [picked, setTab] = useState<'faltas' | 'ingressos' | 'registros'>('faltas');
+  const tab = view ?? picked;
   const groups = new Map(data.groups.map(group => [group.id, group]));
   const absent = active(data).map(item => { const group = groups.get(item.groupId); const limit = group?.rules.absenceAlert || 3; return { item, group, limit, count: attendanceCount(item, 'FALTA') }; }).filter(row => row.group && row.count >= row.limit).sort((a, b) => b.count - a.count);
   const unpaid = active(data).map(item => { const open = data.tickets.filter(ticket => ticket.enrollmentId === item.id && (ticket.finance === 'ABERTO' || ticket.finance === 'RESERVADO') && ticket.kind !== 'CORTESIA'); return { item, group: groups.get(item.groupId), open, value: open.reduce((sum, ticket) => sum + ticket.price, 0) }; }).filter(row => row.open.length).sort((a, b) => b.open.length - a.open.length);
   const openIncidents = data.incidents.filter(item => !item.decision);
   const lastContact = (enrollment: Enrollment) => enrollment.contacts?.[0];
   return <div className="grid gap-4">
-    <dl className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-3">
+    {!view && <><dl className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-3">
       <button type="button" onClick={() => setTab('faltas')} className="text-left"><Stat label="Alunos com faltas" value={absent.length} tone={absent.length ? 'bad' : undefined} /></button>
       <button type="button" onClick={() => setTab('ingressos')} className="text-left"><Stat label="Com ingressos sem baixa" value={unpaid.length} tone={unpaid.length ? 'warn' : undefined} /></button>
       <button type="button" onClick={() => setTab('registros')} className="text-left"><Stat label="Ocorrências abertas" value={openIncidents.length} /></button>
     </dl>
     <div role="tablist" aria-label="Acompanhamento" className="grid grid-cols-3 rounded-lg bg-[var(--soft)] p-1 text-sm font-bold">
       {([['faltas', 'Faltas'], ['ingressos', 'Ingressos sem baixa'], ['registros', 'Registros']] as const).map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`rounded-md px-3 py-2 ${tab === key ? 'bg-[var(--surface)] shadow-sm' : 'text-[var(--muted)]'}`}>{label}</button>)}
-    </div>
+    </div></>}
     <Feedback error={action.error} message={action.message} />
     {tab === 'faltas' && (absent.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Alunos com faltas" className="cg-mobile-table w-full min-w-[52rem] text-sm">
       <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Aluno</th><th className="px-3">Turma</th><th className="px-3 text-center">Faltas</th><th className="px-3">Último contato</th><th className="pr-5 text-right">Ações</th></tr></thead>

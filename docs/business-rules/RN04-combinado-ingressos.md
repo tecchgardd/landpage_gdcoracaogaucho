@@ -1,0 +1,55 @@
+# RN04 — Combinado de ingressos (prioridade)
+
+Código em `local/courseRules.ts` (serviço de domínio central), `local/pendencies.ts` (bloqueio), `local/workflow.ts` (encerramento da aula) e `local/deadlines.ts` (`planQuotaDeadline`). Telas: Curso › Ingressos (`FinancePanel.tsx` › `QuotaGroup`), `TicketDeliveryDialog.tsx`, `TicketAuditDialogs.tsx` e a ficha do aluno (`StudentStatus.tsx`). Testes em `tests/pendencias.test.mjs`, `tests/cursos-regras.test.mjs`, `tests/local-flows.test.mjs`, `tests/term-signing.test.mjs` e `tests/term-acceptance.test.mjs`.
+
+## Causa da auditoria (744 ingressos entregues, nenhum pago)
+
+- `reconcileQuotas` vinculava sozinho `initialTickets` (10) ingressos COTA a todos os alunos com o mínimo de presenças, ao encerrar a aula da entrega. Não havia confirmação de recebimento.
+- O botão "Entregar ingressos e prazos" (`cotas/entregar`) e o comando `cotas/gerar-turma` vinculavam em lote, também sem confirmação individual.
+
+## Regra nova
+
+1. **Compromisso e entrega são coisas separadas.** O compromisso nasce na confirmação (`Enrollment.commitment` e `conditions`). A entrega acontece só pela ação individual `ingressos/entregar`.
+2. **Nada sai sozinho.** `reconcileQuotas` não emite mais ingressos. `cotas/entregar` e `cotas/gerar-turma` estão fechados no servidor (`server/access.ts`) e o botão em lote saiu da tela.
+3. **Entrega com assinatura** (`deliverTickets`):
+   - **Permissão:** Alunos, Frequência ou Financeiro, e a turma precisa ser do professor.
+   - **Quantidade:** a do combinado aceito, de 1 a 50.
+   - **Bloco em papel:** números opcionais.
+   - **Presença:** aula opcional; se marcada, registra a presença nessa aula.
+   - **Recibo:** o quadro de assinatura (mouse, toque ou caneta) é obrigatório, e o recibo fica em `ticketReceipts`.
+   - **Concorrência:** tudo numa gravação só. Não há entrega dupla (409), e duas entregas simultâneas resultam em uma.
+4. **Prazo automático:** no dia do baile, às 17h de Brasília (`settlementDeadline`, ou `rules.settlementHour`). Os lembretes saem 3 e 1 dias antes e no dia (`planQuotaDeadline`).
+5. **Termo:** com `rules.requireTerm` e `termGates.delivery` (padrão ligado), o termo pendente segura a entrega (409 `TERMO_PENDENTE`). A exceção é uma autorização excepcional `ENTREGA_INGRESSOS` (RN06), que vale uma vez.
+6. **Ausência na aula da entrega:** veja o bloqueio em RN08.07.
+
+> **Decisão a confirmar:** em 14/12/2026 (commit `e4b4a82`) a equipe decidiu que o termo pendente **não** segura a entrega. A TASK 02 pede termo ou autorização. Ficou configurável por turma, ligado por padrão. Para voltar ao comportamento de 14/12, desmarque "O termo pendente segura a entrega" no combinado.
+
+## Auditoria e regularização de vínculos antigos
+
+`ticketLinkAudit` (só leitura) lista, por aluno, os ingressos COTA ativos sem recebimento assinado, com:
+
+- a evidência: recibo parcial, aula registrada, bloco em papel, entrega automática do sistema ou entrega em lote;
+- a situação financeira e o uso;
+- uma recomendação.
+
+`unlinkTickets` (`ingressos/desvincular`, permissão Financeiro):
+
+- desvincula **só os escolhidos**, até 300 por vez, com justificativa de pelo menos 10 letras;
+- recusa (409) quem tem ingresso pago, em análise, utilizado ou com recibo;
+- cancela os ingressos em aberto com o motivo "Vínculo sem entrega confirmada", **sem apagar códigos nem números**;
+- volta `quotaIssued` para falso, cancela os lembretes do prazo e registra "Ingressos desvinculados na auditoria".
+
+**Produção:** rodar só depois do backup, da análise dos registros e da aprovação da administração. Nada foi executado no banco de produção.
+
+## Tela de Ingressos
+
+- **Resumo do combinado:** baile, quantidade e compromisso, aula da entrega, prazo de acerto, regra do termo e benefício, com "Editar combinado" e "Editar turma".
+- **Indicadores:** alunos, aguardando entrega, não recebidos, entregues, pagos e sem baixa.
+- **Filtro:** "Não recebidos na aula da entrega".
+- **Ações da linha:** "Entregar com assinatura" e "Auditar vínculos".
+- **Em papel:** para a primeira entrega, os números do bloco vão no próprio diálogo de entrega.
+
+## Não implementado
+
+- Devolução automática.
+- Isenção do saldo obrigatório. Ficaram fora da entrega porque precisam de aprovação da regra comercial.

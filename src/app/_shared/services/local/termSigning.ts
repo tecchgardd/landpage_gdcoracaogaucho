@@ -5,7 +5,8 @@ import { termHash, termValues } from './documents';
 import { LocalError } from './mode';
 import { readLocal, updateLocal } from './storage';
 import type { Group, LocalData, SignedTerm } from './types';
-import { currentAcceptance, findGroup, grantsOf, maySign, ownEnrollment, quotaReady, reconcileQuotas, requireStaff } from './workflow';
+import { deliveryPending, termGate } from './courseRules';
+import { currentAcceptance, findGroup, grantsOf, maySign, ownEnrollment, reconcileQuotas, requireStaff } from './workflow';
 import type { TermValues } from '../documents/templates';
 import { queueTermConfirmation } from './termNotices';
 import { onlyDigits } from '../../utils/validators';
@@ -110,7 +111,6 @@ export function termOverview(data: LocalData, group: Group) {
   const students = data.enrollments.filter(item => item.groupId === group.id && item.status === 'ATIVA');
   const signed = students.filter(item => currentAcceptance(data, item));
   const outdated = students.filter(item => !currentAcceptance(data, item) && item.terms.length > 0);
-  const apt = students.filter(item => item.quotaIssued || quotaReady(data, group, item));
-  const reached = group.lessons.filter(lesson => lesson.status === 'ENCERRADA').length >= (group.rules.quotaLesson || 4);
-  return { enrolled: students.length, signed: signed.length, pending: students.length - signed.length - outdated.length, outdated: outdated.length, apt: apt.length, blocked: reached ? students.length - apt.length : 0 };
+  const apt = students.filter(item => item.quotaIssued || termGate(data, group, item, 'delivery') !== null);
+  return { enrolled: students.length, signed: signed.length, pending: students.length - signed.length - outdated.length, outdated: outdated.length, apt: apt.length, blocked: students.filter(item => deliveryPending(data, item)).length };
 }

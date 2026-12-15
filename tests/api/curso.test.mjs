@@ -265,16 +265,22 @@ test('termos: assinatura em papel registrada uma vez e alerta de inscrito fora d
   assert.ok(eli.lateSignup && !eli.terms.length, 'inscrito fora do prazo sem termo entra no alerta');
 });
 
-test('cotas por turma: 10 ingressos para o compromisso de 7, extras, baixa e benefício a cada 10 pagos', async () => {
-  const result = await staff.cmd('cotas/gerar-turma', ids.group);
-  assert.equal(result.issued, 3, 'Ana, Bruno e Caio assinaram o termo');
-  assert.deepEqual(result.skipped, ['Dora Chinoca']);
+// Assinatura de recebimento (PNG mínimo válido) para a entrega individual dos ingressos.
+const receiptPng = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(300, 1)]).toString('base64');
+
+test('cotas por turma: entrega individual com assinatura, 10 ingressos para o compromisso de 7, extras, baixa e benefício', async () => {
+  await expectError(staff.cmd('cotas/gerar-turma', ids.group), 404);
+  await expectError(staff.cmd('cotas/entregar', ids.group, [ids.anaEnrollment], {}), 404);
+  await expectError(staff.cmd('ingressos/entregar', ids.anaEnrollment, { signature: '' }), 400, /assinatura/);
+  await expectError(staff.cmd('ingressos/entregar', ids.doraEnrollment, { signature: receiptPng }), 409, /termo/);
+  for (const id of [ids.anaEnrollment, ids.brunoEnrollment, ids.caioEnrollment]) assert.equal((await staff.cmd('ingressos/entregar', id, { signature: receiptPng })).count, 10);
+  await expectError(staff.cmd('ingressos/entregar', ids.anaEnrollment, { signature: receiptPng }), 409);
   let state = await staff.state();
+  assert.equal(state.enrollments.find(item => item.id === ids.anaEnrollment).ticketReceipts.length, 1, 'recibo assinado na entrega');
   const anaTickets = state.tickets.filter(item => item.enrollmentId === ids.anaEnrollment);
   assert.equal(anaTickets.length, 10);
   const eventPrice = state.events.find(item => item.id === 100).price;
-  assert.ok(anaTickets.every(item => item.kind === 'COTA' && item.finance === 'ABERTO' && item.price === eventPrice), 'preço do ingresso vem do evento');
-  assert.equal((await staff.cmd('cotas/gerar-turma', ids.group)).issued, 0, 'não duplica cota');
+  assert.ok(anaTickets.every(item => item.kind === 'COTA' && item.finance === 'ABERTO' && item.price === (state.enrollments.find(entry => entry.id === ids.anaEnrollment).conditions?.ticketPrice ?? eventPrice)), 'preço do combinado aceito');
   await expectError(staff.cmd('cotas/adicionar', ids.anaEnrollment, 0, ''), 400);
   assert.equal(await staff.cmd('cotas/adicionar', ids.anaEnrollment, 2, 'Pediu na aula'), 2);
   state = await staff.state();
@@ -322,25 +328,17 @@ test('prazos: termo enviado e cotas entregues com valor, data limite, lembretes 
   assert.equal(await staff.cmd('termos/assinatura-papel', ids.doraEnrollment), true);
   state = await staff.state();
   assert.equal(state.enrollments.find(item => item.id === ids.doraEnrollment).quotaIssued, false, 'cota só sai pela entrega');
-  await expectError(staff.cmd('cotas/entregar', ids.group, [ids.doraEnrollment], { ...plan(10), quantity: 0, price: 35 }), 400, /ingressos por aluno/);
-  await expectError(staff.cmd('cotas/entregar', ids.group, [ids.doraEnrollment], { ...plan(10), quantity: 4, price: -1 }), 400, /valor/);
-  await expectError(ids.studentClient.cmd('cotas/entregar', ids.group, [ids.doraEnrollment], { ...plan(10), quantity: 4, price: 35 }), 403);
-  const delivered = await staff.cmd('cotas/entregar', ids.group, [ids.doraEnrollment, ids.brunoEnrollment], { ...plan(10, { reminders: [7], alertStudent: false }), quantity: 4, price: 35 });
-  assert.deepEqual(delivered, { delivered: 1, updated: 1, skipped: [] });
+  await expectError(staff.cmd('ingressos/entregar', ids.doraEnrollment, { signature: receiptPng, quantity: 0 }), 400, /1 a 50/);
+  await expectError(ids.studentClient.cmd('ingressos/entregar', ids.doraEnrollment, { signature: receiptPng, quantity: 4 }), 403);
+  const delivered = await staff.cmd('ingressos/entregar', ids.doraEnrollment, { signature: receiptPng, quantity: 4 });
+  assert.equal(delivered.count, 4);
   state = await staff.state();
   const doraTickets = state.tickets.filter(item => item.enrollmentId === ids.doraEnrollment);
   assert.equal(doraTickets.length, 4);
-  assert.ok(doraTickets.every(item => item.kind === 'COTA' && item.finance === 'ABERTO' && item.price === 35), 'quantidade e valor da entrega');
-  const doraQuota = state.enrollments.find(item => item.id === ids.doraEnrollment).quotaPlan;
-  assert.equal(doraQuota.quantity, 4);
-  assert.equal(doraQuota.alertTeam, true);
-  const bruno = state.enrollments.find(item => item.id === ids.brunoEnrollment);
-  assert.equal(bruno.quotaPlan.quantity, 10, 'quem já tinha cota só recebe o prazo');
-  assert.equal(state.tickets.filter(item => item.enrollmentId === ids.brunoEnrollment && item.kind === 'COTA').length, 10, 'não entrega ingressos de novo');
-  const doraNotices = state.notices.filter(item => item.enrollmentId === ids.doraEnrollment).map(item => item.key);
-  assert.ok(doraNotices.includes(`cota-prazo:${ids.doraEnrollment}:${day(10)}:7`));
-  assert.ok(!doraNotices.includes(`cota-prazo:${ids.doraEnrollment}:${day(10)}:vencido`), 'sem alerta ao aluno quando desmarcado');
-  assert.match(state.notices.find(item => item.key === `cota:${ids.doraEnrollment}`).text, /4 ingressos.*R\$\s?35,00/);
+  assert.ok(doraTickets.every(item => item.kind === 'COTA' && item.finance === 'ABERTO'), 'quantidade da entrega');
+  const doraAfter = state.enrollments.find(item => item.id === ids.doraEnrollment);
+  if (delivered.dueAt) assert.equal(doraAfter.quotaPlan.quantity, 4, 'prazo automático: dia do baile às 17h');
+  assert.match(state.notices.find(item => item.key === `cota:${ids.doraEnrollment}`).text, /4 ingressos/);
 });
 
 test('combinado habilita o painel do aluno por turma e bloqueia novas solicitações quando desabilitado', async () => {

@@ -8,7 +8,7 @@ import { findPublicProduct } from './store';
 import { LocalError, serverDataMode } from './mode';
 import { poster, trialCourse } from './seed';
 import { updateLocal } from './storage';
-import { staffPaymentLabels, staffPayments, type Audit, type Enrollment, type LocalData, type LocalEvent, type LocalOrder, type Participant, type StaffPayment } from './types';
+import { courtesyReasons, staffPaymentLabels, staffPayments, type Audit, type Courtesy, type CourtesyReason, type Enrollment, type LocalData, type LocalEvent, type LocalOrder, type Participant, type StaffPayment } from './types';
 import type { TicketHolder } from '../store/types';
 import { enqueue, findGroup, reconcileQuotas, requireStaff, scheduleReminders } from './workflow';
 import { command } from './command';
@@ -17,6 +17,7 @@ import { queueEnrollmentReserved, queueEnrollmentWelcome, queueOrderTickets, que
 import { queueEnrollmentConfirmed, queueEnrollmentReceived } from './emails';
 import { emitTickets } from './tickets';
 import { requireStudentFree } from './pendencies';
+import { prepareEnrollment } from './courseRules';
 
 type InputLine = { eventId?: number; productId?: string; variantId?: string; courseId?: string; quantity: number; holders?: TicketHolder[] };
 type Quote = { item: ValidatedItem; cartItem: CartItem };
@@ -157,11 +158,33 @@ export type { StaffPayment };
 // matrícula só é criada na baixa (Financeiro › Pedidos e pagamentos). Fora do prazo, só com liberação (releaseLateSignup).
 export type StaffEnrollmentPayment = StaffPayment | 'LINK';
 const linkDays = 7;
-export const enrollByStaff = command('inscricoes/cadastrar-equipe', (groupId: number, input: string | Partial<Participant>, payment: StaffEnrollmentPayment, release?: string) => updateLocal(data =>
-  enrollByStaffIn(data, requireStaff(data, 'alunos'), groupId, input, payment, release)));
+export const enrollByStaff = command('inscricoes/cadastrar-equipe', (groupId: number, input: string | Partial<Participant>, payment: StaffEnrollmentPayment, release?: string, courtesy?: CourtesyInput) => updateLocal(data =>
+  enrollByStaffIn(data, requireStaff(data, 'alunos'), groupId, input, payment, release, courtesy)));
+
+// Cortesia (RN03.07): motivo obrigatório; na indicação, quem indicou (aluno cadastrado ou só o nome, para vincular
+// depois). Indicação não é par de dança nem padrinho. A cortesia vale para a inscrição, não para o compromisso de ingressos.
+export type CourtesyInput = { reason: CourtesyReason; note?: string; referrerStudentId?: string; referrerName?: string };
+export const courtesyReasonLabels: Record<CourtesyReason, string> = { INDICACAO: 'Indicação', PROMOCAO: 'Promoção', ADMINISTRATIVA: 'Autorização administrativa', BENEFICIO: 'Benefício', OUTRO: 'Outro' };
+function courtesyOf(data: LocalData, input: CourtesyInput | undefined, original: number, by: string, cpf: string): Courtesy {
+  const reason = input?.reason;
+  if (!reason || !courtesyReasons.includes(reason)) throw new LocalError('Escolha o motivo da cortesia.');
+  const note = String(input?.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if ((reason === 'OUTRO' || reason === 'ADMINISTRATIVA') && note.length < 5) throw new LocalError('Descreva o motivo da cortesia.');
+  const courtesy: Courtesy = { reason, originalValue: original, by, at: nowIso(), ...(note ? { note } : {}) };
+  if (reason === 'INDICACAO') {
+    const student = input?.referrerStudentId ? data.students?.find(item => item.id === input.referrerStudentId) : undefined;
+    if (input?.referrerStudentId && !student) throw new LocalError('Quem indicou não foi encontrado. Atualize a lista.', 404);
+    if (student?.cpf === cpf) throw new LocalError('A pessoa não pode indicar a si mesma.');
+    const name = student?.name ?? String(input?.referrerName ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (name.length < 3) throw new LocalError('Informe quem fez a indicação.');
+    const enrollment = student ? data.enrollments.filter(item => item.studentId === student.id).at(-1) : undefined;
+    courtesy.referrer = { name, ...(student ? { studentId: student.id, clientId: student.clientId, enrollmentId: enrollment?.id } : { pending: true }) };
+  }
+  return courtesy;
+}
 
 // A mesma regra, dentro de uma gravação já aberta (usada também pela importação por planilha).
-export function enrollByStaffIn(data: LocalData, actor: Audit['actor'], groupId: number, input: string | Partial<Participant>, payment: StaffEnrollmentPayment, release?: string) {
+export function enrollByStaffIn(data: LocalData, actor: Audit['actor'], groupId: number, input: string | Partial<Participant>, payment: StaffEnrollmentPayment, release?: string, courtesyInput?: CourtesyInput) {
   const group = findGroup(data, groupId);
   if (group.status === 'ENCERRADO' || group.details?.archived) throw new LocalError('Esta turma já foi encerrada.', 409);
   const late = signupExpired(group);
@@ -185,6 +208,8 @@ export function enrollByStaffIn(data: LocalData, actor: Audit['actor'], groupId:
     throw new LocalError('Já existe uma inscrição aguardando pagamento para este CPF nesta turma.', 409);
   }
   const free = payment === 'CORTESIA' || group.price === 0;
+  // A importação por planilha não traz o motivo: vira cortesia administrativa com a anotação da linha.
+  const courtesy = payment === 'CORTESIA' && group.price > 0 ? courtesyOf(data, courtesyInput ?? { reason: 'ADMINISTRATIVA', note: 'Cortesia registrada sem motivo detalhado' }, group.price, data.staff?.name ?? actor, person.cpf) : undefined;
   const item: ValidatedItem = { eventId: group.id, itemType: 'DANCE', name: group.title, type: 'TURMA PRESENCIAL',
     requestedQuantity: 1, quantity: 1, quantityAdjusted: false, unitPrice: free ? 0 : group.price, total: free ? 0 : moneyTotal(group.price),
     available: groupAvailability(data, group), free };
@@ -209,10 +234,12 @@ export function enrollByStaffIn(data: LocalData, actor: Audit['actor'], groupId:
   order.paidAt = nowIso();
   order.payment = method;
   order.createdBy = data.staff?.name ?? actor;
+  if (courtesy) order.courtesy = courtesy;
   if (late) order.lateSignup = true;
   if (method === 'PIX') order.method = 'PIX';
   if (method === 'DEBITO' || method === 'CREDITO') order.method = 'CARTAO';
   fulfillPaidOrder(data, order, actor);
+  if (courtesy) audit(data, actor, 'Cortesia autorizada', String(order.id), { after: `${courtesyReasonLabels[courtesy.reason]} · valor original R$ ${courtesy.originalValue}`, reason: [courtesy.referrer ? `indicado por ${courtesy.referrer.name}${courtesy.referrer.pending ? ' (a vincular)' : ''}` : '', courtesy.note ?? ''].filter(Boolean).join(' · ') || undefined });
   audit(data, actor, 'Aluno cadastrado pela equipe', String(order.id), { after: `${person.name} · ${group.title}`, reason: `${staffPaymentLabels[method]} · ${value}${late ? ' · fora do prazo' : ''}` });
   reconcileQuotas(data);
   return { orderId: order.id, enrollmentId: data.enrollments.filter(entry => entry.orderId === order.id).at(-1)!.id as string | null };
@@ -385,6 +412,7 @@ function emitEnrollments(data: LocalData, order: LocalOrder, actor: Audit['actor
       joinedAt: nowIso(), attendance: {}, status: 'ATIVA', terms: [], quotaIssued: false, ...(order.lateSignup ? { lateSignup: true } : {}),
       ...(order.note ? { notes: [{ id: uid(), at: order.note.at, actor: order.note.actor, text: order.note.text }] } : {})
     };
+    prepareEnrollment(data, group, enrollment, order);
     data.enrollments.push(enrollment);
     created.push(enrollment);
     audit(data, actor, 'Matrícula criada', enrollment.id, { after: enrollment.status });

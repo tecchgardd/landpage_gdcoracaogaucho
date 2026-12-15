@@ -11,7 +11,8 @@ import type { LocalData } from '@/app/_shared/services/local/types';
 import { adminMenuLabels, adminSections, canAccessAdminSection, type AdminMenu, type AdminSectionKey } from '@/app/_shared/services/local/adminSections';
 import { EventsPanel } from './EventsPanel';
 import { AuditPanel } from './AuditPanel';
-import { GraduationPanel, TermPanel, TermTextEditor, IncidentPanel } from './OperationsPanels';
+import { GraduationPanel, TermPanel, TermTextEditor } from './OperationsPanels';
+import { StudentsHub } from './StudentsHub';
 import { BadgesPanel } from './BadgesPanel';
 import { ReportsPanel } from './ReportsPanel';
 import { MessageTemplatesPanel } from './MessageTemplatesPanel';
@@ -19,7 +20,7 @@ import { CheckInPanel } from './CheckInPanel';
 import { FinancePanel, QuotaPanel } from './FinancePanel';
 import { AdminLogin } from './AdminLogin';
 import { ClassesPanel } from './ClassesPanel';
-import { StudentFile, StudentsPanel } from './StudentsPanel';
+import { StudentFile } from './StudentsPanel';
 import { ClientsPanel } from './ClientsPanel';
 import { deliveryOf, isStoreOrder, stockAlerts } from '@/app/_shared/services/local/store';
 import { StoreDashboardPanel, StoreOrdersPanel, StoreProductsPanel, StoreStockPanel } from './StoreModule';
@@ -28,7 +29,7 @@ import { CompanyPanel, ProfilesPanel, SiteContentPanel, UsersPanel } from './Set
 import { EnrollmentsPanel } from './EnrollmentsPanel';
 import { FinanceSummaryPanel, LedgerPanel } from './FinanceModule';
 import { AdminSidebar, type NavEntry, type NavLeaf, type QuickAction } from './AdminSidebar';
-import { faIdCard, faAddressBook, faEnvelopeOpenText, faBagShopping, faCalendarDays, faChair, faArrowRightArrowLeft, faBuilding, faCertificate, faChartColumn, faGear, faGlobe, faUserShield, faUsersGear, faChartPie, faWallet, faClipboardList, faSchool, faComments, faFileSignature, faGraduationCap, faHouse, faPeopleGroup, faQrcode, faReceipt, faShieldHalved, faStore, faBoxesStacked, faTicket, faTriangleExclamation, faUserGraduate, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { faIdCard, faAddressBook, faEnvelopeOpenText, faBagShopping, faCalendarDays, faChair, faArrowRightArrowLeft, faBuilding, faCertificate, faChartColumn, faGear, faGlobe, faUserShield, faUsersGear, faChartPie, faWallet, faClipboardList, faSchool, faComments, faFileSignature, faGraduationCap, faHouse, faPeopleGroup, faQrcode, faReceipt, faShieldHalved, faStore, faBoxesStacked, faTicket, faUserGraduate, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { useEffect, useState } from 'react';
 import { attendanceCount, currentAcceptance, requestExpiry } from '@/app/_shared/services/local/workflow';
 import { CertificateTemplatePanel } from './CertificateTemplatePanel';
@@ -47,7 +48,6 @@ const sectionIcons: Record<AdminSectionKey, IconDefinition> = {
   'crachas': faIdCard,
   'termos': faFileSignature,
   'solicitacoes-baixa': faTicket,
-  'ocorrencias': faTriangleExclamation,
   'formaturas': faGraduationCap,
   'check-in': faQrcode,
   'eventos': faCalendarDays,
@@ -108,7 +108,7 @@ export function AdminWorkspace({ section }: { section: string }) {
   const badges: Record<string, number> = {
     termos: data.enrollments.filter(item => item.status === 'ATIVA' && !currentAcceptance(data, item)).length,
     'solicitacoes-baixa': data.quotaRequests.filter(item => ['NOVA', 'EM_ANALISE'].includes(item.status) && !requestExpiry(item)).length + (data.benefits ?? []).filter(item => item.status === 'PENDENTE').length,
-    ocorrencias: data.incidents.filter(item => !item.decision).length + data.enrollments.filter(item => { const group = data.groups.find(entry => entry.id === item.groupId); return item.status === 'ATIVA' && group && attendanceCount(item, 'FALTA') >= (group.rules.absenceAlert || 3); }).length,
+    alunos: data.incidents.filter(item => !item.decision).length,
     automacoes: data.inbox?.conversations.filter(item => item.status === 'FILA').length ?? 0,
     inscricoes: data.orders.filter(item => item.items[0]?.itemType === 'DANCE' && orderStatus(item) === 'PENDENTE').length,
     financeiro: data.orders.filter(item => orderStatus(item) === 'PENDENTE').length,
@@ -157,7 +157,7 @@ function Section({ section, studentId, data }: { section: string; studentId: str
     case 'clientes': return <ClientsPanel data={data} />;
     case 'turmas': return <ClassesPanel data={data} />;
     case 'inscricoes': return <EnrollmentsPanel data={data} />;
-    case 'alunos': return studentId ? <StudentFile data={data} id={studentId} /> : <StudentsPanel data={data} />;
+    case 'alunos': return studentId ? <StudentFile data={data} id={studentId} /> : <StudentsHub data={data} />;
     case 'loja': return <StoreDashboardPanel data={data} />;
     case 'loja/produtos': return <StoreProductsPanel data={data} />;
     case 'loja/estoque': return <StoreStockPanel data={data} />;
@@ -166,7 +166,6 @@ function Section({ section, studentId, data }: { section: string; studentId: str
     case 'eventos/ingressos': return <EventsPanel data={data} view="ingressos" />;
     case 'eventos/mesas': return <EventsPanel data={data} view="mesas" />;
     case 'termos': return <TermPanel data={data} />;
-    case 'ocorrencias': return <IncidentPanel data={data} />;
     case 'financeiro': return <FinancePanel data={data} />;
     case 'financeiro/resumo': return <FinanceSummaryPanel data={data} />;
     case 'financeiro/lancamentos': return <LedgerPanel data={data} />;

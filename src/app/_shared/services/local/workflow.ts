@@ -11,6 +11,8 @@ import { studentTicketsEnabled } from './studentTickets';
 import { emitTickets, repeat } from './tickets';
 import { queueTermReminder } from './termNotices';
 import { checkAbsences, restrictionsOf } from './pendencies';
+import { deliveryPending } from './courseRules';
+import { queueEnrollmentBlocked } from './welcome';
 
 export const roles: Record<Role, { label: string; grants: Capability[] }> = {
   admin: { label: 'Administração', grants: ['catalogo', 'frequencia', 'financeiro', 'evento', 'alunos', 'clientes', 'formatura', 'termos', 'automacoes', 'auditoria', 'configuracoes'] },
@@ -147,16 +149,10 @@ export function detectBenefits(data: LocalData) {
   }
 }
 
+// Desde a TASK 02 (RN04.02) nenhum ingresso é ligado ao aluno sem a entrega individual com assinatura
+// (courseRules.deliverTickets): aqui ficam só o vínculo aluno/cliente e os benefícios por ingressos pagos.
 export function reconcileQuotas(data: LocalData) {
   linkStudents(data);
-  for (const enrollment of data.enrollments) {
-    if (enrollment.quotaIssued || enrollment.quotaCanceled) continue;
-    const group = findGroup(data, enrollment.groupId);
-    const event = data.events.find(item => item.id === group.rules.eventId && item.status === 'PUBLICADO');
-    const count = group.details?.initialTickets ?? 10;
-    if (!event || !group.rules.quotaSize || !quotaReady(data, group, enrollment) || eventAvailability(data, event) < count) continue;
-    issueQuota(data, group, enrollment, event);
-  }
   detectBenefits(data);
 }
 
@@ -197,6 +193,11 @@ function changeLessonImpl(groupId: number, lessonId: string, transition: 'abrir'
         if (queueTermReminder(data, group, enrollment, index + 1)) audit(data, 'sistema', 'Lembrete do termo agendado', enrollment.id, { after: `${index + 1}ª aula` });
       }
       reconcileQuotas(data);
+      // Aula de entrega encerrada: quem não recebeu os ingressos (ausente ou presente sem a entrega) é avisado uma vez.
+      for (const enrollment of data.enrollments.filter(item => item.groupId === groupId)) {
+        const pending = deliveryPending(data, enrollment);
+        if (pending && pending.lesson.id === lesson.id) { queueEnrollmentBlocked(data, enrollment, `entrega:${lesson.id}`, `ingressos não recebidos na ${pending.number}ª aula`); audit(data, 'sistema', 'Bloqueio por ingressos não recebidos', enrollment.id, { after: `${pending.number}ª aula`, reason: pending.present ? 'Presente, sem a entrega' : 'Ausente' }); }
+      }
     }
     audit(data, actor, transition === 'abrir' ? 'Aula aberta' : 'Aula encerrada', lesson.id, { before, after: lesson.status });
   });
@@ -389,7 +390,7 @@ export const processNotices = command('avisos/processar', () => updateLocal(data
 }));
 
 export const fileIncident = command('ocorrencias/abrir', (id: string, reason: string) => updateLocal(data => {
-  const actor = requireStaff(data, 'termos');
+  const actor = requireStaff(data, grantsOf(data).includes('alunos') ? 'alunos' : 'termos');
   if (!data.enrollments.some(item => item.id === id) || !reason.trim()) throw new LocalError('Informe a matrícula e descreva a ocorrência.');
   const issue = { id: uid(), enrollmentId: id, reason: reason.trim(), createdAt: nowIso() };
   data.incidents.push(issue);
@@ -397,7 +398,7 @@ export const fileIncident = command('ocorrencias/abrir', (id: string, reason: st
 }));
 
 export const resolveIncident = command('ocorrencias/resolver', (id: string, decision: 'ARQUIVADA' | 'ENCAMINHADA', resolution: string) => updateLocal(data => {
-  const actor = requireStaff(data, 'termos');
+  const actor = requireStaff(data, grantsOf(data).includes('alunos') ? 'alunos' : 'termos');
   const issue = data.incidents.find(item => item.id === id && !item.decision);
   if (!issue || !resolution.trim()) throw new LocalError('Informe a justificativa da decisão.');
   issue.decision = decision;

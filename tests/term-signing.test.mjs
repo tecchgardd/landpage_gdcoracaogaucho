@@ -24,6 +24,7 @@ const { defaultTermText, signedTermDocument, termHash, termPreview } = require('
 const { termDocument } = require('../src/app/_shared/services/documents/templates.ts');
 const { renderPdf } = require('../src/app/_shared/services/documents/pdf.ts');
 const { openOnlineTerm, registerPaperTerm, undoPaperTerm } = require('../src/app/_shared/services/local/course.ts');
+const { deliverTickets } = require('../src/app/_shared/services/local/courseRules.ts');
 // Os módulos do servidor são carregados sob demanda, com o mesmo transpilador.
 const loader = require.extensions['.ts'];
 const require2 = path => { const previous = require.extensions['.ts']; require.extensions['.ts'] = loader; try { return require(path); } finally { if (previous) require.extensions['.ts'] = previous; else delete require.extensions['.ts']; } };
@@ -177,13 +178,17 @@ test('professor coleta a assinatura na aula: antes da 1ª aula, com PDF e autor,
   await assert.rejects(undoPaperTerm(other.id, 'Tentativa sobre a assinatura na aula'), error => error.status === 409, 'assinatura na aula é definitiva');
 });
 
-test('os ingressos saem na 4ª aula mesmo sem o termo; assinar depois não duplica', async () => {
+test('os ingressos não saem sozinhos na 4ª aula; depois do termo, a entrega com assinatura não duplica', async () => {
   const { mine, group } = await couple();
   await closeLessons(group, 0, 4);
-  assert.equal(readLocal().tickets.filter(ticket => ticket.enrollmentId === mine.id).length, group.details?.initialTickets ?? 10, 'o termo pendente não segura a entrega');
+  assert.equal(readLocal().tickets.filter(ticket => ticket.enrollmentId === mine.id).length, 0, 'sem vínculo automático');
   await sign(mine.id);
+  assert.equal(readLocal().tickets.filter(ticket => ticket.enrollmentId === mine.id).length, 0, 'assinar o termo não entrega ingressos');
+  await setStaff('admin');
+  await deliverTickets(mine.id, { signature: png });
   const issued = readLocal().tickets.filter(ticket => ticket.enrollmentId === mine.id).length;
-  assert.equal(issued, group.details?.initialTickets ?? 10, '10 ingressos para o compromisso de 7');
+  assert.equal(issued, group.details?.initialTickets ?? 10, 'quantidade do combinado aceito na inscrição');
+  await assert.rejects(deliverTickets(mine.id, { signature: png }), error => error.status === 409, 'sem segunda entrega');
   await sign(mine.id);
   await closeLessons(group, 4, 5);
   assert.equal(readLocal().tickets.filter(ticket => ticket.enrollmentId === mine.id).length, issued);

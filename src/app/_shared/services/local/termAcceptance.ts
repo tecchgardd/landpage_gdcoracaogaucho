@@ -11,7 +11,8 @@ import { acceptanceLink, courseLabel, formalized, methodOf, queueTermConfirmatio
 import { termCode } from './termSigning';
 import type { Enrollment, LocalData, PhysicalTerm, SignedTerm, TermIdentity, TermRequest, TermRequestChannel } from './types';
 import { whatsappNumber } from './welcome';
-import { currentAcceptance, findGroup, grantsOf, lessonClosed, quotaReady, reconcileQuotas, requireStaff } from './workflow';
+import { deliveryLesson, deliveryPending, termGate, usesTickets } from './courseRules';
+import { currentAcceptance, findGroup, grantsOf, reconcileQuotas, requireStaff } from './workflow';
 
 // Aceite eletrônico do Termo de Compromisso: solicitação individual (link com token), validação de identidade por
 // código (OTP) enviado ao contato do cadastro e termo físico anexado e validado. As mesmas regras valem na
@@ -401,15 +402,17 @@ export const validatePhysicalTerm = command('termos/validar-fisico', (enrollment
 
 // ---------- Painel de controle ----------
 
-export type QuotaSituation = 'ENTREGUE' | 'LIBERADA' | 'BLOQUEADA' | 'AGUARDANDO_AULA' | 'SEM_COTA';
-export const quotaLabels: Record<QuotaSituation, string> = { ENTREGUE: 'Ingressos entregues', LIBERADA: 'Ingressos liberados', BLOQUEADA: 'Ingressos bloqueados pelo termo', AGUARDANDO_AULA: 'Aguardando a aula da entrega', SEM_COTA: 'Turma sem ingressos' };
+export type QuotaSituation = 'ENTREGUE' | 'LIBERADA' | 'BLOQUEADA' | 'NAO_RECEBIDOS' | 'AGUARDANDO_AULA' | 'SEM_COTA';
+export const quotaLabels: Record<QuotaSituation, string> = { ENTREGUE: 'Ingressos entregues', LIBERADA: 'Liberado para receber os ingressos', BLOQUEADA: 'Entrega aguarda o termo', NAO_RECEBIDOS: 'Ingressos não recebidos na aula da entrega', AGUARDANDO_AULA: 'Aguardando a aula da entrega', SEM_COTA: 'Turma sem ingressos' };
 export function quotaSituation(data: LocalData, enrollment: Enrollment): QuotaSituation {
   const group = data.groups.find(item => item.id === enrollment.groupId);
   if (!group?.rules.quotaSize) return 'SEM_COTA';
   if (enrollment.quotaIssued) return 'ENTREGUE';
-  if (quotaReady(data, group, enrollment)) return 'LIBERADA';
-  if (!lessonClosed(group, group.rules.quotaLesson)) return 'AGUARDANDO_AULA';
-  return 'AGUARDANDO_AULA';
+  if (!usesTickets(data, group)) return 'SEM_COTA';
+  if (deliveryPending(data, enrollment)) return 'NAO_RECEBIDOS';
+  if (termGate(data, group, enrollment, 'delivery') === null) return 'BLOQUEADA';
+  const lesson = group.lessons[deliveryLesson(group) - 1];
+  return lesson && lesson.status !== 'AGENDADA' ? 'LIBERADA' : 'AGUARDANDO_AULA';
 }
 
 export type TermRow = { enrollment: Enrollment; group: string; groupId: number; city: string; teacher: string; state: TermState; method: string; request?: TermRequest; requestState?: TermRequest['status']; formalizedAt?: string; protocol?: string; quota: QuotaSituation };
@@ -434,6 +437,6 @@ export function termIndicators(rows: TermRow[]) {
     total: rows.length, pending: count(row => row.state === 'PENDENTE'), sent: count(row => row.state === 'PENDENTE' && (row.requestState === 'ENVIADA' || row.requestState === 'VISUALIZADA')),
     viewed: count(row => row.state === 'PENDENTE' && row.requestState === 'VISUALIZADA'), signed: count(row => row.state === 'ASSINADO'), accepted: count(row => row.state === 'ACEITO'),
     physicalPending: count(row => row.state === 'FISICO_PENDENTE'), physicalValidated: count(row => row.state === 'FISICO_VALIDADO'), refused: count(row => row.state === 'RECUSADO'),
-    blocked: count(row => row.quota === 'BLOQUEADA')
+    blocked: count(row => row.quota === 'BLOQUEADA' || row.quota === 'NAO_RECEBIDOS')
   };
 }

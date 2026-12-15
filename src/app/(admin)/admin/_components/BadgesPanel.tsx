@@ -69,6 +69,6 @@ function BadgeRow({ enrollment, group, info, checked, onToggle, onPrint, busy, s
     <span className="min-w-0 flex-1"><b className="block truncate text-sm">{enrollment.participant.name}</b>
       <span className="block truncate text-[11px] text-[var(--muted)]">{showGroup ? `${group.title} · ` : ''}{last ? `Crachá gerado em ${localDate(last.at)}` : 'Crachá ainda não gerado'}</span>
       {!info.regular && <span className="mt-1 block text-[11px] font-semibold text-amber-800 dark:text-amber-300">Pendência do aluno: {info.reasons.join(', ') || 'inscrição inativa'}</span>}</span>
-    {!info.regular && <span className={`${chip} ${tones[info.suspended ? 'bad' : 'warn']}`}>{studentStatusLabels[info.status]}</span>}<button type="button" className={small} disabled={busy} onClick={onPrint} aria-label={`Pré-visualizar e imprimir o crachá de ${enrollment.participant.name}`}><FontAwesomeIcon icon={faEye} aria-hidden="true" /></button>
+    {!info.regular && <span className={`${chip} ${tones[info.blocked ? 'bad' : 'warn']}`}>{studentStatusLabels[info.status]}</span>}<button type="button" className={small} disabled={busy} onClick={onPrint} aria-label={`Pré-visualizar e imprimir o crachá de ${enrollment.participant.name}`}><FontAwesomeIcon icon={faEye} aria-hidden="true" /></button>
   </div></li>;
 }

@@ -35,7 +35,7 @@ function staffRecipient(data: LocalData, target: MessageTarget, what: string) {
     return { email: orderMessageEmail(data, order), phone: order.participants?.[0]?.phone || buyer?.phone };
   }
   if (target.enrollmentId) {
-    if (!can('alunos', 'inscricoes', 'termos', 'ocorrencias', 'solicitacoes-baixa', 'formaturas')) throw new LocalError('Seu perfil não tem acesso a mensagens de inscrição.', 403);
+    if (!can('alunos', 'inscricoes', 'termos', 'solicitacoes-baixa', 'formaturas')) throw new LocalError('Seu perfil não tem acesso a mensagens de inscrição.', 403);
     const enrollment = data.enrollments.find(item => item.id === target.enrollmentId);
     if (!enrollment) throw new LocalError('Inscrição não encontrada.', 404);
     return { email: enrollment.participant.email, phone: enrollment.participant.phone };

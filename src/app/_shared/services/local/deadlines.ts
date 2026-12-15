@@ -76,6 +76,13 @@ function schedule(data: LocalData, kind: 'cota-prazo' | 'termo-prazo', enrollmen
   return prazo;
 }
 
+// Prazo automático da entrega individual (dia do baile, 17h): lembretes 3 e 1 dia antes e no dia, aviso ao aluno e alerta à equipe.
+export function planQuotaDeadline(data: LocalData, enrollment: Enrollment, dueAt: string, quantity: number, price: number, by: string) {
+  const day = new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(new Date(dueAt));
+  enrollment.quotaPlan = { dueAt, reminders: [3, 1, 0], alertStudent: true, alertTeam: true, at: nowIso(), by, quantity, price };
+  return schedule(data, 'cota-prazo', enrollment, { day, reminders: [3, 1, 0], alertStudent: true, alertTeam: true }, quotaValues(data, enrollment));
+}
+
 const planOf = (data: LocalData, actor: string, plan: ReturnType<typeof validDeadline>): DeadlinePlan =>
   ({ dueAt: new Date(`${plan.day}T23:59:59-03:00`).toISOString(), reminders: plan.reminders, alertStudent: plan.alertStudent, alertTeam: plan.alertTeam, at: nowIso(), by: data.staff?.name || actor });
 

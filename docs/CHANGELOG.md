@@ -1,5 +1,36 @@
 # Changelog
 
+## 15/12/2026 — Módulo de cursos: combinado de ingressos, bloqueios e ocorrências em Alunos (TASK 02)
+
+Regras em [business-rules/](business-rules/) (RN02 a RN08, RN10 e RN11), arquitetura em [architecture/](architecture/) e critérios em [testing/criterios-aceite-cursos.md](testing/criterios-aceite-cursos.md).
+
+### Diagnóstico
+- Causa dos 744 ingressos entregues sem nenhum pago: `reconcileQuotas` vinculava 10 ingressos a cada aluno ao encerrar a 4ª aula, sem confirmação de recebimento; `cotas/entregar` (botão “Entregar ingressos e prazos”) e `cotas/gerar-turma` vinculavam em lote.
+- Faltas seguidas (`consecutiveAbsenceLimit`, padrão 2) suspendiam o aluno ao encerrar a aula.
+
+### Adicionado
+- Serviço de domínio `local/courseRules.ts`: condições aceitas na inscrição, entrega individual com assinatura (`ingressos/entregar`), prazo automático no dia do baile às 17h, autorizações excepcionais (`excecoes/*`), auditoria e desvinculação de vínculos sem prova (`ingressos/desvincular`), reavaliação dos bloqueios antigos por faltas (`pendencias/reavaliar-faltas`).
+- Bloqueio `INGRESSOS_NAO_RECEBIDOS` depois do encerramento da aula da entrega, com WhatsApp `aluno-bloqueado`; bloqueia a inscrição, não o cliente.
+- Cortesia com motivo (Indicação, Promoção, Autorização administrativa, Benefício, Outro), indicação com vínculo pendente, valor original e operador; forma de pagamento Transferência.
+- Crachá registrado na confirmação; termo segurando o crachá só se a turma exigir.
+- Telas: Alunos com indicadores e abas (Todos, Bloqueados, Faltas, Ingressos, Ocorrências); Ingressos com resumo do combinado, entrega com assinatura por aluno e auditoria de vínculos; autorizações na ficha do aluno; campos de cortesia na inscrição; termo, hora do acerto e aula da entrega no combinado.
+- 7 testes em `tests/cursos-regras.test.mjs`; testes de pendências, fluxos locais e termos reescritos para a regra nova.
+
+### Alterado
+- Nada de ingresso sai sozinho; entregas em lote fechadas no servidor; o botão “Entregar ingressos e prazos” saiu.
+- O termo pendente volta a segurar a entrega por padrão (configurável por turma), revertendo a decisão de 14/12 para as turmas que mantiverem a opção marcada.
+- Ocorrências saiu do menu e foi para Alunos; `/admin/ocorrencias` redireciona.
+- Faltas seguidas não bloqueiam mais; o campo saiu do cadastro da turma.
+
+### Removido
+- Comando `pendencias/entregar-ingressos` (entrega sem assinatura pela ficha) e o diálogo de entrega em lote.
+
+### Banco
+- Sem migration: campos novos no JSON. Nenhum registro alterado em produção. A desvinculação e a reavaliação só devem rodar em produção depois de backup, análise e aprovação.
+
+### Não implementado nesta entrega
+- Estados de turma separados, publicação separada das inscrições, reagendamento com lembretes; ficha do aluno em 8 abas; presença Pendente e Reposição; envio em lote com prévia a partir das ocorrências; novos indicadores e colunas de Inscrições.
+
 ## 15/12/2026 — Clientes: cadastro centralizado (TASK 01, RN01)
 
 Regras completas em [business-rules/RN01-clientes.md](business-rules/RN01-clientes.md).

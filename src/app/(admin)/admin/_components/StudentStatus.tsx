@@ -6,11 +6,14 @@ import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBan, faIdCard, faSignature, faTicket, faUnlock } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, inputStyle, localDate, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
-import { deliverStudentTickets, derivedTypes, levelLabels, openPendency, pendencyLabels, regularize, releaseStudent, releaseStudents, restrictionsOf, studentStatusLabels } from '@/app/_shared/services/local/pendencies';
-import { grantsOf, lessonClosed, registerAttendance } from '@/app/_shared/services/local/workflow';
+import { derivedTypes, levelLabels, openPendency, pendencyLabels, regularize, releaseStudent, releaseStudents, restrictionsOf, studentStatusLabels } from '@/app/_shared/services/local/pendencies';
+import { grantsOf, profileOf, registerAttendance } from '@/app/_shared/services/local/workflow';
+import { activeException, deliveryLesson, deliveryPending, exceptionLabels, grantException, revokeException } from '@/app/_shared/services/local/courseRules';
+import { exceptionScopes, type ExceptionGrant, type ExceptionScope } from '@/app/_shared/services/local/types';
 import type { Enrollment, Group, LocalData, Pendency } from '@/app/_shared/services/local/types';
 import { AdminDialog } from './AdminDialog';
 import { InPersonTermDialog } from './InPersonTermDialog';
+import { TicketDeliveryDialog } from './TicketDeliveryDialog';
 import { SettingsCard } from './SettingsCard';
 import { chip, small, tones } from './CourseKit';
 import { printIssued } from './BadgesPanel';
@@ -20,7 +23,7 @@ const statusTone = { ATIVO: 'ok', PENDENTE: 'warn', BLOQUEADO: 'bad', EM_REGULAR
 const levelTone = { INFORMATIVA: 'off', RESTRITIVA: 'warn', SUSPENSAO: 'bad' } as const;
 const lessonTone = { PRESENTE: 'bg-gaucho-green text-white', FALTA: 'bg-red-100 text-red-800', JUSTIFICADA: 'bg-amber-100 text-amber-900' } as const;
 const stateLabels = { PRESENTE: 'Presente', FALTA: 'Falta', JUSTIFICADA: 'Falta justificada' } as const;
-type Dialog = '' | 'reativar' | 'bloquear' | 'ingressos' | 'termo' | { resolve: Pendency } | { lesson: string };
+type Dialog = '' | 'reativar' | 'bloquear' | 'ingressos' | 'termo' | 'excecao' | { resolve: Pendency } | { revoke: ExceptionGrant } | { lesson: string };
 
 // Situação do aluno no cadastro: o que falta (termo, pagamento, ingressos, crachá, faltas) com a ação de cada um,
 // reativar e bloquear. A equipe nunca é barrada; as restrições valem só do lado do aluno.
@@ -31,7 +34,9 @@ export function StudentSituationCard({ data, enrollment, group, badges = true }:
   const info = restrictionsOf(data, enrollment);
   const active = enrollment.status === 'ATIVA';
   const event = group && data.events.find(item => item.id === group.rules.eventId);
-  const ticketsDue = Boolean(active && group && event && !enrollment.quotaIssued && group.rules.quotaSize && lessonClosed(group, group.rules.quotaLesson));
+  const pendingDelivery = deliveryPending(data, enrollment);
+  const isAdmin = profileOf(data)?.id === 'admin' || grantsOf(data).includes('configuracoes');
+  const grants = enrollment.exceptions ?? [];
   const badge = enrollment.badges?.at(-1);
   const done = (text: string) => { setNotice(text); setDialog(''); };
   const actionFor = (item: Pendency) => {
@@ -39,7 +44,8 @@ export function StudentSituationCard({ data, enrollment, group, badges = true }:
     if (item.type === 'PAGAMENTO_INSCRICAO_PENDENTE') return <Link className={small} href={appHref('/admin/financeiro')}>Dar baixa no Financeiro</Link>;
     if (item.type === 'PAGAMENTO_EM_ATRASO' || item.type === 'INGRESSOS_PENDENTES') return <Link className={small} href={appHref('/admin/solicitacoes-baixa')}>Baixa dos ingressos</Link>;
     if (item.type === 'CADASTRO_INCOMPLETO') return <span className={muted}>Complete o endereço em Clientes.</span>;
-    if (item.type === 'FALTAS_CONSECUTIVAS') return <span className={muted}>Corrija a presença abaixo ou reative.</span>;
+    if (item.type === 'FALTAS_CONSECUTIVAS') return <span className={muted}>Regra antiga, eliminada: reavalie em Alunos › Bloqueados.</span>;
+    if (item.type === 'INGRESSOS_NAO_RECEBIDOS') return <button type="button" className={small} onClick={() => setDialog('ingressos')}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />Entregar com assinatura</button>;
     if (!derivedTypes.includes(item.type) && item.level !== 'SUSPENSAO') return <button type="button" className={small} onClick={() => setDialog({ resolve: item })}>Resolver</button>;
     return null;
   };
@@ -58,20 +64,30 @@ export function StudentSituationCard({ data, enrollment, group, badges = true }:
           <div>{actionFor(item)}</div>
         </li>)}
         {active && group && event && <li className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] p-3">
-          <span className="mr-auto"><b>Entrega de ingressos</b><span className={`block ${muted}`}>{enrollment.quotaIssued ? `Entregues${enrollment.quotaLesson ? ` na ${enrollment.quotaLesson.number}ª aula` : ''}.` : ticketsDue ? `Era para ter saído na ${group.rules.quotaLesson}ª aula e ainda não foi entregue.` : `Sai na ${group.rules.quotaLesson}ª aula.`}</span></span>
+          <span className="mr-auto"><b>Entrega de ingressos</b><span className={`block ${muted}`}>{enrollment.quotaIssued ? `Entregues${enrollment.quotaLesson ? ` na ${enrollment.quotaLesson.number}ª aula` : ''}${enrollment.ticketReceipts?.length ? ', com recebimento assinado' : ''}.` : pendingDelivery ? `Não recebidos na ${pendingDelivery.number}ª aula (${pendingDelivery.present ? 'presente, sem a entrega' : 'ausente'}).` : `Entrega com assinatura na ${enrollment.conditions?.deliveryLesson ?? deliveryLesson(group)}ª aula.`}</span></span>
           {!enrollment.quotaIssued && <button type="button" className={small} onClick={() => setDialog('ingressos')}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />Entregar ingressos</button>}
         </li>}
         {active && group && badges && <li className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] p-3">
           <span className="mr-auto"><b>Crachá</b><span className={`block ${muted}`}>{badge ? `Gerado em ${localDate(badge.at)} por ${badge.by}.` : 'Ainda não gerado.'}</span></span>
           <button type="button" className={small} disabled={action.busy} onClick={() => void action.run(async () => { await printIssued([enrollment.id]); }, 'Crachá enviado para impressão.')}><FontAwesomeIcon icon={faIdCard} aria-hidden="true" />{badge ? 'Imprimir de novo' : 'Imprimir crachá'}</button>
         </li>}
+        {active && (grants.length > 0 || isAdmin) && <li className="grid gap-2 rounded-xl border border-[var(--line)] p-3">
+          <div className="flex flex-wrap items-center gap-2"><b className="mr-auto">Autorizações excepcionais</b>{isAdmin && <button type="button" className={small} onClick={() => setDialog('excecao')}>Nova autorização</button>}</div>
+          {grants.length ? <ul className="grid gap-1.5">{grants.slice().reverse().map(item => { const live = activeException(enrollment, item.scope)?.id === item.id; return <li key={item.id} className="flex flex-wrap items-center gap-2">
+            <span className="mr-auto"><b>{exceptionLabels[item.scope]}</b><span className={`block ${muted}`}>{item.reason} · {item.by} · {localDate(item.at)}{item.until ? ` · até ${localDate(item.until)}` : ' · uso único'}{item.usedAt ? ` · usada em ${localDate(item.usedAt)}` : ''}{item.revokedAt ? ` · revogada em ${localDate(item.revokedAt)}` : ''}</span></span>
+            <span className={`${chip} ${live ? tones.warn : tones.off}`}>{live ? 'Vigente' : 'Encerrada'}</span>
+            {live && isAdmin && <button type="button" className={small} onClick={() => setDialog({ revoke: item })}>Revogar</button>}
+          </li>; })}</ul> : <p className={muted}>Nenhuma. A autorização libera uma operação sem dar o termo como assinado.</p>}
+        </li>}
         {!info.pendencies.length && !group && <li className={muted}>Nada pendente.</li>}
       </ul>
     </div>
     {dialog === 'reativar' && <ReleaseDialog data={data} enrollments={[enrollment]} onClose={() => setDialog('')} onDone={done} />}
     {dialog === 'bloquear' && <BlockDialog enrollment={enrollment} onClose={() => setDialog('')} onDone={done} />}
-    {dialog === 'ingressos' && group && <DeliverDialog data={data} enrollment={enrollment} group={group} onClose={() => setDialog('')} onDone={done} />}
+    {dialog === 'ingressos' && group && <TicketDeliveryDialog data={data} enrollment={enrollment} group={group} onClose={() => setDialog('')} onDone={done} />}
     {dialog === 'termo' && <InPersonTermDialog data={data} enrollment={enrollment} onClose={() => setDialog('')} />}
+    {dialog === 'excecao' && <ExceptionDialog enrollment={enrollment} onClose={() => setDialog('')} onDone={done} />}
+    {typeof dialog === 'object' && 'revoke' in dialog && <RevokeDialog enrollment={enrollment} grant={dialog.revoke} onClose={() => setDialog('')} onDone={done} />}
     {typeof dialog === 'object' && 'resolve' in dialog && <ResolveDialog enrollment={enrollment} pendency={dialog.resolve} onClose={() => setDialog('')} onDone={done} />}
   </SettingsCard>;
 }
@@ -137,27 +153,37 @@ function JustifyDialog({ group, enrollment, lessons, onClose, onDone }: { group:
     <div className="grid gap-3 text-sm">
       <ul className="grid gap-1">{lessons.map(lesson => <li key={lesson.id}><label className="flex min-h-11 items-center gap-3 rounded-lg px-2 hover:bg-[var(--soft)]"><input type="checkbox" className="size-4 accent-[#005b25]" checked={chosen.includes(lesson.id)} onChange={() => toggle(lesson.id)} /><b>{number(lesson.id)}ª aula</b><span className={muted}>{localDate(lesson.date)}</span></label></li>)}</ul>
       <label className="grid gap-1.5 font-semibold">Motivo (obrigatório)<input className={inputStyle} value={reason} onChange={event => setReason(event.target.value)} maxLength={300} placeholder="Ex.: atestado médico, viagem a trabalho" /></label>
-      <p className={muted}>Falta justificada não conta para a suspensão por faltas seguidas. Se o aluno já foi suspenso, reative o cadastro na Situação.</p>
+      <p className={muted}>Faltas não bloqueiam o aluno. O bloqueio vem só da aula da entrega encerrada sem os ingressos recebidos.</p>
       <Feedback error={action.error} />
     </div>
   </AdminDialog>;
 }
 
-function DeliverDialog({ data, enrollment, group, onClose, onDone }: { data: LocalData; enrollment: Enrollment; group: Group; onClose: () => void; onDone: (text: string) => void }) {
+// Autorização excepcional: escopo, justificativa e validade. Não marca o termo como assinado nem apaga pendência.
+function ExceptionDialog({ enrollment, onClose, onDone }: { enrollment: Enrollment; onClose: () => void; onDone: (text: string) => void }) {
   const action = useLocalAction();
-  const lessons = group.lessons.map((lesson, index) => ({ lesson, index })).filter(item => item.lesson.status !== 'AGENDADA');
-  const [lessonId, setLessonId] = useState((lessons.find(item => item.lesson.status === 'ABERTA') ?? lessons.at(-1))?.lesson.id ?? '');
-  const [present, setPresent] = useState(true);
-  const count = group.details?.initialTickets ?? 10;
-  const event = data.events.find(item => item.id === group.rules.eventId);
-  return <AdminDialog title="Entregar ingressos" subtitle={`${enrollment.participant.name} · ${count} ingressos${event ? ` do ${event.title}` : ''}`} busy={action.busy} onClose={onClose}
-    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button type="button" className={primary} disabled={action.busy || !lessonId} onClick={() => void action.run(async () => { const result = await deliverStudentTickets(enrollment.id, lessonId, present); onDone(`${result.count} ingressos entregues na ${result.lesson}ª aula${present ? ', com presença registrada' : ''}.`); })}>Entregar</button></>}>
+  const [scope, setScope] = useState<ExceptionScope>('ENTREGA_INGRESSOS');
+  const [reason, setReason] = useState('');
+  const [days, setDays] = useState(0);
+  const until = () => days ? new Date(Date.now() + days * 86_400_000).toISOString() : undefined;
+  return <AdminDialog title="Autorização excepcional" subtitle={enrollment.participant.name} busy={action.busy} onClose={onClose}
+    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button type="button" className={primary} disabled={action.busy || reason.trim().length < 10} onClick={() => void action.run(async () => { await grantException(enrollment.id, scope, reason, until()); onDone('Autorização registrada.'); })}>Autorizar</button></>}>
     <div className="grid gap-3 text-sm">
-      {lessons.length ? <label className="grid gap-1.5 font-semibold">Aula da entrega<select className={inputStyle} value={lessonId} onChange={event => setLessonId(event.target.value)}>{lessons.map(({ lesson, index }) => <option key={lesson.id} value={lesson.id}>{index + 1}ª aula · {localDate(lesson.date)}{lesson.status === 'ABERTA' ? ' · aberta' : ''}</option>)}</select></label> : <p>Nenhuma aula aberta ou encerrada ainda.</p>}
-      <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-4 accent-[#005b25]" checked={present} onChange={event => setPresent(event.target.checked)} />Registrar a presença do aluno nesta aula</label>
-      <p className={muted}>A entrega fica marcada nessa aula, na presença e no histórico. Os ingressos seguem o combinado da turma ({group.rules.quotaLesson}ª aula, compromisso de {enrollment.commitment ?? group.rules.quotaSize}).</p>
+      <label className="grid gap-1.5 font-semibold">O que fica liberado<select className={inputStyle} value={scope} onChange={event => setScope(event.target.value as ExceptionScope)}>{exceptionScopes.map(item => <option key={item} value={item}>{exceptionLabels[item]}</option>)}</select></label>
+      <label className="grid gap-1.5 font-semibold">Validade<select className={inputStyle} value={days} onChange={event => setDays(Number(event.target.value))}><option value={0}>Uso único (crachá e entrega) ou até revogar</option><option value={7}>7 dias</option><option value={15}>15 dias</option><option value={30}>30 dias</option><option value={60}>60 dias</option></select></label>
+      <label className="grid gap-1.5 font-semibold">Justificativa<textarea className={`${inputStyle} min-h-20`} value={reason} maxLength={600} onChange={event => setReason(event.target.value)} /></label>
+      <p className={muted}>Fica no histórico com o seu nome. O termo continua pendente e os lembretes seguem.</p>
       <Feedback error={action.error} />
     </div>
+  </AdminDialog>;
+}
+
+function RevokeDialog({ enrollment, grant, onClose, onDone }: { enrollment: Enrollment; grant: ExceptionGrant; onClose: () => void; onDone: (text: string) => void }) {
+  const action = useLocalAction();
+  const [reason, setReason] = useState('');
+  return <AdminDialog title="Revogar autorização" subtitle={`${enrollment.participant.name} · ${exceptionLabels[grant.scope]}`} busy={action.busy} onClose={onClose}
+    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button type="button" className={primary} disabled={action.busy || reason.trim().length < 5} onClick={() => void action.run(async () => { await revokeException(enrollment.id, grant.id, reason); onDone('Autorização revogada.'); })}>Revogar</button></>}>
+    <div className="grid gap-3 text-sm"><label className="grid gap-1.5 font-semibold">Motivo<textarea className={`${inputStyle} min-h-20`} value={reason} maxLength={600} onChange={event => setReason(event.target.value)} /></label><Feedback error={action.error} /></div>
   </AdminDialog>;
 }
 

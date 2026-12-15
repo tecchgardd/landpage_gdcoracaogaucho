@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faAward, faTriangleExclamation, faChair, faCheck, faGift, faPlus, faReceipt, faTicket, faTicketSimple, faXmark, faSliders, faListCheck, faSignature, faUser } from '@fortawesome/free-solid-svg-icons';
+import { faAward, faTriangleExclamation, faChair, faCheck, faGift, faPlus, faReceipt, faTicket, faTicketSimple, faXmark, faSliders, faListCheck, faSignature, faUser, faPen } from '@fortawesome/free-solid-svg-icons';
 import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { commitmentOf, isCurrent } from '@/app/_shared/services/local/adminPeople';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
@@ -28,7 +28,10 @@ import Link from 'next/link';
 import { appHref } from '@/app/_shared/utils/hosts';
 import { paymentLabel } from './StudentsPanel';
 import { TicketDealDialog } from './TicketDealPanel';
-import { DueChip, QuotaDeliveryDialog } from './DeliveryDialogs';
+import { DueChip } from './DeliveryDialogs';
+import { TicketDeliveryDialog } from './TicketDeliveryDialog';
+import { LinkAuditDialog } from './TicketAuditDialogs';
+import { deliveryLesson, deliveryPending, settlementDeadline, termGate } from '@/app/_shared/services/local/courseRules';
 import { PaperTicketsDialog } from './PaperTicketsDialog';
 import { QuotaTicketsDialog } from './QuotaTicketsDialog';
 import { dueLabel, quotaOverdue } from '@/app/_shared/services/local/deadlines';
@@ -169,39 +172,51 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
   const [expanded, setExpanded] = useState<string | null>(null);
   const students = data.enrollments.filter(item => item.groupId === group.id && item.status === 'ATIVA').sort((a, b) => a.participant.name.localeCompare(b.participant.name, 'pt-BR'));
   const [query, setQuery] = useState('');
-  const [situation, setSituation] = useState<'' | 'SEM_COTA' | 'EM_ABERTO' | 'EM_ANALISE' | 'CUMPRIDA'>('');
+  const [situation, setSituation] = useState<'' | 'SEM_COTA' | 'NAO_RECEBIDOS' | 'EM_ABERTO' | 'EM_ANALISE' | 'CUMPRIDA'>('');
   const all = students.map(enrollment => ({ enrollment, ...quotaOf(data, group, enrollment) }));
   // Situação dos ingressos a partir dos estados reais dos ingressos.
-  const situationOf = (row: typeof all[number]) => !row.enrollment.quotaIssued ? 'SEM_COTA' : row.paid >= row.commitment && !row.open ? 'CUMPRIDA' : row.reserved ? 'EM_ANALISE' : 'EM_ABERTO';
+  const situationOf = (row: typeof all[number]) => !row.enrollment.quotaIssued ? deliveryPending(data, row.enrollment) ? 'NAO_RECEBIDOS' : 'SEM_COTA' : row.paid >= row.commitment && !row.open ? 'CUMPRIDA' : row.reserved ? 'EM_ANALISE' : 'EM_ABERTO';
   // Busca por aluno (nome, CPF, telefone, matrícula) ou por ingresso da cota (número 015, código).
   const rows = all.filter(row => (!situation || situationOf(row) === situation) && (enrollmentMatches(query, row.enrollment) || row.tickets.some(ticket => ticketMatches(query, data, ticket))));
   const event = data.events.find(item => item.id === group.rules.eventId);
-  const waiting = students.filter(item => !item.quotaIssued);
-  const missing = waiting.length;
+  const waiting = students.filter(item => !item.quotaIssued).length;
+  const notReceived = students.filter(item => deliveryPending(data, item)).length;
+  const dueAt = settlementDeadline(data, group);
   const totals = rows.reduce((sum, row) => ({ delivered: sum.delivered + row.delivered, paid: sum.paid + row.paid, open: sum.open + row.open }), { delivered: 0, paid: 0, open: 0 });
   const initial = group.details?.initialTickets ?? 10;
   const [summary, setSummary] = useState('');
-  const [delivering, setDelivering] = useState(false);
+  const [delivering, setDelivering] = useState<string | null>(null);
+  const [auditing, setAuditing] = useState(false);
   return <section className={`${card} grid gap-4 p-4 sm:p-6`}>
     <div className="flex flex-wrap items-end gap-3">
       <label className="grid min-w-0 flex-1 basis-64 gap-1.5 text-sm font-semibold">Turma<select className={inputStyle} value={group.id} onChange={event => onPick(Number(event.target.value))}>{groups.map(item => <option key={item.id} value={item.id}>{item.title} · {item.city}</option>)}</select></label>
-      <button type="button" className={`${secondary} min-h-11 gap-2 max-sm:w-full`} aria-haspopup="dialog" onClick={() => setEditingDeal(true)}><FontAwesomeIcon icon={faSliders} aria-hidden="true" />Combinado da turma</button>
-      <button type="button" className={primary} disabled={!students.length} onClick={() => { setSummary(''); setDelivering(true); }}><FontAwesomeIcon icon={faTicket} className="mr-2" aria-hidden="true" />{missing ? `Entregar ingressos (${missing} aluno${missing > 1 ? 's' : ''})` : 'Entregar ingressos e prazos'}</button>
+      <button type="button" className={`${secondary} min-h-11 gap-2 max-sm:w-full`} aria-haspopup="dialog" onClick={() => setEditingDeal(true)}><FontAwesomeIcon icon={faSliders} aria-hidden="true" />Editar combinado</button>
+      <Link href={appHref('/admin/turmas')} className={`${secondary} min-h-11 gap-2 max-sm:w-full`}><FontAwesomeIcon icon={faPen} aria-hidden="true" />Editar turma</Link>
+      <button type="button" className={`${secondary} min-h-11 gap-2 max-sm:w-full`} aria-haspopup="dialog" onClick={() => { setSummary(''); setAuditing(true); }}><FontAwesomeIcon icon={faListCheck} aria-hidden="true" />Auditar vínculos</button>
     </div>
-    <p className="text-sm text-[var(--muted)]">{event ? <>Baile das cotas: <b className="text-[var(--ink)]">{event.title}</b> · padrão de <b className="text-[var(--ink)]">{initial} ingressos</b> por aluno (ajustável na entrega), compromisso de <b className="text-[var(--ink)]">{group.rules.quotaSize}</b>. Cada pessoa do par recebe os próprios ingressos. A cada {group.details?.courtesyEvery ?? 10} pagos, a equipe libera um benefício.</> : 'Defina o baile dos ingressos em “Combinado da turma” para configurar os ingressos.'}</p>
-    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4"><Stat label="Alunos" value={students.length} /><Stat label="Entregues" value={totals.delivered} /><Stat label="Pagos" value={totals.paid} tone="ok" /><Stat label="Sem baixa" value={totals.open} tone={totals.open ? 'warn' : undefined} /></dl>
+    {event ? <dl className="grid gap-x-4 gap-y-1 rounded-xl bg-[var(--soft)] p-3 text-sm sm:grid-cols-2">
+      <div><dt className="inline text-[var(--muted)]">Baile: </dt><dd className="inline font-semibold">{event.title}</dd></div>
+      <div><dt className="inline text-[var(--muted)]">Ingressos por aluno: </dt><dd className="inline font-semibold">{initial}, compromisso de {group.rules.quotaSize}</dd></div>
+      <div><dt className="inline text-[var(--muted)]">Entrega: </dt><dd className="inline font-semibold">{deliveryLesson(group)}ª aula, com assinatura do recebimento</dd></div>
+      <div><dt className="inline text-[var(--muted)]">Prazo de acerto: </dt><dd className="inline font-semibold">{dueAt ? localDate(dueAt) : 'data do baile não definida'}</dd></div>
+      <div><dt className="inline text-[var(--muted)]">Termo: </dt><dd className="inline font-semibold">{group.rules.requireTerm && group.rules.termGates?.delivery !== false ? 'exigido para a entrega' : 'não segura a entrega'}</dd></div>
+      <div><dt className="inline text-[var(--muted)]">Benefício: </dt><dd className="inline font-semibold">a cada {group.details?.courtesyEvery ?? 10} pagos</dd></div>
+      <p className="text-xs text-[var(--muted)] sm:col-span-2">Mudanças no combinado valem para as novas inscrições; quem já confirmou mantém as condições aceitas.</p>
+    </dl> : <p className="text-sm text-[var(--muted)]">Defina o baile dos ingressos em “Editar combinado” para configurar os ingressos.</p>}
+    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"><Stat label="Alunos" value={students.length} /><Stat label="Aguardando entrega" value={waiting} /><Stat label="Não recebidos" value={notReceived} tone={notReceived ? 'warn' : undefined} /><Stat label="Entregues" value={totals.delivered} /><Stat label="Pagos" value={totals.paid} tone="ok" /><Stat label="Sem baixa" value={totals.open} tone={totals.open ? 'warn' : undefined} /></dl>
     <Feedback error={action.error} message={summary} />
     <div className="flex flex-wrap items-center gap-3"><Search value={query} onChange={setQuery} label="Buscar ingressos" placeholder="Aluno, CPF, telefone ou nº do ingresso" />
-      <label className="min-w-0 basis-52 max-sm:flex-1"><span className="sr-only">Situação dos ingressos</span><select className={inputStyle} value={situation} onChange={event => setSituation(event.target.value as typeof situation)}><option value="">Todas as situações</option><option value="SEM_COTA">Ingressos não entregues</option><option value="EM_ABERTO">Ingressos em aberto</option><option value="EM_ANALISE">Baixa em análise</option><option value="CUMPRIDA">Compromisso cumprido</option></select></label>
+      <label className="min-w-0 basis-52 max-sm:flex-1"><span className="sr-only">Situação dos ingressos</span><select className={inputStyle} value={situation} onChange={event => setSituation(event.target.value as typeof situation)}><option value="">Todas as situações</option><option value="SEM_COTA">Aguardando entrega</option><option value="NAO_RECEBIDOS">Não recebidos na aula da entrega</option><option value="EM_ABERTO">Ingressos em aberto</option><option value="EM_ANALISE">Baixa em análise</option><option value="CUMPRIDA">Compromisso cumprido</option></select></label>
       {(query || situation) && <span role="status" className="text-sm text-[var(--muted)]">{rows.length} de {all.length} aluno(s)</span>}</div>
     {rows.length ? <div className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-0"><table aria-label="Ingressos por aluno" className="cg-mobile-table w-full min-w-[52rem] text-sm">
       <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Aluno</th><th className="px-3">Termo</th><th className="px-3 text-center">Entregues</th><th className="px-3 text-center">Pagos / compromisso</th><th className="px-3 text-center">Em aberto</th><th className="px-3 text-center">Em análise</th><th className="px-3">Prazo</th><th className="pr-5 text-right">Ações</th></tr></thead>
       <tbody className="divide-y divide-[var(--line)]">{rows.map(row => { const signed = Boolean(currentAcceptance(data, row.enrollment)); const met = row.paid >= row.commitment; const id = row.enrollment.id; const name = row.enrollment.participant.name;
         const unsigned = data.tickets.filter(ticket => ticket.enrollmentId === id && ticket.finance !== 'CANCELADO' && !(row.enrollment.ticketReceipts ?? []).some(item => item.codes.includes(ticket.code))).length;
         const hasTickets = data.tickets.some(ticket => ticket.enrollmentId === id);
-        const blockedPaper = !event ? 'Defina o baile no combinado da turma' : '';
+        const blockedPaper = !event ? 'Defina o baile no combinado da turma' : !row.enrollment.quotaIssued ? 'Para a primeira entrega, use “Entregar com assinatura” (aceita os números do bloco)' : '';
         const open = expanded === id; const actionsId = `acoes-cota-${id}`;
-        const note = !event ? 'Defina o baile dos ingressos em “Combinado da turma” para entregar ingressos.' : !row.enrollment.quotaIssued ? 'Os ingressos ainda não foram entregues: use “Entregar ingressos e prazos” no topo.' : undefined;
+        const gate = row.enrollment.quotaIssued ? undefined : termGate(data, group, row.enrollment, 'delivery');
+        const note = !event ? 'Defina o baile dos ingressos em “Editar combinado” para entregar ingressos.' : gate === null ? 'Termo pendente: colete a assinatura do termo ou registre uma autorização excepcional na ficha do aluno antes de entregar.' : undefined;
         return <Fragment key={id}><tr className={`align-middle ${open ? 'bg-[var(--soft)]' : ''}`}>
         <td data-label="Aluno" className="py-3 pl-5"><b>{row.enrollment.participant.name}</b>{numberRange(row.tickets) && <span className="block text-xs tabular-nums text-[var(--muted)]">{numberRange(row.tickets)}</span>}{row.courtesies > 0 && <span className={`${chip} ${tones.ok} ml-2`}><FontAwesomeIcon icon={faGift} aria-hidden="true" />{row.courtesies} cortesia(s)</span>}</td>
         <td data-label="Termo" className="px-3">{signed ? <span className={`${chip} ${tones.ok}`}>Assinado</span> : <span className={`${chip} ${tones.warn}`}>Pendente</span>}</td>
@@ -213,6 +228,7 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
         <td data-label="Ações" className="pr-5 text-right"><ActionsToggle open={open} onToggle={() => setExpanded(open ? null : id)} controls={actionsId} label={`Ações dos ingressos de ${name}`} /></td>
       </tr>
       {open && <ActionsRow id={actionsId} colSpan={8} note={note}>
+        {!row.enrollment.quotaIssued && <button type="button" className={`${small} border-gaucho-green text-gaucho-green`} disabled={!event || gate === null} onClick={() => { setSummary(''); setDelivering(id); }}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />Entregar com assinatura</button>}
         <button type="button" className={row.open ? `${small} border-gaucho-green text-gaucho-green` : small} disabled={!row.open} title={row.open ? `${row.open} ingresso(s) em aberto` : 'Nenhum ingresso em aberto'} onClick={() => setSettling(id)}><FontAwesomeIcon icon={faCheck} aria-hidden="true" />Dar baixa{row.open ? ` (${row.open})` : ''}</button>
         <button type="button" className={small} disabled={!row.enrollment.quotaIssued || !event} onClick={() => setAdding(id)}><FontAwesomeIcon icon={faPlus} aria-hidden="true" />Mais ingressos</button>
         <button type="button" className={small} disabled={Boolean(blockedPaper)} title={blockedPaper || 'Registrar os números do bloco impresso'} onClick={() => setPaper(id)}><FontAwesomeIcon icon={faTicketSimple} aria-hidden="true" />Em papel</button>
@@ -225,7 +241,8 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
     </table></div> : <Empty>{all.length ? 'Nenhum aluno com essa busca ou situação.' : 'Nenhum aluno inscrito nesta turma.'}</Empty>}
     {settling && <QuotaSettleDialog data={data} enrollment={data.enrollments.find(item => item.id === settling)!} onClose={() => setSettling(null)} />}
     {editingDeal && <TicketDealDialog data={data} group={group} onClose={() => setEditingDeal(false)} onSaved={message => { setSummary(message); setEditingDeal(false); }} />}
-    {delivering && <QuotaDeliveryDialog data={data} groups={groups} groupId={group.id} onClose={() => setDelivering(false)} onDone={(text, id) => { onPick(id); setSummary(text); }} />}
+    {delivering && <TicketDeliveryDialog data={data} group={group} enrollment={data.enrollments.find(item => item.id === delivering)!} onClose={() => setDelivering(null)} onDone={text => { setDelivering(null); setSummary(text); }} />}
+    {auditing && <LinkAuditDialog data={data} groupId={group.id} onClose={() => setAuditing(false)} onDone={text => { setAuditing(false); setSummary(text); }} />}
     {managing && <QuotaTicketsDialog data={data} enrollment={data.enrollments.find(item => item.id === managing)!} receipt={receiptFor} onClose={() => setManaging(null)} onDone={setSummary} />}
     {paper && event && <PaperTicketsDialog data={data} event={event} target={{ kind: 'cota', enrollment: data.enrollments.find(item => item.id === paper)! }} onClose={() => setPaper(null)} onDone={setSummary} />}
     {adding && <ExtraDialog enrollment={data.enrollments.find(item => item.id === adding)!} onClose={() => setAdding(null)} />}

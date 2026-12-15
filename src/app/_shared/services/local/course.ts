@@ -189,7 +189,7 @@ export const ticketClosable = (ticket: Ticket) => ticket.access === 'DISPONIVEL'
 
 // Fecha ingressos da cota. Pago também sai (erro de entrega ou teste), com motivo: o financeiro registra o estorno na data do cancelamento.
 // Usado na portaria e com baixa em análise não saem; o número nunca volta.
-function closeTickets(data: LocalData, actor: Role, enrollmentId: string, tickets: Ticket[], outcome: 'DEVOLVIDO' | 'CANCELADO', note: string) {
+export function closeTickets(data: LocalData, actor: Role, enrollmentId: string, tickets: Ticket[], outcome: 'DEVOLVIDO' | 'CANCELADO', note: string) {
   const verb = outcome === 'DEVOLVIDO' ? 'devolvidos' : 'cancelados';
   const used = tickets.filter(item => item.access === 'UTILIZADO');
   if (used.length) throw new LocalError(`Ingresso já usado na portaria não pode ser ${outcome === 'DEVOLVIDO' ? 'devolvido' : 'cancelado'}: ${used.map(ticketLabel).join(', ')}.`, 409);

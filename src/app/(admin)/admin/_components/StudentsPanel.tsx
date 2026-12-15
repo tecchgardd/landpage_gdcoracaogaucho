@@ -33,18 +33,18 @@ const digits = (value: string) => value.replace(/\D/g, '');
 
 export function Badge({ situation }: { situation: Situation }) { return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${tone[situation]}`}>{situationLabels[situation]}</span>; }
 
-export function StudentsPanel({ data }: { data: LocalData }) {
+export function StudentsPanel({ data, initialStatus = '' }: { data: LocalData; initialStatus?: '' | 'bloqueados' | 'pendentes' }) {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [importing, setImporting] = useState(false);
-  const [status, setStatus] = useState<'' | 'bloqueados' | 'pendentes'>('');
+  const [status, setStatus] = useState<'' | 'bloqueados' | 'pendentes'>(initialStatus);
   const [selected, setSelected] = useState<string[]>([]);
   const [releasing, setReleasing] = useState(false);
   const manage = grantsOf(data).includes('alunos');
   const enrollmentsOf = (student: Student) => data.enrollments.filter(item => item.studentId === student.id);
   const situation = useMemo(() => new Map(data.enrollments.filter(item => item.status === 'ATIVA').map(item => [item.id, restrictionsOf(data, item)])), [data]);
-  const restricted = (student: Student) => enrollmentsOf(student).filter(item => { const info = situation.get(item.id); return info && (status === 'bloqueados' ? info.suspended : !info.regular); });
+  const restricted = (student: Student) => enrollmentsOf(student).filter(item => { const info = situation.get(item.id); return info && (status === 'bloqueados' ? info.blocked : !info.regular); });
   const students = (data.students ?? []).filter(item => studentMatches(query, item) && (!status || restricted(item).length > 0))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   const targets = students.filter(item => selected.includes(item.id)).flatMap(item => enrollmentsOf(item).filter(entry => situation.get(entry.id) && !situation.get(entry.id)!.regular));
@@ -71,7 +71,7 @@ export function StudentsPanel({ data }: { data: LocalData }) {
       <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]">{status && <th className="w-10 py-3 pl-5"><span className="sr-only">Selecionar</span></th>}<th className="py-3 pl-5">Aluno</th><th className="px-3">Contato</th><th className="px-3">Turmas</th><th className="px-3">Par e padrinhos</th><th className="px-3">Plataforma</th><th className="pr-5 text-right">Ações</th></tr></thead>
       <tbody className="divide-y divide-[var(--line)]">{students.map(student => { const enrollments = enrollmentsOf(student); const account = accountOf(student); const latest = enrollments.at(-1); const flags = enrollments.map(item => situation.get(item.id)).filter(info => info && !info.regular); return <tr key={student.id} className="align-middle">
         {status && <td data-label="Selecionar" className="py-3 pl-5"><input type="checkbox" aria-label={`Selecionar ${student.name}`} className="size-5 accent-[#005b25]" checked={selected.includes(student.id)} onChange={event => setSelected(list => event.target.checked ? [...list, student.id] : list.filter(item => item !== student.id))} /></td>}
-        <td data-label="Aluno" className="py-3 pl-5"><b className="block leading-tight">{student.name}</b>{flags.map((info, index) => <span key={index} className={`${chip} ${info!.suspended ? tones.bad : tones.warn} mr-1 mt-1`} title={info!.reasons.join(', ')}>{studentStatusLabels[info!.status]}</span>)}<span className="block text-xs text-[var(--muted)]">CPF {maskCpf(student.cpf)}{student.birthDate ? ` · nasc. ${student.birthDate.split('-').reverse().join('/')}` : ''}</span></td>
+        <td data-label="Aluno" className="py-3 pl-5"><b className="block leading-tight">{student.name}</b>{flags.map((info, index) => <span key={index} className={`${chip} ${info!.blocked ? tones.bad : tones.warn} mr-1 mt-1`} title={info!.reasons.join(', ')}>{studentStatusLabels[info!.status]}</span>)}<span className="block text-xs text-[var(--muted)]">CPF {maskCpf(student.cpf)}{student.birthDate ? ` · nasc. ${student.birthDate.split('-').reverse().join('/')}` : ''}</span></td>
         <td data-label="Contato" className="px-3 text-xs">{student.phone ? formatPhone(student.phone) : '—'}<span className="block max-w-[13rem] truncate text-[var(--muted)]" title={student.email}>{student.email || 'Sem e-mail'}</span></td>
         <td data-label="Turmas" className="px-3 text-xs">{enrollments.length ? enrollments.map(item => <span key={item.id} className="block">{data.groups.find(group => group.id === item.groupId)?.title ?? 'Turma removida'}{item.status === 'CANCELADA' ? ' · cancelada' : ''}</span>) : <span className="text-[var(--muted)]">Sem inscrição</span>}</td>
         <td data-label="Par e padrinhos" className="px-3 text-xs">{student.partner || <span className="text-[var(--muted)]">Sem par</span>}<span className="block text-[var(--muted)]">{[student.sponsorOne, student.sponsorTwo].filter(Boolean).join(' e ') || 'Sem padrinhos'}</span></td>

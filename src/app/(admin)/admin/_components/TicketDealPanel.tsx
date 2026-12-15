@@ -24,7 +24,8 @@ export function TicketDealDialog({ data, group, onClose, onSaved }: { data: Loca
     const fields = new FormData(submit.currentTarget);
     const saved = await action.run(async () => { await saveTicketDeal(group.id, {
       studentTicketsEnabled: fields.has('studentTicketsEnabled'), eventId, quotaSize: num(fields, 'quotaSize'), initialTickets: num(fields, 'initialTickets'), courtesyEvery: num(fields, 'courtesyEvery'), tableLimit: num(fields, 'tableLimit'),
-      quotaLesson: num(fields, 'quotaLesson'), minimumAttendances: num(fields, 'minimumAttendances'), requireTerm: fields.has('requireTerm')
+      quotaLesson: num(fields, 'quotaLesson'), minimumAttendances: num(fields, 'minimumAttendances'), requireTerm: fields.has('requireTerm'),
+      termGates: { delivery: fields.has('termDelivery'), badge: fields.has('termBadge') }, settlementHour: num(fields, 'settlementHour')
     }); return true; });
     if (saved) onSaved(`Combinado de ingressos salvo para ${group.title}.`);
   }}>
@@ -39,9 +40,13 @@ export function TicketDealDialog({ data, group, onClose, onSaved }: { data: Loca
     <Field name="courtesyEvery" label="Uma cortesia a cada (ingressos pagos)" type="number" min={0} max={200} defaultValue={details.courtesyEvery} required />
     <Field name="tableLimit" label="Limite de mesas por aluno" type="number" min={0} max={200} defaultValue={details.tableLimit} required />
     <h3 className="border-t border-[var(--line)] pt-4 font-display font-bold sm:col-span-2">Regras de entrega</h3>
-    <Field name="quotaLesson" label="Liberar os ingressos após a aula" type="number" min={1} max={group.lessons.length} defaultValue={rules.quotaLesson} required />
-    <Field name="minimumAttendances" label="Presenças mínimas para receber" type="number" min={0} max={group.lessons.length} defaultValue={rules.minimumAttendances} required />
-    <label className="flex min-h-11 items-center gap-3 text-sm sm:col-span-2"><input type="checkbox" name="requireTerm" defaultChecked={rules.requireTerm} className="size-5 shrink-0 accent-gaucho-green" /> Cobrar o termo assinado (pendência do aluno e lembretes; não segura a entrega dos ingressos)</label>
+    <Field name="quotaLesson" label="Aula da entrega dos ingressos" type="number" min={1} max={group.lessons.length} defaultValue={rules.quotaLesson} required />
+    <Field name="settlementHour" label="Hora do acerto no dia do baile (Brasília)" type="number" min={0} max={23} defaultValue={rules.settlementHour ?? 17} required />
+    <Field name="minimumAttendances" label="Presenças mínimas (referência)" type="number" min={0} max={group.lessons.length} defaultValue={rules.minimumAttendances} required />
+    <p className="text-xs text-[var(--muted)] sm:col-span-2">Nada é entregue sozinho: na aula da entrega, cada aluno assina o recebimento. Quem não recebe até o encerramento dessa aula fica bloqueado até regularizar. Mudanças aqui valem para as novas inscrições; quem já confirmou mantém o combinado aceito.</p>
+    <label className="flex min-h-11 items-center gap-3 text-sm sm:col-span-2"><input type="checkbox" name="requireTerm" defaultChecked={rules.requireTerm} className="size-5 shrink-0 accent-gaucho-green" /> Exigir o termo de compromisso (pendência do aluno e lembretes)</label>
+    <label className="flex min-h-11 items-center gap-3 text-sm sm:col-span-2"><input type="checkbox" name="termDelivery" defaultChecked={rules.termGates?.delivery !== false} className="size-5 shrink-0 accent-gaucho-green" /> O termo pendente segura a entrega dos ingressos (salvo autorização excepcional)</label>
+    <label className="flex min-h-11 items-center gap-3 text-sm sm:col-span-2"><input type="checkbox" name="termBadge" defaultChecked={rules.termGates?.badge === true} className="size-5 shrink-0 accent-gaucho-green" /> O termo pendente segura a impressão do crachá</label>
     </fieldset>
     <div className="mt-3"><Feedback {...action} /></div>
   </form>

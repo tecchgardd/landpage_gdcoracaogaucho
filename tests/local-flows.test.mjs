@@ -25,6 +25,8 @@ const { localKey, readLocal, updateLocal } = require('../src/app/_shared/service
 const { signInStaff, signOutStaff, staffDemoEmails, staffDemoPassword } = require('../src/app/_shared/services/local/staffSession.ts');
 const { changeLesson, checkIn, claimEnrollment, issueClaim, ownEnrollment, registerAttendance, requestQuota, requireStaff, updateQuotaRequest } = require('../src/app/_shared/services/local/workflow.ts');
 const { signTerm } = require('../src/app/_shared/services/local/termSigning.ts');
+const { deliverTickets } = require('../src/app/_shared/services/local/courseRules.ts');
+const { restrictionsOf } = require('../src/app/_shared/services/local/pendencies.ts');
 const { termHash, termPreview } = require('../src/app/_shared/services/local/documents.ts');
 const { localRequest } = require('../src/app/_shared/services/local/transport.ts');
 if (original) require.extensions['.ts'] = original;
@@ -267,13 +269,17 @@ test('pedido com duas pessoas emite duas matrículas únicas e protege vínculo,
   await changeLesson(group.id, group.lessons[0].id, 'encerrar');
   await sign(mine.id);
   assert.equal(readLocal().tickets.length, 0);
-  // Este teste trata do termo e da entrega: a suspensão por faltas seguidas fica desligada aqui (tem teste próprio).
-  await updateLocal(data => { data.groups.find(item => item.id === group.id).rules.consecutiveAbsenceLimit = 0; });
   for (const lesson of group.lessons.slice(1, 4)) {
     await changeLesson(group.id, lesson.id, 'abrir');
     await changeLesson(group.id, lesson.id, 'encerrar');
   }
   await sign(mine.id);
+  // TASK 02: encerrar a aula de entrega não liga ingresso a ninguém; quem não recebeu fica bloqueado só por isso.
+  assert.equal(readLocal().tickets.length, 0, 'nada de entrega automática');
+  assert.deepEqual(restrictionsOf(readLocal(), readLocal().enrollments.find(item => item.id === mine.id)).blocking.map(item => item.type), ['INGRESSOS_NAO_RECEBIDOS']);
+  const png = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(300, 1)]).toString('base64');
+  await deliverTickets(mine.id, { signature: png, signer: mine.participant.name });
+  assert.equal(restrictionsOf(readLocal(), readLocal().enrollments.find(item => item.id === mine.id)).regular, true, 'a entrega assinada desfaz o bloqueio');
   const tickets = readLocal().tickets.filter(ticket => ticket.enrollmentId === mine.id);
   assert.equal(tickets.length, group.details?.initialTickets ?? 10, 'entrega 10 ingressos para o compromisso de 7');
   assert.equal(readLocal().enrollments.find(item => item.id === mine.id).commitment ?? group.rules.quotaSize, group.rules.quotaSize);
