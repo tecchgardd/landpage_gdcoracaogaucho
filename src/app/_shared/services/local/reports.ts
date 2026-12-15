@@ -10,7 +10,7 @@ export const reportCatalog: Record<ReportKind, { title: string; description: str
   alunos: { title: 'Alunos', description: 'Cadastro, contato, situação, par e padrinhos de cada inscrição.', grant: 'alunos', period: 'data da inscrição' },
   presencas: { title: 'Presenças', description: 'Presenças, faltas e frequência por aluno; com uma turma escolhida, aula a aula.', grant: 'frequencia', period: 'data da aula' },
   termos: { title: 'Termos', description: 'Quem assinou a versão vigente, quem assinou uma antiga e quem ainda não assinou.', grant: 'termos', period: 'data da assinatura' },
-  ingressos: { title: 'Ingressos e cotas', description: 'Cota entregue, pagos, em aberto, cortesias e valores por aluno.', grant: 'financeiro' },
+  ingressos: { title: 'Ingressos', description: 'Entregues, pagos, em aberto, cortesias e valores por aluno.', grant: 'financeiro' },
   pagamentos: { title: 'Pagamentos', description: 'Pedidos de inscrição com valor, forma de pagamento e situação.', grant: 'financeiro', period: 'data do pedido' },
   formandos: { title: 'Formandos', description: 'Nome no certificado, par, padrinhos, presenças e certificado emitido.', grant: 'formatura' }
 };
@@ -57,7 +57,7 @@ export function buildReport(data: LocalData, kind: ReportKind, filter: ReportFil
   const base = { kind, title: reportCatalog[kind].title, filters: describe(data, kind, filter) };
   if (kind === 'alunos') {
     return { ...base, columns: ['Nome', 'CPF', 'Telefone', 'E-mail', 'Cidade', 'Turma', 'Situação', 'Inscrição', 'Par', 'Padrinhos'],
-      rows: enrollments.filter(item => inPeriod(item.joinedAt, filter)).map(item => { const person = item.participant; return [person.name, cpf(person.cpf), phone(person.phone), person.email ?? '', groupOf(item).city, groupOf(item).title, item.status === 'CANCELADA' ? 'Cancelada' : situationLabels[situationOf(item)], day(item.joinedAt), person.partner || '', [person.sponsorOne, person.sponsorTwo].filter(Boolean).join(' e ')]; }) };
+      rows: enrollments.filter(item => inPeriod(item.joinedAt, filter)).map(item => { const person = item.participant; return [person.name, cpf(person.cpf), phone(person.phone), person.email ?? '', groupOf(item).city, groupOf(item).title, item.status === 'CANCELADA' ? 'Cancelada' : situationLabels[situationOf(item, groupOf(item))], day(item.joinedAt), person.partner || '', [person.sponsorOne, person.sponsorTwo].filter(Boolean).join(' e ')]; }) };
   }
   if (kind === 'presencas') {
     const single = filter.groupId ? groups.get(filter.groupId) : undefined;
@@ -82,7 +82,7 @@ export function buildReport(data: LocalData, kind: ReportKind, filter: ReportFil
         !accepted ? 'Pendente' : accepted.version === latest ? 'Assinado (versão vigente)' : 'Assinou versão antiga', accepted ? String(accepted.version) : '', day(accepted?.signedAt), accepted ? (accepted.channel === 'PAPEL' ? 'Papel' : accepted.channel === 'PRESENCIAL' ? 'Na aula' : 'Online') : '', accepted?.document?.code ?? '']) };
   }
   if (kind === 'ingressos') {
-    return { ...base, columns: ['Nome', 'Turma', 'Cota entregue', 'Pagos', 'Em aberto', 'Reservados', 'Cortesias', 'Utilizados', 'Valor pago', 'Valor em aberto'],
+    return { ...base, columns: ['Nome', 'Turma', 'Entregues', 'Pagos', 'Em aberto', 'Reservados', 'Cortesias', 'Utilizados', 'Valor pago', 'Valor em aberto'],
       rows: enrollments.map(item => {
         const tickets = data.tickets.filter(ticket => ticket.enrollmentId === item.id && ticket.finance !== 'CANCELADO');
         const of = (finance: string) => tickets.filter(ticket => ticket.kind !== 'CORTESIA' && ticket.finance === finance);
@@ -101,7 +101,7 @@ export function buildReport(data: LocalData, kind: ReportKind, filter: ReportFil
         return [`#${order.id}`, day(order.createdAt), name, group.title, money(order.total), order.payment ? staffPaymentLabels[order.payment] : order.method === 'CARTAO' ? 'Cartão (site)' : order.method === 'PIX' ? 'Pix (site)' : '', statusLabels[status] ?? status, day(order.paidAt)]; }) };
   }
   return { ...base, columns: ['Nome no certificado', 'Turma', 'Par', 'Padrinhos', 'Presenças', 'Certificado', 'Emitido em'],
-    rows: enrollments.filter(item => item.status === 'ATIVA' && !['DESISTENTE', 'TRANSFERIDO'].includes(situationOf(item))).map(item => {
+    rows: enrollments.filter(item => item.status === 'ATIVA' && !['DESISTENTE', 'TRANSFERIDO'].includes(situationOf(item, groupOf(item)))).map(item => {
       const graduation = item.certificate ?? item.graduation;
       return [graduation?.certificateName || item.participant.name, groupOf(item).title, graduation?.partner || item.participant.partner || '', [graduation?.sponsorOne || item.participant.sponsorOne, graduation?.sponsorTwo || item.participant.sponsorTwo].filter(Boolean).join(' e '),
         String(attendanceCount(item, 'PRESENTE')), item.certificate?.code ?? 'Não emitido', day(item.certificate?.issuedAt)];

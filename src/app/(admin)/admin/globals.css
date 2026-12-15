@@ -60,6 +60,8 @@
   .cg-mobile-table td::before { content: attr(data-label); color: var(--muted); font-size: .75rem; font-weight: 600; }
   .cg-mobile-table td:first-child, .cg-mobile-table td:last-child { grid-column: 1 / -1; }
   .cg-mobile-table td:first-child::before { display: none; }
+  .cg-mobile-table tr.cg-actions-row { display: block; margin-top: -1rem; border-top: 0 !important; border-top-left-radius: 0; border-top-right-radius: 0; padding-top: 0; }
+  .cg-mobile-table tr:has(+ .cg-actions-row) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom: 0; }
   .cg-dashboard-card > div:has(> .cg-mobile-table) { margin-inline: 0; }
   .cg-dashboard-metrics > div { min-height: 10rem; min-width: 0; }
   .cg-dashboard-metrics > div > div:first-child { align-items: start; gap: .5rem; }

@@ -1,9 +1,10 @@
 import { publicApiGet, publicApiPatch, publicApiPost } from '../public/apiClient';
 import { toCheckoutLines, type CartItem } from '@/app/_shared/components/providers/CartProvider';
 import type { TicketHolder } from '@/app/_shared/services/store/types';
+import type { TicketValues } from '@/app/_shared/services/documents/templates';
 
 // Cota do aluno numa turma (modo servidor): só aparece quando a equipe habilita os ingressos no painel do aluno.
-export type QuotaTicket = { id: string; numero?: string; kind: string; price: number; finance: string; status: string; statusLabel: string; holder?: string; qrcode?: string };
+export type QuotaTicket = { id: string; numero?: string; kind: string; price: number; finance: string; status: string; statusLabel: string; holder?: string; qrcode?: string; documento?: TicketValues };
 export type QuotaView = { enrollmentId: string; turma: string; aluno: string; issued: boolean; evento: { nome?: string; local?: string; cidade?: string; data?: string };
   commitment: number; delivered: number; paid: number; pending: number; remaining: number; balance: number; tickets: QuotaTicket[] };
 export type Profile = {

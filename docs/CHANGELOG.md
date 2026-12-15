@@ -11,7 +11,7 @@ Regras completas em [business-rules/RN01-clientes.md](business-rules/RN01-client
 
 ### Adicionado
 - Acesso por **convite** (`/api/clientes/convite`, página `/acesso/convite/[token]`): token só em SHA-256, 72 h, a pessoa cria a própria senha; falha no envio mantém o cadastro e permite reenviar. Situações Sem acesso, Convite pendente, Convite expirado, Acesso ativo e Acesso desativado; desativar revoga as sessões.
-- Formulário único (`ClientForm.tsx`) para Clientes, Alunos, Inscrições ("Novo aluno") e regularização: validação de CPF e WhatsApp nos dois lados, data digitada em sequência, alertas de CPF, WhatsApp, nome e e-mail, cadastro provisório com motivo, rascunho por operador e contexto (`/api/painel/rascunhos`, Neon Storage, 7 dias).
+- Formulário único (`ClientForm.tsx`) para Clientes, Alunos, Inscrições ("Novo aluno") e regularização: validação de CPF e WhatsApp nos dois lados, data digitada em sequência, alertas de CPF, WhatsApp, nome e e-mail, cadastro provisório com motivo, rascunho por operador e contexto (`/api/painel/rascunhos`, Cloudflare R2, 7 dias).
 - Tela de Clientes: 7 indicadores clicáveis, filtros (aluno, acesso, situação, origem, período), paginação, menu de ações, detalhes em 6 abas, exportação CSV auditada e relatório de regularização.
 - Arquivamento lógico com checagem de pendências e reativação.
 - 10 permissões de operação de clientes por perfil (Configurações › Perfis).

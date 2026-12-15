@@ -26,7 +26,6 @@ const { enrollmentWelcome, pendingWhatsapp } = require('../src/app/_shared/servi
 const { resendWhatsapp } = require('../src/app/_shared/services/local/inbox.ts');
 const { saveClient } = require('../src/app/_shared/services/local/clients.ts');
 const { ticketsOf } = require('../src/app/_shared/services/local/studentTickets.ts');
-const { whatsappConfig } = require('../src/app/_shared/services/server/whatsappClient.ts');
 if (original) require.extensions['.ts'] = original;
 else delete require.extensions['.ts'];
 
@@ -201,7 +200,7 @@ test('WhatsApp da inscrição traz turma, primeira aula, ficha e acesso; uma vez
   assert.equal(welcomes.length, 2, 'uma por matrícula');
   assert.ok(welcomes.every(item => item.whatsapp.status === 'PENDENTE' && item.whatsapp.attempts === 0));
   assert.ok(data.enrollments.every(item => item.status === 'ATIVA'), 'a inscrição vale mesmo sem a API do WhatsApp');
-  // Falha registrada pelo envio (Z-API fora do ar): a equipe reenvia e a mensagem volta para a fila, sem duplicar.
+  // Falha registrada pelo envio (histórico de envio): a equipe reenvia e a mensagem volta para a fila, sem duplicar.
   const key = welcomes[0].key;
   await updateLocal(state => { state.notices.find(item => item.key === key).whatsapp = { phone: '5548999999999', status: 'FALHOU', attempts: 3, error: 'O WhatsApp não respondeu.' }; });
   await setStaff('admin');
@@ -220,13 +219,6 @@ test('ingressos avulsos pagos geram um WhatsApp com evento e números, uma vez p
   assert.equal(notices.length, 1);
   assert.match(notices[0].text, /Nº 001, 002/);
   assert.match(notices[0].text, /\/minha-conta\/ingressos/);
-});
-
-test('testes automatizados nunca enviam WhatsApp de verdade', () => {
-  const credentials = { ZAPI_INSTANCE_ID: 'inst', ZAPI_TOKEN: 'tok' };
-  assert.ok(whatsappConfig(credentials));
-  assert.equal(whatsappConfig({ ...credentials, DATABASE_SCHEMA: 'teste' }), null);
-  assert.equal(whatsappConfig({ ...credentials, WHATSAPP_ENVIO: 'false' }), null);
 });
 
 const withTs = load => { const previous = require.extensions['.ts']; require.extensions['.ts'] = (module, filename) => { const { outputText } = ts.transpileModule(readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }); module._compile(outputText, filename); }; try { return load(); } finally { if (previous) require.extensions['.ts'] = previous; else delete require.extensions['.ts']; } };

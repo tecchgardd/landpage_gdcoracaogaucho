@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/app/_shared/components/ui/DatePicker';
 import { useMemo, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faEye, faFileCsv, faFilePdf, faFilterCircleXmark } from '@fortawesome/free-solid-svg-icons';
@@ -45,8 +46,8 @@ export function ReportsPanel({ data }: { data: LocalData }) {
       actions={filtered ? <button type="button" className={secondary + ' min-h-11 gap-2'} onClick={() => setFilter({})}><FontAwesomeIcon icon={faFilterCircleXmark} aria-hidden="true" />Limpar filtros</button> : undefined}>
       <label className={label}>Cidade<select className={inputStyle} value={filter.city ?? ''} onChange={event => set({ city: event.target.value || undefined, groupId: undefined })}><option value="">Todas</option>{cities.map(city => <option key={city}>{city}</option>)}</select></label>
       <label className={label}>Turma<select className={inputStyle} value={filter.groupId ?? ''} onChange={event => set({ groupId: Number(event.target.value) || undefined })}><option value="">Todas{filter.city ? ` de ${filter.city}` : ''}</option>{groups.map(group => <option key={group.id} value={group.id}>{group.title}{filter.city ? '' : ` · ${group.city}`}</option>)}</select></label>
-      <label className={label}>De<input type="date" className={inputStyle} value={filter.from ?? ''} max={filter.to} onChange={event => set({ from: event.target.value || undefined })} /></label>
-      <label className={label}>Até<input type="date" className={inputStyle} value={filter.to ?? ''} min={filter.from} onChange={event => set({ to: event.target.value || undefined })} /></label>
+      <DateField label="De" value={filter.from ?? ''} max={filter.to} onChange={from => set({ from: from || undefined })} />
+      <DateField label="Até" value={filter.to ?? ''} min={filter.from} onChange={to => set({ to: to || undefined })} />
       <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5 accent-gaucho-green" checked={Boolean(filter.includeCanceled)} onChange={event => set({ includeCanceled: event.target.checked || undefined })} />Incluir canceladas</label>
     </SettingsCard>
 

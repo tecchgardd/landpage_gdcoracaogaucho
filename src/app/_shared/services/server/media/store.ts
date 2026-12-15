@@ -1,10 +1,11 @@
 import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '../db/prisma';
 import type { MediaRegistry, RegistryStore } from './registry';
-import type { StorageConfig } from './neonStorage';
+import type { StorageConfig } from './r2Storage';
 
 export function mediaStore(config: StorageConfig): RegistryStore {
-  const key = `midias:neon:${config.bucket}:${config.folder}`;
+  // O nome do bucket físico mudou, mas a chave do registro já existe no banco.
+  const key = `midias:neon:${process.env.MEDIA_REGISTRY_BUCKET || 'uploads'}:${config.folder}`;
   const decode = (value: unknown): MediaRegistry => value && typeof value === 'object' && Array.isArray((value as MediaRegistry).entries) ? value as MediaRegistry : { entries: [] };
   return {
     read: async () => decode((await prisma().configuracao.findUnique({ where: { chave: key } }))?.dados),

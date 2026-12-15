@@ -1,10 +1,11 @@
 'use client';
 
+import { DateField } from '@/app/_shared/components/ui/DatePicker';
 import { useMemo, useState } from 'react';
 import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { inputStyle, localDate, Panel, secondary } from '@/app/_shared/components/local/LocalUi';
-import { auditCategories, auditCategory } from '@/app/_shared/services/local/audit';
+import { auditCategories, auditActionLabel, auditCategory } from '@/app/_shared/services/local/audit';
 import type { Audit } from '@/app/_shared/services/local/types';
 import { roles } from '@/app/_shared/services/local/workflow';
 
@@ -34,7 +35,7 @@ export function AuditPanel({ entries }: { entries: Audit[] }) {
     const actor = item.by ? `${item.by} · ${role}` : role;
     const timestamp = new Date(item.at);
     const day = Number.isNaN(timestamp.getTime()) ? '' : dayFormat.format(timestamp);
-    const searchText = normalize([item.action, actor, item.actor, item.target, item.before, item.after, item.reason, auditCategories[category]].join(' '));
+    const searchText = normalize([auditActionLabel(item.action), actor, item.actor, item.target, item.before, item.after, item.reason, auditCategories[category]].join(' '));
     return { item, actor, category, day, searchText };
   }), [entries]);
 
@@ -79,12 +80,8 @@ export function AuditPanel({ entries }: { entries: Audit[] }) {
         </select>
       </label>
       <div className="grid min-w-0 grid-cols-2 gap-3 sm:col-span-2 xl:col-span-4">
-        <label className={labelStyle}>De
-          <input type="date" className={controlStyle} value={filters.from} max={filters.to || undefined} aria-invalid={invalidRange || undefined} aria-describedby={invalidRange ? 'audit-period-error' : undefined} onChange={event => setFilter('from', event.target.value)} />
-        </label>
-        <label className={labelStyle}>Até
-          <input type="date" className={controlStyle} value={filters.to} min={filters.from || undefined} aria-invalid={invalidRange || undefined} aria-describedby={invalidRange ? 'audit-period-error' : undefined} onChange={event => setFilter('to', event.target.value)} />
-        </label>
+        <DateField label="De" value={filters.from} max={filters.to || undefined} onChange={value => setFilter('from', value)} />
+        <DateField label="Até" value={filters.to} min={filters.from || undefined} onChange={value => setFilter('to', value)} />
       </div>
       {invalidRange && <p id="audit-period-error" role="alert" className="text-sm font-semibold text-red-800 sm:col-span-full">A data final deve ser igual ou posterior à inicial.</p>}
     </div>
@@ -100,7 +97,7 @@ export function AuditPanel({ entries }: { entries: Audit[] }) {
         {matches.slice(0, limit).map(({ item, actor, category }) => <li key={item.id} className="grid gap-x-4 gap-y-1 py-3 text-sm first:pt-0 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
           <div className="min-w-0 [overflow-wrap:anywhere]">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <strong>{item.action}</strong>
+              <strong>{auditActionLabel(item.action)}</strong>
               <span className="rounded-md bg-[var(--soft)] px-2 py-0.5 text-xs font-semibold text-[var(--muted)]">{auditCategories[category]}</span>
             </div>
             {(item.before || item.after) && <p className="mt-1 text-[var(--ink-2)]">{item.before ? `${item.before} → ${item.after ?? '—'}` : item.after}</p>}

@@ -8,6 +8,7 @@ import { trialProduct } from './seed';
 import { updateLocal } from './storage';
 import type { DeliveryStatus, LocalData, LocalOrder, LocalProduct, ProductVariant, Publication, StockMovementKind } from './types';
 import { enqueue, requireStaff } from './workflow';
+import { cleanNote, queueOrderReady } from './welcome';
 
 // Loja: catálogo com vários produtos, saldo por variação, alertas de estoque, retirada dos pedidos e indicadores de venda.
 // Saldo = base (entradas, saídas e ajustes) − unidades de pedidos pagos. Reservas pendentes saem do "livre para venda".
@@ -87,7 +88,7 @@ const optionalMoney = (value: unknown, label: string) => {
 
 export type ProductInput = {
   id?: string; title: string; category: string; description: string; price: number; compareAtPrice?: number; cost?: number; minimum?: number;
-  status: Publication; images: string[];
+  status: Publication; images: string[]; whatsappNote?: string;
   variants: Array<{ id?: string; label: string; sku?: string; minimum?: number; price?: number; initial?: number }>;
 };
 export const saveStoreProduct = command('loja/salvar-produto', (input: ProductInput) => updateLocal(data => {
@@ -134,7 +135,7 @@ export const saveStoreProduct = command('loja/salvar-produto', (input: ProductIn
   for (let index = 2; taken.has(slug); index += 1) slug = `${slugify(title)}-${index}`;
   const product: LocalProduct = {
     ...(previous ?? {}), id: previous?.id ?? `p-${uid().slice(0, 8)}`, slug, title, category: text(input.category).slice(0, 60), description: text(input.description).slice(0, 4000),
-    images: input.images.map(text).filter(Boolean), price, compareAtPrice, cost, minimum: input.minimum, status: input.status, variants,
+    images: input.images.map(text).filter(Boolean), price, compareAtPrice, cost, minimum: input.minimum, status: input.status, variants, whatsappNote: cleanNote(input.whatsappNote),
     available: variants.reduce((sum, item) => sum + item.available, 0), createdAt: previous?.createdAt ?? at, updatedAt: at
   };
   if (previous) products[products.indexOf(previous)] = product; else products.unshift(product);
@@ -200,6 +201,7 @@ export const updateDelivery = command('loja/entrega', (orderId: number, status: 
   delivery.status = status;
   delivery.history.unshift({ status, at: nowIso(), actor: data.staff?.name ?? actor, ...(text(note) ? { note: text(note).slice(0, 200) } : {}) });
   if (status === 'PRONTO') enqueue(data, { key: `pedido-pronto:${orderId}`, orderId, ...renderMessage(data, 'pedido-pronto', { pedido: code(orderId) }) });
+  if (status === 'PRONTO') queueOrderReady(data, order);
   audit(data, actor, 'Entrega do pedido atualizada', String(orderId), { before: deliveryLabels[before], after: deliveryLabels[status], reason: text(note) || undefined });
 }));
 

@@ -2,9 +2,9 @@ import { DeleteObjectCommand, HeadObjectCommand, PutObjectCommand, type S3Client
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { LocalError } from '../../local/mode';
 import { typesFor, type MediaKind } from '../../media/policy';
-import { STORAGE_BUCKET, storageClient, storageConfigured } from '../storage';
+import { bucketFor, STORAGE_BUCKET, storageClient, storageConfigured } from '../storage';
 
-// Uploads do painel no Neon Storage. O navegador envia direto ao bucket por uma URL assinada (PUT, 1 h, tipo do
+// Uploads do painel no R2. O navegador envia direto ao bucket por uma URL assinada (PUT, 5 min, tipo do
 // arquivo fixado na assinatura); o servidor confere tamanho e tipo reais (HeadObject) antes de aceitar.
 export type StorageConfig = { bucket: string; folder: string };
 export type StoredObject = { key: string; bytes: number; contentType: string };
@@ -23,12 +23,14 @@ export function storageConfig(): StorageConfig {
 const statusOf = (caught: unknown) => (caught as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
 
 export function storageGateway(config: StorageConfig, client: S3Client = storageClient()): StorageGateway {
-  const Bucket = config.bucket;
+  const bucket = (key: string) => bucketFor(key, config.bucket);
   return {
-    sign: (key, contentType, expiresIn) => getSignedUrl(client, new PutObjectCommand({ Bucket, Key: key, ContentType: contentType }), { expiresIn }),
+    sign: (key, contentType, expiresIn) => getSignedUrl(client, new PutObjectCommand({ Bucket: bucket(key), Key: key, ContentType: contentType, IfNoneMatch: '*' }), {
+      expiresIn: Math.min(300, expiresIn), signableHeaders: new Set(['content-type', 'if-none-match'])
+    }),
     inspect: async key => {
       try {
-        const head = await client.send(new HeadObjectCommand({ Bucket, Key: key }));
+        const head = await client.send(new HeadObjectCommand({ Bucket: bucket(key), Key: key }));
         return { key, bytes: Number(head.ContentLength ?? 0), contentType: head.ContentType ?? '' };
       } catch (caught) {
         if (statusOf(caught) === 404) throw new LocalError('O arquivo ainda não chegou ao armazenamento. Envie novamente.', 404);
@@ -36,7 +38,7 @@ export function storageGateway(config: StorageConfig, client: S3Client = storage
       }
     },
     destroy: async key => {
-      try { await client.send(new DeleteObjectCommand({ Bucket, Key: key })); }
+      try { await client.send(new DeleteObjectCommand({ Bucket: bucket(key), Key: key })); }
       catch (caught) { if (statusOf(caught) !== 404) throw new LocalError('Não foi possível limpar o envio incompleto. Tente novamente.', 502); }
     }
   };

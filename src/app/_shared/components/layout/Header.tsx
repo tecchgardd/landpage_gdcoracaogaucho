@@ -110,7 +110,7 @@ const accountLinks = [
   { label: 'Loja', href: '/loja', icon: faBagShopping },
   { label: 'Visão geral', href: '/minha-conta', icon: faHouse },
   { label: 'Meus cursos online', href: '/minha-conta/cursos', icon: faGraduationCap, access: 'onlineCourses' as const },
-  { label: 'Ingressos e cotas', href: '/minha-conta/ingressos', icon: faTicket, access: 'tickets' as const },
+  { label: 'Ingressos', href: '/minha-conta/ingressos', icon: faTicket, access: 'tickets' as const },
   { label: 'Inscrições em turmas', href: '/minha-conta/inscricoes', icon: faUsers, access: 'enrollments' as const },
   { label: 'Meus pedidos', href: '/minha-conta/pedidos', icon: faClipboardList },
   { label: 'Meus dados', href: '/minha-conta/perfil', icon: faIdCard }

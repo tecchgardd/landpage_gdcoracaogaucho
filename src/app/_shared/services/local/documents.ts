@@ -1,9 +1,10 @@
 import { absoluteUrl } from '../../utils/hosts';
 import { mergeCompany } from '../site/siteContent';
 import { fill, parseBlocks } from '../documents/layout';
-import { enrollmentFormDocument, receiptDocument, termDocument, type FormValues, type ReceiptValues, type TermSignature, type TermValues } from '../documents/templates';
+import { enrollmentFormDocument, receiptDocument, termDocument, ticketDocument, type FormValues, type ReceiptValues, type TermSignature, type TermValues, type TicketValues } from '../documents/templates';
+import { ticketNumberLabel } from './tickets';
 import { formatCpf, isValidCpf, onlyDigits } from '../../utils/validators';
-import { staffPaymentLabels, type Acceptance, type SignedTerm, type TermIdentity, type Enrollment, type Group, type LocalData, type LocalOrder, type Term } from './types';
+import { staffPaymentLabels, type Acceptance, type SignedTerm, type TermIdentity, type Enrollment, type Group, type LocalData, type LocalOrder, type Term, type Ticket } from './types';
 
 // Dados reais dos documentos oficiais (ficha, comprovante e termo), lidos do estado da plataforma. Nada aqui
 // vem do navegador: no modo servidor o mesmo cálculo roda no servidor antes de gravar a assinatura.
@@ -86,23 +87,34 @@ export async function termHash(values: TermValues) {
 export function formValues(data: LocalData, enrollment: Enrollment, signed = false): FormValues | null {
   const group = data.groups.find(item => item.id === enrollment.groupId);
   if (!group) return null;
-  const person = personOf(data, enrollment);
+  const person = personOf(data, enrollment), { fields, company } = termFields(data, enrollment, group);
   const order = data.orders.find(item => item.id === enrollment.orderId);
-  // Par: a outra pessoa do mesmo pedido (inscrição em casal) ou o nome do par informado.
-  const other = order?.participants?.find(item => item.cpf && onlyDigits(item.cpf) !== onlyDigits(enrollment.participant.cpf));
-  const otherEnrollment = other ? data.enrollments.find(item => item.orderId === enrollment.orderId && onlyDigits(item.participant.cpf ?? '') === onlyDigits(other.cpf)) : undefined;
-  const otherPerson = otherEnrollment && otherEnrollment.participant.name ? personOf(data, otherEnrollment) : undefined;
-  const partnerName = other?.name || enrollment.participant.partner;
   const dates = lessonDates(group), details = group.details;
-  const address = [[person.street, person.number].filter(Boolean).join(', '), person.complement, person.neighborhood].filter(Boolean).join(' - ');
   return {
-    student: { name: person.name, cpf: formatCpf(person.cpf), rg: '', birth: dayOf(person.birth), gender: person.gender, address, city: person.city, state: person.state, cep: cepLabel(person.cep), phone: phoneLabel(person.phone), email: person.email },
-    partner: partnerName ? { name: otherPerson?.name || partnerName, cpf: formatCpf(otherPerson?.cpf || other?.cpf || ''), rg: '', birth: dayOf(otherPerson?.birth), gender: otherPerson?.gender ?? '' } : undefined,
-    course: { name: courseName(data), group: [group.title, group.city].filter(Boolean).join(' · '), start: dayOf(dates[0]), days: details?.weekday ?? '', time: details?.time ?? '' },
+    student: { name: person.name, cpf: formatCpf(person.cpf), rg: '', birth: dayOf(person.birth), gender: person.gender, street: [person.street, person.complement].filter(Boolean).join(' - '), number: person.number,
+      neighborhood: person.neighborhood, city: person.city, state: person.state, cep: cepLabel(person.cep), phone: phoneLabel(person.phone), email: person.email },
+    course: { group: [group.title, group.city].filter(Boolean).join(' · '), start: dayOf(dates[0]), end: dayOf(dates.at(-1)), lessons: fields['turma.aulas'], place: fields['turma.local'], days: details?.weekday ?? '', time: details?.time ?? '' },
     enrollment: { date: dayOf(enrollment.joinedAt), confirmed: enrollment.status === 'ATIVA' && (!order || order.status === 'PAGO'), code: enrollmentLabel(enrollment.qr), qr: enrollment.qr },
-    signature: signed
+    company, signature: signed
   };
 }
+
+// Ingresso: dados do evento (título, data, horário, local, atração e destaques) e os do próprio ingresso.
+const ticketKinds: Record<string, string> = { COTA: 'ingresso do aluno', EXTRA: 'ingresso adicional', CORTESIA: 'cortesia' };
+export function ticketValues(data: LocalData, ticket: Ticket, holder = ticket.holder ?? ''): TicketValues | null {
+  const event = data.events.find(item => item.id === ticket.eventId);
+  if (!event) return null;
+  const when = Number.isFinite(Date.parse(event.date)) ? new Date(event.date) : null;
+  const part = (options: Intl.DateTimeFormatOptions) => when ? when.toLocaleString('pt-BR', { timeZone: zone, ...options }) : '';
+  const hour = part({ hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', 'h');
+  return {
+    title: event.title, subtitle: event.subtitle ?? '', dateLine: when ? `${part({ day: 'numeric' })} de ${part({ month: 'long' })}` : 'A definir', yearLine: when ? `de ${part({ year: 'numeric' })}` : '',
+    timeLabel: 'A partir das', time: hour || 'A definir', place: [event.place, event.city].filter(Boolean).join(' - '), attraction: event.attraction ?? '',
+    highlights: (event.highlights ?? '').split(/\s*[|\n]\s*/).filter(Boolean).slice(0, 4),
+    number: ticketNumberLabel(ticket.number), code: ticket.code, holder, kind: ticketKinds[ticket.kind ?? ''] ?? ''
+  };
+}
+export function ticketDocumentOf(data: LocalData, ticket: Ticket, holder?: string) { const values = ticketValues(data, ticket, holder); return values && ticketDocument(values); }
 
 export const paymentMethodLabel = (order: LocalOrder) => order.payment ? staffPaymentLabels[order.payment] : order.total === 0 ? 'Gratuita' : order.method === 'PIX' ? 'Pix' : order.method === 'CARTAO' ? 'Cartão de crédito' : 'A definir';
 // Comprovante: só de pedido pago. O QR leva o código do pedido para a validação no painel.

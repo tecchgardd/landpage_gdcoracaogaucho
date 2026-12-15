@@ -10,7 +10,7 @@ const env = (() => {
 })();
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? env.ADMIN_EMAIL;
 const ADMIN_PASSWORDS = [process.env.TEST_ADMIN_NEW_PASSWORD ?? 'Fandango47', process.env.ADMIN_PASSWORD ?? env.ADMIN_PASSWORD];
-const SESSION = '__Secure-neon-auth.session_token';
+const SESSION = '__Secure-gd.session_token';
 const run = Date.now().toString(36).slice(-5);
 function cpf() {
   const base = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));
@@ -102,7 +102,7 @@ test('troca de senha derruba as outras sessões na hora e a saída encerra a ses
   const laptop = client();
   assert.equal((await phone.post('/api/auth/sign-in/email', { email: customer.email, password: customer.password })).status, 200);
   assert.equal((await laptop.post('/api/auth/sign-in/email', { email: customer.email, password: customer.password })).status, 200);
-  assert.equal((await phone.raw('conta/trocar-senha', customer.password, 'Prenda7x')).status, 200);
+  { const changed = await phone.raw('conta/trocar-senha', customer.password, 'Prenda7x'); assert.equal(changed.status, 200, JSON.stringify(changed.body)); }
   assert.equal((await laptop.get('/api/auth/get-session')).body, null, 'a outra sessão caiu');
   assert.equal((await laptop.get('/api/me/profile')).status, 401);
   assert.equal((await phone.get('/api/auth/get-session')).body.user.email, customer.email, 'a sessão de quem trocou continua');
@@ -123,4 +123,12 @@ test('equipe: sessão do painel, hash de senha nunca sai do servidor', async () 
   assert.ok(response.body.staff, 'estado da equipe');
   assert.ok(!/senha_hash|"digest":"[^"]+"|[0-9a-f]{32}:[0-9a-f]{64,}/i.test(text), 'nenhum hash no estado');
   assert.equal((await staff.get('/api/auth/get-session')).body, null, 'quem é só da equipe não aparece como cliente no site');
+});
+
+test('servidor sem integração automática de WhatsApp preserva as rotas privadas', async () => {
+  const anonymous = client();
+  assert.equal((await anonymous.post('/api/webhooks/whatsapp', {})).status, 404);
+  assert.equal((await anonymous.get('/api/painel/whatsapp')).status, 404);
+  assert.equal((await anonymous.post('/api/painel/whatsapp', {})).status, 404);
+  assert.equal((await anonymous.get('/api/painel/mensagens')).status, 401);
 });

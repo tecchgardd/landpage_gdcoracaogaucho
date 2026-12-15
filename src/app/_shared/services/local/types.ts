@@ -53,6 +53,8 @@ export type Group = {
   imageFocus?: ImageFocus;
   price: number; capacity: number; status: Publication; lessons: Lesson[]; scheduleVersion: number;
   details?: GroupDetails;
+  // Texto extra que vai no fim das mensagens de WhatsApp desta turma (o que levar, traje, endereço de referência).
+  whatsappNote?: string;
   rules: {
     studentTicketsEnabled?: boolean;
     eventId: number; quotaSize: number; quotaLesson: number; graduationLesson: number;
@@ -62,6 +64,8 @@ export type Group = {
     signupUntilLesson?: number;
     // Lembretes automáticos do termo ao encerrar as aulas 1 a 4 (padrão: ligados).
     termReminders?: boolean;
+    // Faltas seguidas (aulas encerradas, sem justificativa) que suspendem a inscrição. Sem valor, 2; 0 desliga.
+    consecutiveAbsenceLimit?: number;
   };
 };
 export type LocalEvent = {
@@ -70,6 +74,10 @@ export type LocalEvent = {
   program?: string;
   image?: string;
   price: number; capacity: number; date: string; status: Publication;
+  // Texto extra no fim das mensagens de WhatsApp deste evento (traje, horário de entrada, estacionamento).
+  whatsappNote?: string;
+  // Arte do ingresso: subtítulo na faixa do título, atração (conjunto musical) e destaques separados por "|".
+  subtitle?: string; attraction?: string; highlights?: string;
   // Último número de ingresso emitido para o evento (services/local/tickets.ts). Só avança.
   ticketSeq?: number;
 };
@@ -95,7 +103,7 @@ export type Term = { version: number; text: string; at: string };
 // Assinatura eletrônica do termo: código de autenticação, hash do conteúdo lido e (no servidor) o hash do PDF
 // definitivo. O registro completo (snapshot, IP, navegador, chaves privadas) fica na tabela termos_assinados; na
 // demonstração local o snapshot e a imagem da assinatura ficam aqui mesmo.
-// signature: imagem (data URL) só na demonstração local; no servidor ficam as chaves privadas do Neon Storage.
+// signature: imagem (data URL) só na demonstração local; no servidor ficam as chaves privadas do Cloudflare R2.
 // electronic: aceite eletrônico (sem assinatura desenhada); o PDF traz o bloco de formalização eletrônica no lugar.
 // physicalId: termo físico validado (o arquivo original fica preservado no registro do termo físico).
 export type SignedTerm = { code: string; contentHash: string; pdfHash?: string; snapshot?: TermValues; signature?: string; signatureKey?: string; pdfKey?: string; electronic?: { identity: TermIdentity; at: string }; physicalId?: string };
@@ -131,6 +139,10 @@ export type Enrollment = {
   graduation?: Graduation;
   certificate?: Graduation & { code: string; issuedAt: string; operator: Role; course: string; ceremony: string };
   quotaIssued: boolean;
+  // Liberação da equipe: termo e pagamentos pendentes deixam de restringir o aluno (continuam visíveis e saem sozinhos pela regra).
+  release?: { at: string; by: string; justification: string };
+  // Entrega dos ingressos feita pela equipe numa aula (ex.: devia ser na 4ª, saiu na 5ª), com a presença registrada junto.
+  quotaLesson?: { lessonId: string; number: number; at: string; by: string };
   // Entrega da cota desfeita pela equipe: a entrega automática não refaz; a próxima entrega manual limpa.
   quotaCanceled?: { at: string; by: Role; reason: string };
   // Recibos de entrega dos ingressos: quem recebeu assina no painel (PNG do quadro) os ingressos entregues naquele momento.
@@ -150,6 +162,24 @@ export type Enrollment = {
   physicalTerms?: PhysicalTerm[];
   termRefusal?: TermRefusal;
   contacts?: Array<{ id: string; at: string; channel: 'WHATSAPP' | 'EMAIL' | 'TELEFONE' | 'PRESENCIAL'; reason: string; note: string; by: string }>;
+  // Pendências independentes da inscrição (pendencies.ts): as automáticas e as abertas pela equipe, com histórico.
+  pendencies?: Pendency[];
+  // Crachás emitidos pelo servidor (crachas/emitir): quando e por quem.
+  badges?: Array<{ at: string; by: string }>;
+};
+export const pendencyTypes = ['TERMO_NAO_ASSINADO', 'PAGAMENTO_INSCRICAO_PENDENTE', 'PAGAMENTO_EM_ATRASO', 'FALTAS_CONSECUTIVAS', 'INGRESSOS_PENDENTES', 'DOCUMENTACAO_PENDENTE', 'CADASTRO_INCOMPLETO', 'BLOQUEIO_ADMINISTRATIVO', 'OUTROS'] as const;
+export type PendencyType = typeof pendencyTypes[number];
+// Restrições valem só do lado do aluno (a equipe nunca é barrada). INFORMATIVA só aparece; RESTRITIVA tira o QR da Área do
+// Aluno e a entrega automática de ingressos; SUSPENSAO também fecha a Área do Aluno da inscrição e as compras e inscrições dele.
+export type PendencyLevel = 'INFORMATIVA' | 'RESTRITIVA' | 'SUSPENSAO';
+export type PendencyStatus = 'ABERTA' | 'EM_REGULARIZACAO' | 'RESOLVIDA' | 'CANCELADA';
+export type PendencyEvent = { at: string; by: string; action: string; note?: string };
+export type Pendency = {
+  id: string; type: PendencyType; description: string; level: PendencyLevel; openedAt: string; origin: 'AUTOMATICA' | 'MANUAL'; openedBy: string;
+  status: PendencyStatus; resolvedAt?: string; resolvedBy?: string; justification?: string; evidence?: string[];
+  // Faltas seguidas: as aulas que abriram a suspensão.
+  lessons?: string[];
+  history: PendencyEvent[];
 };
 // Cadastro da pessoa (aluno). A inscrição liga o aluno a uma turma; a conta de acesso é opcional.
 // clientId: cadastro do cliente (contas) de onde vêm os dados pessoais; accountId: acesso à plataforma liberado.
@@ -166,6 +196,8 @@ export type ProductVariant = { id: string; label: string; available: number; sku
 export type LocalProduct = {
   id: string; slug: string; title: string; category: string; description: string; images: string[]; price: number; available: number;
   variants: ProductVariant[]; status?: Publication; compareAtPrice?: number; cost?: number; minimum?: number; archived?: boolean; createdAt?: string; updatedAt?: string;
+  // Texto extra no fim da mensagem de WhatsApp do pedido (retirada, troca de tamanho).
+  whatsappNote?: string;
 };
 export type StockMovementKind = 'ENTRADA' | 'SAIDA' | 'PERDA' | 'AJUSTE';
 export type StockMovement = { id: string; productId: string; variantId: string; kind: StockMovementKind; quantity: number; balance: number; reason: string; actor: string; at: string };
@@ -198,8 +230,9 @@ export type QuotaRequest = {
 export type Notice = {
   key: string; enrollmentId?: string; orderId?: number; accountId?: string; title: string; text: string; at: string;
   status: 'AGENDADA' | 'REGISTRADA' | 'CANCELADA'; calendar?: boolean;
-  // Envio pelo WhatsApp da API (Z-API), no modo servidor.
-  whatsapp?: { phone: string; status: 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU'; attempts: number; sentAt?: string; error?: string };
+  // Histórico do WhatsApp e avisos disponíveis para envio manual.
+  // DISPENSADA: a pendência acabou antes da hora do envio (cota paga, termo aceito) ou a pessoa não tem WhatsApp válido.
+  whatsapp?: { phone: string; status: 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU' | 'DISPENSADA'; attempts: number; sentAt?: string; error?: string; externalId?: string };
   // E-mail automático (Gmail SMTP, modo servidor): o título é o assunto, o texto é o corpo e os documentos viram PDFs
   // anexos na hora do envio (guardados como foram gerados; saem do registro depois de enviados, ficam só os nomes).
   email?: { to: string; status: 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU'; attempts: number; sentAt?: string; error?: string; documents?: OfficialDocument[]; files: string[] };
@@ -219,7 +252,8 @@ export type LedgerEntry = {
 };
 // clientPermissions: operações do módulo Clientes. Sem a lista, valem as padrão da permissão (ver clientPermissionsOf).
 export type AccessProfile = { id: string; label: string; description: string; grants: Capability[]; sections?: AdminSectionKey[]; clientPermissions?: ClientPermission[]; base: Role; builtIn?: boolean; removed?: boolean };
-export type StaffUser = { id: string; name: string; email: string; cpf?: string; username?: string; photo?: string; profileId: string; active: boolean; password: { salt: string; digest: string }; createdAt: string; lastLoginAt?: string; mustChangePassword?: boolean };
+// groupIds: turmas sob responsabilidade (professor); vazio ou ausente = todas.
+export type StaffUser = { groupIds?: number[]; id: string; name: string; email: string; cpf?: string; username?: string; photo?: string; profileId: string; active: boolean; password: { salt: string; digest: string }; createdAt: string; lastLoginAt?: string; mustChangePassword?: boolean };
 export type { CompanyProfile, SiteContent } from '../site/siteContent';
 export type InboxChannel = 'WHATSAPP' | 'INSTAGRAM' | 'SITE';
 export type InboxQueue = 'GERAL' | 'CURSO' | 'BAILES' | 'FINANCEIRO' | 'LOJA';

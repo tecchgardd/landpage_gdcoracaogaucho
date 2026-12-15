@@ -6,12 +6,12 @@ import { CookiePreferencesButton } from './CookiePreferencesButton';
 export const metadata = publicPageMetadata('/cookies', 'Política de Cookies', 'Quais cookies o site do Coração Gaúcho usa e como gerenciar suas preferências.');
 
 const cookies: Array<[string, string, string, string]> = [
-  ['__Secure-neon-auth.session_token', 'Mantém você conectado à sua conta', 'Necessário', 'Até sair da conta ou expirar a sessão'],
-  ['__Secure-neon-auth.local.session_data', 'Guarda por 1 minuto a confirmação da sessão, para o site responder mais rápido', 'Necessário', '1 minuto'],
+  ['__Secure-gd.session_token', 'Mantém você conectado à sua conta', 'Necessário', 'Até sair da conta ou expirar a sessão'],
   ['cg_cart', 'Guarda o carrinho de quem ainda não entrou na conta', 'Necessário', '30 dias'],
   ['cg_device', 'Identifica o aparelho nas aulas online (limite de aparelhos)', 'Necessário', '1 ano'],
   ['cg_checkout_order', 'Retoma o status do pedido na volta do pagamento', 'Necessário', '2 dias'],
   ['cg_consent', 'Guarda as suas escolhas sobre cookies', 'Necessário', '12 meses'],
+  ['cg_last_login', 'Lembra se você entrou com o Google ou com e-mail e senha neste navegador', 'Preferências', '30 dias'],
   ['cg_cta', 'Lembra quais avisos e promoções você já viu', 'Preferências', '30 dias'],
   ['Cookies do YouTube (Google)', 'Player de músicas do grupo', 'Mídia de terceiros', 'Definido pelo Google']
 ];

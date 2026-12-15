@@ -24,7 +24,7 @@ function seed(data: LocalData) {
   };
   add({ name: 'Mariana Costa', phone: '48991234567', tags: ['Interessada'] }, 'WHATSAPP', 'CURSO', 'FILA', [[26, 'CONTATO', 'Oi! Vi no Instagram que vai abrir turma nova. Quando começa?'], [25, 'CONTATO', 'Eu não tenho par, tem problema?']], 2);
   add({ name: 'Pedro Lemos', instagram: '@pedrolemos.rs' }, 'INSTAGRAM', 'BAILES', 'FILA', [[9, 'CONTATO', 'Bah, ainda tem ingresso pro baile de sábado? Quero levar minha mãe 😄']], 1);
-  add({ name: 'Júlia Ramos', email: 'julia.ramos@email.com' }, 'SITE', 'FINANCEIRO', 'ATENDIMENTO', [[48, 'CONTATO', 'Paguei o Pix da cota mas ainda aparece pendente na minha conta.'], [46, 'SISTEMA', 'Atendimento assumido por Equipe CG.'], [45, 'EQUIPE', 'Oi, Júlia! Me manda o comprovante por aqui que eu confiro agora.'], [12, 'CONTATO', 'Mandei no e-mail também. Valeu!']], 1);
+  add({ name: 'Júlia Ramos', email: 'julia.ramos@email.com' }, 'SITE', 'FINANCEIRO', 'ATENDIMENTO', [[48, 'CONTATO', 'Paguei o Pix dos ingressos mas ainda aparece pendente na minha conta.'], [46, 'SISTEMA', 'Atendimento assumido por Equipe CG.'], [45, 'EQUIPE', 'Oi, Júlia! Me manda o comprovante por aqui que eu confiro agora.'], [12, 'CONTATO', 'Mandei no e-mail também. Valeu!']], 1);
   add({ name: 'Carlos Menezes', phone: '48998887766', tags: ['Cliente da loja'] }, 'WHATSAPP', 'LOJA', 'ENCERRADA', [[60 * 26, 'CONTATO', 'A camiseta oficial tem tamanho GG?'], [60 * 26 - 3, 'EQUIPE', 'Tem sim, Carlos! Já está disponível na loja do site.'], [60 * 26 - 5, 'CONTATO', 'Perfeito, já comprei. Obrigado!'], [60 * 26 - 6, 'SISTEMA', 'Atendimento encerrado por Equipe CG.']]);
   for (const enrollment of data.enrollments.filter(item => item.status === 'ATIVA').slice(0, 3)) {
     if (contacts.some(item => item.phone && item.phone === enrollment.participant.phone)) continue;
@@ -46,14 +46,18 @@ export function instagramWindowOpen(conversation: InboxConversation, now = Date.
 // Telefone comparável: DDD + 8 últimos dígitos (aceita com ou sem 55 e com ou sem o nono dígito).
 export const phoneKey = (value?: string) => { const digits = (value ?? '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''); return digits.length >= 10 ? digits.slice(0, 2) + digits.slice(-8) : ''; };
 
-export type InboundMessage = { channel: 'WHATSAPP' | 'INSTAGRAM'; externalId: string; at?: string; fromMe?: boolean; text: string; phone?: string; instagramId?: string; instagramUser?: string; name?: string };
+// automatic: aviso enviado pela plataforma (Evolution API). Fica na conversa sem tirar ninguém da fila nem assumir o atendimento.
+export type InboundMessage = { channel: 'WHATSAPP' | 'INSTAGRAM'; externalId: string; at?: string; fromMe?: boolean; automatic?: boolean; text: string; phone?: string; instagramId?: string; instagramUser?: string; name?: string };
+const automaticLabel = 'Mensagem automática';
+const replyWindowMs = 7 * 24 * 60 * 60_000;
 
-// Mensagem que chegou (ou saiu pelo próprio aparelho/app) pelos webhooks da Z-API e da Meta. Repetidas pelo id externo são ignoradas.
+// Mensagem que chegou (ou saiu pelo próprio aparelho/app) pelo provedor do canal. Repetidas pelo id externo são ignoradas.
 export function receiveInbound(data: LocalData, input: InboundMessage) {
   const inbox = data.inbox ??= { contacts: [], conversations: [] };
   const body = text(input.text).slice(0, 4000);
   if (!input.externalId || !body) return false;
-  if (inbox.conversations.some(item => item.messages.some(message => message.externalId === input.externalId))) return false;
+  const echoed = inbox.conversations.flatMap(item => item.messages).find(message => message.externalId === input.externalId);
+  if (echoed) { if (input.automatic) echoed.author = automaticLabel; return false; }
   const key = input.channel === 'WHATSAPP' ? phoneKey(input.phone) : '';
   if (input.channel === 'WHATSAPP' ? !key : !input.instagramId) return false;
   let contact = input.channel === 'WHATSAPP' ? inbox.contacts.find(item => phoneKey(item.phone) === key) : inbox.contacts.find(item => item.instagramId === input.instagramId);
@@ -64,20 +68,29 @@ export function receiveInbound(data: LocalData, input: InboundMessage) {
     contact = { id: uid(), name: text(person || input.name) || fallback, phone: input.channel === 'WHATSAPP' ? (input.phone ?? '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '') : undefined, instagram: handle, instagramId: input.instagramId, tags: person ? ['Cliente'] : [], notes: '', createdAt: new Date().toISOString() };
     inbox.contacts.push(contact);
   } else if (input.channel === 'INSTAGRAM' && handle && contact.instagram !== handle) contact.instagram = handle;
-  let conversation = inbox.conversations.filter(item => item.contactId === contact.id && item.channel === input.channel && item.status !== 'ENCERRADA').at(-1);
+  const mine = inbox.conversations.filter(item => item.contactId === contact.id && item.channel === input.channel);
+  let conversation = mine.filter(item => item.status !== 'ENCERRADA').at(-1);
   const at = input.at && Number.isFinite(Date.parse(input.at)) ? new Date(input.at).toISOString() : new Date().toISOString();
+  // Resposta a uma mensagem automática recente: a conversa dela volta para a fila, com o aviso de contexto.
+  const latest = mine.at(-1), lastSent = latest?.messages.at(-1);
+  if (!conversation && !input.fromMe && latest?.status === 'ENCERRADA' && lastSent?.author === automaticLabel && Date.parse(at) - Date.parse(lastSent.at) < replyWindowMs) {
+    conversation = latest; conversation.status = 'FILA'; conversation.assignee = undefined; conversation.closedAt = undefined;
+    system(conversation, 'O contato respondeu à mensagem automática.');
+  }
   if (!conversation) {
-    conversation = { id: uid(), protocol: protocol(), contactId: contact.id, channel: input.channel, queue: 'GERAL', status: input.fromMe ? 'ATENDIMENTO' : 'FILA', assignee: input.fromMe ? 'Equipe' : undefined, unread: 0, startedAt: at, messages: [] };
+    // Só a mensagem automática: a conversa nasce encerrada e reabre quando a pessoa responder.
+    const status = input.automatic ? 'ENCERRADA' : input.fromMe ? 'ATENDIMENTO' : 'FILA';
+    conversation = { id: uid(), protocol: protocol(), contactId: contact.id, channel: input.channel, queue: 'GERAL', status, assignee: input.fromMe && !input.automatic ? 'Equipe' : undefined, unread: 0, startedAt: at, ...(input.automatic ? { closedAt: at } : {}), messages: [] };
     inbox.conversations.push(conversation);
   }
-  conversation.messages.push({ id: uid(), at, from: input.fromMe ? 'EQUIPE' : 'CONTATO', text: body, author: input.fromMe ? (input.channel === 'WHATSAPP' ? 'Enviado pelo celular' : 'Enviado pelo Instagram') : undefined, externalId: input.externalId });
+  conversation.messages.push({ id: uid(), at, from: input.fromMe ? 'EQUIPE' : 'CONTATO', text: body, author: input.automatic ? automaticLabel : input.fromMe ? (input.channel === 'WHATSAPP' ? 'Enviado pelo celular' : 'Enviado pelo Instagram') : undefined, externalId: input.externalId });
   if (!input.fromMe) conversation.unread += 1;
   // Resposta dada direto no celular ou no app do Instagram: a conversa sai da fila.
-  else if (conversation.status === 'FILA') { conversation.status = 'ATENDIMENTO'; conversation.assignee = 'Equipe'; conversation.unread = 0; }
+  else if (!input.automatic && conversation.status === 'FILA') { conversation.status = 'ATENDIMENTO'; conversation.assignee = 'Equipe'; conversation.unread = 0; }
   return true;
 }
 
-// Destino de uma resposta da equipe, conferido antes de chamar a Z-API ou a Meta.
+// Destino de uma resposta da equipe, conferido antes de abrir o WhatsApp ou chamar a Meta.
 export function outboundTarget(data: LocalData, id: string, body: string) {
   const conversation = find(data, id);
   const message = text(body);
@@ -123,7 +136,7 @@ export const sendMessage = command('mensagens/enviar', (id: string, body: string
   if (!message) throw new LocalError('Escreva a mensagem.');
   if (message.length > 4000) throw new LocalError('A mensagem passou de 4.000 caracteres.');
   if (conversation.status === 'ENCERRADA' && !note) throw new LocalError('Reabra a conversa para responder.');
-  // No servidor a resposta precisa sair pelo WhatsApp/Instagram: vai por POST /api/painel/mensagens, que envia e depois grava.
+  // Respostas pelo Instagram usam a API. O WhatsApp abre no aparelho do operador.
   if (serverDataMode && !note) throw new LocalError('Envie a resposta pela central conectada.', 400);
   if (conversation.status === 'FILA' && !note) { conversation.status = 'ATENDIMENTO'; conversation.assignee = agent(data); system(conversation, `Atendimento assumido por ${conversation.assignee}.`); }
   conversation.messages.push({ id: uid(), at: new Date().toISOString(), from: note ? 'NOTA' : 'EQUIPE', text: message, author: agent(data) });
@@ -206,17 +219,16 @@ export const startConversation = command('mensagens/iniciar', (contactId: string
 
 // Reenvio de um aviso automático cujo WhatsApp falhou (desconectado, número inválido corrigido, 3 tentativas
 // esgotadas). Volta para a fila com novas tentativas; a chave do aviso continua a mesma, então não duplica.
-// No modo servidor a fila é processada logo depois da gravação (server/whatsapp.ts).
 export const resendWhatsapp = command('mensagens/reenviar-whatsapp', (key: string) => updateLocal(data => {
   const actor = requireStaff(data, 'automacoes');
   const notice = data.notices.find(item => item.key === key);
   if (!notice?.whatsapp) throw new LocalError('Aviso não encontrado.', 404);
-  if (notice.whatsapp.status !== 'FALHOU') throw new LocalError(notice.whatsapp.status === 'ENVIADA' ? 'Esta mensagem já foi enviada.' : 'Esta mensagem já está na fila de envio.', 409);
+  if (notice.whatsapp.status !== 'FALHOU' && notice.whatsapp.status !== 'DISPENSADA') throw new LocalError(notice.whatsapp.status === 'ENVIADA' ? 'Esta mensagem já foi enviada.' : 'Esta mensagem já está na fila de envio.', 409);
   const { error, sentAt, ...delivery } = notice.whatsapp;
   void error; void sentAt;
   notice.whatsapp = { ...delivery, status: 'PENDENTE', attempts: 0 };
   notice.at = new Date().toISOString();
-  audit(data, actor, 'WhatsApp reenviado', key, { before: 'FALHOU', after: 'PENDENTE' });
+  audit(data, actor, 'WhatsApp reenviado', key, { before: delivery.status, after: 'PENDENTE' });
   return true;
 }));
 

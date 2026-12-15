@@ -50,7 +50,7 @@ function pendingForm(data: LocalData, order: LocalOrder, person: NonNullable<Loc
   return values && enrollmentFormDocument({ ...values, enrollment: { ...values.enrollment, confirmed: false } });
 }
 
-const paymentLink = (data: LocalData, order: LocalOrder) => order.gateway?.invoiceUrl
+export const paymentLink = (data: LocalData, order: LocalOrder) => order.gateway?.invoiceUrl
   || (order.accountId.startsWith('equipe:') ? 'pelo link que a equipe do Coração Gaúcho vai enviar' : absoluteUrl(`/checkout/local/${order.id}`, siteOf(data)));
 
 export function queueEnrollmentReceived(data: LocalData, order: LocalOrder) {

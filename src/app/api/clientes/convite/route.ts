@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
       const password = String(body?.password ?? '').slice(0, 128);
       const problem = passwordProblem(password);
       if (problem) throw new LocalError(problem);
-      // O hash é feito dentro do estado: é ali que o formato do Neon Auth (scrypt do Better Auth) fica instalado.
+      // O hash é feito dentro do estado: é ali que o formato do Better Auth (scrypt) fica instalado.
       const { result } = await withState({}, async () => acceptInvite(readLocal(), hash, await makeCredential(password)), { write: true });
       return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });
     }

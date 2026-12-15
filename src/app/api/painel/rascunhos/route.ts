@@ -8,7 +8,7 @@ import { deleteStorageObject, getStorageObject, privateDocumentKey, putStorageOb
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-// Rascunhos dos formulários do painel (RN01.07): um arquivo privado por operador e contexto no Neon Storage, apagado ao
+// Rascunhos dos formulários do painel (RN01.07): um arquivo privado por operador e contexto no armazenamento (Cloudflare R2), apagado ao
 // salvar ou descartar e ignorado depois de 7 dias. Não passa pelo estado do banco (não carrega o banco inteiro) e nunca
 // guarda senha nem token. Sem o armazenamento configurado, responde 503 e o navegador usa a sessão da aba.
 //   GET    ?contexto=cliente-novo   → { data, at } ou 404

@@ -102,7 +102,7 @@ Serve para registros antigos ou importados sem CPF ou WhatsApp. Exige a permiss�
 O formulário guarda o rascunho 1,2 s depois de cada alteração. Ao reabrir, aparecem as opções "Continuar rascunho", "Descartar" ou "Limpar e começar um novo cadastro".
 
 - O rascunho é separado por operador e por contexto (`cliente-novo`, `cliente:<id>`, `inscricao-novo` …).
-- **Modo `server`**: arquivo privado no Neon Storage (`/api/painel/rascunhos`), válido por 7 dias. Sem o armazenamento configurado, usa a `sessionStorage` da aba.
+- **Modo `server`**: arquivo privado no armazenamento (Cloudflare R2) (`/api/painel/rascunhos`), válido por 7 dias. Sem o armazenamento configurado, usa a `sessionStorage` da aba.
 - **Demonstração**: `localStorage`.
 - Senha, token e campos parecidos nunca são guardados. O rascunho não cria nada no banco.
 

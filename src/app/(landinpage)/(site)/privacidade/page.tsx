@@ -13,7 +13,7 @@ export default function PrivacyPage() {
     <h2>2. Quais dados coletamos</h2>
     <ul>
       <li><b>Cadastro:</b> nome completo, e-mail, CPF, telefone/WhatsApp, data de nascimento, gênero e endereço (CEP, rua, número, complemento, bairro, cidade e estado).</li>
-      <li><b>Login social:</b> se você entra com Apple, Facebook, Google ou Microsoft, recebemos o nome, o e-mail e, quando houver, a foto do perfil. Não recebemos sua senha dessas contas.</li>
+      <li><b>Login social:</b> se você entra com o Google, recebemos o nome, o e-mail e, quando houver, a foto do perfil. Não recebemos sua senha do Google.</li>
       <li><b>Compras:</b> itens comprados, valores, forma e status do pagamento e histórico de pedidos. Os dados completos do cartão são digitados no ambiente do gateway de pagamento e não ficam guardados por nós.</li>
       <li><b>Ingressos e turmas:</b> ingressos emitidos (com QR code), check-in nos eventos e inscrições em turmas presenciais.</li>
       <li><b>Aulas online:</b> cursos liberados, progresso das aulas e os aparelhos conectados (tipo de navegador e sistema, data do último acesso e endereço IP), usados para controlar o limite de aparelhos simultâneos.</li>
@@ -35,9 +35,9 @@ export default function PrivacyPage() {
     <p>Não vendemos seus dados. Compartilhamos apenas o necessário com:</p>
     <ul>
       <li><b>Gateway de pagamento</b> (<Fill>Stripe e/ou Asaas</Fill>), para processar o pagamento e prevenir fraudes;</li>
-      <li><b>Hospedagem e infraestrutura</b> (<Fill>provedores, ex.: Vercel, banco de dados</Fill>), onde o site e os dados ficam armazenados;</li>
-      <li><b>Neon</b>, que armazena o banco de dados, as contas de acesso e as fotos e vídeos do site;</li>
-      <li><b>Provedores de login social</b> (Apple, Facebook, Google, Microsoft), só quando você escolhe entrar por eles;</li>
+      <li><b>Hospedagem e infraestrutura</b> (servidor da aplicação e PostgreSQL), onde o site e os dados ficam armazenados;</li>
+      <li><b>Cloudflare R2</b>, que armazena as mídias e os documentos privados em áreas separadas;</li>
+      <li><b>Google</b>, quando você escolhe entrar com sua Conta do Google;</li>
       <li><b>ViaCEP</b>, que recebe apenas o CEP digitado para preencher o endereço;</li>
       <li><b>YouTube (Google)</b>, somente se você aceitar a mídia de terceiros no aviso de cookies;</li>
       <li><b>Autoridades públicas</b>, quando houver obrigação legal ou ordem judicial.</li>

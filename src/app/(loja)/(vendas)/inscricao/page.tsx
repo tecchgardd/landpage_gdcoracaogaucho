@@ -13,6 +13,7 @@ import { deadlineLabel, groupAvailability, signupExpired, signupLesson, signupOp
 import { createEnrollmentOrder } from '@/app/_shared/services/local/commerce';
 import { localDataMode, LocalError, serverDataMode } from '@/app/_shared/services/local/mode';
 import type { Participant } from '@/app/_shared/services/local/types';
+import { maskPhoneInput, phoneLabel } from '@/app/_shared/utils/validators';
 import { rememberCheckoutOrder } from '../_services/checkoutRecovery';
 
 export default function EnrollmentPage() {
@@ -26,7 +27,7 @@ export default function EnrollmentPage() {
 }
 
 const personFields: Array<[keyof Participant, string, boolean]> = [
-  ['name', 'Nome completo', true], ['cpf', 'CPF', true], ['phone', 'Telefone', true], ['email', 'E-mail', true],
+  ['name', 'Nome completo', true], ['cpf', 'CPF', true], ['phone', 'WhatsApp com DDD', true], ['email', 'E-mail (opcional)', false],
   ['cep', 'CEP', true], ['address', 'Rua', true], ['number', 'Número', true], ['complement', 'Complemento', false],
   ['neighborhood', 'Bairro', true], ['city', 'Cidade', true], ['state', 'UF', true],
   ['partner', 'Nome do par', false], ['sponsorOne', 'Primeiro padrinho ou madrinha', false], ['sponsorTwo', 'Segundo padrinho ou madrinha', false]
@@ -103,8 +104,8 @@ function EnrollmentForm({ initialGroupId }: { initialGroupId?: number }) {
             {participants.map((person, position) => <fieldset key={position} className="grid gap-4 border-t border-gaucho-ink/10 pt-4 sm:grid-cols-2">
               <legend className="pr-3 font-bold">Participante {position + 1}</legend>
               {personFields.map(([field, label, required]) => <Field key={field} label={label} required={required}
-                type={field === 'email' ? 'email' : 'text'} inputMode={['cpf', 'cep', 'phone'].includes(field) ? 'numeric' : undefined}
-                value={person[field]} onChange={event => setParticipants(entries => entries.map((entry, index) => index === position ? { ...entry, [field]: event.target.value } : entry))} />)}
+                type={field === 'email' ? 'email' : field === 'phone' ? 'tel' : 'text'} inputMode={['cpf', 'cep'].includes(field) ? 'numeric' : field === 'phone' ? 'tel' : undefined} autoComplete={field === 'phone' ? 'tel-national' : undefined} placeholder={field === 'phone' ? '(51) 99999-9999' : undefined}
+                value={field === 'phone' ? maskPhoneInput(person.phone) : person[field]} onChange={event => setParticipants(entries => entries.map((entry, index) => index === position ? { ...entry, [field]: field === 'phone' ? maskPhoneInput(event.target.value) : event.target.value } : entry))} />)}
               <button type="button" className="w-fit text-sm font-bold text-gaucho-red" onClick={() => setParticipants(entries => entries.filter((_, index) => index !== position))}>Remover participante {position + 1}</button>
             </fieldset>)}
             <div className="flex flex-wrap gap-2">
@@ -129,10 +130,11 @@ function EnrollmentForm({ initialGroupId }: { initialGroupId?: number }) {
           <div><h3 className="font-display text-lg font-extrabold">{group.title}</h3><p className="mt-1 text-sm text-gaucho-ink/80">{participants.length} {participants.length === 1 ? 'participante' : 'participantes'} · {brl(review)} por pessoa</p></div>
           <p className="font-display text-xl font-extrabold">Total {brl(review * participants.length)}</p>
         </div>
+        <p className="rounded-xl bg-gaucho-gold/15 px-4 py-3 text-sm">Confira o WhatsApp de cada participante: é por ele que enviamos as boas-vindas, o termo de compromisso e os avisos da turma.</p>
         <ul className="divide-y divide-gaucho-ink/10 rounded-xl border border-gaucho-ink/15 bg-white px-4">{participants.map(person => <li key={person.cpf} className="py-3">
           <details><summary className="cursor-pointer font-bold">{person.name} <span className="text-sm font-normal text-gaucho-ink/70">{person.city}/{person.state}</span></summary>
             <div className="mt-2 grid gap-1 break-words text-sm">
-              <p>CPF {person.cpf} · {person.phone} · {person.email}</p>
+              <p>CPF {person.cpf} · WhatsApp <b>{phoneLabel(person.phone)}</b>{person.email ? ` · ${person.email}` : ' · sem e-mail'}</p>
               <p>{person.address}, {person.number}{person.complement && ` · ${person.complement}`} · {person.neighborhood} · CEP {person.cep}</p>
               {(person.partner || person.sponsorOne || person.sponsorTwo) && <p>Par e padrinhos: {[person.partner, person.sponsorOne, person.sponsorTwo].filter(Boolean).join(', ')}.</p>}
             </div>

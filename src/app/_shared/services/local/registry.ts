@@ -13,5 +13,6 @@ import './inbox';
 import './settings';
 import './staffSession';
 import './termSigning';
+import './pendencies';
 import './workflow';
 export { commandNamed, commandNames } from './command';

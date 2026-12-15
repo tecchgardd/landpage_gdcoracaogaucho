@@ -30,8 +30,8 @@ let lock = Promise.resolve();
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { locks: { request(_name, commit) { const next = lock.then(commit); lock = next.catch(() => {}); return next; } } } });
 const art = background => readFile(new URL(`../public/docs/modelos/${background}.jpg`, import.meta.url)).then(file => new Uint8Array(file));
 const noticeOf = key => readLocal().notices.find(item => item.key === key);
-// Marca do status na ficha: (410, 714) = aguardando pagamento; (497, 714) = confirmada.
-const statusMark = doc => doc.pages[0].items.find(item => item.kind === 'text' && item.runs[0]?.text === 'X' && item.y > 700 && item.y < 730)?.x;
+// Situação da inscrição na ficha (linha acima do quadro da assinatura): "aguardando pagamento" ou "confirmada".
+const statusMark = doc => doc.pages[0].items.find(item => item.kind === 'text' && item.runs[0]?.text.startsWith('Inscrição '))?.runs[1]?.text;
 
 test('a reserva da inscrição manda a ficha aguardando pagamento e o pagamento manda o comprovante e a ficha confirmada', async () => {
   values.clear();
@@ -51,7 +51,7 @@ test('a reserva da inscrição manda a ficha aguardando pagamento e o pagamento 
   assert.match(received.text, new RegExp(`/checkout/local/${order}`), 'link para pagar no site');
   assert.deepEqual(received.email.documents.map(item => item.kind), ['ficha', 'ficha'], 'uma ficha por pessoa');
   assert.equal(received.email.files.length, 2);
-  assert.ok(received.email.documents.every(doc => statusMark(doc) === 410), 'ficha marcada como aguardando pagamento');
+  assert.ok(received.email.documents.every(doc => statusMark(doc) === 'aguardando pagamento'), 'ficha marcada como aguardando pagamento');
   assert.equal(noticeVisible(readLocal(), received), false, 'não aparece duplicado na central do aluno');
   assert.equal(pendingEmail(readLocal()), true);
   assert.equal(readLocal().enrollments.filter(item => item.orderId === order).length, 0, 'a matrícula só nasce com o pagamento');
@@ -66,7 +66,7 @@ test('a reserva da inscrição manda a ficha aguardando pagamento e o pagamento 
   assert.match(confirmed.text, /Pix/);
   for (const enrollment of enrollments) assert.match(confirmed.text, new RegExp(enrollment.qr));
   assert.deepEqual(confirmed.email.documents.map(item => item.kind), ['comprovante', 'ficha', 'ficha']);
-  assert.ok(confirmed.email.documents.slice(1).every(doc => statusMark(doc) === 497), 'ficha marcada como confirmada');
+  assert.ok(confirmed.email.documents.slice(1).every(doc => statusMark(doc) === 'confirmada'), 'ficha marcada como confirmada');
   assert.equal(noticeVisible(readLocal(), confirmed), false);
   assert.equal(readLocal().notices.filter(item => item.key.startsWith('boas-vindas:email:')).length, 2, 'um e-mail por etapa');
 

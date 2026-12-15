@@ -69,7 +69,7 @@ export function UsersPanel({ data }: { data: LocalData }) {
       <ul className="grid gap-2 pb-4 sm:grid-cols-2">{staffRoles.map(role => <li key={role} className="min-w-0 rounded-lg bg-[var(--soft)] px-3 py-2 text-sm"><b className="block">{profiles.find(item => item.id === role)?.label ?? roles[role].label}</b><span className="break-all text-xs text-[var(--muted)]">{staffDemoEmails[role]}</span></li>)}</ul>
     </details>}
     {dialog?.kind === 'create' && <UserCredentialsDialog profiles={assignable} onClose={close} />}
-    {dialog?.kind === 'edit' && selected && <EditUserDialog user={selected} profiles={assignable} self={self} onClose={close} onSave={() => { setNotice('Usuário atualizado.'); close(); }} />}
+    {dialog?.kind === 'edit' && selected && <EditUserDialog user={selected} profiles={assignable} groups={data.groups} self={self} onClose={close} onSave={() => { setNotice('Usuário atualizado.'); close(); }} />}
     {dialog?.kind === 'password' && selected && <UserCredentialsDialog profiles={assignable} user={selected} onClose={close} />}
   </div>;
 }
@@ -160,10 +160,10 @@ function UserCredentialsDialog({ user, profiles, onClose }: { user?: StaffUser; 
   </AdminDialog>;
 }
 
-function EditUserDialog({ user, profiles, self, onClose, onSave }: { user: StaffUser; profiles: AccessProfile[]; self: boolean; onClose: () => void; onSave: () => void }) {
+function EditUserDialog({ user, profiles, groups, self, onClose, onSave }: { user: StaffUser; profiles: AccessProfile[]; groups: LocalData['groups']; self: boolean; onClose: () => void; onSave: () => void }) {
   const action = useLocalAction();
   const formId = useId();
-  const [form, setForm] = useState({ name: user.name, cpf: user.cpf ?? '', username: user.username ?? '', photo: user.photo ?? '', profileId: user.profileId, active: user.active });
+  const [form, setForm] = useState({ name: user.name, cpf: user.cpf ?? '', username: user.username ?? '', photo: user.photo ?? '', profileId: user.profileId, active: user.active, groupIds: user.groupIds ?? [] });
   const ownProfile = profiles.find(profile => profile.id === user.profileId);
   const availableProfiles = self ? profiles.filter(profile => profile.grants.includes('configuracoes') &&
     accountAdminSections.every(key => !canAccessAdminSection(ownProfile, key) || canAccessAdminSection(profile, key))) : profiles;
@@ -183,6 +183,8 @@ function EditUserDialog({ user, profiles, self, onClose, onSave }: { user: Staff
         <UserProfileField profiles={availableProfiles} value={form.profileId} onChange={profileId => setForm(value => ({ ...value, profileId }))} />
         <div className="rounded-lg border border-[var(--line)] px-3 py-2"><label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={form.active} disabled={self} onChange={event => setForm(value => ({ ...value, active: event.target.checked }))} className="size-4 shrink-0 accent-gaucho-green" />Pode entrar no painel</label>
           {self && <p className="pb-2 text-xs text-[var(--muted)]">Sua conta precisa manter o acesso às configurações.</p>}</div>
+        {groups.length > 0 && <div className="grid gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2"><p className="text-sm font-semibold">Turmas sob responsabilidade</p><p className="text-xs text-[var(--muted)]">Limita Regularização, Pendências e Crachás às turmas marcadas. Nenhuma marcada: todas as turmas.</p>
+          <div className="grid gap-1 sm:grid-cols-2">{groups.filter(group => !group.details?.archived || form.groupIds.includes(group.id)).map(group => <label key={group.id} className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-4 shrink-0 accent-gaucho-green" checked={form.groupIds.includes(group.id)} onChange={event => setForm(value => ({ ...value, groupIds: event.target.checked ? [...value.groupIds, group.id] : value.groupIds.filter(id => id !== group.id) }))} />{group.title} · {group.city}</label>)}</div></div>}
       </fieldset>
       <Feedback {...action} />
     </MediaForm>

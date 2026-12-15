@@ -11,7 +11,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-// Termo físico assinado (foto ou PDF): a equipe anexa o arquivo original, que vai para a área privada do Neon
+// Termo físico assinado (foto ou PDF): a equipe anexa o arquivo original, que vai para a área privada do R2
 // Storage com o SHA-256 conferido aqui. O anexo não libera nada: fica aguardando a validação de quem tem Termos.
 const signatures: Record<string, number[]> = { pdf: [0x25, 0x50, 0x44, 0x46], jpg: [0xff, 0xd8, 0xff], png: [0x89, 0x50, 0x4e, 0x47] };
 export async function POST(request: NextRequest) {

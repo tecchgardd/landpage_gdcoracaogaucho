@@ -12,6 +12,8 @@ import { EnrollmentDocuments } from './EnrollmentDocuments';
 import { dueLabel, noticeVisible } from '@/app/_shared/services/local/deadlines';
 import { quotaSummary, studentTicketsEnabled } from '@/app/_shared/services/local/studentTickets';
 import { ticketLabel } from '@/app/_shared/services/local/tickets';
+import { restrictionsOf } from '@/app/_shared/services/local/pendencies';
+import { BlockedEnrollment, PendingNotice, qrAllowed } from './StudentSituation';
 
 const attendanceLabel = { PRESENTE: 'Presente', FALTA: 'Falta', JUSTIFICADA: 'Justificada' };
 export const quotaStatus = { NOVA: 'Em fila', EM_ANALISE: 'Em análise', LINK_ENVIADO: 'Aguardando confirmação', PAGA: 'Paga', REJEITADA: 'Devolvida', EXPIRADA: 'Expirada' };
@@ -25,16 +27,18 @@ export function EnrollmentDetail({ id, section }: { id: string; section: string 
   if (!enrollment || !group) return <Feedback error="Matrícula não encontrada nesta conta." />;
   const base = `/minha-conta/inscricoes/${id}`;
   const quotaVisible = enrollment.status === 'ATIVA' && studentTicketsEnabled(group);
+  if (restrictionsOf(data, enrollment).suspended) return <div className="grid gap-5"><BlockedEnrollment data={data} enrollment={enrollment} /></div>;
   return <div className="grid gap-5">
     <Link href="/minha-conta/inscricoes" className="inline-flex min-h-11 items-center text-sm font-bold text-gaucho-green">Voltar às inscrições</Link>
     <nav aria-label="Etapas da matrícula" className="flex flex-wrap gap-2 print:hidden">
-      {[['ficha', 'Ficha e frequência'], ['termo', 'Termo'], ['documentos', 'Documentos'], ...(quotaVisible ? [['cota', 'Ingressos e cotas']] : []), ['formatura', 'Formatura']].map(([key, label]) =>
+      {[['ficha', 'Ficha e frequência'], ['termo', 'Termo'], ['documentos', 'Documentos'], ...(quotaVisible ? [['cota', 'Ingressos']] : []), ['formatura', 'Formatura']].map(([key, label]) =>
         <Link key={key} aria-current={section === key ? 'page' : undefined} href={key === 'ficha' ? base : `${base}/${key}`} className={section === key ? primary : secondary}>{label}</Link>)}
     </nav>
+    <PendingNotice data={data} enrollment={enrollment} base={base} />
     {section === 'ficha' && <Ficha {...{ group, enrollment, data }} />}
     {section === 'termo' && <TermSigning {...{ group, enrollment, data }} returnTo={`${base}/termo`} />}
     {section === 'documentos' && <EnrollmentDocuments {...{ enrollment, data, base }} />}
-    {section === 'cota' && (quotaVisible ? <QuotaView key={enrollment.id} {...{ group, enrollment, data }} /> : <Panel title="Ingressos e cotas indisponíveis"><p>Esta opção não está habilitada para a sua inscrição. Consulte a equipe da turma.</p></Panel>)}
+    {section === 'cota' && (quotaVisible ? <QuotaView key={enrollment.id} {...{ group, enrollment, data }} /> : <Panel title="Ingressos indisponíveis"><p>Esta opção não está habilitada para a sua inscrição. Consulte a equipe da turma.</p></Panel>)}
     {section === 'formatura' && <GraduationView key={enrollment.id} {...{ group, enrollment, base }} />}
     {section === 'certificado' && <Certificate enrollment={enrollment} base={base} />}
   </div>;
@@ -54,7 +58,7 @@ function Ficha({ group, enrollment, data }: { group: Group; enrollment: Enrollme
           <p>{group.title} · {group.place}, {group.city}</p><p>Inscrição {enrollment.status === 'ATIVA' ? 'confirmada' : 'cancelada'}</p>
           <p className="text-sm">Matrícula em {localDate(enrollment.joinedAt)}</p>
           <p className="text-sm">Próxima aula: {next ? localDate(next.date) : 'Aulas encerradas'}</p></div>
-        {enrollment.status === 'ATIVA' && <div className="max-w-52 text-center"><TicketQrCode value={enrollment.qr} /><p className="mt-2 break-all text-xs">{enrollment.qr}</p></div>}
+        {enrollment.status === 'ATIVA' && (qrAllowed(data, enrollment) ? <div className="max-w-52 text-center"><TicketQrCode value={enrollment.qr} /><p className="mt-2 break-all text-xs">{enrollment.qr}</p></div> : <p className="max-w-52 rounded-xl bg-amber-50 p-3 text-center text-xs text-amber-900">QR da matrícula liberado quando as pendências forem resolvidas.</p>)}
       </div>
       <PrintButton label="Imprimir ficha" />
     </Panel>
@@ -82,9 +86,9 @@ function QuotaView({ group, enrollment, data }: { group: Group; enrollment: Enro
   const { tickets, paid, pending, commitment, remaining, balance } = quotaSummary(data, enrollment, group);
   const tables = (data.eventTables ?? []).filter(table => table.eventId === group.rules.eventId && table.reservation?.enrollmentId === enrollment.id);
   const eligible = tickets.filter(ticket => open(ticket) && selected.includes(ticket.code));
-  if (!enrollment.quotaIssued) return <Panel title="Cota aguardando liberação">
-    <p>{group.rules.quotaSize ? `A partir do encerramento da aula ${group.rules.quotaLesson}, conforme as regras desta turma e a disponibilidade de ingressos.` : 'Esta turma ainda não tem cota configurada.'}</p>
-    {group.rules.requireTerm && !currentAcceptance(data, enrollment) && <div className="space-y-3 rounded-lg bg-gaucho-gold/20 p-3"><p className="font-semibold">Para receber seus ingressos, é necessário realizar a assinatura do Termo de Compromisso.</p>
+  if (!enrollment.quotaIssued) return <Panel title="Ingressos aguardando liberação">
+    <p>{group.rules.quotaSize ? `A partir do encerramento da aula ${group.rules.quotaLesson}, conforme as regras desta turma e a disponibilidade de ingressos.` : 'Esta turma ainda não tem ingressos configurados.'}</p>
+    {group.rules.requireTerm && !currentAcceptance(data, enrollment) && <div className="space-y-3 rounded-lg bg-gaucho-gold/20 p-3"><p className="font-semibold">O seu Termo de Compromisso ainda não foi assinado.</p>
       <Link className={primary} href={`/minha-conta/inscricoes/${enrollment.id}/termo`}>Assinar Termo de Compromisso</Link></div>}
   </Panel>;
   return <>

@@ -8,6 +8,7 @@ import { updateLocal } from './storage';
 import type { DeadlinePlan, Enrollment, LocalData, Notice } from './types';
 import { currentAcceptance, enqueue, findGroup, requireStaff } from './workflow';
 import { isWelcome } from './welcome';
+import { quotaValues } from './whatsappQueue';
 import { emitPaperTickets, emitTickets, numberRanges, parseTicketNumbers, repeat } from './tickets';
 
 // Entrega de cotas e envio do termo com prazo: a equipe escolhe a turma, os alunos, o prazo, os lembretes (dias
@@ -88,10 +89,11 @@ export const deliverQuotas = command('cotas/entregar', (groupId: number, enrollm
   if (!Number.isFinite(price) || price < 0 || price > 10_000) throw new LocalError('Informe o valor do ingresso.');
   const { group, enrollments } = pickEnrollments(data, groupId, enrollmentIds);
   const event = data.events.find(item => item.id === group.rules.eventId);
-  if (!event) throw new LocalError('Escolha o baile das cotas no combinado de ingressos da turma.');
-  const skipped = enrollments.filter(item => !item.quotaIssued && group.rules.requireTerm && !currentAcceptance(data, item));
+  if (!event) throw new LocalError('Escolha o baile dos ingressos no combinado de ingressos da turma.');
+  // O termo não segura a entrega (vale para todas as turmas); a lista fica para o retorno da tela.
+  const skipped: typeof enrollments = [];
   const fresh = enrollments.filter(item => !item.quotaIssued && !skipped.includes(item));
-  if (fresh.length && eventAvailability(data, event) < fresh.length * quantity) throw new LocalError(`O baile não tem ${fresh.length * quantity} ingressos livres para estas cotas.`, 409);
+  if (fresh.length && eventAvailability(data, event) < fresh.length * quantity) throw new LocalError(`O baile não tem ${fresh.length * quantity} ingressos livres para estes alunos.`, 409);
   const paper = input?.paper && typeof input.paper === 'object' ? input.paper : null;
   const paperNumbers = new Map(paper ? fresh.map(item => {
     const list = parseTicketNumbers(String(paper[item.id] ?? ''));
@@ -114,11 +116,12 @@ export const deliverQuotas = command('cotas/entregar', (groupId: number, enrollm
       delete enrollment.quotaCanceled;
     }
     enrollment.quotaPlan = { ...stamp, quantity: isNew ? quantity : enrollment.quotaPlan?.quantity ?? openQuotaTickets(data, enrollment).length, price: isNew ? price : enrollment.quotaPlan?.price ?? price };
-    const prazo = schedule(data, 'cota-prazo', enrollment, plan, { turma: group.title });
-    if (isNew) { enqueue(data, { key: `cota:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, 'cota-entregue', { turma: group.title, quantidade: quantity, valor: price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), prazo }) }); delivered += 1; }
+    const values = quotaValues(data, enrollment);
+    const prazo = schedule(data, 'cota-prazo', enrollment, plan, values);
+    if (isNew) { enqueue(data, { key: `cota:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, 'cota-entregue', { ...values, quantidade: quantity, valor: price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), prazo }) }); delivered += 1; }
     else updated += 1;
   }
-  if (delivered || updated) audit(data, actor, 'Cotas entregues com prazo', String(groupId), { after: `${delivered} entregue(s) · ${updated} prazo(s) atualizado(s) · ${quantity} ingressos de ${price} · prazo ${plan.day}${all.length ? ` · em papel nº ${numberRanges(all)}` : ''}` });
+  if (delivered || updated) audit(data, actor, 'Ingressos entregues com prazo', String(groupId), { after: `${delivered} entregue(s) · ${updated} prazo(s) atualizado(s) · ${quantity} ingressos de ${price} · prazo ${plan.day}${all.length ? ` · em papel nº ${numberRanges(all)}` : ''}` });
   return { delivered, updated, skipped: skipped.map(item => item.participant.name) };
 }));
 

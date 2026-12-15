@@ -50,7 +50,7 @@ A regra continua centralizada em `quotaReady` e `reconcileQuotas` (`local/workfl
 
 - inscrição ativa;
 - a aula da cota (`rules.quotaLesson`, hoje a 4ª) encerrada;
-- termo formalizado na versão vigente, quando a turma exige (`rules.requireTerm`);
+- ~~termo formalizado na versão vigente~~: desde 14/12/2026 o termo não segura a entrega em nenhuma turma (continua como pendência e lembretes);
 - presença mínima;
 - vagas no evento da turma.
 

@@ -41,7 +41,7 @@ export function useLocalData() {
       catch (caught) { setError(caught instanceof Error ? caught.message : 'Dados locais indisponíveis.'); }
     };
     const storage = (event: StorageEvent) => { if (!event.key || event.key === localKey) refresh(); };
-    // Cada leitura no modo servidor traz o banco inteiro (cota de transferência do Neon): atualiza a cada 2 min só com a
+    // Cada leitura no modo servidor traz o banco inteiro: atualiza a cada 2 min só com a
     // aba visível, e ao voltar para a aba no máximo a cada 20 s. Gravações (localChanged) atualizam na hora.
     let last = Date.now();
     let stale = false;

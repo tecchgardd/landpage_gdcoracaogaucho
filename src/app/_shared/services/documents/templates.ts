@@ -1,9 +1,10 @@
 import { clean, fitLine, markup, runsWidth, wine, wrap, type Block, type Item, type OfficialDocument, type Page, type Run } from './layout';
 
-// Os três documentos oficiais sobre as artes aprovadas de public/docs. As coordenadas são pixels da arte original
-// (termo 1055 x 1491, ficha 746 x 1013, comprovante 748 x 1013), medidas sobre os campos impressos.
+// Os documentos oficiais sobre as artes aprovadas de public/docs. As coordenadas são pixels da arte original
+// (termo e ficha 1055 x 1491, comprovante 748 x 1013, ingresso 1024 x 1536), medidas sobre os campos impressos.
 const TERM = { width: 1055, height: 1491 };
-const FORM = { width: 746, height: 1013 };
+const FORM = { width: 1055, height: 1491 };
+const TICKET = { width: 1024, height: 1536 };
 const RECEIPT = { width: 748, height: 1013 };
 const paper = '#fff8ea';
 
@@ -124,30 +125,93 @@ function footer(values: TermValues): Item[] {
 }
 
 export type FormValues = {
-  student: { name: string; cpf: string; rg: string; birth: string; gender: string; address: string; city: string; state: string; cep: string; phone: string; email: string };
-  partner?: { name: string; cpf: string; rg: string; birth: string; gender: string };
-  course: { name: string; level?: 'INICIANTE' | 'INTERMEDIARIO' | 'AVANCADO'; group: string; start: string; days: string; time: string };
+  student: { name: string; cpf: string; rg: string; birth: string; gender: string; street: string; number: string; neighborhood: string; city: string; state: string; cep: string; phone: string; email: string };
+  course: { level?: 'INICIANTE' | 'INTERMEDIARIO' | 'AVANCADO'; group: string; start: string; end: string; lessons: string; place: string; days: string; time: string };
   enrollment: { date: string; confirmed: boolean; code: string; qr: string };
+  company: { whatsapp: string; instagram: string; site: string; city: string };
   signature?: boolean;
 };
+const months = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+// "dd/mm/aaaa" nas linhas "____, ___ de ______ de 20__" da arte.
+function dateLine(city: string, date: string, at: { city: [number, number]; day: [number, number]; month: [number, number]; year: [number, number] }, base: number): Item[] {
+  const [day, month, year] = date.split('/');
+  if (!day || !month || !year) return onLine(city, at.city[0], base, at.city[1] - at.city[0], 12, 'center');
+  return [...onLine(city, at.city[0], base, at.city[1] - at.city[0], 12, 'center'), ...onLine(day, at.day[0], base, at.day[1] - at.day[0], 12, 'center'),
+    ...onLine(months[Number(month) - 1] ?? month, at.month[0], base, at.month[1] - at.month[0], 12, 'center'), ...onLine(year.slice(2), at.year[0], base, at.year[1] - at.year[0], 12, 'center')];
+}
+// Contatos do grupo no rodapé escuro das duas metades, ao lado dos ícones da arte.
+function formFooter(company: FormValues['company'], spots: Array<[number, number]>): Item[] {
+  return [company.whatsapp, company.instagram, company.site].flatMap((text, index) => {
+    const fitted = fitLine(text, spots[index][1] - spots[index][0], 12, 7.5);
+    return fitted.text ? [{ kind: 'text', x: spots[index][0], y: 1437, size: fitted.size, runs: [{ text: fitted.text }], color: '#fbf1e1' } as Item] : [];
+  });
+}
+
+// Ficha de Inscrição e Compromisso (arte de 1055 x 1491): à esquerda a ficha, à direita o termo de compromisso
+// resumido. Os dados do(a) responsável ficam em branco (preenchidos à mão quando o aluno é menor de idade).
 export function enrollmentFormDocument(values: FormValues): OfficialDocument {
-  const { student, partner, course, enrollment } = values;
-  const gender = (value: string) => value.trim().toUpperCase().startsWith('M') ? 'M' : value.trim().toUpperCase().startsWith('F') ? 'F' : '';
+  const { student, course, enrollment, company } = values;
+  const gender = student.gender.trim().toUpperCase().slice(0, 1);
   const items: Item[] = [
-    ...onLine(student.name, 170, 285, 515), ...onLine(student.cpf, 98, 307, 266), ...onLine(student.rg, 428, 307, 256),
-    ...onLine(student.birth, 192, 331, 168, 12, 'center'), ...mark(gender(student.gender) === 'M', 465, 324), ...mark(gender(student.gender) === 'F', 537, 324),
-    ...onLine(student.address, 128, 348, 557), ...onLine(student.city, 116, 370, 248), ...onLine(student.state, 426, 370, 44, 12, 'center'), ...onLine(student.cep, 545, 370, 140),
-    ...(partner ? [...onLine(partner.name, 170, 448, 515), ...onLine(partner.cpf, 98, 470, 268), ...onLine(partner.rg, 430, 470, 254),
-      ...onLine(partner.birth, 192, 494, 170, 12, 'center'), ...mark(gender(partner.gender) === 'M', 468, 487), ...mark(gender(partner.gender) === 'F', 539, 487)]
-      : onLine('Inscrição individual', 170, 448, 515)),
-    ...onLine(course.name, 103, 568, 256), ...mark(course.level === 'INICIANTE', 107, 588), ...mark(course.level === 'INTERMEDIARIO', 190, 588), ...mark(course.level === 'AVANCADO', 294, 588),
-    ...onLine(course.group, 106, 611, 254), ...onLine(course.start, 532, 573, 158, 12, 'center'), ...onLine(course.days, 539, 590, 147), ...onLine(course.time, 489, 611, 197),
-    ...onLine(student.phone, 159, 695, 127), ...onLine(student.email, 100, 718, 184),
-    ...onLine(enrollment.date, 477, 695, 105, 12, 'center'), ...mark(!enrollment.confirmed, 410, 714), ...mark(enrollment.confirmed, 497, 714), ...onLine(enrollment.code, 469, 741, 110, 12),
-    { kind: 'box', x: 604, y: 659, w: 100, h: 100, fill: '#ffffff', radius: 4 }, { kind: 'qr', x: 608, y: 663, size: 92, value: enrollment.qr },
-    ...(values.signature ? [{ kind: 'signature', x: 135, y: 823, w: 190, h: 34 } as Item] : [])
+    // 1. Dados do(a) aluno(a)
+    ...onLine(student.name, 142, 366, 346), ...onLine(student.cpf, 75, 391, 191), ...onLine(student.rg, 312, 391, 176),
+    ...onLine(student.birth, 165, 417, 143), ...mark(gender === 'M', 404.5, 411), ...mark(gender === 'F', 462, 411),
+    ...onLine(student.street, 107, 443, 268), ...onLine(student.number, 412, 443, 76), ...onLine(student.neighborhood, 87, 467, 187), ...onLine(student.city, 345, 467, 143),
+    ...onLine(student.state, 67, 491, 38, 12, 'center'), ...onLine(student.cep, 157, 491, 117),
+    // 3. Informações do curso e 4. Horário
+    ...mark(course.level === 'INICIANTE', 104.5, 719), ...mark(course.level === 'INTERMEDIARIO', 206.5, 719), ...mark(course.level === 'AVANCADO', 339, 719),
+    ...onLine(course.group, 92, 745, 221), ...onLine(course.start, 178, 767, 135), ...onLine(course.end, 345, 767, 133), ...onLine(course.place, 145, 790, 333),
+    ...onLine(course.days, 155, 867, 329), ...onLine(course.time, 130, 890, 222),
+    // 5. Contato
+    ...onLine(student.phone, 176, 966, 308), ...onLine(student.email, 92, 988, 392),
+    // 6. Documentos e aceites; no canto do quadro da assinatura, o QR da matrícula (o mesmo da chamada).
+    { kind: 'box', x: 55, y: 1201, w: 44, h: 44, fill: '#ffffff', radius: 3 }, { kind: 'qr', x: 56, y: 1202, size: 42, value: enrollment.qr },
+    ...mark(Boolean(values.signature), 55, 1068), ...mark(Boolean(values.signature), 55, 1129),
+    ...dateLine(company.city, enrollment.date, { city: [37, 196], day: [207, 244], month: [272, 390], year: [436, 482] }, 1172),
+    { kind: 'text', x: 264, y: 1189, size: 10.5, align: 'center', color: wine, runs: [{ text: `Inscrição ${enrollment.code} · ` }, { text: enrollment.confirmed ? 'confirmada' : 'aguardando pagamento', bold: true }] },
+    // Termo (metade direita): 1. Identificação e 2. Dados do curso.
+    ...onLine(student.name, 662, 428, 358), ...onLine(student.cpf, 595, 451, 161), ...onLine(student.phone, 887, 451, 133),
+    ...onLine(course.group, 611, 550, 219), ...onLine(course.start, 673, 572, 136), ...onLine(course.end, 885, 572, 135), ...onLine(course.lessons, 660, 595, 51, 12, 'center'), ...onLine(course.place, 664, 618, 353),
+    ...dateLine(company.city, enrollment.date, { city: [642, 781], day: [791, 827], month: [854, 945], year: [985, 1017] }, 1108),
+    ...(values.signature ? [{ kind: 'signature', x: 106, y: 1200, w: 360, h: 44 } as Item, { kind: 'signature', x: 600, y: 1148, w: 384, h: 54 } as Item] : []),
+    ...formFooter(company, [[110, 194], [241, 324], [362, 502]]), ...formFooter(company, [[581, 662], [708, 790], [826, 954]])
   ];
   return { kind: 'ficha', title: 'Ficha de Inscrição', fileName: `ficha-de-inscricao-${slug(student.name)}.pdf`, pages: [{ background: 'ficha', ...FORM, items }], code: enrollment.code };
+}
+
+// Ingresso (arte de 1024 x 1536) no cupom da impressora térmica: 72 mm de largura impressa (bobina de 80 mm),
+// cerca de 108 mm de altura. Cada ingresso tem o seu QR (código de validação), o código e o número do evento.
+export const TICKET_PRINT_MM = 72;
+export type TicketValues = {
+  title: string; subtitle: string; dateLine: string; yearLine: string; timeLabel: string; time: string; place: string; attraction: string; highlights: string[];
+  number: string; code: string; holder: string; kind: string;
+};
+export function ticketDocument(values: TicketValues): OfficialDocument {
+  const white = '#ffffff', title = fitLine(values.title.toUpperCase(), 600, 50, 26, true);
+  const subtitle = values.subtitle ? fitLine(values.subtitle, 600, 24, 15, true) : null;
+  const center = (text: string, x: number, y: number, w: number, size: number, options: { bold?: boolean; color?: string; min?: number } = {}): Item[] => {
+    const fitted = fitLine(text, w, size, options.min ?? size * 0.6, options.bold);
+    return fitted.text ? [{ kind: 'text', x, y, size: fitted.size, runs: [{ text: fitted.text, bold: options.bold }], align: 'center', color: options.color }] : [];
+  };
+  const left = (text: string, x: number, y: number, w: number, size: number, bold = true): Item[] => {
+    const fitted = fitLine(text, w, size, size * 0.55, bold);
+    return fitted.text ? [{ kind: 'text', x, y, size: fitted.size, runs: [{ text: fitted.text, bold }] }] : [];
+  };
+  const items: Item[] = [
+    { kind: 'text', x: 528, y: subtitle ? 540 : 556, size: title.size, runs: [{ text: title.text, bold: true }], align: 'center', color: white },
+    ...(subtitle ? [{ kind: 'text', x: 528, y: 580, size: subtitle.size, runs: [{ text: subtitle.text, bold: true }], align: 'center', color: white } as Item] : []),
+    ...left(values.dateLine.toUpperCase(), 240, 692, 268, 36), ...left(values.yearLine.toUpperCase(), 240, 738, 268, 36),
+    ...left(values.timeLabel.toUpperCase(), 680, 690, 258, 24, false), ...left(values.time, 680, 738, 258, 42),
+    ...left(values.place, 232, 817, 650, 25), ...left(values.attraction, 300, 926, 485, 36),
+    ...center(values.highlights.filter(Boolean).join('  |  ').toUpperCase(), 512, 1015, 730, 22, { bold: true, color: white, min: 12 }),
+    { kind: 'box', x: 196, y: 1078, w: 228, h: 228, fill: white, radius: 6 }, { kind: 'qr', x: 200, y: 1082, size: 220, value: values.code },
+    ...center(values.code, 310, 1322, 250, 17, { bold: true }),
+    ...center('NÚMERO DO', 705, 1114, 250, 26, { bold: true }), ...center('INGRESSO', 705, 1148, 250, 26, { bold: true }),
+    ...center(values.number ? `Nº ${values.number}` : 'S/N', 705, 1262, 270, 74, { bold: true }),
+    ...center([values.holder, values.kind].filter(Boolean).join(' · '), 705, 1324, 340, 17)
+  ];
+  const printWidth = TICKET_PRINT_MM / 25.4 * 72;
+  return { kind: 'ingresso', title: 'Ingresso', fileName: `ingresso-${slug(values.number || values.code)}.pdf`, pages: [{ background: 'ingresso', ...TICKET, items, printWidth }], code: values.code };
 }
 
 export type ReceiptValues = { course: string; student: string; partner: string; amount: string; date: string; method: string; code: string; qr: string };

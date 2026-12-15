@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { localDataMode, serverDataMode } from '@/app/_shared/services/local/mode';
 import { AdminWorkspace } from '../_components/AdminWorkspace';
 
-export const metadata = { title: serverDataMode ? 'Painel | Coração Gaúcho' : 'Painel de demonstração | Coração Gaúcho', robots: { index: false, follow: false } };
+export const metadata = { title: serverDataMode ? 'Painel | Coração Gaúcho' : 'Painel de demonstração | Coração Gaúcho', robots: { index: false, follow: false }, manifest: '/painel.webmanifest' };
 
 export default async function AdminPage(props: { params: Promise<{ secao?: string[] }> }) {
   const params = await props.params;

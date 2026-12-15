@@ -37,7 +37,7 @@ Navegador ──► site (Vercel/CDN) ──► servidor do Next ──► balan
 
 1. **Instâncias stateless** atrás de balanceador (round-robin ou menor número de conexões). Nada de estado em memória que precise sobreviver entre requisições: sessão, rate limit, idempotência e locks ficam em Postgres/Redis.
 2. **Confiar no proxy**: ler o IP do cliente de `X-Forwarded-For` **somente** quando vier com `x-bff-key` válido (`app.set('trust proxy', …)` no Express + middleware que confere o segredo). Com `BACKEND_SHARED_SECRET` definido, recusar com 403 o que não vier do site, exceto webhooks e o painel admin.
-3. **better-auth**: `trustedOrigins` deve conter o domínio do site (o BFF repassa o `Origin` original). Cookie de sessão `__Secure-cg-admin.session_token` com `HttpOnly; Secure; SameSite=Lax; Path=/`. Renovar a sessão periodicamente e invalidar todas as sessões ao trocar a senha.
+3. **better-auth**: `trustedOrigins` deve conter o domínio do site (o BFF repassa o `Origin` original). Cookie de sessão `__Secure-gd.session_token` com `HttpOnly; Secure; SameSite=Lax; Path=/`. Renovar a sessão periodicamente e invalidar todas as sessões ao trocar a senha.
 4. **Erros** sempre em JSON `{ message, code?, details? }`, com mensagem em PT-BR. O site mostra `message` quando vem `code`; senão, usa textos próprios para 401/404/409/422/429/503.
 5. **429 com `Retry-After`** (em segundos). O cliente repete GETs com espera exponencial e jitter, até 2 vezes, respeitando `Retry-After`; escritas não são repetidas automaticamente.
 6. **Pool de conexões**: PgBouncer (modo transação) ou o pool do Prisma dimensionado para `instâncias × conexões ≤ max_connections`. Em serverless, use o Prisma Accelerate ou um pooler.
@@ -82,10 +82,9 @@ Tudo abaixo é chamado em `/api/...` na origem do site e repassado igual ao back
 | GET | `/api/public/products`, `/products/{slug}`, `/courses`, `/courses/{slug}` | **novo** |
 | GET | `/api/auth/get-session` | existe |
 | POST | `/api/auth/sign-in/email`, `/api/auth/sign-out`, `/api/customer-auth/sign-up` | existe |
-| POST | `/api/auth/sign-in/social` com `provider`: `google` \| `apple` \| `facebook` \| `microsoft` | **ampliar** (hoje só Google) |
-
-O login da Minha Conta deve aceitar e-mail ou CPF no mesmo campo de identificador. O modo local já valida os dois formatos; o backend precisa aplicar a mesma regra sem expor se o cadastro existe.
-| GET/POST | `/api/auth/callback/{provider}` (a Apple usa `form_post`) | ampliar |
+| GET | `/api/auth/providers` | Lista pública dos provedores habilitados com credenciais completas no modo servidor |
+| POST | `/api/auth/sign-in/social` com `provider` e `callbackURL` | Inicia OAuth e devolve a URL para navegação pelo cliente |
+| GET/POST | `/api/auth/callback/{provider}` | Valida o estado do fluxo e redireciona para a aplicação |
 | GET/PATCH | `/api/me/profile` | existe |
 | POST | `/api/me/checkout/validate` | existe (aceitar `productId`/`courseId`) |
 | POST | `/api/payments/checkout` (+ `Idempotency-Key`) | existe → **exigir idempotência** |
@@ -140,7 +139,7 @@ Chamar a partir do worker do outbox, com retry. Sem a chamada, o cache se atuali
 ### Cookies que o backend cria (todos `HttpOnly; Secure; SameSite=Lax; Path=/`)
 | Cookie | Uso | Duração |
 |---|---|---|
-| `__Secure-neon-auth.session_token` | sessão | modo `server`: Neon Auth (com `__Secure-neon-auth.local.session_data`, cache assinado de 60 s). Backend externo: `__Secure-cg-admin.session_token` do better-auth |
+| `__Secure-gd.session_token` | sessão | modo `server` com Better Auth autogerenciado e validação no PostgreSQL |
 | `cg_cart` | carrinho do visitante | 30 dias |
 | `cg_device` | aparelho nas aulas (limite de aparelhos) | 1 ano |
 
@@ -196,7 +195,7 @@ O endpoint usa a sessão da equipe, verifica origem e acesso ao módulo, e reser
 - `perfis/salvar ({ id?, label, description, grants, sections? })` retorna o ID. `sections` é uma lista opcional de chaves do painel sem o prefixo /admin (por exemplo, `financeiro/resumo` e `configuracoes/site`). Omissão conserva a seleção anterior. Perfis antigos sem seleção explícita continuam usando as permissões de operação.
 - A lista explícita é devolvida em `accessProfiles[].sections` no `GET /api/painel/estado` e controla navegação, acesso direto às páginas e os comandos da equipe associados a elas. Os comandos continuam exigindo a permissão da operação. A Administração mantém Usuários e Perfis de acesso, e a própria sessão mantém os acessos de gestão que já possui. Um perfil limitado pode gerenciar usuários e perfis dentro dos seus acessos. `perfis/excluir (id)` retorna `true` somente após excluir. Perfis padrão ou em uso não podem ser excluídos.
 - Quando o perfil tem uma seleção explícita e não acessa Usuários nem Perfis de acesso, o estado entrega só o próprio registro da equipe e seu perfil nos campos `staffUsers` e `accessProfiles`. O campo `cpf` é restrito a quem gerencia Usuários. O nome de usuário e a foto também aparecem para o titular. As demais coleções seguem o recorte de estado já usado pelas telas e seus dados compartilhados.
-- `empresa/salvar (campos)` aceita os campos conhecidos como strings, preserva os campos omitidos e normaliza o WhatsApp com DDI. Links das redes sociais devem ser URLs HTTPS completas. Logo e imagens do site usam `/assets/` ou URLs de uploads confirmados do Neon Storage (`/api/media/public/...`, seção 13). Data URLs JPG/PNG/WebP antigos, até 1.400.000 caracteres, são preservados sem alteração; novos uploads no servidor guardam somente a URL.
+- `empresa/salvar (campos)` aceita os campos conhecidos como strings, preserva os campos omitidos e normaliza o WhatsApp com DDI. Links das redes sociais devem ser URLs HTTPS completas. Logo e imagens do site usam `/assets/` ou URLs de uploads confirmados do Cloudflare R2 (`/api/media/public/...`, seção 13). Data URLs JPG/PNG/WebP antigos, até 1.400.000 caracteres, são preservados sem alteração; novos uploads no servidor guardam somente a URL.
 - `site/salvar (secao, conteudo)` aceita apenas as oito seções de `SiteContent`, com todos os campos da seção e listas com o formato esperado. Dados antigos inválidos recebem valores padrão na leitura. `site/restaurar (secao)` remove a personalização e retorna `true`.
 - `configuracoes/certificado (modelo)` mantém as validações de título, campos `{nome}`/`{nomes}`, assinatura e cor. O upload usa o serviço da seção 13, com até 5 MB por arquivo e transparência de PNG/WebP preservada; a chamada do cadastro recebe URLs. O limite legado de 1.400.000 caracteres vale para data URLs já salvos, sem novos envios em base64 no modo servidor.
 - `configuracoes/mensagens ({ [chave]: { title?, text? } })` grava os modelos das mensagens para alunos e clientes (avisos automáticos e textos de WhatsApp/e-mail da equipe), definidos em `local/messages.ts`. Título até 120 e texto até 2.000 caracteres; campos `{...}` desconhecidos pela mensagem são recusados. Guarda só o que difere do padrão (chave `modelos-mensagem` em `configuracoes`) e retorna o número de mensagens alteradas. O texto do termo é publicado em Configurações › Termo de compromisso (`termos/publicar`, permissão `termos`).
@@ -215,10 +214,10 @@ No modo `server`, os dados vêm do `GET /api/painel/estado`, e as escritas usam 
 
 ## 13. Uploads de fotos e vídeos
 
-No modo `server`, `GET/POST /api/midias` usa a sessão do Neon Auth e `Cache-Control: no-store`. Apenas equipe ativa, com permissão `configuracoes` ou `catalogo` e sem troca de senha pendente, tem acesso. Escritas exigem mesma origem e JSON até 4.096 caracteres. Sem sessão retorna `401`; sem permissão/origem, `403`; sem configuração Neon Storage ou fora do modo servidor, `503`.
+No modo `server`, `GET/POST /api/midias` usa a sessão do Better Auth e `Cache-Control: no-store`. Apenas equipe ativa, com permissão `configuracoes` ou `catalogo` e sem troca de senha pendente, tem acesso. Escritas exigem mesma origem e JSON até 4.096 caracteres. Sem sessão retorna `401`; sem permissão/origem, `403`; sem configuração Cloudflare R2 ou fora do modo servidor, `503`.
 
-- `GET` retorna `{ used, pending, limit: 1000, maxBytes: 5242880, configured }`. `used` inclui arquivos confirmados e reservas pendentes/canceladas ainda não limpas; não inclui mídias estáticas. Sem credenciais do Neon Storage, `configured=false`.
-- `POST { action: preparar, name, size, type, kind, purpose }`: `kind=image|video`; `purpose=site|catalogo|certificado|equipe`. Site/certificado exigem `configuracoes`, catálogo exige `catalogo` e equipe exige o submenu Usuários. Vídeos só são aceitos em `site`. Retorna `{ id, key, url, method: 'PUT', headers }` com URL assinada (1 h) e `Content-Type` fixado na assinatura. A chave é `public/<pasta>/<destino>/<uuid>.<ext>` ou `privado/<pasta>/equipe/<uuid>.<ext>` para a foto do colaborador.
+- `GET` retorna `{ used, pending, limit: 1000, maxBytes: 5242880, configured }`. `used` inclui arquivos confirmados e reservas pendentes/canceladas ainda não limpas; não inclui mídias estáticas. Sem credenciais do Cloudflare R2, `configured=false`.
+- `POST { action: preparar, name, size, type, kind, purpose }`: `kind=image|video`; `purpose=site|catalogo|certificado|equipe`. Site/certificado exigem `configuracoes`, catálogo exige `catalogo` e equipe exige o submenu Usuários. Vídeos só são aceitos em `site`. Retorna `{ id, key, url, method: 'PUT', headers }` com URL assinada (5 min), `If-None-Match: *` e `Content-Type` fixados na assinatura. A chave é `public/<pasta>/<destino>/<uuid>.<ext>` ou `privado/<pasta>/equipe/<uuid>.<ext>` para a foto do colaborador.
 - O navegador envia o arquivo direto ao bucket (`PUT url`, com os `headers`); o corpo binário não passa pelas rotas do Next. As credenciais nunca são devolvidas. O bucket precisa aceitar `PUT` por CORS das origens do site.
 - `POST { action: concluir, id }`: exige o dono da reserva, lê tamanho e tipo reais do objeto (`HeadObject`) e retorna `{ asset: { id, url, kind, bytes, name }, usage }`, com `url = /api/media/<key>`. Só confirma tamanho positivo até 5 MB, igual ao declarado, e tipo igual ao reservado e aceito para o `kind`. Objeto recusado é apagado do bucket.
 - `POST { action: cancelar, id }` marca a reserva do próprio usuário como abandonada e retorna `true`. Arquivos já confirmados são preservados. Vagas abandonadas só retornam após 70 minutos e limpeza no bucket bem-sucedida, feita oportunisticamente ao preparar novo upload; não é exclusão de mídia publicada.
@@ -238,9 +237,26 @@ Configuração, comportamento dos modos de dados e roteiro de homologação em [
 - [ ] Outbox + chamada a `POST /api/revalidate` do site
 - [ ] Carrinho no servidor (`/api/cart*`) com cookie `cg_cart` e mescla no login
 - [ ] Persistir e validar portadores de ingresso no carrinho, pedido e emissão individual
-- [ ] Login social com Apple, Facebook e Microsoft além do Google
+- [ ] Validar Google com as credenciais OAuth do ambiente
 - [ ] Cookie `cg_device` e novo body de sessões de curso
 - [ ] `POST /api/consents` e logs de acesso por 6 meses
 - [ ] 429 com `Retry-After`; erros JSON em PT-BR
 - [ ] `trust proxy` + validação de `x-bff-key`; `trustedOrigins` com o domínio do site
 - [ ] Desligar a Vercel Authentication do deploy de produção do backend (hoje responde 302 para tudo)
+
+## Infraestrutura Coolify
+
+GET /api/health é público e responde 200 com `{"ok":true}` sem cache. Mede apenas a resposta do processo.
+No modo servidor, `GET /api/auth/providers` responde, por exemplo, `{"providers":["google"]}`. Uma lista vazia mantém o login por e-mail ou CPF e senha. O cadastro com senha passa por `/api/customer-auth/sign-up`. A equipe usa o login próprio com `scope` igual a `equipe`.
+
+Com cookies de preferências aceitos, o último acesso bem-sucedido de cliente define `cg_last_login` como `google` ou `email` por 30 dias. A preferência é informativa e não autentica ninguém. Falhas, cancelamentos e login da equipe não alteram o método.
+
+Em `POST /api/auth/sign-in/social`, somente `provider=google` é aceito e o retorno deve ser um caminho interno como `/minha-conta`. Provedor indisponível ou destino inválido gera HTTP 400. O cliente navega até `url`. No primeiro acesso social, o cadastro solicita a conclusão do perfil. Contas com e-mail coincidente não são vinculadas automaticamente.
+
+GET ou POST /api/auth/callback/{provider} recebe a volta OAuth dos provedores habilitados no Better Auth. O servidor valida state e redireciona para o destino autorizado. URLs de PUT de mídia expiram em 300 segundos.
+
+## Mensagens no servidor da VPS
+
+O WhatsApp funciona por abertura manual de wa.me. As antigas rotas /api/webhooks/whatsapp e /api/painel/whatsapp respondem 404. GET /api/painel/mensagens conserva o campo whatsapp com valor false. POST /api/painel/mensagens mantém o Instagram e recusa o canal WhatsApp com 422. Abertura de conversa ou aviso manual não confirma entrega.
+
+POST /api/termos/solicitacoes com WHATSAPP retorna o link para envio manual. Novos códigos em POST /api/termos/aceite usam apenas o e-mail cadastrado. Sem e-mail válido, o aluno precisa atualizar o cadastro ou seguir pelo termo físico. Os aceites já registrados continuam válidos.

@@ -1,4 +1,5 @@
 import { nowIso, text } from './accounts';
+import { cleanNote } from './welcome';
 import { eventAvailability, groupAvailability, moneyTotal } from './catalog';
 import { LocalError } from './mode';
 import { lessonsFrom } from './seed';
@@ -22,7 +23,7 @@ function validCatalog(input: Pick<LocalEvent, 'title' | 'city' | 'place' | 'pric
   if (!['RASCUNHO', 'PUBLICADO', 'ENCERRADO'].includes(input.status) || !Number.isFinite(dateInSaoPaulo(date).getTime())) throw new LocalError('Confira data e situação.');
 }
 
-// Compatibilidade com flyers locais antigos. Novos uploads do servidor usam URLs confirmadas do Neon Storage (/api/media/public/...).
+// Compatibilidade com flyers locais antigos. Novos uploads do servidor usam URLs confirmadas do Cloudflare R2 (/api/media/public/...).
 const uploadedFlyer = /^data:image\/(jpeg|png|webp);base64,[a-z0-9+/=]+$/i;
 function flyerUrl(value?: string) {
   const image = text(value);
@@ -42,6 +43,9 @@ function flyerUrl(value?: string) {
   throw new LocalError('Envie o flyer pelo botão de upload ou use um caminho /assets/.');
 }
 
+// Textos curtos da arte do ingresso (vazios ficam de fora).
+const shortText = (value: unknown, max: number) => { const text = String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max); return text || undefined; };
+const ticketArt = (input: Partial<LocalEvent>) => ({ subtitle: shortText(input.subtitle, 80), attraction: shortText(input.attraction, 80), highlights: shortText(input.highlights, 160) });
 export const saveEvent = command('eventos/salvar', (input: Omit<LocalEvent, 'slug'>) => updateLocal(data => {
   const actor = requireStaff(data, 'catalogo');
   validCatalog(input, input.date);
@@ -51,7 +55,7 @@ export const saveEvent = command('eventos/salvar', (input: Omit<LocalEvent, 'slu
   if (type !== 'BAILE' && type !== 'EVENTO') throw new LocalError('Selecione o tipo do evento.');
   if (previous && input.capacity < previous.capacity - eventAvailability(data, previous)) throw new LocalError('A capacidade ficaria abaixo dos ingressos já atribuídos ou reservados.');
   const id = previous?.id ?? Math.max(299, ...data.groups.map(group => group.id), ...data.events.map(event => event.id)) + 1;
-  const event: LocalEvent = { ...input, id, type, ticketSeq: previous?.ticketSeq, slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), price: moneyTotal(input.price), date: dateInSaoPaulo(input.date).toISOString() };
+  const event: LocalEvent = { ...input, id, type, ticketSeq: previous?.ticketSeq, whatsappNote: cleanNote(input.whatsappNote), ...ticketArt(input), slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), price: moneyTotal(input.price), date: dateInSaoPaulo(input.date).toISOString() };
   if (previous) data.events[data.events.indexOf(previous)] = event;
   else data.events.push(event);
   reconcileQuotas(data);
@@ -72,7 +76,7 @@ export const saveGroup = command('turmas/salvar', (input: GroupInput) => updateL
   if (input.id && !previous) throw new LocalError('Turma não encontrada.', 404);
   const merged = { ...ruleDefaults, ...previous?.rules, ...input.rules };
   const fit = (value: number, min: number) => Math.max(min, Math.min(value, input.lessonCount));
-  const rules = { ...merged, quotaLesson: fit(merged.quotaLesson, 1), graduationLesson: fit(merged.graduationLesson, 1), minimumAttendances: fit(merged.minimumAttendances, 0), minimumCertificateAttendances: fit(merged.minimumCertificateAttendances, 0), absenceAlert: fit(merged.absenceAlert, 0), signupUntilLesson: fit(merged.signupUntilLesson ?? 3, 1) };
+  const rules = { ...merged, quotaLesson: fit(merged.quotaLesson, 1), graduationLesson: fit(merged.graduationLesson, 1), minimumAttendances: fit(merged.minimumAttendances, 0), minimumCertificateAttendances: fit(merged.minimumCertificateAttendances, 0), absenceAlert: fit(merged.absenceAlert, 0), signupUntilLesson: fit(merged.signupUntilLesson ?? 3, 1), consecutiveAbsenceLimit: Math.max(0, Math.min(Math.trunc(Number(merged.consecutiveAbsenceLimit ?? 2)) || 0, input.lessonCount)) };
   if (previous && input.capacity < previous.capacity - groupAvailability(data, previous)) throw new LocalError('A capacidade ficaria abaixo das matrículas e reservas.');
   const firstDate = dateInSaoPaulo(input.firstDate).toISOString();
   const scheduleChanged = !previous || previous.lessons.length !== input.lessonCount || previous.lessons[0]?.date !== firstDate ||
@@ -83,7 +87,7 @@ export const saveGroup = command('turmas/salvar', (input: GroupInput) => updateL
   const id = previous?.id ?? Math.max(299, ...data.groups.map(group => group.id), ...data.events.map(event => event.id)) + 1;
   const { lessonCount, firstDate: unused, ...values } = input;
   const update = {
-    ...values, id, rules, slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), imageFocus: input.image ? imageFocus(input.imageFocus) : undefined, price: moneyTotal(input.price), details: normalizeDetails(input.details, previous?.details),
+    ...values, id, rules, whatsappNote: cleanNote(input.whatsappNote), slug: previous?.slug ?? slugFor(input.title, id), image: flyerUrl(input.image), imageFocus: input.image ? imageFocus(input.imageFocus) : undefined, price: moneyTotal(input.price), details: normalizeDetails(input.details, previous?.details),
     lessons: previous?.lessons[0]?.date === firstDate && previous.lessons.length === lessonCount ? previous.lessons : lessonsFrom(firstDate, lessonCount, id),
     scheduleVersion: (previous?.scheduleVersion ?? 0) + (scheduleChanged ? 1 : 0)
   };
@@ -108,7 +112,7 @@ export const saveTicketDeal = command('turmas/combinado-ingressos', (groupId: nu
   const group = data.groups.find(item => item.id === groupId);
   if (!group) throw new LocalError('Turma não encontrada.', 404);
   const lessons = group.lessons.length;
-  if (deal.studentTicketsEnabled !== undefined && typeof deal.studentTicketsEnabled !== 'boolean') throw new LocalError('Informe se os ingressos e cotas estão habilitados para os alunos.');
+  if (deal.studentTicketsEnabled !== undefined && typeof deal.studentTicketsEnabled !== 'boolean') throw new LocalError('Informe se os ingressos estão habilitados para os alunos.');
   const counts = [deal.quotaSize, deal.initialTickets, deal.courtesyEvery, deal.tableLimit];
   if (!counts.every(value => Number.isInteger(value) && value >= 0 && value <= 200)) throw new LocalError('Use números inteiros de 0 a 200 nas quantidades.');
   if (!Number.isInteger(deal.quotaLesson) || deal.quotaLesson < 1 || deal.quotaLesson > lessons) throw new LocalError(`A liberação precisa ser entre a aula 1 e a aula ${lessons}.`);

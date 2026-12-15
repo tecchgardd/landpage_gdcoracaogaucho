@@ -1,6 +1,6 @@
 import type { LocalData } from '../../local/types';
 import { assertConfirmedMedia, mediaReferences, newMediaReferences } from '../../media/references';
-import { storageConfig } from './neonStorage';
+import { storageConfig } from './r2Storage';
 import { mediaStore } from './store';
 
 

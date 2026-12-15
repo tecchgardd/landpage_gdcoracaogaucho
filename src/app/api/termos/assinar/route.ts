@@ -15,7 +15,7 @@ export const maxDuration = 60;
 
 // Assinatura do Termo de Compromisso pelo(a) aluno(a), na Minha Conta ou na aula (inPerson: a equipe coleta no painel). Tudo é conferido aqui, com a sessão: a inscrição precisa ser
 // da conta, a versão a vigente e o conteúdo o mesmo que foi lido. Assinatura e PDF vão para a área privada do
-// Neon Storage; a inscrição guarda o aceite e termos_assinados guarda a auditoria (IP, navegador, SHA-256).
+// Cloudflare R2; a inscrição guarda o aceite e termos_assinados guarda a auditoria (IP, navegador, SHA-256).
 export async function POST(request: NextRequest) {
   const uploaded: string[] = [];
   try {

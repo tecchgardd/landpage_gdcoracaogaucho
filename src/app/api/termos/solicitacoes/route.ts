@@ -11,7 +11,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-// Solicitação de aceite do termo (equipe): cria os links individuais, envia pelo WhatsApp (Z-API) ou e-mail (Gmail)
+// Solicitação de aceite do termo (equipe): cria os links individuais, prepara o WhatsApp manual ou envia por e-mail
 // e registra o resultado. O token só existe nesta requisição: o banco guarda o hash. Se o canal não está
 // configurado, o link volta para a equipe enviar manualmente (wa.me / e-mail) e registrar o envio.
 export async function POST(request: NextRequest) {
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
     const tokens = await newTokens(ids.length);
     const { result: plan } = await withState(identity, () => planTermRequests(readLocal(), ids, channel, tokens, request.nextUrl.origin), { write: true });
     const deliveries = await Promise.all(plan.created.map(async item => {
-      if (item.channel !== 'WHATSAPP' && item.channel !== 'EMAIL') return { item, ok: false, manual: true };
+      if (item.channel !== 'EMAIL') return { item, ok: false, manual: true };
       const sent = await deliverTermMessage(item.channel, item, { ...item.message, link: item.link });
       return { item, ok: sent.ok, error: sent.error, manual: false };
     }));

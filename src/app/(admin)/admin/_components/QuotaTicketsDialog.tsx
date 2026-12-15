@@ -15,7 +15,7 @@ import { chip, small, tones } from './CourseKit';
 const statusOf = (ticket: Ticket): [string, keyof typeof tones] =>
   ticket.access === 'UTILIZADO' ? ['Usado na portaria', 'off'] : ticket.closed?.as === 'DEVOLVIDO' ? [ticket.closed.previous ? 'Devolvido · estornado' : 'Devolvido', 'off'] : ticket.finance === 'CANCELADO' ? [ticket.closed?.previous ? 'Cancelado · estornado' : 'Cancelado', 'bad']
     : ticket.finance === 'PAGO' ? ['Pago', 'ok'] : ticket.finance === 'RESERVADO' ? ['Pagamento em análise', 'warn'] : ['Em aberto', 'warn'];
-const kindLabel = (ticket: Ticket) => `${ticket.kind === 'EXTRA' ? 'Adicional' : ticket.kind === 'CORTESIA' ? 'Cortesia' : 'Cota'}${ticket.origin === 'PAPEL' ? ' · papel' : ''}`;
+const kindLabel = (ticket: Ticket) => `${ticket.kind === 'EXTRA' ? 'Adicional' : ticket.kind === 'CORTESIA' ? 'Cortesia' : 'Entregue'}${ticket.origin === 'PAPEL' ? ' · papel' : ''}`;
 
 // Controle dos ingressos de um aluno: devolve ou cancela os selecionados (pagos viram estorno), desfaz a entrega inteira e corrige valor, número do papel e portador.
 export function QuotaTicketsDialog({ data, enrollment, onClose, onDone, receipt: startReceipt = false }: { data: LocalData; enrollment: Enrollment; onClose: () => void; onDone?: (message: string) => void; receipt?: boolean }) {
@@ -45,7 +45,7 @@ export function QuotaTicketsDialog({ data, enrollment, onClose, onDone, receipt:
   const needsReason = mode === 'CANCELADO' || paidSelected > 0;
   const undoDelivery = () => undo && void action.run(() => cancelQuotaDelivery(enrollment.id, undo, reason)).then(total => {
     if (total === undefined) return;
-    onDone?.(`Entrega da cota de ${enrollment.participant.name} desfeita: ${total} ingresso(s) ${undo === 'DEVOLVIDO' ? 'devolvido(s)' : 'cancelado(s)'}.`);
+    onDone?.(`Entrega dos ingressos de ${enrollment.participant.name} desfeita: ${total} ingresso(s) ${undo === 'DEVOLVIDO' ? 'devolvido(s)' : 'cancelado(s)'}.`);
     setUndo(null); setReason(''); setSelected([]);
   });
   const toggle = (code: string) => setSelected(list => list.includes(code) ? list.filter(item => item !== code) : [...list, code]);
@@ -67,9 +67,9 @@ export function QuotaTicketsDialog({ data, enrollment, onClose, onDone, receipt:
     <div className="grid gap-4">
       <p className="text-sm text-[var(--muted)]">Em aberto: <b className="text-[var(--ink)]">{count('Em aberto')}</b> · pagos: <b className="text-[var(--ink)]">{count('Pago')}</b> · em análise: {count('Pagamento em análise')} · devolvidos: {count('Devolvido')} · cancelados: {count('Cancelado')}. Pago devolvido ou cancelado entra como estorno no financeiro; usado na portaria e baixa em análise não saem.</p>
       <div className="flex flex-wrap gap-2">{open.length > 0 && <button type="button" className={small} onClick={() => setSelected(open.map(item => item.code))}>Selecionar todos ({open.length})</button>}{selected.length > 0 && <button type="button" className={small} onClick={() => setSelected([])}>Limpar seleção</button>}
-        {enrollment.quotaIssued && <button type="button" className={small} disabled={action.busy} onClick={() => { setMode(null); setReceipt(false); setReason(''); setUndo('CANCELADO'); }}><FontAwesomeIcon icon={faBoxOpen} aria-hidden="true" />Desfazer a entrega da cota</button>}</div>
+        {enrollment.quotaIssued && <button type="button" className={small} disabled={action.busy} onClick={() => { setMode(null); setReceipt(false); setReason(''); setUndo('CANCELADO'); }}><FontAwesomeIcon icon={faBoxOpen} aria-hidden="true" />Desfazer a entrega dos ingressos</button>}</div>
       {undo && <div role="group" aria-label="Desfazer a entrega" className="grid gap-3 rounded-xl border border-red-300/60 bg-red-50 p-4">
-        <p className="text-sm font-bold text-[var(--ink)]">Desfazer a entrega da cota de {enrollment.participant.name}? Os {live.length} ingresso(s) ainda válidos saem do saldo{livePaid ? ` (${livePaid} pago(s) entram como estorno)` : ''} e a cota volta a “não entregue”. Ela não é refeita sozinha: para entregar de novo, use Entregar cotas.</p>
+        <p className="text-sm font-bold text-[var(--ink)]">Desfazer a entrega dos ingressos de {enrollment.participant.name}? Os {live.length} ingresso(s) ainda válidos saem do saldo{livePaid ? ` (${livePaid} pago(s) entram como estorno)` : ''} e os ingressos voltam a “não entregues”. A entrega não é refeita sozinha: para entregar de novo, use Entregar ingressos.</p>
         <div className="flex flex-wrap gap-4 text-sm font-semibold">{(['CANCELADO', 'DEVOLVIDO'] as const).map(value => <label key={value} className="flex min-h-11 items-center gap-2"><input type="radio" name="desfazer" className="size-5 accent-[#005b25]" checked={undo === value} onChange={() => setUndo(value)} />{value === 'CANCELADO' ? 'Cancelar (erro ou teste)' : 'Devolvidos pelo aluno'}</label>)}</div>
         <label className="grid gap-1.5 text-sm font-semibold">Motivo (obrigatório)<input className={inputStyle} value={reason} maxLength={300} onChange={event => setReason(event.target.value)} placeholder="Ex.: entrega de teste / entregue para o aluno errado" /></label>
         <div className="flex flex-wrap gap-2"><button type="button" className={primary} disabled={action.busy || reason.trim().length < 3} onClick={undoDelivery}><FontAwesomeIcon icon={faCheck} className="mr-2" aria-hidden="true" />Desfazer entrega</button><button type="button" className={secondary} onClick={() => setUndo(null)}>Voltar</button></div>

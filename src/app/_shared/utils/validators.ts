@@ -41,13 +41,19 @@ export function isValidBirthDate(value: string): boolean {
 
 export const formatCpf = (value?: string) => onlyDigits(value ?? '').slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
 
-// Normalização do WhatsApp antes de gravar: só dígitos, sem o 0 de longa distância nem o +55.
-export function normalizePhone(value: string) {
-  let digits = onlyDigits(value);
-  if (digits.length > 11 && digits.startsWith('55')) digits = digits.slice(2);
-  if (digits.length > 11 && digits.startsWith('0')) digits = digits.slice(1);
+// WhatsApp brasileiro guardado só com DDD + número (10 ou 11 dígitos); aceita +55, 55 ou 0 na frente.
+export function nationalPhone(value?: string) {
+  let digits = onlyDigits(value ?? '');
+  if ((digits.length === 12 || digits.length === 13) && digits.startsWith('55')) digits = digits.slice(2);
+  else if ((digits.length === 11 || digits.length === 12) && digits.startsWith('0')) digits = digits.slice(1);
   return digits;
 }
+// Formato internacional E.164, usado para enviar o WhatsApp: +5551999998888.
+export const internationalPhone = (value?: string) => { const digits = nationalPhone(value); return isValidPhone(digits) ? `+55${digits}` : ''; };
+export const maskPhoneInput = (value?: string) => { const d = nationalPhone(value).slice(0, 11); return d.length > 10 ? d.replace(/^(\d{2})(\d{5})(\d{0,4})$/, '($1) $2-$3') : d.length > 6 ? d.replace(/^(\d{2})(\d{4})(\d{0,4})$/, '($1) $2-$3') : d.length > 2 ? d.replace(/^(\d{2})(\d{0,5})$/, '($1) $2') : d; };
+export const phoneLabel = (value?: string) => { const digits = nationalPhone(value); return isValidPhone(digits) ? `+55 ${maskPhoneInput(digits)}` : ''; };
+// Normalização do WhatsApp antes de gravar: a mesma de nationalPhone (sem +55 nem o 0 de longa distância).
+export const normalizePhone = (value: string) => nationalPhone(value);
 // CPF de preenchimento (000.000.000-00): nunca vale. Os de exemplo (123.456.789-09) têm dígito válido e só entram no relatório.
 export const isGenericCpf = (value: string) => /^(\d)\1{10}$/.test(onlyDigits(value));
 const exampleCpfs = new Set(['12345678909', '01234567890', '98765432100']);

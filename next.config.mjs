@@ -22,6 +22,8 @@ const transactionalRoutes = ['/carrinho/:path*', '/checkout/:path*', '/pagamento
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  output: 'standalone',
+  experimental: { cpus: 2 },
   poweredByHeader: false,
   // Só no `next dev`: hosts extras para testar os domínios separados localmente (ex.: DEV_ORIGINS=cg.test,loja.cg.test,admin.cg.test).
   allowedDevOrigins: (process.env.DEV_ORIGINS ?? '').split(',').map(value => value.trim()).filter(Boolean),
@@ -49,6 +51,8 @@ const nextConfig = {
       // Aceite do termo por link individual: sem indexação, sem cache e sem Referer (o token está no caminho).
       { source: '/termo/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }, { key: 'Referrer-Policy', value: 'no-referrer' }, { key: 'Cache-Control', value: 'private, no-store, max-age=0' }] },
       ...adminCamera,
+      // Service worker do painel: sempre revalidado, para que a versão nova entre na próxima visita.
+      { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache, max-age=0' }, { key: 'Service-Worker-Allowed', value: '/' }] },
       { source: '/assets/:path*', headers: staticAssetCache },
       { source: '/videos/:path*', headers: staticAssetCache },
       ...transactionalRoutes.map(source => ({ source, headers: [{ key: 'X-Robots-Tag', value: 'noindex' }] })),

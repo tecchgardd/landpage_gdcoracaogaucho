@@ -1,11 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { browserDataMode, serverDataMode } from './app/_shared/services/local/mode';
-import { auth, SESSION_COOKIES } from './app/_shared/services/server/auth';
+import { SESSION_COOKIES } from './app/_shared/services/server/auth';
 import { routeForHost } from './app/_shared/utils/hostRouting';
 import { appHref, areaOfHost } from './app/_shared/utils/hosts';
 import { MAINTENANCE_PATH, maintenanceEnabled, type MaintenanceArea } from './app/_shared/utils/maintenance';
 
-// Primeira barreira das rotas logadas: sem o cookie de sessão do Neon Auth (src/app/_shared/services/server/auth.ts)
+// Primeira barreira das rotas logadas: sem o cookie de sessão do Better Auth (src/app/_shared/services/server/auth.ts)
 // nem renderiza a página e vai direto ao login. A validação real da sessão (validade, perfil) é feita no servidor
 // em cada rota da API.
 const STORE_ROUTES = new Set(['loja', 'carrinho', 'checkout', 'pagamento', 'inscricao']);
@@ -30,8 +30,6 @@ const redirectTo = (request: NextRequest, path: string, init?: ResponseInit) => 
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  // Volta do login social: o Neon Auth troca o verificador da URL pela sessão (cookies) e redireciona sem ele.
-  if (serverDataMode && request.nextUrl.searchParams.has('neon_auth_session_verifier')) return auth().middleware({ loginUrl: '/login', publicRoutes: [pathname] })(request);
   // Nunca redirecionar o arquivo do Search Console: o Google precisa receber o
   // conteúdo cru da verificação, sem login, manutenção ou canonicalização.
   if (pathname === '/google0e28cb727b889316.html') return NextResponse.next();
@@ -42,6 +40,12 @@ export async function proxy(request: NextRequest) {
   let internal = pathname;
   if (host) {
     const route = routeForHost(host, pathname, search);
+    if ('status' in route) {
+      return new NextResponse('Página não encontrada.', {
+        status: route.status,
+        headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
+      });
+    }
     if ('redirect' in route) return NextResponse.redirect(route.redirect, 308);
     internal = route.internal;
   }
@@ -67,7 +71,7 @@ export async function proxy(request: NextRequest) {
   return redirectTo(request, `/login?returnTo=${encodeURIComponent(`${internal}${search}`)}`);
 }
 
-// Tudo, menos a API, os arquivos do Next e os arquivos com extensão (imagens, robots.txt, sitemap.xml, docs).
+// Também avaliar /admin quando o último segmento parece um arquivo.
 export const config = {
-  matcher: ['/((?!api/|_next/|.*\\.[\\w]+$).*)']
+  matcher: ['/admin/:path*', '/((?!api/|_next/|.*\\.[\\w]+$).*)']
 };

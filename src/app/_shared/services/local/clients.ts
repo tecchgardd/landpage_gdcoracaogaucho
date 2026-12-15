@@ -10,7 +10,7 @@ import { readLocal, updateLocal } from './storage';
 import { clientPermissions, type Account, type ClientOrigin, type ClientPendingField, type ClientPermission, type Capability, type LocalData, type Participant, type Role, type Student } from './types';
 import { queueAccountWelcome } from './welcome';
 import { grantsOf, profileOf, requireStaff } from './workflow';
-import { isGenericCpf, isGenericPhone, isSuspiciousCpf, isValidCpf, isValidEmail, normalizePhone, onlyDigits } from '../../utils/validators';
+import { isGenericCpf, isGenericPhone, isSuspiciousCpf, isValidCpf, isValidEmail, isValidPhone, normalizePhone, onlyDigits } from '../../utils/validators';
 
 // Módulo Clientes (RN01, docs/business-rules/RN01-clientes.md): o cadastro central da pessoa. Aluno, comprador e acesso
 // à plataforma são perfis independentes ligados ao mesmo cadastro; o cadastro sozinho não gera inscrição, cobrança,
@@ -136,7 +136,7 @@ export function validatePerson(person: Participant, birthDate: string, who = 'do
   if (person.name.split(/\s+/).length < 2) throw new LocalError(`Informe o nome completo ${who}.`);
   if (person.cpf || !options.provisional) { if (!isValidCpf(person.cpf)) throw new LocalError('Informe um CPF válido.'); }
   if (person.phone || !options.provisional) {
-    if (person.phone.length < 10 || person.phone.length > 11) throw new LocalError('Informe o WhatsApp com DDD.');
+    if (!isValidPhone(person.phone)) throw new LocalError('Informe um WhatsApp válido com DDD, como (51) 99999-9999.');
     if (isGenericPhone(person.phone)) throw new LocalError('Este WhatsApp parece de preenchimento (ex.: 99999-9999). Informe o número real ou deixe em branco no cadastro provisório.');
   }
   if (person.email && !emailPattern.test(person.email)) throw new LocalError('Informe um e-mail válido.');

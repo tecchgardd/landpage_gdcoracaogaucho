@@ -178,8 +178,8 @@ function GroupDialog({ data, group, onClose, onSaved }: { data: LocalData; group
     const date = get(fields, 'date');
     void action.run(async () => {
       const id = await saveGroup({
-        id: group?.id ?? 0, title: get(fields, 'title'), city: get(fields, 'city'), place: get(fields, 'place'), description: get(fields, 'description'), program: group?.program ?? '', image, imageFocus: focus,
-        price: num(fields, 'price'), capacity: num(fields, 'capacity'), status: group?.status ?? groupStageStatus[stage], firstDate: date, lessonCount: num(fields, 'lessonCount'), rules: { signupUntilLesson: until },
+        id: group?.id ?? 0, title: get(fields, 'title'), city: get(fields, 'city'), place: get(fields, 'place'), description: get(fields, 'description'), whatsappNote: get(fields, 'whatsappNote'), program: group?.program ?? '', image, imageFocus: focus,
+        price: num(fields, 'price'), capacity: num(fields, 'capacity'), status: group?.status ?? groupStageStatus[stage], firstDate: date, lessonCount: num(fields, 'lessonCount'), rules: { signupUntilLesson: until, consecutiveAbsenceLimit: num(fields, 'consecutiveAbsenceLimit') },
         details: { address: get(fields, 'address'), weekday, time: date.slice(11, 16) || '20:00', ...(group ? {} : { stage }) }
       });
       if (group && stage !== stageOf(group)) await setGroupStage(id, stage);
@@ -208,6 +208,7 @@ function GroupDialog({ data, group, onClose, onSaved }: { data: LocalData; group
       <Section title="Curso e local" />
       <div className="sm:col-span-2"><Field name="title" label="Nome do curso" defaultValue={group?.title} placeholder="Ex.: Curso de dança Palhoça" required maxLength={100} /></div>
       <label className="grid gap-1.5 text-sm font-semibold sm:col-span-2">Descrição breve<textarea className={inputStyle} name="description" rows={3} defaultValue={group?.description} maxLength={600} placeholder="Para quem é o curso, o ritmo das aulas e o que esperar." /></label>
+      <label className="grid gap-1.5 text-sm font-semibold sm:col-span-2">Texto extra no WhatsApp<textarea className={inputStyle} name="whatsappNote" rows={2} defaultValue={group?.whatsappNote} maxLength={600} placeholder="Ex.: Venha de roupa confortável e calçado de sola lisa. Chegue 10 minutos antes." /><span className="text-xs font-normal text-[var(--muted)]">Vai no fim das mensagens automáticas de WhatsApp. Deixe em branco para não incluir nada.</span></label>
       <label className="grid gap-1.5 text-sm font-semibold">Cidade<input className={inputStyle} name="city" list="cidades" defaultValue={group?.city} required maxLength={60} /><datalist id="cidades">{citiesOf(data).map(city => <option key={city} value={city} />)}</datalist></label>
       <Field name="place" label="Local (salão)" defaultValue={group?.place} placeholder="Ex.: CTG Os Praianos" required maxLength={80} />
       <div className="sm:col-span-2"><Field name="address" label="Endereço do local" defaultValue={details?.address} placeholder="Rua, número, bairro" required maxLength={160} /></div>
@@ -225,6 +226,8 @@ function GroupDialog({ data, group, onClose, onSaved }: { data: LocalData; group
       <Field name="price" label="Valor da inscrição (R$)" type="number" min={0} step="0.01" defaultValue={group?.price ?? 30} required />
       <label className="grid gap-1.5 text-sm font-semibold">Situação<select className={inputStyle} value={stage} onChange={event => setStage(event.target.value as GroupStage)}>{stages.map(key => <option key={key} value={key} disabled={locked && (key === 'PREPARACAO' || key === 'INSCRICOES')}>{groupStageLabels[key]}</option>)}</select>
         <span className="text-xs font-normal text-[var(--muted)]">{stageHints[stage]}</span></label>
+      <label className="grid gap-1.5 text-sm font-semibold">Suspender após faltas seguidas<input className={inputStyle} type="number" name="consecutiveAbsenceLimit" min={0} max={52} defaultValue={group?.rules.consecutiveAbsenceLimit ?? 2} required />
+        <span className="text-xs font-normal text-[var(--muted)]">Faltas seguidas em aulas encerradas que suspendem o aluno até a regularização. 0 desliga.</span></label>
 
       <div className="sm:col-span-2"><Feedback {...action} /></div>
     </MediaForm>

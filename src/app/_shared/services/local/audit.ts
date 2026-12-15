@@ -1,7 +1,8 @@
 import type { Audit, LocalData } from './types';
 
 export const auditCategories = {
-  ingressos: 'Ingressos e cotas',
+  ingressos: 'Ingressos',
+  pendencias: 'Pendências e regularização',
   pagamentos: 'Pedidos e pagamentos',
   acessos: 'Acessos e vínculos',
   cadastros: 'Cadastros e matrículas',
@@ -17,6 +18,7 @@ export const auditCategories = {
 } as const;
 
 const categoriesByAction = {
+  'Ingressos entregues ao aluno': 'ingressos',
   'Cota atribuída': 'ingressos',
   'Baixa solicitada': 'ingressos',
   'Solicitação de baixa atualizada': 'ingressos',
@@ -28,10 +30,12 @@ const categoriesByAction = {
   'Ingressos em papel registrados': 'ingressos',
   'Ingressos devolvidos': 'ingressos',
   'Ingressos cancelados': 'ingressos',
+  'Entrega dos ingressos desfeita': 'ingressos',
   'Entrega da cota desfeita': 'ingressos',
   'Recebimento de ingressos assinado': 'ingressos',
   'Ingresso editado': 'ingressos',
   'Ingressos antigos numerados': 'ingressos',
+  'Ingressos da turma entregues': 'ingressos',
   'Cotas da turma geradas': 'ingressos',
   'Benefício liberado': 'ingressos',
   'Benefício decidido': 'ingressos',
@@ -80,6 +84,7 @@ const categoriesByAction = {
   'Termo físico recusado': 'termos',
   'Lembrete do termo agendado': 'termos',
   'Termo enviado com prazo': 'termos',
+  'Ingressos entregues com prazo': 'ingressos',
   'Cotas entregues com prazo': 'ingressos',
   'Certificados da turma emitidos': 'formatura',
   'Modelo de certificado salvo': 'configuracoes',
@@ -103,6 +108,10 @@ const categoriesByAction = {
   'Matrícula criada': 'cadastros',
   'Inscrição feita pela equipe': 'cadastros',
   'Aluno cadastrado pela equipe': 'cadastros',
+  'Turma da inscrição alterada': 'cadastros',
+  'Valor da inscrição alterado': 'pagamentos',
+  'Forma de pagamento corrigida': 'pagamentos',
+  'Anotação da inscrição registrada': 'acompanhamento',
   'Inscrição fora do prazo liberada': 'cadastros',
   'Combinado de ingressos salvo': 'ingressos',
   'Aula aberta': 'frequencia',
@@ -153,10 +162,23 @@ const categoriesByAction = {
   'Perfil de acesso excluído': 'configuracoes',
   'Perfil de acesso restaurado': 'configuracoes',
   'Perfil da empresa salvo': 'configuracoes',
-  'Conteúdo do site salvo': 'configuracoes'
+  'Conteúdo do site salvo': 'configuracoes',
+  'Pendência aberta': 'pendencias',
+  'Pendência resolvida': 'pendencias',
+  'Pendência em regularização': 'pendencias',
+  'Pendência atualizada': 'pendencias',
+  'Aluno suspenso': 'pendencias',
+  'Aluno reativado': 'pendencias',
+  'Autorização administrativa solicitada': 'pendencias',
+  'Regularização financeira solicitada': 'pendencias',
+  'Crachá gerado': 'ingressos'
 } satisfies Record<string, keyof typeof auditCategories>;
 
 type AuditAction = keyof typeof categoriesByAction;
+
+// Nomes antigos gravados no histórico (antes da troca de "cota" por "ingressos") aparecem com o nome atual.
+const legacyActions: Record<string, string> = { 'Cota atribuída': 'Ingressos entregues ao aluno', 'Entrega da cota desfeita': 'Entrega dos ingressos desfeita', 'Cotas da turma geradas': 'Ingressos da turma entregues', 'Cotas entregues com prazo': 'Ingressos entregues com prazo' };
+export const auditActionLabel = (action: string) => legacyActions[action] ?? action;
 
 export function auditCategory(action: string): keyof typeof auditCategories {
   return Object.hasOwn(categoriesByAction, action) ? categoriesByAction[action as AuditAction] : 'outros';

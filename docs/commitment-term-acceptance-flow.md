@@ -10,7 +10,7 @@ As regras estão em [commitment-term-business-rules.md](commitment-term-business
 | Estados, lembretes e confirmação | `src/app/_shared/services/local/termNotices.ts` |
 | Assinatura e aceite pela conta | `src/app/_shared/services/local/termSigning.ts` (`mode: 'ACEITE'`) |
 | Bloco "DOCUMENTO ACEITO ELETRONICAMENTE" | `services/documents/templates.ts` (`electronicBlock`) e `local/documents.ts` (`termSignatureOf`) |
-| Envio (Z-API e Gmail) e limite por IP | `src/app/_shared/services/server/termDelivery.ts` |
+| Envio por e-mail e limite por IP | `src/app/_shared/services/server/termDelivery.ts` |
 | Rotas | `src/app/api/termos/solicitacoes`, `aceite`, `fisico`, `fisico/[id]`, `assinar` e `[codigo]` |
 | Página pública | `src/app/(loja)/termo/aceite/[token]` (domínio da loja: `loja.gdcoracaogaucho.com.br/termo/aceite/<token>`) |
 | Painel | `admin/_components/TermControlPanel.tsx` (indicadores, filtros, lote, ficha do aluno), na seção Curso › Termos |
@@ -23,7 +23,7 @@ As regras estão em [commitment-term-business-rules.md](commitment-term-business
 1. Em Curso › Termos, a equipe localiza o aluno (filtros ou "Gerenciar") ou seleciona vários.
 2. Escolhe WhatsApp, e-mail ou "Copiar link individual". No lote, o painel mostra um resumo de quem recebe e quem fica de fora, e pede confirmação.
 3. `POST /api/termos/solicitacoes` cria a solicitação: token de 256 bits, gravado só como hash, válido por 72 h. O link anterior é revogado.
-4. O servidor envia pela Z-API ou pelo Gmail (modelos `termo-solicitacao`, `termo-reenvio`, `termo-email-solicitacao`) e grava `ENVIADA` ou `FALHOU`. Se o canal não estiver configurado ou falhar, o link volta para a equipe enviar pelo wa.me ou pelo e-mail e registrar o envio.
+4. No WhatsApp a equipe envia o link manualmente. Para e-mail o servidor envia pelo Gmail (modelos `termo-solicitacao`, `termo-reenvio`, `termo-email-solicitacao`) e grava `ENVIADA` ou `FALHOU`. Se o canal não estiver configurado ou falhar, o link volta para a equipe enviar pelo wa.me ou pelo e-mail e registrar o envio.
 5. O aluno abre o link (`action=abrir`) e a solicitação passa a `VISUALIZADA`. A página mostra nome, CPF mascarado, curso, turma, unidade, o final da inscrição e o termo integral da versão certa, com download em PDF.
 6. O aluno marca as duas declarações, que começam desmarcadas, e toca em "Confirmar aceite eletrônico".
 7. `action=codigo` envia o código de 6 dígitos ao contato do cadastro (modelo `termo-codigo`). O código vale 5 minutos e pode ser reenviado depois de 60 s, o que invalida o anterior.
@@ -92,8 +92,7 @@ O projeto guarda cada registro como JSON nas tabelas do Prisma. O termo, as soli
 
 | Variável | Uso |
 |---|---|
-| `TERM_OTP_SECRET` (novo) | Segredo do HMAC dos códigos. Sem ele, vale `NEON_AUTH_COOKIE_SECRET` |
-| `ZAPI_*`, `WHATSAPP_ENVIO` | Envio do link e do código pelo WhatsApp |
+| `TERM_OTP_SECRET` (novo) | Segredo do HMAC dos códigos. Sem ele, vale `BETTER_AUTH_SECRET` |
 | `SMTP_USER`, `SMTP_APP_PASSWORD`, `EMAIL_ENVIO` | Envio do link e do código por e-mail |
 | `AWS_*`, `STORAGE_*` | PDFs e termos físicos na área privada |
 | `NEXT_PUBLIC_STORE_URL` | Domínio do link de aceite |
@@ -116,8 +115,8 @@ O schema `teste` e `WHATSAPP_ENVIO=false` / `EMAIL_ENVIO=false` nunca enviam men
 
 ## Homologação (checklist)
 
-- [ ] Aplicar `TERM_OTP_SECRET` na Vercel (Production e Preview).
-- [ ] Conferir a Z-API conectada e o Gmail configurado (`/admin/atendimento` e Mensagens automáticas).
+- [ ] Aplicar `TERM_OTP_SECRET` no Coolify, com valores distintos por ambiente.
+- [ ] Conferir o Gmail configurado (`/admin/atendimento` e Mensagens automáticas).
 - [ ] Publicar o texto final do termo e das declarações, revisados pelo jurídico.
 - [ ] Revisar os modelos `termo-*` em Configurações › Modelos de mensagem.
 - [ ] Com um aluno de teste:
@@ -132,6 +131,6 @@ O schema `teste` e `WHATSAPP_ENVIO=false` / `EMAIL_ENVIO=false` nunca enviam men
 
 ## Configurações externas pendentes
 
-- Z-API e Gmail já estão integrados. Sem eles, os links saem pelo envio manual e o código não sai (a página orienta a procurar a equipe).
-- Os contatos do cadastro não têm verificação própria. O código vai para o telefone ou e-mail cadastrado, e trocar esse contato só é possível pela equipe ou pela Minha Conta, nunca pela página do link.
+- O envio automático usa e-mail. Sem SMTP, os links saem pelo envio manual e o código não sai (a página orienta a procurar a equipe).
+- Os contatos do cadastro não têm verificação própria. O código vai para o e-mail cadastrado, e trocar esse contato só é possível pela equipe ou pela Minha Conta, nunca pela página do link.
 - Responsável legal (aluno menor de idade): o fluxo ainda não tem a etapa do responsável. Até lá, use o termo físico assinado pelo responsável.

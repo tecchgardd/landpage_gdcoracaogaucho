@@ -62,7 +62,9 @@ async function couple() {
   const [mine, other] = readLocal().enrollments;
   return { mine, other, group: readLocal().groups.find(item => item.id === 201) };
 }
+// Estes testes tratam do termo: a suspensão por faltas seguidas (aulas encerradas sem chamada) fica desligada aqui.
 async function closeLessons(group, from, to) {
+  await updateLocal(data => { data.groups.find(item => item.id === group.id).rules.consecutiveAbsenceLimit = 0; });
   await setStaff('professor');
   for (const lesson of group.lessons.slice(from, to)) { await changeLesson(group.id, lesson.id, 'abrir'); await changeLesson(group.id, lesson.id, 'encerrar'); }
 }
@@ -252,22 +254,24 @@ test('PDF do aceite eletrônico: bloco de formalização, sem assinatura desenha
   await assert.rejects(sign(mine.id, { mode: 'ACEITE', read: true, signature: '' }).then(value => { if (value !== code) throw new Error('duplicou'); throw Object.assign(new Error('mesmo'), { code: 'MESMO' }); }), { code: 'MESMO' }, 'repetir devolve o mesmo protocolo');
 });
 
-test('cotas: aceite antes da 4ª aula aguarda; depois da 4ª libera; pendente e recusa bloqueiam; sem duplicar', async () => {
+test('ingressos: aceite antes da 4ª aula aguarda; na 4ª aula saem para todos, com ou sem termo; sem duplicar', async () => {
   const { mine, other, group } = await couple();
   await acceptByLink((await requestLink(other.id)).token);
   assert.equal(enrollmentOf(other.id).quotaIssued, false, 'aceite antes da 4ª aula: cota aguarda');
   assert.equal(quotaSituation(readLocal(), enrollmentOf(other.id)), 'AGUARDANDO_AULA');
   await closeLessons(group, 0, 4);
   assert.equal(enrollmentOf(other.id).quotaIssued, true, 'na 4ª aula a cota sai para quem formalizou');
-  assert.equal(enrollmentOf(mine.id).quotaIssued, false);
-  assert.equal(quotaSituation(readLocal(), enrollmentOf(mine.id)), 'BLOQUEADA');
+  assert.equal(enrollmentOf(mine.id).quotaIssued, true, 'o termo pendente não segura a entrega');
+  assert.equal(quotaSituation(readLocal(), enrollmentOf(mine.id)), 'ENTREGUE');
   const reminders = readLocal().notices.filter(item => item.key.startsWith(`termo-lembrete:${mine.id}:`));
   assert.equal(reminders.length, 4, 'lembretes da 1ª à 4ª aula para quem está pendente');
   assert.ok(!readLocal().notices.some(item => item.key.startsWith(`termo-lembrete:${other.id}:`)), 'quem formalizou não recebe lembrete');
-  assert.match(reminders.find(item => item.key.endsWith(':4')).text, /bloqueada/);
+  assert.match(reminders.find(item => item.key.endsWith(':4')).text, /pendente/);
   const issued = readLocal().tickets.filter(item => item.enrollmentId === other.id).length;
+  const mineIssued = readLocal().tickets.filter(item => item.enrollmentId === mine.id).length;
   await sign(mine.id, { mode: 'ACEITE', read: true, signature: '' });
-  assert.equal(enrollmentOf(mine.id).quotaIssued, true, 'aceite depois da 4ª aula libera na hora');
+  assert.equal(enrollmentOf(mine.id).quotaIssued, true);
+  assert.equal(readLocal().tickets.filter(item => item.enrollmentId === mine.id).length, mineIssued, 'aceitar depois não duplica');
   assert.equal(readLocal().tickets.filter(item => item.enrollmentId === other.id).length, issued, 'sem cota duplicada');
   const indicators = termIndicators(termRows(readLocal(), { groupId: group.id }));
   assert.equal(indicators.accepted, 2);
@@ -290,4 +294,22 @@ test('recusa interrompe lembretes e o lote não dispara para quem já regularizo
   const again = await createTermRequests({ enrollmentIds: [mine.id], channel: 'WHATSAPP' });
   assert.equal(again.created.length, 0, 'sem mensagem duplicada em seguida');
   assert.match(again.skipped[0].reason, /menos de 10 minutos/);
+});
+
+test('no servidor, o link manual usa o e-mail cadastrado para validar a identidade', async () => {
+  const { other } = await couple();
+  const { token } = await requestLink(other.id);
+  const mode = require2('../src/app/_shared/services/local/mode.ts');
+  const original = mode.serverDataMode;
+  try {
+    mode.serverDataMode = true;
+    const acceptance = require2('../src/app/_shared/services/local/termAcceptance.ts');
+    const data = structuredClone(readLocal());
+    const hash = await acceptance.tokenDigest(token);
+    const enrollment = data.enrollments.find(row => row.id === other.id);
+    assert.equal(acceptance.acceptanceSnapshot(data, hash, false).view.code.channel, 'EMAIL');
+    enrollment.participant.email = '';
+    assert.equal(acceptance.acceptanceSnapshot(data, hash, false).view.code, null);
+    assert.throws(() => acceptance.issueTermCode(data, hash, '123456', 'digest'), {code: 'SEM_CONTATO'});
+  } finally { mode.serverDataMode = original; }
 });

@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/app/_shared/components/ui/DatePicker';
 import { useMemo, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBan, faClockRotateLeft, faCopy, faDownload, faEnvelope, faFileArrowUp, faFileCsv, faFileShield, faGear, faHandshake, faListCheck, faPaperPlane, faSignature, faUserCheck } from '@fortawesome/free-solid-svg-icons';
@@ -42,7 +43,7 @@ export function TermDashboard({ data, onCollect }: { data: LocalData; onCollect:
   const resendable = rows.filter(row => row.state === 'PENDENTE' && row.request).map(row => row.enrollment.id);
   const exportCsv = () => {
     const chosen = selected.length ? rows.filter(row => selected.includes(row.enrollment.id)) : rows;
-    download(reportCsv({ kind: 'termos', title: 'Termos', filters: '', columns: ['Aluno', 'CPF', 'Turma', 'Unidade', 'Inscrição', 'Status do termo', 'Modalidade', 'Última solicitação', 'Formalizado em', 'Protocolo', 'Cota'],
+    download(reportCsv({ kind: 'termos', title: 'Termos', filters: '', columns: ['Aluno', 'CPF', 'Turma', 'Unidade', 'Inscrição', 'Status do termo', 'Modalidade', 'Última solicitação', 'Formalizado em', 'Protocolo', 'Ingressos'],
       rows: chosen.map(row => [row.enrollment.participant.name, maskCpf(row.enrollment.participant.cpf ?? ''), row.group, row.city, localDate(row.enrollment.joinedAt), termStateLabels[row.state], row.method ? methodLabels[row.method as keyof typeof methodLabels] : '',
         row.request ? `${channelLabels[row.request.channel]} · ${requestStatusLabels[row.requestState!]} · ${dateTime(row.request.createdAt)}` : '', row.formalizedAt ? localDate(row.formalizedAt) : '', row.protocol ?? '', quotaLabels[row.quota]]) }), `termos-${new Date().toISOString().slice(0, 10)}.csv`);
   };
@@ -54,7 +55,7 @@ export function TermDashboard({ data, onCollect }: { data: LocalData; onCollect:
     <dl aria-label="Indicadores dos termos" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
       <Stat label="Total de termos" value={view.total} /><Stat label="Pendentes" value={view.pending} tone={view.pending ? 'warn' : undefined} /><Stat label="Solicitações enviadas" value={view.sent} /><Stat label="Visualizados" value={view.viewed} />
       <Stat label="Assinados manualmente" value={view.signed} tone="ok" /><Stat label="Aceitos eletronicamente" value={view.accepted} tone="ok" /><Stat label="Físicos aguardando validação" value={view.physicalPending} tone={view.physicalPending ? 'warn' : undefined} />
-      <Stat label="Físicos validados" value={view.physicalValidated} tone="ok" /><Stat label="Recusados" value={view.refused} tone={view.refused ? 'bad' : undefined} /><Stat label="Cotas bloqueadas pelo termo" value={view.blocked} tone={view.blocked ? 'bad' : undefined} />
+      <Stat label="Físicos validados" value={view.physicalValidated} tone="ok" /><Stat label="Recusados" value={view.refused} tone={view.refused ? 'bad' : undefined} />
     </dl>
     <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 lg:grid-cols-5">
       <label className="grid min-w-0 gap-1 text-xs font-semibold min-[360px]:col-span-2">Aluno ou CPF<input type="search" className={inputStyle} value={filters.query ?? ''} onChange={event => set({ query: event.target.value })} placeholder="Nome ou CPF" /></label>
@@ -63,9 +64,9 @@ export function TermDashboard({ data, onCollect }: { data: LocalData; onCollect:
       {select('professor', 'Professor', filters.teacher, teachers.map(name => [name, name]), value => set({ teacher: value || undefined }))}
       {select('status', 'Status do termo', filters.state, Object.entries(termStateLabels), value => set({ state: value as TermState }))}
       {select('modalidade', 'Modalidade', filters.method, Object.entries(methodLabels), value => set({ method: value || undefined }))}
-      {select('cota', 'Situação da cota', filters.quota, Object.entries(quotaLabels), value => set({ quota: value as QuotaSituation }))}
-      <label className="grid min-w-0 gap-1 text-xs font-semibold">Inscritos de<input type="date" className={inputStyle} value={filters.from ?? ''} onChange={event => set({ from: event.target.value || undefined })} /></label>
-      <label className="grid min-w-0 gap-1 text-xs font-semibold">até<input type="date" className={inputStyle} value={filters.to ?? ''} onChange={event => set({ to: event.target.value || undefined })} /></label>
+      {select('cota', 'Situação dos ingressos', filters.quota, Object.entries(quotaLabels), value => set({ quota: value as QuotaSituation }))}
+      <DateField label="Inscritos de" value={filters.from ?? ''} max={filters.to} onChange={from => set({ from: from || undefined })} />
+      <DateField label="até" value={filters.to ?? ''} min={filters.from} onChange={to => set({ to: to || undefined })} />
     </div>
     <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--surface-2,#f6f1e7)] p-2" role="group" aria-label="Ações em lote">
       <span className="px-1 text-sm font-bold">{selected.length} selecionado(s)</span>
@@ -78,14 +79,14 @@ export function TermDashboard({ data, onCollect }: { data: LocalData; onCollect:
     {rows.length ? <div className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-0"><table aria-label="Termos por aluno" className="cg-mobile-table w-full min-w-[56rem] text-sm">
       <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]">
         <th className="w-10 py-3 pl-3"><input type="checkbox" aria-label="Selecionar todos os pendentes" checked={all} onChange={() => setSelected(all ? [] : pickable.map(row => row.enrollment.id))} className="h-5 w-5" /></th>
-        <th className="py-3">Aluno</th><th className="px-3">Turma</th><th className="px-3">Termo</th><th className="px-3">Última solicitação</th><th className="px-3">Cota</th><th className="pr-3 text-right">Ações</th></tr></thead>
+        <th className="py-3">Aluno</th><th className="px-3">Turma</th><th className="px-3">Termo</th><th className="px-3">Última solicitação</th><th className="px-3">Ingressos</th><th className="pr-3 text-right">Ações</th></tr></thead>
       <tbody className="divide-y divide-[var(--line)]">{rows.map(row => <tr key={row.enrollment.id} className="align-middle">
         <td data-label="Selecionar" className="py-3 pl-3"><input type="checkbox" aria-label={`Selecionar ${row.enrollment.participant.name}`} disabled={formalized(row.state)} checked={selected.includes(row.enrollment.id)} onChange={() => toggle(row.enrollment.id)} className="h-5 w-5" /></td>
         <td data-label="Aluno" className="py-3"><b>{row.enrollment.participant.name}</b><span className="block text-xs text-[var(--muted)]">CPF {maskCpf(row.enrollment.participant.cpf ?? '')} · inscrito em {localDate(row.enrollment.joinedAt)}</span></td>
         <td data-label="Turma" className="px-3 text-xs">{row.group}<span className="block text-[var(--muted)]">{row.city}</span></td>
         <td data-label="Termo" className="px-3"><span className={`${chip} ${tones[stateTone[row.state]]}`}>{termStateLabels[row.state]}</span>{row.formalizedAt && <span className="mt-1 block text-xs text-[var(--muted)]">{methodLabels[row.method as keyof typeof methodLabels]} · {localDate(row.formalizedAt)}</span>}</td>
         <td data-label="Última solicitação" className="px-3 text-xs">{row.request ? <>{channelLabels[row.request.channel]} · <b>{requestStatusLabels[row.requestState!]}</b><span className="block text-[var(--muted)]">{dateTime(row.request.createdAt)}</span></> : '—'}</td>
-        <td data-label="Cota" className="px-3"><span className={`${chip} ${tones[quotaTone[row.quota]]}`}>{quotaLabels[row.quota]}</span></td>
+        <td data-label="Ingressos" className="px-3"><span className={`${chip} ${tones[quotaTone[row.quota]]}`}>{quotaLabels[row.quota]}</span></td>
         <td data-label="Ações" className="pr-3 text-right"><button type="button" className={small} onClick={() => setManaging(row.enrollment.id)}><FontAwesomeIcon icon={faGear} aria-hidden="true" />Gerenciar</button></td>
       </tr>)}</tbody>
     </table></div> : <Empty>Nenhum aluno com esses filtros.</Empty>}
@@ -124,7 +125,7 @@ function ManualSends({ outcome }: { outcome: RequestOutcome }) {
   return <div className="grid gap-3">
     {sent > 0 && <p className="rounded-lg bg-green-50 p-3 font-semibold text-gaucho-green">{sent} solicitação(ões) enviada(s) automaticamente.</p>}
     {outcome.skipped.length > 0 && <p className="text-[var(--muted)]">{outcome.skipped.length} ficaram de fora: {outcome.skipped.map(item => `${item.name} (${item.reason})`).join('; ')}</p>}
-    {manual.length > 0 && <><p className="font-semibold">{serverDataMode ? 'Não foram enviadas automaticamente (canal não configurado ou falha): envie pelos botões e registre o envio.' : 'Demonstração: abra o WhatsApp ou o e-mail com a mensagem pronta e registre o envio.'}</p>
+    {manual.length > 0 && <><p className="font-semibold">{serverDataMode ? 'Abra o link ou a mensagem, envie pelo aplicativo e registre o envio. O aluno precisa de e-mail para receber o código.' : 'Demonstração: abra o WhatsApp ou o e-mail com a mensagem pronta e registre o envio.'}</p>
       <ul className="grid gap-2">{manual.map(item => <li key={item.requestId} className="grid gap-2 rounded-xl border border-[var(--line)] p-3">
         <span><b>{item.name}</b>{item.error && <span className="block text-xs text-red-700">{item.error}</span>}</span>
         <input readOnly aria-label={`Link de ${item.name}`} className={`${inputStyle} font-mono text-xs`} value={item.link} onFocus={event => event.target.select()} />
@@ -169,7 +170,7 @@ export function TermStudentDialog({ data, enrollment, onClose, onCollect }: { da
     if (channel === 'LINK' && result.created[0]?.link) await navigator.clipboard.writeText(result.created[0].link).catch(() => undefined);
     if (result.skipped.length) throw new Error(result.skipped[0].reason);
   }, channel === 'LINK' ? 'Link criado e copiado.' : channel === 'PRESENCIAL' ? 'Página de aceite pronta: abra no aparelho e entregue ao aluno.' : 'Solicitação criada.');
-  const upload = () => void action.run(async () => { if (!file) throw new Error('Escolha o arquivo do termo assinado.'); await uploadPhysicalTerm({ enrollmentId: enrollment.id, signedOn, note, file }); setAttach(false); setFile(undefined); setNote(''); }, 'Termo físico anexado. Ele libera a cota só depois de validado.');
+  const upload = () => void action.run(async () => { if (!file) throw new Error('Escolha o arquivo do termo assinado.'); await uploadPhysicalTerm({ enrollmentId: enrollment.id, signedOn, note, file }); setAttach(false); setFile(undefined); setNote(''); }, 'Termo físico anexado. Ele libera os ingressos só depois de validado.');
   const decide = (approve: boolean) => pending && void action.run(() => validatePhysicalTerm(enrollment.id, pending.id, approve, decision), approve ? 'Termo físico validado.' : 'Termo físico recusado.');
   const history = [
     ...(enrollment.termRequests ?? []).map(item => ({ at: item.createdAt, text: `Solicitação por ${channelLabels[item.channel]}${item.to ? ` (${item.to})` : ''} por ${item.createdBy} · ${requestStatusLabels[requestStatus(item)]}${item.sentAt ? ` · enviada ${dateTime(item.sentAt)}` : ''}${item.viewedAt ? ` · vista ${dateTime(item.viewedAt)}` : ''}${item.completedAt ? ` · ${item.outcome === 'RECUSADO' ? 'recusada' : 'concluída'} ${dateTime(item.completedAt)}` : ''}${item.revokedAt ? ` · revogada (${item.reason})` : ''}${item.failure ? ` · ${item.failure}` : ''}` })),
@@ -181,7 +182,7 @@ export function TermStudentDialog({ data, enrollment, onClose, onCollect }: { da
   const info: Array<[string, string]> = [['Aluno', enrollment.participant.name], ['CPF', canManage ? enrollment.participant.cpf ?? '—' : maskCpf(enrollment.participant.cpf ?? '')], ['Telefone', enrollment.participant.phone || '—'], ['E-mail', enrollment.participant.email || '—'],
     ['Turma', group ? `${group.title} · ${group.city}` : '—'], ['Inscrição', localDate(enrollment.joinedAt)], ['Versão do termo', term ? String(term.version) : '—'], ['Status', termStateLabels[state]],
     ['Modalidade', acceptance ? methodLabels[methodOf(acceptance)] : '—'], ['Última solicitação', request ? `${channelLabels[request.channel]} · ${requestStatusLabels[requestStatus(request)]} · ${dateTime(request.createdAt)}` : '—'],
-    ['Formalizado em', acceptance ? dateTime(acceptance.signedAt) : '—'], ['Cota de ingressos', quotaLabels[quotaSituation(data, enrollment)]]];
+    ['Formalizado em', acceptance ? dateTime(acceptance.signedAt) : '—'], ['Ingressos', quotaLabels[quotaSituation(data, enrollment)]]];
   return <AdminDialog wide title="Termo de compromisso" subtitle={enrollment.participant.name} busy={action.busy} onClose={onClose} footer={<button type="button" className={secondary} onClick={onClose}>Fechar</button>}>
     <div className="grid gap-4 text-sm">
       <dl className="grid gap-x-4 gap-y-2 rounded-xl bg-[var(--surface-2,#f6f1e7)] p-3 sm:grid-cols-2">{info.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-xs font-bold uppercase tracking-wide text-[var(--muted)]">{label}</dt><dd className="break-words font-semibold">{value}</dd></div>)}</dl>
@@ -202,10 +203,10 @@ export function TermStudentDialog({ data, enrollment, onClose, onCollect }: { da
       {attach && <div className="grid gap-2 rounded-xl border border-[var(--line)] p-3">
         <p className="font-bold">Anexar termo assinado no papel</p>
         <label className="grid gap-1 font-semibold">Arquivo (PDF, JPG ou PNG, até 5 MB)<input type="file" accept={Object.keys(physicalTypes).join(',')} onChange={event => setFile(event.target.files?.[0])} className="text-sm" /></label>
-        <label className="grid gap-1 font-semibold">Data da assinatura<input type="date" className={inputStyle} value={signedOn} max={new Date().toISOString().slice(0, 10)} onChange={event => setSignedOn(event.target.value)} /></label>
+        <DateField label="Data da assinatura" value={signedOn} max={new Date()} onChange={setSignedOn} />
         <label className="grid gap-1 font-semibold">Observações<input className={inputStyle} maxLength={300} value={note} onChange={event => setNote(event.target.value)} /></label>
         <div className="flex flex-wrap gap-2"><button type="button" className={primary} disabled={action.busy || !file} onClick={upload}>Anexar</button><button type="button" className={secondary} onClick={() => setAttach(false)}>Cancelar</button></div>
-        <p className="text-xs text-[var(--muted)]">O arquivo original fica guardado sem alterações. A cota só é liberada depois da validação por quem tem a permissão Termos.</p>
+        <p className="text-xs text-[var(--muted)]">O arquivo original fica guardado sem alterações. Os ingressos só são liberados depois da validação por quem tem a permissão Termos.</p>
       </div>}
       {pending && <div className="grid gap-2 rounded-xl border border-amber-300/60 bg-amber-50 p-3">
         <p className="font-bold text-amber-900">Termo físico aguardando validação</p>

@@ -4,7 +4,7 @@ import { readLocal } from '@/app/_shared/services/local/storage';
 import { mediaLimits, type MediaKind, type MediaPurpose } from '@/app/_shared/services/media/policy';
 import { failure, identityOf, readJson, sameOrigin, withCookies } from '@/app/_shared/services/server/db/http';
 import { withState } from '@/app/_shared/services/server/db/state';
-import { storageConfig } from '@/app/_shared/services/server/media/neonStorage';
+import { storageConfig } from '@/app/_shared/services/server/media/r2Storage';
 import { mediaService } from '@/app/_shared/services/server/media/registry';
 import { mediaStore } from '@/app/_shared/services/server/media/store';
 import { authorizeMedia, canManageStaffPhotos, canUploadOwnStaffPhoto } from '@/app/_shared/services/server/media/permissions';

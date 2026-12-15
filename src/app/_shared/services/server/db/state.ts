@@ -6,18 +6,17 @@ import { LocalError } from '../../local/mode';
 import { seedLocalData } from '../../local/seed';
 import { setStorageDriver } from '../../local/storage';
 import type { LocalData } from '../../local/types';
-import { pendingWhatsapp } from '../../local/welcome';
 import { accessProfiles } from '../../local/workflow';
-import { scheduleWhatsapp } from '../whatsapp';
 import { scheduleEmails } from '../email';
+import { freshWhatsapp, scheduleWhatsapp } from '../whatsapp';
 import { pendingEmail } from '../../local/emails';
 import { prisma, qualified, type Db, type Tx } from './prisma';
-import { authRowsSql, liveSessionSql, createAuthUser, deleteAuthUsers, isAuthId, revokeOtherSessions, setAuthPassword, updateAuthUser, type AuthUserRow } from './neonAuth';
+import { authRowsSql, liveSessionSql, createAuthUser, deleteAuthUsers, isAuthId, revokeOtherSessions, setAuthPassword, updateAuthUser, type AuthUserRow } from './authTables';
 import { emptyState, intIdTables, models, tableSpecs } from './tables';
 
 // Cada requisição do painel/site roda as mesmas regras de services/local sobre o estado lido do banco (Prisma).
-// Escrita: transação com trava consultiva, grava só as linhas que mudaram e mantém o Neon Auth em dia (usuário,
-// hash da senha, sessões revogadas na troca). A sessão vem do cookie do Neon Auth, conferida no servidor.
+// Escrita: transação com trava consultiva, grava só as linhas que mudaram e mantém o Better Auth em dia (usuário,
+// hash da senha, sessões revogadas na troca). A sessão vem do cookie do Better Auth, conferida no servidor.
 type Snapshot = Map<string, Map<string, string>>;
 type Loaded = { data: LocalData; snapshot: Snapshot; users: Map<string, AuthUserRow>; credentials: Map<string, string>; identities: Set<string>; liveSession: boolean };
 export type Identity = { userId?: string; sessionId?: string; sessionCreatedAt?: number; visitor?: string };
@@ -104,11 +103,11 @@ async function persist(tx: Tx, snapshot: Snapshot, data: LocalData) {
   return changed;
 }
 
-// Contas do site e usuários da equipe têm um usuário no Neon Auth com o mesmo id (o usuário de acesso dos clientes
-// fica em contas.usuario: o login resolve usuário e CPF para o e-mail antes de chamar o Neon Auth).
+// Contas do site e usuários da equipe têm um usuário no Better Auth com o mesmo id (o usuário de acesso dos clientes
+// fica em contas.usuario: o login resolve usuário e CPF para o e-mail antes de chamar o Better Auth).
 async function syncAuth(tx: Tx, loaded: Loaded, data: LocalData, identity: Identity) {
   const people = [
-    // Cliente sem e-mail (entra pelo usuário ou CPF): o Neon Auth exige um e-mail, então recebe um interno, que não recebe mensagens.
+    // Cliente sem e-mail (entra pelo usuário ou CPF): o Better Auth exige um e-mail, então recebe um interno, que não recebe mensagens.
     ...data.accounts.map(item => ({ id: item.id, email: item.profile.email?.trim().toLowerCase() || `${item.id}@sem-email.invalid`, name: item.profile.name || item.username || 'Cliente', credential: item.password })),
     ...(data.staffUsers ?? []).map(item => ({ id: item.id, email: item.email.trim().toLowerCase(), name: item.name, credential: item.password }))
   ];
@@ -228,8 +227,7 @@ export async function withState<T>(given: Identity, work: () => T | Promise<T>, 
     if (options.finalize) await options.finalize(tx, result);
     return { result, cookies, data: loaded.data, changed };
   }, { timeout: 60_000, maxWait: 20_000 });
-  // Boas-vindas e outros avisos com WhatsApp: saem depois da gravação, fora da transação.
-  if (pendingWhatsapp(outcome.data)) scheduleWhatsapp();
   if (pendingEmail(outcome.data)) scheduleEmails();
+  if (freshWhatsapp(outcome.data)) scheduleWhatsapp();
   return outcome;
 }

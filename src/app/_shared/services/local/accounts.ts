@@ -1,4 +1,4 @@
-import { isValidBirthDate, isValidCpf, isValidEmail, isValidPhone, onlyDigits } from '../../utils/validators';
+import { isValidBirthDate, isValidCpf, isValidEmail, isValidPhone, nationalPhone, onlyDigits } from '../../utils/validators';
 import type { Profile } from '../account/meService';
 import { audit } from './audit';
 import { LocalError, serverDataMode } from './mode';
@@ -37,17 +37,19 @@ export function sessionFrom(account?: Account) {
 export function normalizeParticipant(input: Partial<Participant>): Participant {
   return {
     name: text(input.name), cpf: onlyDigits(text(input.cpf)), email: text(input.email).toLowerCase(),
-    phone: onlyDigits(text(input.phone)), cep: onlyDigits(text(input.cep)), address: text(input.address),
+    phone: nationalPhone(text(input.phone)), cep: onlyDigits(text(input.cep)), address: text(input.address),
     number: text(input.number), complement: text(input.complement), neighborhood: text(input.neighborhood),
     city: text(input.city), state: text(input.state).toUpperCase(),
     partner: text(input.partner), sponsorOne: text(input.sponsorOne), sponsorTwo: text(input.sponsorTwo)
   };
 }
 
-export function validateParticipant(person: Participant) {
+// E-mail é opcional na inscrição (validado só quando informado); a conta do site (login) continua exigindo e-mail.
+export function validateParticipant(person: Participant, { emailRequired = false } = {}) {
   if (person.name.split(/\s+/).length < 2) throw new LocalError('Informe o nome completo de cada participante.');
   if (!isValidCpf(person.cpf)) throw new LocalError(`Informe um CPF válido para ${person.name}.`);
-  if (!isValidPhone(person.phone) || !isValidEmail(person.email)) throw new LocalError(`Confira telefone e e-mail de ${person.name}.`);
+  if (!isValidPhone(person.phone)) throw new LocalError(`Informe o WhatsApp de ${person.name} com DDD.`);
+  if (emailRequired ? !isValidEmail(person.email) : person.email && !isValidEmail(person.email)) throw new LocalError(emailRequired ? 'Informe um e-mail válido.' : `Confira o e-mail de ${person.name} ou deixe em branco.`);
   if (person.cep.length !== 8 || !person.address || !person.number || !person.neighborhood || !person.city || !/^[A-Z]{2}$/.test(person.state)) {
     throw new LocalError(`Complete o endereço de ${person.name}.`);
   }
@@ -74,7 +76,7 @@ function beginSession(data: LocalData, account: Account) {
 
 async function registerImpl(input: Partial<Participant> & { password?: string }) {
   const person = normalizeParticipant(input);
-  validateParticipant(person);
+  validateParticipant(person, { emailRequired: true });
   const password = await makePassword(input.password ?? '');
   return updateLocal(data => {
     // Cadastro central (RN01.08): o CPF já cadastrado pela equipe, ainda sem acesso, não vira outra conta. O servidor
@@ -141,7 +143,7 @@ function saveProfileImpl(input: Partial<Profile>) {
     const { partner, sponsorOne, sponsorTwo, ...details } = contact;
     const firstCompletion = !account.profile.complete;
     account.profile = { ...details, userId: account.id, birthDate: text(input.birthDate), gender: text(input.gender), complete: true };
-    // Conta criada pelo Google/Microsoft: o telefone chega ao completar o perfil, e as boas-vindas saem nessa hora.
+    // Conta criada pelo Google: o telefone chega ao completar o perfil, e as boas-vindas saem nessa hora.
     if (firstCompletion) queueAccountWelcome(data, account);
     return account.profile;
   });

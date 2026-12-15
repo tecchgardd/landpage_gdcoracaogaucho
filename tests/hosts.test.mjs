@@ -66,6 +66,17 @@ test('links e URLs absolutas vão para o domínio dono', () => {
   assert.equal(h.areaOfHost('coracao.vercel.app'), null);
 });
 
+test('proxy: site e loja devolvem 404 para /admin sem indicar o endereço do painel', () => {
+  const h = split();
+  for (const host of ['site', 'loja']) {
+    for (const path of ['/admin', '/admin/', '/admin/alunos', '/admin/documentos/a.pdf', '/Admin']) {
+      assert.deepEqual(h.routeForHost(host, path, '?q=a'), { status: 404 });
+    }
+  }
+  assert.deepEqual(h.routeForHost('site', '/administracao'), { internal: '/administracao' });
+  assert.deepEqual(h.routeForHost('admin', '/alunos'), { internal: '/admin/alunos' });
+});
+
 test('proxy: rewrite no domínio certo e 308 dos endereços antigos, sem loop', () => {
   const h = split();
   const r = (host, path, search = '') => h.routeForHost(host, path, search);
@@ -74,7 +85,6 @@ test('proxy: rewrite no domínio certo e 308 dos endereços antigos, sem loop', 
   assert.deepEqual(r('site', '/loja', '?categoria=ingressos'), { redirect: `${LOJA}/?categoria=ingressos` });
   assert.deepEqual(r('site', '/loja/eventos/baile'), { redirect: `${LOJA}/eventos/baile` });
   assert.deepEqual(r('site', '/minha-conta/pedidos', '?x=1'), { redirect: `${LOJA}/minha-conta/pedidos?x=1` });
-  assert.deepEqual(r('site', '/admin/alunos', '?q=a'), { redirect: `${ADMIN}/alunos?q=a` });
   assert.deepEqual(r('site', '/termos'), { internal: '/termos' });
   assert.deepEqual(r('loja', '/'), { internal: '/loja' });
   assert.deepEqual(r('loja', '/eventos/baile'), { internal: '/loja/eventos/baile' });
@@ -84,13 +94,12 @@ test('proxy: rewrite no domínio certo e 308 dos endereços antigos, sem loop', 
   assert.deepEqual(r('loja', '/manutencao'), { internal: '/manutencao' });
   assert.deepEqual(r('loja', '/loja/produtos/camisa'), { redirect: `${LOJA}/produtos/camisa` });
   assert.deepEqual(r('loja', '/sobre'), { redirect: `${SITE}/sobre` });
-  assert.deepEqual(r('loja', '/admin'), { redirect: `${ADMIN}/` });
   assert.deepEqual(r('admin', '/'), { internal: '/admin' });
   assert.deepEqual(r('admin', '/loja/produtos'), { internal: '/admin/loja/produtos' });
   assert.deepEqual(r('admin', '/termos'), { internal: '/admin/termos' });
   assert.deepEqual(r('admin', '/admin/alunos'), { redirect: `${ADMIN}/alunos` });
   // Todo redirecionamento chega a um endereço que o domínio de destino atende sem novo redirecionamento.
-  for (const [host, path] of [['site', '/loja/eventos/a'], ['site', '/admin/x'], ['loja', '/loja'], ['loja', '/blog/a'], ['admin', '/admin'], ['site', '/carrinho']]) {
+  for (const [host, path] of [['site', '/loja/eventos/a'], ['loja', '/loja'], ['loja', '/blog/a'], ['admin', '/admin'], ['site', '/carrinho']]) {
     const target = new URL(r(host, path).redirect);
     assert.ok('internal' in r(h.areaOfHost(target.host), target.pathname), `${host}${path} -> ${target}`);
   }

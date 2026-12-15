@@ -1,3 +1,4 @@
+import { APIError } from 'better-auth/api';
 import { NextRequest, NextResponse } from 'next/server';
 import { currentAccount, mergeVisitorCart, sessionFrom } from '../local/accounts';
 import { LocalError } from '../local/mode';
@@ -5,18 +6,17 @@ import { readLocal, updateLocal } from '../local/storage';
 import { onlyDigits } from '../../utils/validators';
 import { auth, enabledProviders } from './auth';
 import { prisma } from './db/prisma';
-import { authEmailOf, isAuthId } from './db/neonAuth';
-import { failure, identityOf, readJson, sameOrigin, withCookies, type SessionUser } from './db/http';
+import { authEmailOf, isAuthId } from './db/authTables';
+import { failure, identityOf, readJson, rememberEmailLogin, sameOrigin, withCookies, type SessionUser } from './db/http';
 import { readyDatabase, withState } from './db/state';
 import { staffLoginCpf } from '../local/staffIdentity';
 
-// /api/auth/* no modo servidor. O navegador só alcança estas rotas; o resto do Neon Auth fica fechado.
+// /api/auth/* no modo servidor. O navegador só alcança estas rotas; o resto do Better Auth fica fechado.
 //   GET  get-session     → sessão do site (null para quem não tem conta de cliente)
 //   POST sign-in/email   → e-mail, CPF ou usuário + senha; { scope: 'equipe' } para o painel
-//   POST sign-in/social  → provedores ligados no Neon Auth (AUTH_SOCIAL_PROVIDERS)
+//   POST sign-in/social  → provedores ligados no Better Auth (AUTH_SOCIAL_PROVIDERS)
 //   POST sign-out        → encerra a sessão
 //   POST saida / manter  → painel: a aba fechou (a sessão expira em 45 s no banco) / a página voltou (recarregar)
-// A volta do login social passa pelo Neon Auth e chega ao site com ?neon_auth_session_verifier (src/proxy.ts troca pela sessão).
 const json = (status: number, message: string, code?: string) => NextResponse.json({ message, code }, { status, headers: { 'Cache-Control': 'no-store' } });
 
 // Limite de tentativas por IP + identificação: 5 erros em 15 minutos bloqueiam por 15 minutos.
@@ -37,7 +37,7 @@ function fail(key: string) {
   if (attempts.size > 5000) for (const [name, value] of attempts) if (value.until < Date.now()) attempts.delete(name);
 }
 
-// O Neon Auth entra por e-mail. Cada área resolve CPF e usuário dentro do próprio cadastro.
+// O Better Auth entra por e-mail. Cada área resolve CPF e usuário dentro do próprio cadastro.
 async function resolveEmail(identifier: string, staff: boolean) {
   if (identifier.includes('@')) return identifier;
   if (staff) {
@@ -64,16 +64,19 @@ async function signIn(request: NextRequest) {
   const key = throttleKey(request, staffLoginCpf(identifier) || identifier);
   if (blocked(key)) return json(429, 'Muitas tentativas. Aguarde 15 minutos ou recupere a senha.');
 
-  // Primeira execução: o administrador inicial precisa existir no Neon Auth antes do primeiro login.
+  // Primeira execução: o administrador inicial precisa existir no Better Auth antes do primeiro login.
   await readyDatabase();
   const email = await resolveEmail(identifier, staff);
   if (!email) { fail(key); return json(401, invalid); }
   let userId: string | undefined;
   try {
-    const { data, error } = await auth().signIn.email({ email, password, rememberMe: true });
-    if (error) { fail(key); return json(error.status === 429 ? 429 : 401, error.status === 429 ? 'Muitas tentativas. Aguarde um minuto.' : invalid); }
-    userId = data?.user?.id;
-  } catch { fail(key); return json(401, invalid); }
+    const data = await auth().api.signInEmail({ headers: request.headers, body: { email, password, rememberMe: true } });
+    userId = data.user.id;
+  } catch (error) {
+    fail(key);
+    if (!(error instanceof APIError)) throw error;
+    return error.statusCode === 429 ? json(429, 'Muitas tentativas. Aguarde um minuto.') : json(401, invalid);
+  }
   if (!userId) return json(401, invalid);
   attempts.delete(key);
 
@@ -96,9 +99,11 @@ async function signIn(request: NextRequest) {
       mergeVisitorCart(data, account.id);
       return sessionFrom(account);
     }), { write: true });
-    return withCookies(NextResponse.json(result), cookies);
+    const response = withCookies(NextResponse.json(result), cookies);
+    if (!staff) rememberEmailLogin(request, response);
+    return response;
   } catch (caught) {
-    await auth().signOut().catch(() => undefined);
+    await auth().api.signOut({ headers: request.headers }).catch(() => undefined);
     return failure(caught);
   }
 }
@@ -122,27 +127,21 @@ async function getSession(request: NextRequest) {
   return withCookies(NextResponse.json(result ?? null), [], setCookies);
 }
 
-// Repasse ao Neon Auth (login social e saída): o SDK cuida dos cookies e do verificador do OAuth.
-const neon = (request: NextRequest, path: string[]) => auth().handler().POST(request, { params: Promise.resolve({ path }) });
-
-// Login e criação de conta com Google/Microsoft. O Neon Auth volta ao site (mesma origem) com o verificador da sessão:
-// quem já tem conta vai para o destino pedido; no primeiro acesso, para completar o cadastro (CPF, telefone e
-// endereço); se o provedor recusar, para o login com o motivo.
 const socialReturn = (path: string, params: Record<string, string>) => `${path}?${new URLSearchParams(params)}`;
 async function social(request: NextRequest) {
   const body = (await readJson(request.clone() as NextRequest, 4_000) ?? {}) as { provider?: unknown; callbackURL?: unknown };
   const provider = typeof body.provider === 'string' ? body.provider : '';
-  if (!enabledProviders.includes(provider as never)) return json(400, 'Este login social não está disponível.');
+  if (!enabledProviders.some(name => name === provider)) return json(400, 'Este login social não está disponível.');
   if (typeof body.callbackURL !== 'string' || !/^\/(?![/\\])/.test(body.callbackURL) || /[\r\n\t]/.test(body.callbackURL)) return json(400, 'Endereço de retorno inválido.');
   const callbackURL = body.callbackURL.slice(0, 500);
   const forward = JSON.stringify({
-    provider, callbackURL,
+    provider, callbackURL, disableRedirect: true,
     newUserCallbackURL: socialReturn('/minha-conta/perfil', { incompleto: '1', social: provider, returnTo: callbackURL }),
     errorCallbackURL: socialReturn('/login', { erro: 'social', provedor: provider, returnTo: callbackURL })
   });
   const headers = new Headers(request.headers); headers.delete('content-length');
-  const response = await neon(new NextRequest(request.url, { method: 'POST', headers, body: forward }), ['sign-in', 'social']);
-  // Provedor listado aqui mas ainda não ligado no Neon Auth: mensagem clara em vez do erro em inglês do provedor.
+  const response = await auth().handler(new Request(request.url, { method: 'POST', headers, body: forward }));
+  // Provedor listado aqui mas ainda não ligado no Better Auth: mensagem clara em vez do erro em inglês do provedor.
   if (!response.ok) return json(response.status >= 500 ? 503 : 400, 'Este login social ainda não está disponível. Entre com e-mail e senha.');
   return response;
 }
@@ -166,12 +165,13 @@ export async function serveAuth(request: NextRequest, segments: string[]) {
   const method = request.method;
   try {
     if (path === 'get-session' && method === 'GET') return await getSession(request);
-    if (path === 'providers' && method === 'GET') return NextResponse.json({ providers: enabledProviders });
+    if (path === 'providers' && method === 'GET') return NextResponse.json({ providers: enabledProviders }, { headers: { 'Cache-Control': 'no-store' } });
+    if (segments.length === 2 && segments[0] === 'callback' && enabledProviders.some(p => p === segments[1]) && ['GET', 'POST'].includes(method)) return auth().handler(request);
     if (method !== 'POST') return json(404, 'Rota não encontrada.');
     if (!sameOrigin(request)) return json(403, 'Origem não permitida.');
     if (path === 'sign-in/email') return await signIn(request);
     if (path === 'sign-in/social') return await social(request);
-    if (path === 'sign-out') return await neon(request, ['sign-out']);
+    if (path === 'sign-out') return await auth().handler(request);
     if (path === 'saida' || path === 'manter') return await leave(request, path === 'manter');
     return json(404, 'Rota não encontrada.');
   } catch (caught) { return failure(caught); }

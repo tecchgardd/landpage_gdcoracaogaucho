@@ -26,7 +26,7 @@ const expectError = async (promise, status, pattern) => {
   await assert.rejects(promise, error => { assert.equal(error.status, status, error.message); if (pattern) assert.match(error.body?.message ?? '', pattern); return true; });
 };
 
-const SESSION = '__Secure-neon-auth.session_token';
+const SESSION = '__Secure-gd.session_token';
 const staffLogin = (who, email, password) => who.post('/api/auth/sign-in/email', { email, password, scope: 'equipe' });
 const staff = client();
 const anonymous = client();
@@ -124,9 +124,10 @@ test('cadastro de cliente: validações, CPF, e-mail e usuário únicos e acesso
   assert.ok(account && account.username === ids.username && account.mustChangePassword && account.hasPassword && !account.password, 'conta criada, senha temporária, hash fora da resposta');
   assert.equal(account.profile.birthDate, '1997-03-02');
   assert.ok(state.audit.some(item => item.action === 'Acesso do cliente criado' && item.target === saved.id));
-  // Cliente sem e-mail entra pelo usuário ou CPF.
+  // O cadastro sem e-mail não cria acesso. Com e-mail também se entra pelo usuário ou CPF.
   const { email: _e, ...noEmail } = pick(person('Gil Semmail')).client;
-  const gil = await staff.cmd('clientes/salvar', { ...noEmail, email: '' }, { username: `gil.${run}`, password: 'Coxilha5k' });
+  await expectError(staff.cmd('clientes/salvar', { ...noEmail, email: '' }, { username: `gil.${run}`, password: 'Coxilha5k' }), 400, /e-mail/);
+  const gil = await staff.cmd('clientes/salvar', { ...noEmail, email: _e }, { username: `gil.${run}`, password: 'Coxilha5k' });
   ids.gil = { id: gil.id, cpf: noEmail.cpf };
   assert.equal((await client().post('/api/auth/sign-in/email', { email: `gil.${run}`, password: 'Coxilha5k' })).status, 200, 'login pelo usuário');
   assert.equal((await client().post('/api/auth/sign-in/email', { email: noEmail.cpf, password: 'Coxilha5k' })).status, 200, 'login pelo CPF');
@@ -437,7 +438,7 @@ test('permissões e segurança: sem sessão, aluno no painel, outra origem e ope
 test('auditoria registra quem fez cada operação', async () => {
   const state = await staff.state();
   const actions = new Set(state.audit.map(item => item.action));
-  for (const action of ['Turma salva', 'Cliente salvo', 'Acesso do cliente criado', 'Aluno salvo', 'Acesso do aluno liberado', 'Aluno cadastrado pela equipe', 'Inscrição reservada pela equipe', 'Pedido atualizado', 'Termo em papel registrado', 'Termo enviado com prazo', 'Cotas da turma geradas', 'Cotas entregues com prazo', 'Baixa manual', 'Benefício decidido', 'Contato registrado', 'Mensagem enviada', 'Certificados da turma emitidos', 'Modelo de certificado salvo', 'Modelos de mensagem salvos', 'Senha alterada']) {
+  for (const action of ['Turma salva', 'Cliente salvo', 'Acesso do cliente criado', 'Aluno salvo', 'Acesso do aluno liberado', 'Aluno cadastrado pela equipe', 'Inscrição reservada pela equipe', 'Pedido atualizado', 'Termo em papel registrado', 'Termo enviado com prazo', 'Ingressos da turma entregues', 'Ingressos entregues com prazo', 'Baixa manual', 'Benefício decidido', 'Contato registrado', 'Mensagem enviada', 'Certificados da turma emitidos', 'Modelo de certificado salvo', 'Modelos de mensagem salvos', 'Senha alterada']) {
     assert.ok(actions.has(action), `auditoria: ${action}`);
   }
   assert.ok(state.audit.filter(item => item.action === 'Aluno salvo').every(item => item.by), 'nome de quem fez');

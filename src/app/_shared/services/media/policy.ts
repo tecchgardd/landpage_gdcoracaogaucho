@@ -5,7 +5,7 @@ export type MediaKind = 'image' | 'video';
 export type MediaPurpose = 'site' | 'catalogo' | 'certificado' | 'equipe';
 export type MediaUsage = { used: number; pending: number; limit: number; maxBytes: number; configured: boolean };
 export type MediaAsset = { id: string; url: string; kind: MediaKind; bytes: number; name: string };
-// Envio direto ao Neon Storage: PUT na URL assinada com os cabeçalhos indicados (o Content-Type faz parte da assinatura).
+// Envio direto ao Cloudflare R2: PUT na URL assinada com os cabeçalhos indicados (o Content-Type faz parte da assinatura).
 export type UploadTicket = { id: string; key: string; url: string; method: 'PUT'; headers: Record<string, string> };
 export const formatsFor = (kind: MediaKind) => kind === 'image' ? ['jpg', 'jpeg', 'png', 'webp'] : ['mp4', 'webm'];
 export const typesFor = (kind: MediaKind): readonly string[] => kind === 'image' ? imageTypes : videoTypes;
@@ -20,7 +20,7 @@ export function mediaProblem(file: { size: number; type: string }, kind: MediaKi
   return null;
 }
 
-// Arquivos enviados pelo painel: /api/media/public/<pasta>/<destino>/<uuid>.<extensão> (servidos do Neon Storage).
+// Arquivos enviados pelo painel: /api/media/public/<pasta>/<destino>/<uuid>.<extensão> (servidos do Cloudflare R2).
 export const MEDIA_ROUTE = '/api/media/';
 export const mediaUrlFor = (key: string) => MEDIA_ROUTE + key;
 export const isStaffPhotoKey = (key: string) => /^privado\/(?:[a-z0-9_-]+\/)+equipe\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|jpeg|png|webp)$/i.test(key);
