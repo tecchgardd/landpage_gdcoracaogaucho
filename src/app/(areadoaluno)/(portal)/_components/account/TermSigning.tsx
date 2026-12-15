@@ -89,7 +89,7 @@ export function TermSigning({ group, enrollment, data, returnTo }: { group: Grou
       {earlier.length > 0 && <p className="rounded-lg bg-gaucho-gold/25 p-3 text-sm font-semibold">Uma nova versão do termo foi publicada. Leia e assine a versão {term.version} para manter sua inscrição em dia. As assinaturas anteriores continuam válidas no histórico.</p>}
       {enrollment.termPlan && <p className={`rounded-lg p-3 text-sm font-semibold ${late ? 'bg-red-50 text-red-800' : 'bg-gaucho-gold/20'}`}>Prazo para a assinatura: {dueLabel(enrollment.termPlan)}{late ? ' · prazo encerrado, fale com a equipe' : ''}</p>}
       <p className="font-bold text-amber-800">{physicalPending ? 'Termo físico recebido: aguardando a validação da equipe.' : state === 'RECUSADO' ? 'Você registrou que não aceita o termo. A equipe vai entrar em contato; se mudar de ideia, pode aceitar abaixo.' : 'Termo de compromisso pendente.'}</p>
-      <p>Para concluir esta etapa da sua inscrição e garantir a liberação dos seus ingressos a partir da quarta aula, leia o Termo de Compromisso e formalize: assinando com o dedo ou o mouse, ou com o aceite eletrônico (sem desenhar). Os ingressos só são liberados com o termo formalizado.</p>
+      <p>Para concluir esta etapa da sua inscrição, leia o Termo de Compromisso e formalize: assinando com o dedo ou o mouse, ou com o aceite eletrônico (sem desenhar). Os ingressos só são liberados com o termo formalizado.</p>
       {step === 'status' && !physicalPending && <button type="button" className={`${primary} min-h-11`} onClick={() => setStep('ler')}>Ler o termo</button>}
       <Feedback error={step === 'status' ? action.error : ''} message={step === 'status' ? action.message : ''} />
     </Panel>
@@ -113,7 +113,7 @@ export function TermSigning({ group, enrollment, data, returnTo }: { group: Grou
       {error && step === 'ler' && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-900">{error}</p>}
       {state !== 'RECUSADO' && (!refusing ? <button type="button" className="min-h-11 justify-self-start text-sm font-bold text-gaucho-ink/70 underline underline-offset-4" onClick={() => setRefusing(true)}>Não concordo com o termo</button>
         : <div className="grid gap-2 rounded-lg border border-red-200 bg-red-50 p-3">
-          <p className="text-sm font-semibold text-red-900">Você vai registrar que não aceita o termo. A equipe será avisada. Sem o termo, a entrega dos ingressos fica bloqueada.</p>
+          <p className="text-sm font-semibold text-red-900">Você vai registrar que não aceita o termo. A equipe será avisada. O termo continua como pendência na sua inscrição.</p>
           <label className="grid gap-1 text-sm font-semibold">Motivo (opcional)<textarea className="min-h-20 rounded-lg border border-gaucho-ink/20 bg-white p-2" maxLength={300} value={reason} onChange={event => setReason(event.target.value)} /></label>
           <div className="flex flex-wrap gap-2"><button type="button" className={`${secondary} min-h-11`} disabled={action.busy} onClick={() => setRefusing(false)}>Voltar</button><button type="button" className="inline-flex min-h-11 items-center rounded-lg bg-gaucho-red px-4 text-sm font-bold text-white disabled:opacity-45" disabled={action.busy} onClick={refuse}>Registrar que não aceito</button></div>
         </div>)}

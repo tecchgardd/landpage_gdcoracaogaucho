@@ -128,7 +128,6 @@ export const issueGroupQuotas = command('cotas/gerar-turma', (groupId: number) =
   const skipped: string[] = [];
   let issued = 0;
   for (const enrollment of pending) {
-    if (group.rules.requireTerm && !currentAcceptance(data, enrollment)) { skipped.push(enrollment.participant.name); continue; }
     if (eventAvailability(data, event) < count) throw new LocalError(`O baile não tem ${count} ingressos livres para o próximo aluno. Ingressos entregues a ${issued} aluno(s).`, 409);
     issueQuota(data, group, enrollment, event, actor);
     issued += 1;
@@ -153,7 +152,7 @@ export const addExtraTickets = command('cotas/adicionar', (enrollmentId: string,
 }));
 
 // Ingressos em papel entregues ao aluno (bloco impresso): entram na cota como os da plataforma, com os números do papel.
-// A primeira entrega é a cota; as seguintes, adicionais. Sem o termo vigente (quando a turma exige), não entrega.
+// A primeira entrega é a cota; as seguintes, adicionais. O termo não é exigido para entregar.
 export const registerPaperQuota = command('cotas/registrar-papel', (enrollmentId: string, numbers: string, price?: number) => updateLocal(data => {
   const actor = requireStaff(data, 'financeiro');
   const enrollment = data.enrollments.find(item => item.id === enrollmentId && item.status === 'ATIVA');
@@ -161,7 +160,6 @@ export const registerPaperQuota = command('cotas/registrar-papel', (enrollmentId
   const group = findGroup(data, enrollment.groupId);
   const event = data.events.find(item => item.id === group.rules.eventId);
   if (!event) throw new LocalError('Escolha o baile dos ingressos no combinado de ingressos da turma.');
-  if (group.rules.requireTerm && !currentAcceptance(data, enrollment)) throw new LocalError('Sem o termo assinado nenhum ingresso pode ser entregue.', 409);
   const value = price === undefined || price === null || Number.isNaN(Number(price)) ? enrollment.quotaPlan?.price ?? event.price : Number(price);
   if (value < 0 || value > 10000) throw new LocalError('Valor do ingresso inválido.');
   const list = parseTicketNumbers(numbers);

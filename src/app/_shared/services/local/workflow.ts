@@ -94,11 +94,11 @@ export const lessonClosed = (group: Group, position: number) => group.lessons[po
 export const maySign = (group: Group, enrollment: Enrollment) => enrollment.status === 'ATIVA' && (lessonClosed(group, 1) || Boolean(enrollment.termPlan || enrollment.termOpenedAt) || enrollment.terms.length > 0);
 export const mayGraduate = (group: Group, enrollment: Enrollment) => enrollment.status === 'ATIVA' && lessonClosed(group, group.rules.graduationLesson);
 export const currentAcceptance = (data: LocalData, enrollment: Enrollment) => enrollment.terms.find(item => item.version === data.terms.at(-1)?.version);
-// Entrega automática só para aluno regular: sem termo pendente, pagamento em aberto ou suspensão (pendencies.ts).
+// Entrega automática só para aluno regular: sem pagamento em aberto ou suspensão (pendencies.ts).
+// O termo não segura a entrega em nenhuma turma: continua como pendência do aluno, com os lembretes.
 export const quotaReady = (data: LocalData, group: Group, enrollment: Enrollment) =>
   enrollment.status === 'ATIVA' && lessonClosed(group, group.rules.quotaLesson) &&
-  (!group.rules.requireTerm || Boolean(currentAcceptance(data, enrollment))) &&
-  attendanceCount(enrollment, 'PRESENTE') >= group.rules.minimumAttendances && restrictionsOf(data, enrollment).regular;
+  attendanceCount(enrollment, 'PRESENTE') >= group.rules.minimumAttendances && restrictionsOf(data, enrollment).blocking.every(item => item.type === 'TERMO_NAO_ASSINADO');
 
 // Entrega da cota: `initialTickets` ingressos (padrão 10) para o compromisso de `quotaSize` (padrão 7).
 export function issueQuota(data: LocalData, group: Group, enrollment: Enrollment, event: LocalData['events'][number], actor: Audit['actor'] = 'sistema') {

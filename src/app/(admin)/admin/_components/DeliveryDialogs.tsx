@@ -69,7 +69,7 @@ function GroupSelect({ groups, value, onChange }: { groups: Group[]; value: numb
 function quotaRows(data: LocalData, group: Group, quantity: number): Row[] {
   return activeIn(data, group).map(enrollment => {
     if (enrollment.quotaIssued) { const open = openQuotaTickets(data, enrollment).length; return { enrollment, status: open ? `Já recebeu · ${open} sem baixa${enrollment.quotaPlan ? ` · até ${dueLabel(enrollment.quotaPlan)}` : ''}` : 'Ingressos quitados', tone: 'off', disabled: !open, preset: false }; }
-    if (group.rules.requireTerm && !currentAcceptance(data, enrollment)) return { enrollment, status: 'Sem termo assinado', tone: 'warn', disabled: true, preset: false };
+    if (group.rules.requireTerm && !currentAcceptance(data, enrollment)) return { enrollment, status: `Recebe ${quantity} ingressos · termo pendente`, tone: 'warn', disabled: false, preset: true };
     return { enrollment, status: `Recebe ${quantity} ingressos`, tone: 'ok', disabled: false, preset: true };
   });
 }

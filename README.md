@@ -529,7 +529,7 @@ Fonte executável: `src/app/_shared/services/local/`. Detalhes em [docs/BUSINESS
 ### Cotas de ingressos
 
 - Cada aluno recebe uma cota (padrão: **10 ingressos para um compromisso de 7 vendidos**) quando a aula da cota é encerrada, com termo vigente (se a turma exige) e presença mínima, ou pela entrega manual com prazo.
-- **Sem termo, nenhum ingresso é entregue** quando a turma exige termo.
+- **O termo não segura a entrega dos ingressos**: sem o termo, o aluno fica com a pendência e recebe os lembretes, mas os ingressos saem normalmente.
 - Ingressos podem ser da plataforma (QR) ou **em papel** (bloco numerado registrado pela equipe, número único no baile e dentro da capacidade).
 - Baixa: por solicitação do aluno (análise da equipe) ou manual. A cada 10 ingressos pagos nasce um **benefício** (cortesia ou mesa) para a equipe decidir.
 - Devolver ou cancelar: em aberto ou pagos (pago exige motivo e entra como **estorno**); usados na portaria e baixas em análise não saem. O número nunca volta.

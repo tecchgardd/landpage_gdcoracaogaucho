@@ -10,7 +10,7 @@ export const adminSections = [
   { key: 'inscricoes', title: 'Inscrições', subtitle: 'Inscreva alunos nas turmas, com pagamento avulso ou link, e envie a ficha de inscrição.', menu: 'curso', grants: ['alunos'] },
   { key: 'alunos', title: 'Alunos', subtitle: 'Clientes que fazem curso: par, padrinhos, presença, pendências, reativação e a liberação da plataforma.', menu: 'curso', grants: ['alunos', 'frequencia'] },
   { key: 'crachas', title: 'Crachás', subtitle: 'Carteirinha de cada aluno da turma, com o nome e o QR da presença para a chamada.', menu: 'curso', grants: ['alunos', 'frequencia'] },
-  { key: 'termos', title: 'Termos', subtitle: 'Gere o termo por aluno ou por turma e registre quem assinou. Sem termo, nenhum ingresso é entregue.', menu: 'curso', grants: ['termos'] },
+  { key: 'termos', title: 'Termos', subtitle: 'Gere o termo por aluno ou por turma e registre quem assinou.', menu: 'curso', grants: ['termos'] },
   { key: 'solicitacoes-baixa', title: 'Ingressos', subtitle: 'Ingressos de cada turma (10 ingressos para o compromisso de 7), baixas e benefícios por vendas.', menu: 'curso', grants: ['financeiro'] },
   { key: 'ocorrencias', title: 'Ocorrências', subtitle: 'Alunos com faltas, ingressos sem baixa e registros que pedem decisão da equipe.', menu: 'curso', grants: ['termos'] },
   { key: 'formaturas', title: 'Formaturas', subtitle: 'Certificados da turma inteira: um por aluno e um por casal de padrinhos.', menu: 'curso', grants: ['formatura'] },

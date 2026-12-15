@@ -41,7 +41,7 @@ export function TicketDealDialog({ data, group, onClose, onSaved }: { data: Loca
     <h3 className="border-t border-[var(--line)] pt-4 font-display font-bold sm:col-span-2">Regras de entrega</h3>
     <Field name="quotaLesson" label="Liberar os ingressos após a aula" type="number" min={1} max={group.lessons.length} defaultValue={rules.quotaLesson} required />
     <Field name="minimumAttendances" label="Presenças mínimas para receber" type="number" min={0} max={group.lessons.length} defaultValue={rules.minimumAttendances} required />
-    <label className="flex min-h-11 items-center gap-3 text-sm sm:col-span-2"><input type="checkbox" name="requireTerm" defaultChecked={rules.requireTerm} className="size-5 shrink-0 accent-gaucho-green" /> Só entregar ingressos com o termo assinado</label>
+    <label className="flex min-h-11 items-center gap-3 text-sm sm:col-span-2"><input type="checkbox" name="requireTerm" defaultChecked={rules.requireTerm} className="size-5 shrink-0 accent-gaucho-green" /> Cobrar o termo assinado (pendência do aluno e lembretes; não segura a entrega dos ingressos)</label>
     </fieldset>
     <div className="mt-3"><Feedback {...action} /></div>
   </form>

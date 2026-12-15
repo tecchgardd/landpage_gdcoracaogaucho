@@ -274,7 +274,7 @@ test('pedido com duas pessoas emite duas matrículas únicas e protege vínculo,
     await changeLesson(group.id, lesson.id, 'encerrar');
   }
   await sign(mine.id);
-  const tickets = readLocal().tickets;
+  const tickets = readLocal().tickets.filter(ticket => ticket.enrollmentId === mine.id);
   assert.equal(tickets.length, group.details?.initialTickets ?? 10, 'entrega 10 ingressos para o compromisso de 7');
   assert.equal(readLocal().enrollments.find(item => item.id === mine.id).commitment ?? group.rules.quotaSize, group.rules.quotaSize);
   const codes = tickets.slice(0, 2).map(ticket => ticket.code);

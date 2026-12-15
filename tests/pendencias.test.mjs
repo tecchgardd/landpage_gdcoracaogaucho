@@ -187,9 +187,9 @@ test('pagamento da inscrição pendente bloqueia; a confirmação resolve só a 
 
 test('entrega de ingressos pelo cadastro: o professor entrega na 5ª aula o que era da 4ª e a presença entra junto', async () => {
   const { id, group } = await student({ signed: false });
-  await updateLocal(data => { data.groups.find(item => item.id === group.id).rules.consecutiveAbsenceLimit = 0; });
+  await updateLocal(data => { const rules = data.groups.find(item => item.id === group.id).rules; rules.consecutiveAbsenceLimit = 0; rules.minimumAttendances = 5; });
   for (const index of [0, 1, 2, 3]) await lesson(group, index, { id, state: 'PRESENTE' });
-  assert.equal(enrollmentOf(id).quotaIssued, false, 'termo pendente: a entrega automática da 4ª aula espera');
+  assert.equal(enrollmentOf(id).quotaIssued, false, 'sem as presenças mínimas, a entrega automática da 4ª aula espera');
   await setStaff('professor');
   const fifth = group.lessons[4];
   await assert.rejects(deliverStudentTickets(id, fifth.id, true), /aberta ou encerrada/);

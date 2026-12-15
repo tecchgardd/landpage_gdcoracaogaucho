@@ -169,16 +169,15 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
   const [expanded, setExpanded] = useState<string | null>(null);
   const students = data.enrollments.filter(item => item.groupId === group.id && item.status === 'ATIVA').sort((a, b) => a.participant.name.localeCompare(b.participant.name, 'pt-BR'));
   const [query, setQuery] = useState('');
-  const [situation, setSituation] = useState<'' | 'SEM_COTA' | 'SEM_TERMO' | 'EM_ABERTO' | 'EM_ANALISE' | 'CUMPRIDA'>('');
+  const [situation, setSituation] = useState<'' | 'SEM_COTA' | 'EM_ABERTO' | 'EM_ANALISE' | 'CUMPRIDA'>('');
   const all = students.map(enrollment => ({ enrollment, ...quotaOf(data, group, enrollment) }));
   // Situação dos ingressos a partir dos estados reais dos ingressos.
-  const situationOf = (row: typeof all[number]) => !row.enrollment.quotaIssued ? (group.rules.requireTerm && !currentAcceptance(data, row.enrollment) ? 'SEM_TERMO' : 'SEM_COTA') : row.paid >= row.commitment && !row.open ? 'CUMPRIDA' : row.reserved ? 'EM_ANALISE' : 'EM_ABERTO';
+  const situationOf = (row: typeof all[number]) => !row.enrollment.quotaIssued ? 'SEM_COTA' : row.paid >= row.commitment && !row.open ? 'CUMPRIDA' : row.reserved ? 'EM_ANALISE' : 'EM_ABERTO';
   // Busca por aluno (nome, CPF, telefone, matrícula) ou por ingresso da cota (número 015, código).
   const rows = all.filter(row => (!situation || situationOf(row) === situation) && (enrollmentMatches(query, row.enrollment) || row.tickets.some(ticket => ticketMatches(query, data, ticket))));
   const event = data.events.find(item => item.id === group.rules.eventId);
   const waiting = students.filter(item => !item.quotaIssued);
-  const missing = waiting.filter(item => !group.rules.requireTerm || currentAcceptance(data, item)).length;
-  const withoutTerm = waiting.length - missing;
+  const missing = waiting.length;
   const totals = rows.reduce((sum, row) => ({ delivered: sum.delivered + row.delivered, paid: sum.paid + row.paid, open: sum.open + row.open }), { delivered: 0, paid: 0, open: 0 });
   const initial = group.details?.initialTickets ?? 10;
   const [summary, setSummary] = useState('');
@@ -190,20 +189,19 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
       <button type="button" className={primary} disabled={!students.length} onClick={() => { setSummary(''); setDelivering(true); }}><FontAwesomeIcon icon={faTicket} className="mr-2" aria-hidden="true" />{missing ? `Entregar ingressos (${missing} aluno${missing > 1 ? 's' : ''})` : 'Entregar ingressos e prazos'}</button>
     </div>
     <p className="text-sm text-[var(--muted)]">{event ? <>Baile das cotas: <b className="text-[var(--ink)]">{event.title}</b> · padrão de <b className="text-[var(--ink)]">{initial} ingressos</b> por aluno (ajustável na entrega), compromisso de <b className="text-[var(--ink)]">{group.rules.quotaSize}</b>. Cada pessoa do par recebe os próprios ingressos. A cada {group.details?.courtesyEvery ?? 10} pagos, a equipe libera um benefício.</> : 'Defina o baile dos ingressos em “Combinado da turma” para configurar os ingressos.'}</p>
-    {withoutTerm > 0 && <p role="status" className="text-xs font-bold text-amber-900">{withoutTerm} aluno{withoutTerm > 1 ? 's' : ''} sem termo assinado: os ingressos saem depois que o termo for registrado em Termos.</p>}
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4"><Stat label="Alunos" value={students.length} /><Stat label="Entregues" value={totals.delivered} /><Stat label="Pagos" value={totals.paid} tone="ok" /><Stat label="Sem baixa" value={totals.open} tone={totals.open ? 'warn' : undefined} /></dl>
     <Feedback error={action.error} message={summary} />
     <div className="flex flex-wrap items-center gap-3"><Search value={query} onChange={setQuery} label="Buscar ingressos" placeholder="Aluno, CPF, telefone ou nº do ingresso" />
-      <label className="min-w-0 basis-52 max-sm:flex-1"><span className="sr-only">Situação dos ingressos</span><select className={inputStyle} value={situation} onChange={event => setSituation(event.target.value as typeof situation)}><option value="">Todas as situações</option><option value="SEM_TERMO">Aguardando termo</option><option value="SEM_COTA">Ingressos não entregues</option><option value="EM_ABERTO">Ingressos em aberto</option><option value="EM_ANALISE">Baixa em análise</option><option value="CUMPRIDA">Compromisso cumprido</option></select></label>
+      <label className="min-w-0 basis-52 max-sm:flex-1"><span className="sr-only">Situação dos ingressos</span><select className={inputStyle} value={situation} onChange={event => setSituation(event.target.value as typeof situation)}><option value="">Todas as situações</option><option value="SEM_COTA">Ingressos não entregues</option><option value="EM_ABERTO">Ingressos em aberto</option><option value="EM_ANALISE">Baixa em análise</option><option value="CUMPRIDA">Compromisso cumprido</option></select></label>
       {(query || situation) && <span role="status" className="text-sm text-[var(--muted)]">{rows.length} de {all.length} aluno(s)</span>}</div>
     {rows.length ? <div className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-0"><table aria-label="Ingressos por aluno" className="cg-mobile-table w-full min-w-[52rem] text-sm">
       <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Aluno</th><th className="px-3">Termo</th><th className="px-3 text-center">Entregues</th><th className="px-3 text-center">Pagos / compromisso</th><th className="px-3 text-center">Em aberto</th><th className="px-3 text-center">Em análise</th><th className="px-3">Prazo</th><th className="pr-5 text-right">Ações</th></tr></thead>
       <tbody className="divide-y divide-[var(--line)]">{rows.map(row => { const signed = Boolean(currentAcceptance(data, row.enrollment)); const met = row.paid >= row.commitment; const id = row.enrollment.id; const name = row.enrollment.participant.name;
         const unsigned = data.tickets.filter(ticket => ticket.enrollmentId === id && ticket.finance !== 'CANCELADO' && !(row.enrollment.ticketReceipts ?? []).some(item => item.codes.includes(ticket.code))).length;
         const hasTickets = data.tickets.some(ticket => ticket.enrollmentId === id);
-        const blockedPaper = !event ? 'Defina o baile no combinado da turma' : group.rules.requireTerm && !signed ? 'Falta o termo assinado' : '';
+        const blockedPaper = !event ? 'Defina o baile no combinado da turma' : '';
         const open = expanded === id; const actionsId = `acoes-cota-${id}`;
-        const note = !event ? 'Defina o baile dos ingressos em “Combinado da turma” para entregar ingressos.' : group.rules.requireTerm && !signed ? 'Sem o termo assinado nenhum ingresso pode ser entregue.' : !row.enrollment.quotaIssued ? 'Os ingressos ainda não foram entregues: use “Entregar ingressos e prazos” no topo.' : undefined;
+        const note = !event ? 'Defina o baile dos ingressos em “Combinado da turma” para entregar ingressos.' : !row.enrollment.quotaIssued ? 'Os ingressos ainda não foram entregues: use “Entregar ingressos e prazos” no topo.' : undefined;
         return <Fragment key={id}><tr className={`align-middle ${open ? 'bg-[var(--soft)]' : ''}`}>
         <td data-label="Aluno" className="py-3 pl-5"><b>{row.enrollment.participant.name}</b>{numberRange(row.tickets) && <span className="block text-xs tabular-nums text-[var(--muted)]">{numberRange(row.tickets)}</span>}{row.courtesies > 0 && <span className={`${chip} ${tones.ok} ml-2`}><FontAwesomeIcon icon={faGift} aria-hidden="true" />{row.courtesies} cortesia(s)</span>}</td>
         <td data-label="Termo" className="px-3">{signed ? <span className={`${chip} ${tones.ok}`}>Assinado</span> : <span className={`${chip} ${tones.warn}`}>Pendente</span>}</td>

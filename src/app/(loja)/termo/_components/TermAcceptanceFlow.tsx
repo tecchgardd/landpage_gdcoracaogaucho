@@ -108,7 +108,7 @@ export function TermAcceptanceFlow({ token }: { token: string }) {
           <button type="button" className={`${primary} min-h-12 text-base`} disabled={!read || !agree || !view.code || view.missing.length > 0} onClick={goToCode}>Confirmar aceite eletrônico</button>
           {!refusing ? <button type="button" className="min-h-11 text-sm font-bold text-gaucho-ink/70 underline underline-offset-4" onClick={() => setRefusing(true)}>Não concordo com o termo</button>
             : <div className="grid gap-2 rounded-xl border border-red-200 bg-red-50 p-3">
-              <p className="text-sm font-semibold text-red-900">Você vai registrar que <b>não aceita</b> o termo. A equipe será avisada e vai entrar em contato. Sem o termo, a entrega dos ingressos fica bloqueada.</p>
+              <p className="text-sm font-semibold text-red-900">Você vai registrar que <b>não aceita</b> o termo. A equipe será avisada e vai entrar em contato. O termo continua como pendência na sua inscrição.</p>
               <label className="grid gap-1 text-sm font-semibold">Motivo (opcional)<textarea className="min-h-20 rounded-lg border border-gaucho-ink/20 bg-white p-2 text-base" maxLength={300} value={reason} onChange={event => setReason(event.target.value)} /></label>
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" className={`${secondary} min-h-11`} disabled={busy} onClick={() => setRefusing(false)}>Voltar</button><button type="button" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-gaucho-red px-4 text-sm font-bold text-white disabled:opacity-45" disabled={busy} onClick={() => void refuse()}>Registrar que não aceito</button></div>
             </div>}

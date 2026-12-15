@@ -55,7 +55,7 @@ export function TermDashboard({ data, onCollect }: { data: LocalData; onCollect:
     <dl aria-label="Indicadores dos termos" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
       <Stat label="Total de termos" value={view.total} /><Stat label="Pendentes" value={view.pending} tone={view.pending ? 'warn' : undefined} /><Stat label="Solicitações enviadas" value={view.sent} /><Stat label="Visualizados" value={view.viewed} />
       <Stat label="Assinados manualmente" value={view.signed} tone="ok" /><Stat label="Aceitos eletronicamente" value={view.accepted} tone="ok" /><Stat label="Físicos aguardando validação" value={view.physicalPending} tone={view.physicalPending ? 'warn' : undefined} />
-      <Stat label="Físicos validados" value={view.physicalValidated} tone="ok" /><Stat label="Recusados" value={view.refused} tone={view.refused ? 'bad' : undefined} /><Stat label="Ingressos bloqueados pelo termo" value={view.blocked} tone={view.blocked ? 'bad' : undefined} />
+      <Stat label="Físicos validados" value={view.physicalValidated} tone="ok" /><Stat label="Recusados" value={view.refused} tone={view.refused ? 'bad' : undefined} />
     </dl>
     <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 lg:grid-cols-5">
       <label className="grid min-w-0 gap-1 text-xs font-semibold min-[360px]:col-span-2">Aluno ou CPF<input type="search" className={inputStyle} value={filters.query ?? ''} onChange={event => set({ query: event.target.value })} placeholder="Nome ou CPF" /></label>

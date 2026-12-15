@@ -90,8 +90,8 @@ export const deliverQuotas = command('cotas/entregar', (groupId: number, enrollm
   const { group, enrollments } = pickEnrollments(data, groupId, enrollmentIds);
   const event = data.events.find(item => item.id === group.rules.eventId);
   if (!event) throw new LocalError('Escolha o baile dos ingressos no combinado de ingressos da turma.');
-  // Sem termo, com pagamento em aberto ou suspenso: fica de fora até regularizar.
-  const skipped = enrollments.filter(item => !item.quotaIssued && ((group.rules.requireTerm && !currentAcceptance(data, item)) ));
+  // O termo não segura a entrega (vale para todas as turmas); a lista fica para o retorno da tela.
+  const skipped: typeof enrollments = [];
   const fresh = enrollments.filter(item => !item.quotaIssued && !skipped.includes(item));
   if (fresh.length && eventAvailability(data, event) < fresh.length * quantity) throw new LocalError(`O baile não tem ${fresh.length * quantity} ingressos livres para estes alunos.`, 409);
   const paper = input?.paper && typeof input.paper === 'object' ? input.paper : null;

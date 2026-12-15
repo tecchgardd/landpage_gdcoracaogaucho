@@ -409,7 +409,7 @@ export function quotaSituation(data: LocalData, enrollment: Enrollment): QuotaSi
   if (enrollment.quotaIssued) return 'ENTREGUE';
   if (quotaReady(data, group, enrollment)) return 'LIBERADA';
   if (!lessonClosed(group, group.rules.quotaLesson)) return 'AGUARDANDO_AULA';
-  return group.rules.requireTerm && !formalized(termState(data, enrollment)) ? 'BLOQUEADA' : 'AGUARDANDO_AULA';
+  return 'AGUARDANDO_AULA';
 }
 
 export type TermRow = { enrollment: Enrollment; group: string; groupId: number; city: string; teacher: string; state: TermState; method: string; request?: TermRequest; requestState?: TermRequest['status']; formalizedAt?: string; protocol?: string; quota: QuotaSituation };

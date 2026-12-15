@@ -28,7 +28,7 @@ Implementação do menu: `accountFeatures()` em `journey.ts` (modo local). Dispo
 | Matrícula ativa | Curso, ficha, QR, calendário, frequência, card do termo | `enrollmentView().features` |
 | Aula `termLesson` encerrada (padrão 1; 0 = na inscrição) | Leitura e assinatura do termo | `maySign` |
 | Aula `quotaLesson` aberta ou encerrada (padrão 4) | Elegibilidade para entrega | `lessonReached` |
-| Termo vigente assinado (se `requireTerm`) | Autorização da entrega | `deliveryCheck` |
+| Termo vigente assinado (se `requireTerm`) | Pendência e lembretes do aluno; **não** segura a entrega dos ingressos | `pendencies.ts` |
 | Presença na aula de entrega (se `deliveryRequiresAttendance`, padrão desligado) | Autorização da entrega | `deliveryCheck` |
 | Entrega física confirmada pelo professor | Ingressos atribuídos + controle financeiro | `deliverTickets` |
 | Saldo pendente sem solicitação ativa | Solicitar quitação | `features.settlement` |
