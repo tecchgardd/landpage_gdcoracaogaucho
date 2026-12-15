@@ -69,7 +69,7 @@ export function ClientDialog({ data, client, initial, onClose, onSaved }: { data
   const phoneDigits = nationalPhone(form.phone);
   const samePhone = phoneDigits.length >= 10 ? data.accounts.filter(item => item.id !== client?.id && nationalPhone(item.profile.phone) === phoneDigits) : [];
   const hasAccess = clientHasAccess(client);
-  const [withAccess, setWithAccess] = useState(!client);
+  const [wantAccess, setWithAccess] = useState(false);
   const [access, setAccess] = useState<PasswordState & { username: string }>(() => ({ username: suggestUser(start.name ?? ''), password: temporaryPassword(), mode: 'GERADA', mustChange: true }));
   const [reset, setReset] = useState<PasswordState>({ mode: 'GERADA', password: temporaryPassword(), mustChange: true });
   const resetProblem = passwordProblem(reset.password);
@@ -100,6 +100,8 @@ export function ClientDialog({ data, client, initial, onClose, onSaved }: { data
     return () => { clearTimeout(timer); controller.abort(); };
   }, [cepDigits]);
   const setName = (event: React.ChangeEvent<HTMLInputElement>) => { const name = event.target.value; setForm(current => ({ ...current, name })); setAccess(current => current.username && current.username !== suggestUser(form.name ?? '') ? current : { ...current, username: suggestUser(name) }); };
+  const hasEmail = Boolean(form.email?.trim());
+  const withAccess = wantAccess && hasEmail;
   const problem = withAccess && !hasAccess ? passwordProblem(access.password) : null;
   const student = client ? studentOfClient(data, client.id) : undefined;
   const formId = 'cadastro-cliente';
@@ -120,7 +122,7 @@ export function ClientDialog({ data, client, initial, onClose, onSaved }: { data
         <div className="sm:col-span-2"><Field label="CPF" required inputMode="numeric" autoComplete="off" placeholder="000.000.000-00" value={form.cpf} onChange={set('cpf')} /></div>
         <div className="sm:col-span-2"><Field label="WhatsApp" required inputMode="tel" autoComplete="off" placeholder="(48) 99999-9999" value={form.phone} onChange={set('phone')} />{samePhone.length > 0 && <p role="status" className="mt-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Este WhatsApp já está no cadastro de {samePhone.map(item => item.profile.name).slice(0, 3).join(', ')}{samePhone.length > 3 ? ` e mais ${samePhone.length - 3}` : ''}. Se for a mesma pessoa, edite o cadastro existente; familiares podem usar o mesmo número.</p>}</div>
         <label className="grid min-w-0 gap-1.5 text-sm font-semibold sm:col-span-2">Gênero<select aria-label="Gênero" className={inputStyle} value={form.gender} onChange={set('gender')}><option value="">Não informado</option>{genders.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <div className="sm:col-span-6"><Field label="E-mail" type="email" autoComplete="off" maxLength={120} value={form.email} onChange={set('email')} required={withAccess && !hasAccess} placeholder={withAccess && !hasAccess ? 'Obrigatório para criar o acesso ao site' : 'Opcional: sem e-mail, a inscrição e o termo funcionam'} /></div>
+        <div className="sm:col-span-6"><Field label="E-mail" type="email" autoComplete="off" maxLength={120} value={form.email} onChange={set('email')} placeholder="Opcional: sem e-mail, a inscrição e o termo funcionam" /></div>
       </fieldset>
       <fieldset className="grid gap-3 sm:grid-cols-6"><legend className="mb-2 font-display text-lg font-black">Endereço</legend>
         <div className="sm:col-span-2"><Field label="CEP" inputMode="numeric" autoComplete="off" placeholder="00000-000" value={form.cep} onChange={set('cep')} aria-describedby="cliente-cep-status" aria-invalid={cepStatus?.error || undefined} /><p id="cliente-cep-status" role="status" className={`mt-1 min-h-4 text-xs font-semibold ${cepStatus?.error ? 'text-red-700' : 'text-[var(--muted)]'}`}>{cepStatus?.text ?? (browserDataMode ? '' : 'Digite o CEP para preencher o endereço.')}</p></div>
@@ -138,7 +140,7 @@ export function ClientDialog({ data, client, initial, onClose, onSaved }: { data
           <PasswordChoice state={reset} onChange={setReset} />
           <div><button type="button" className={secondary} disabled={action.busy || Boolean(resetProblem)} onClick={() => void action.run(() => resetClientPassword(client.id, reset.password, reset.mustChange), `Nova senha: ${reset.password}. ${keep(reset)} As outras sessões do cliente foram encerradas.`)}><FontAwesomeIcon icon={faKey} className="mr-2" aria-hidden="true" />Redefinir senha</button></div>
         </div> : <>
-          <label className="flex items-center gap-3 text-sm font-semibold"><input type="checkbox" className="size-5 accent-[#005b25]" checked={withAccess} onChange={event => setWithAccess(event.target.checked)} />Criar usuário e senha para o cliente entrar no site (compras, ingressos e cursos). Exige o e-mail.</label>
+          <label className={`flex items-center gap-3 text-sm font-semibold ${hasEmail ? '' : 'opacity-60'}`}><input type="checkbox" className="size-5 accent-[#005b25]" disabled={!hasEmail} checked={withAccess} onChange={event => setWithAccess(event.target.checked)} />Criar usuário e senha para o cliente entrar no site (compras, ingressos e cursos).{hasEmail ? '' : ' Disponível quando houver e-mail.'}</label>
           {withAccess && <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Usuário" required autoComplete="off" autoCapitalize="none" spellCheck={false} pattern="[a-z0-9][a-z0-9._\-]{2,29}" value={access.username} onChange={event => setAccess(current => ({ ...current, username: event.target.value.toLowerCase().replace(/\s/g, '') }))} />
             <div className="sm:col-span-2"><PasswordChoice required state={access} onChange={next => setAccess(current => ({ ...current, ...next }))} /></div>
