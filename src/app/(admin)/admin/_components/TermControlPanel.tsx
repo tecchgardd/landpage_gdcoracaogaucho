@@ -11,7 +11,8 @@ import { requestTermAcceptance, uploadPhysicalTerm, type RequestOutcome } from '
 import { signedTermDocument } from '@/app/_shared/services/local/documents';
 import { serverDataMode } from '@/app/_shared/services/local/mode';
 import { reportCsv } from '@/app/_shared/services/local/reports';
-import { channelLabels, lastRequest, physicalTypes, previewTermRequests, quotaLabels, quotaSituation, recordTermDelivery, requestStatus, requestStatusLabels, revokeTermRequest, termIndicators, termRows, validatePhysicalTerm, type QuotaSituation, type TermFilters, type TermRow } from '@/app/_shared/services/local/termAcceptance';
+import { channelLabels, lastRequest, physicalTypes, previewTermRequests, quotaSituation, recordTermDelivery, requestStatus, requestStatusLabels, revokeTermRequest, termIndicators, termRows, validatePhysicalTerm, type QuotaSituation, type TermFilters, type TermRow } from '@/app/_shared/services/local/termAcceptance';
+import { deliveryLabels as quotaLabels } from '@/app/_shared/services/local/courseRules';
 import { formalized, methodLabels, methodOf, termState, termStateLabels, type TermState } from '@/app/_shared/services/local/termNotices';
 import type { Enrollment, LocalData, PhysicalTerm, TermRequestChannel } from '@/app/_shared/services/local/types';
 import { currentAcceptance, grantsOf } from '@/app/_shared/services/local/workflow';

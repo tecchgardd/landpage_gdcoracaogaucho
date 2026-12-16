@@ -10,7 +10,8 @@ import { signedTermDocument, termHash, termPreview } from '@/app/_shared/service
 import { submitTermSignature } from '@/app/_shared/services/local/termClient';
 import type { Acceptance, Enrollment, Group, LocalData } from '@/app/_shared/services/local/types';
 import { currentAcceptance, maySign } from '@/app/_shared/services/local/workflow';
-import { consentText, quotaLabels, quotaSituation, refuseOwnTerm } from '@/app/_shared/services/local/termAcceptance';
+import { consentText, quotaSituation, refuseOwnTerm } from '@/app/_shared/services/local/termAcceptance';
+import { deliveryLabels as quotaLabels } from '@/app/_shared/services/local/courseRules';
 import { methodLabels, methodOf, termState } from '@/app/_shared/services/local/termNotices';
 
 const successText = 'Termo formalizado com sucesso! Seu compromisso foi registrado. Estamos muito felizes em ter você fazendo parte da família Coração Gaúcho.';

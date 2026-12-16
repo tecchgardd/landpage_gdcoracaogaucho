@@ -42,16 +42,18 @@ export const reasonsByCategory: Record<CommCategory, string[]> = {
 };
 
 // ---------- Condições ----------
+// As listas de opções que vêm de outros módulos são lidas na hora (getter): há importação circular entre eles e, no
+// carregamento do build, o valor importado ainda não existe.
 type FieldDef = { label: string; subject: CommSubject; kind: 'numero' | 'opcao' | 'estado'; options?: Record<string, string>; ops: ConditionOp[]; lesson?: boolean };
 const num: ConditionOp[] = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'between'];
 const opt: ConditionOp[] = ['eq', 'ne'];
 export const conditionFields: Record<string, FieldDef> = {
   situacao: { label: 'Situação da inscrição', subject: 'INSCRICAO', kind: 'opcao', options: { ATIVA: 'Ativa', CANCELADA: 'Cancelada' }, ops: opt },
-  situacao_aluno: { label: 'Situação do aluno', subject: 'INSCRICAO', kind: 'opcao', options: studentStatusLabels, ops: opt },
+  situacao_aluno: { label: 'Situação do aluno', subject: 'INSCRICAO', kind: 'opcao', get options() { return studentStatusLabels; }, ops: opt },
   pagamento: { label: 'Pagamento da inscrição', subject: 'INSCRICAO', kind: 'estado', options: { PAGO: 'Pago', PENDENTE: 'A pagar', CORTESIA: 'Cortesia' }, ops: [...opt, 'pending', 'done'] },
-  termo: { label: 'Termo de compromisso', subject: 'INSCRICAO', kind: 'estado', options: termStateLabels, ops: [...opt, 'pending', 'done'] },
-  entrega: { label: 'Recebimento dos ingressos', subject: 'INSCRICAO', kind: 'estado', options: deliveryLabels, ops: [...opt, 'pending', 'done'] },
-  acerto: { label: 'Acerto do compromisso', subject: 'INSCRICAO', kind: 'estado', options: settlementLabels, ops: [...opt, 'pending', 'done', 'overdue'] },
+  termo: { label: 'Termo de compromisso', subject: 'INSCRICAO', kind: 'estado', get options() { return termStateLabels; }, ops: [...opt, 'pending', 'done'] },
+  entrega: { label: 'Recebimento dos ingressos', subject: 'INSCRICAO', kind: 'estado', get options() { return deliveryLabels; }, ops: [...opt, 'pending', 'done'] },
+  acerto: { label: 'Acerto do compromisso', subject: 'INSCRICAO', kind: 'estado', get options() { return settlementLabels; }, ops: [...opt, 'pending', 'done', 'overdue'] },
   saldo_compromisso: { label: 'Ingressos que faltam para o compromisso', subject: 'INSCRICAO', kind: 'numero', ops: num },
   ingressos_recebidos: { label: 'Ingressos recebidos', subject: 'INSCRICAO', kind: 'numero', ops: num },
   ingressos_acertados: { label: 'Ingressos acertados', subject: 'INSCRICAO', kind: 'numero', ops: num },
@@ -62,7 +64,7 @@ export const conditionFields: Record<string, FieldDef> = {
   bloqueio: { label: 'Bloqueio da inscrição', subject: 'INSCRICAO', kind: 'opcao', options: { BLOQUEADA: 'Bloqueada', LIVRE: 'Sem bloqueio' }, ops: opt },
   ocorrencias: { label: 'Ocorrências abertas', subject: 'INSCRICAO', kind: 'numero', ops: num },
   email: { label: 'E-mail', subject: 'INSCRICAO', kind: 'estado', ops: ['filled'] },
-  acesso: { label: 'Acesso à plataforma', subject: 'CLIENTE', kind: 'opcao', options: accessStatusLabels, ops: opt },
+  acesso: { label: 'Acesso à plataforma', subject: 'CLIENTE', kind: 'opcao', get options() { return accessStatusLabels; }, ops: opt },
   cadastro: { label: 'Cadastro', subject: 'CLIENTE', kind: 'estado', options: { COMPLETO: 'Completo', INCOMPLETO: 'Incompleto' }, ops: [...opt, 'pending', 'done'] },
   aluno: { label: 'Perfil de aluno', subject: 'CLIENTE', kind: 'opcao', options: { SIM: 'É aluno', NAO: 'Não é aluno' }, ops: opt },
   email_cliente: { label: 'E-mail', subject: 'CLIENTE', kind: 'estado', ops: ['filled'] },

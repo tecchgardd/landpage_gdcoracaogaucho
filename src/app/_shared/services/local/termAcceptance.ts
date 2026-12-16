@@ -418,7 +418,6 @@ export const validatePhysicalTerm = command('termos/validar-fisico', (enrollment
 
 // Situação dos ingressos vem do combinado (courseRules.dealSummary): a mesma fonte de Inscrições, Alunos e Ingressos.
 export type QuotaSituation = DeliveryState;
-export const quotaLabels = deliveryLabels;
 export const quotaSituation = (data: LocalData, enrollment: Enrollment): QuotaSituation => dealSummary(data, enrollment).delivery;
 export type TermRow = { enrollment: Enrollment; group: string; groupId: number; city: string; teacher: string; state: TermState; method: string; request?: TermRequest; requestState?: TermRequest['status']; formalizedAt?: string; protocol?: string; quota: QuotaSituation };
 export type TermFilters = { query?: string; groupId?: number; city?: string; teacher?: string; state?: TermState | ''; method?: string; from?: string; to?: string; quota?: QuotaSituation | '' };
