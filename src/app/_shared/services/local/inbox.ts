@@ -1,10 +1,19 @@
+import { canSeeGroup } from './pendencies';
 import { text, uid } from './accounts';
 import { audit } from './audit';
 import { browserDataMode, LocalError, serverDataMode } from './mode';
 import { updateLocal } from './storage';
-import type { InboxChannel, InboxContact, InboxConversation, InboxMessage, InboxQueue, LocalData } from './types';
+import type { InboxChannel, InboxContact, InboxConversation, InboxMedia, InboxMessage, InboxQueue, LocalData } from './types';
 import { profileOf, requireStaff } from './workflow';
 import { command } from './command';
+import { canMessage } from './messaging';
+import { enrollmentForm, purchaseReceipt } from './documents';
+import { siteOf } from './welcome';
+import type { MessagePermission } from './types';
+
+// Permissões da comunicação (perfil de acesso › Mensagens). A equipe sem a permissão vê, mas não age.
+const permissionErrors: Partial<Record<MessagePermission, string>> = { responder: 'Seu perfil não pode responder conversas.', assumir: 'Seu perfil não pode assumir atendimentos.', transferir: 'Seu perfil não pode transferir atendimentos.', historico: 'Seu perfil não pode reprocessar envios.' };
+export function needMessage(data: LocalData, permission: MessagePermission) { if (!canMessage(data, permission)) throw new LocalError(permissionErrors[permission] ?? 'Seu perfil não tem esta permissão de mensagens.', 403); }
 
 export const queueLabels: Record<InboxQueue, string> = { GERAL: 'Geral', CURSO: 'Curso e turmas', BAILES: 'Bailes e ingressos', FINANCEIRO: 'Financeiro', LOJA: 'Loja' };
 export const channelLabels: Record<InboxChannel, string> = { WHATSAPP: 'WhatsApp', INSTAGRAM: 'Instagram', SITE: 'Chat do site' };
@@ -47,7 +56,11 @@ export function instagramWindowOpen(conversation: InboxConversation, now = Date.
 export const phoneKey = (value?: string) => { const digits = (value ?? '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''); return digits.length >= 10 ? digits.slice(0, 2) + digits.slice(-8) : ''; };
 
 // automatic: aviso enviado pela plataforma (Evolution API). Fica na conversa sem tirar ninguém da fila nem assumir o atendimento.
-export type InboundMessage = { channel: 'WHATSAPP' | 'INSTAGRAM'; externalId: string; at?: string; fromMe?: boolean; automatic?: boolean; text: string; phone?: string; instagramId?: string; instagramUser?: string; name?: string };
+// origin/author: automação ou disparo manual (vem da fila); media: anexo (o arquivo fica no WhatsApp, baixado sob demanda).
+export type InboundMessage = { channel: 'WHATSAPP' | 'INSTAGRAM'; externalId: string; at?: string; fromMe?: boolean; automatic?: boolean; text: string; phone?: string; instagramId?: string; instagramUser?: string; name?: string;
+  origin?: 'AUTOMACAO' | 'CAMPANHA'; author?: string; noticeKey?: string; media?: InboxMedia };
+// Cadastros com o mesmo WhatsApp (pessoas da mesma família): a central mostra todos e pede a escolha antes de enviar dados.
+export const accountsByPhone = (data: LocalData, phone?: string) => { const key = phoneKey(phone); return key ? data.accounts.filter(item => !item.archived && phoneKey(item.profile.phone) === key) : []; };
 const automaticLabel = 'Mensagem automática';
 const replyWindowMs = 7 * 24 * 60 * 60_000;
 
@@ -57,7 +70,7 @@ export function receiveInbound(data: LocalData, input: InboundMessage) {
   const body = text(input.text).slice(0, 4000);
   if (!input.externalId || !body) return false;
   const echoed = inbox.conversations.flatMap(item => item.messages).find(message => message.externalId === input.externalId);
-  if (echoed) { if (input.automatic) echoed.author = automaticLabel; return false; }
+  if (echoed) { if (input.automatic) { echoed.author = input.author ?? automaticLabel; echoed.origin = input.origin ?? 'AUTOMACAO'; echoed.noticeKey = input.noticeKey; } return false; }
   const key = input.channel === 'WHATSAPP' ? phoneKey(input.phone) : '';
   if (input.channel === 'WHATSAPP' ? !key : !input.instagramId) return false;
   let contact = input.channel === 'WHATSAPP' ? inbox.contacts.find(item => phoneKey(item.phone) === key) : inbox.contacts.find(item => item.instagramId === input.instagramId);
@@ -65,7 +78,9 @@ export function receiveInbound(data: LocalData, input: InboundMessage) {
   if (!contact) {
     const person = input.channel === 'WHATSAPP' ? data.accounts.find(item => phoneKey(item.profile.phone) === key)?.profile.name || data.students?.find(item => phoneKey(item.phone) === key)?.name : undefined;
     const fallback = input.channel === 'WHATSAPP' ? '+' + (input.phone ?? '').replace(/\D/g, '') : handle ?? 'Contato do Instagram';
-    contact = { id: uid(), name: text(person || input.name) || fallback, phone: input.channel === 'WHATSAPP' ? (input.phone ?? '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '') : undefined, instagram: handle, instagramId: input.instagramId, tags: person ? ['Cliente'] : [], notes: '', createdAt: new Date().toISOString() };
+    // Um cadastro com este WhatsApp: a conversa já nasce vinculada. Vários (telefone compartilhado): a equipe escolhe.
+    const owners = input.channel === 'WHATSAPP' ? accountsByPhone(data, input.phone) : [];
+    contact = { id: uid(), name: text(person || input.name) || fallback, phone: input.channel === 'WHATSAPP' ? (input.phone ?? '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '') : undefined, instagram: handle, instagramId: input.instagramId, tags: person ? ['Cliente'] : ['Não vinculado'], notes: '', createdAt: new Date().toISOString(), ...(owners.length === 1 ? { accountId: owners[0].id } : {}) };
     inbox.contacts.push(contact);
   } else if (input.channel === 'INSTAGRAM' && handle && contact.instagram !== handle) contact.instagram = handle;
   const mine = inbox.conversations.filter(item => item.contactId === contact.id && item.channel === input.channel);
@@ -73,9 +88,9 @@ export function receiveInbound(data: LocalData, input: InboundMessage) {
   const at = input.at && Number.isFinite(Date.parse(input.at)) ? new Date(input.at).toISOString() : new Date().toISOString();
   // Resposta a uma mensagem automática recente: a conversa dela volta para a fila, com o aviso de contexto.
   const latest = mine.at(-1), lastSent = latest?.messages.at(-1);
-  if (!conversation && !input.fromMe && latest?.status === 'ENCERRADA' && lastSent?.author === automaticLabel && Date.parse(at) - Date.parse(lastSent.at) < replyWindowMs) {
+  if (!conversation && !input.fromMe && latest?.status === 'ENCERRADA' && (lastSent?.origin === 'AUTOMACAO' || lastSent?.origin === 'CAMPANHA' || lastSent?.author === automaticLabel) && Date.parse(at) - Date.parse(lastSent!.at) < replyWindowMs) {
     conversation = latest; conversation.status = 'FILA'; conversation.assignee = undefined; conversation.closedAt = undefined;
-    system(conversation, 'O contato respondeu à mensagem automática.');
+    system(conversation, lastSent?.origin === 'CAMPANHA' ? 'O contato respondeu ao disparo.' : 'O contato respondeu à mensagem automática.');
   }
   if (!conversation) {
     // Só a mensagem automática: a conversa nasce encerrada e reabre quando a pessoa responder.
@@ -83,7 +98,8 @@ export function receiveInbound(data: LocalData, input: InboundMessage) {
     conversation = { id: uid(), protocol: protocol(), contactId: contact.id, channel: input.channel, queue: 'GERAL', status, assignee: input.fromMe && !input.automatic ? 'Equipe' : undefined, unread: 0, startedAt: at, ...(input.automatic ? { closedAt: at } : {}), messages: [] };
     inbox.conversations.push(conversation);
   }
-  conversation.messages.push({ id: uid(), at, from: input.fromMe ? 'EQUIPE' : 'CONTATO', text: body, author: input.automatic ? automaticLabel : input.fromMe ? (input.channel === 'WHATSAPP' ? 'Enviado pelo celular' : 'Enviado pelo Instagram') : undefined, externalId: input.externalId });
+  conversation.messages.push({ id: uid(), at, from: input.fromMe ? 'EQUIPE' : 'CONTATO', text: body, author: input.automatic ? input.author ?? automaticLabel : input.fromMe ? (input.channel === 'WHATSAPP' ? 'Enviado pelo celular' : 'Enviado pelo Instagram') : undefined, externalId: input.externalId,
+    ...(input.automatic ? { origin: input.origin ?? 'AUTOMACAO', status: 'ENVIADA' as const, ...(input.noticeKey ? { noticeKey: input.noticeKey } : {}) } : input.fromMe ? { origin: 'CELULAR' as const, status: 'ENVIADA' as const } : {}), ...(input.media ? { media: input.media } : {}) });
   if (!input.fromMe) conversation.unread += 1;
   // Resposta dada direto no celular ou no app do Instagram: a conversa sai da fila.
   else if (!input.automatic && conversation.status === 'FILA') { conversation.status = 'ATENDIMENTO'; conversation.assignee = 'Equipe'; conversation.unread = 0; }
@@ -91,12 +107,14 @@ export function receiveInbound(data: LocalData, input: InboundMessage) {
 }
 
 // Destino de uma resposta da equipe, conferido antes de abrir o WhatsApp ou chamar a Meta.
-export function outboundTarget(data: LocalData, id: string, body: string) {
+export function outboundTarget(data: LocalData, id: string, body: string, media = false) {
   const conversation = find(data, id);
+  needMessage(data, 'responder');
   const message = text(body);
-  if (!message) throw new LocalError('Escreva a mensagem.');
+  if (!message && !media) throw new LocalError('Escreva a mensagem.');
   if (message.length > 4000) throw new LocalError('A mensagem passou de 4.000 caracteres.');
   if (conversation.status === 'ENCERRADA') throw new LocalError('Reabra a conversa para responder.');
+  if (media && conversation.channel !== 'WHATSAPP') throw new LocalError('Arquivos só podem ser enviados pelo WhatsApp.', 422);
   const contact = data.inbox!.contacts.find(item => item.id === conversation.contactId);
   if (conversation.channel === 'WHATSAPP') {
     const digits = (contact?.phone ?? '').replace(/\D/g, '');
@@ -112,14 +130,41 @@ export function outboundTarget(data: LocalData, id: string, body: string) {
   throw new LocalError('O chat do site ainda não está disponível.', 422);
 }
 
-export function recordOutbound(data: LocalData, id: string, body: string, externalId: string) {
+export function recordOutbound(data: LocalData, id: string, body: string, externalId: string, media?: InboxMedia) {
   const conversation = find(data, id);
   if (conversation.status === 'FILA' || (conversation.status === 'ATENDIMENTO' && conversation.assignee === 'Equipe')) { conversation.status = 'ATENDIMENTO'; conversation.assignee = agent(data); system(conversation, `Atendimento assumido por ${conversation.assignee}.`); }
   conversation.unread = 0;
   const existing = conversation.messages.find(item => item.externalId === externalId);
-  if (existing) { existing.from = 'EQUIPE'; existing.author = agent(data); return; }
-  conversation.messages.push({ id: uid(), at: new Date().toISOString(), from: 'EQUIPE', text: text(body), author: agent(data), externalId });
+  if (existing) { existing.from = 'EQUIPE'; existing.author = agent(data); existing.origin = 'ATENDIMENTO'; return; }
+  conversation.messages.push({ id: uid(), at: new Date().toISOString(), from: 'EQUIPE', text: text(body), author: agent(data), externalId, origin: 'ATENDIMENTO', status: 'ENVIADA', ...(media ? { media } : {}) });
+  if (media) audit(data, data.staff!.role, 'Documento enviado no atendimento', conversation.protocol, { after: media.fileName ?? media.kind });
   conversation.unread = 0;
+}
+
+// Anexo recebido ou enviado: o arquivo fica no WhatsApp e é baixado sob demanda pela equipe da central.
+export function mediaMessage(data: LocalData, conversationId: string, messageId: string) {
+  const conversation = find(data, conversationId);
+  needMessage(data, 'ver');
+  const message = conversation.messages.find(item => item.id === messageId);
+  if (!message?.media || !message.externalId || conversation.channel !== 'WHATSAPP') throw new LocalError('Arquivo não encontrado.', 404);
+  return { externalId: message.externalId, media: message.media };
+}
+
+// Inscrições de quem está na conversa (cadastro vinculado ou mesmo WhatsApp): base do resumo acadêmico e dos documentos.
+export function contactEnrollments(data: LocalData, conversationId: string) {
+  const conversation = find(data, conversationId);
+  const contact = data.inbox!.contacts.find(item => item.id === conversation.contactId);
+  const key = phoneKey(contact?.phone);
+  return data.enrollments.filter(item => ((contact?.accountId && item.accountId === contact.accountId) || (key && phoneKey(item.participant.phone) === key)) && canSeeGroup(data, item.groupId));
+}
+// Documento oficial pelo atendimento: só da inscrição da própria pessoa da conversa (nunca de outra).
+export function outboundDocument(data: LocalData, conversationId: string, kind: 'FICHA' | 'COMPROVANTE', enrollmentId: string) {
+  const enrollment = contactEnrollments(data, conversationId).find(item => item.id === enrollmentId);
+  if (!enrollment) throw new LocalError('Escolha uma inscrição desta pessoa.', 404);
+  const order = data.orders.find(item => item.id === enrollment.orderId);
+  const doc = kind === 'FICHA' ? enrollmentForm(data, enrollment) : order?.status === 'PAGO' ? purchaseReceipt(data, order, `https://${siteOf(data)}`) : undefined;
+  if (!doc) throw new LocalError(kind === 'COMPROVANTE' ? 'O pedido desta inscrição ainda não foi pago.' : 'Documento indisponível.', 409);
+  return doc;
 }
 
 function find(data: LocalData, id: string) {
@@ -132,6 +177,7 @@ const system = (conversation: InboxConversation, message: string) => conversatio
 
 export const sendMessage = command('mensagens/enviar', (id: string, body: string, note = false) => updateLocal(data => {
   const conversation = find(data, id);
+  needMessage(data, 'responder');
   const message = text(body);
   if (!message) throw new LocalError('Escreva a mensagem.');
   if (message.length > 4000) throw new LocalError('A mensagem passou de 4.000 caracteres.');
@@ -145,14 +191,64 @@ export const sendMessage = command('mensagens/enviar', (id: string, body: string
 
 export const assumeConversation = command('mensagens/assumir', (id: string) => updateLocal(data => {
   const conversation = find(data, id);
+  needMessage(data, 'assumir');
   if (conversation.status === 'ENCERRADA') throw new LocalError('Esta conversa já foi encerrada.');
+  // Duas pessoas clicando juntas: a gravação é serializada e a segunda recebe o aviso, sem trocar o responsável.
+  if (conversation.status === 'ATENDIMENTO' && conversation.assignee && conversation.assignee !== 'Equipe' && conversation.assignee !== agent(data)) throw new LocalError(`${conversation.assignee} já assumiu este atendimento.`, 409, 'JA_ASSUMIDO');
   conversation.status = 'ATENDIMENTO'; conversation.assignee = agent(data); conversation.unread = 0;
   system(conversation, `Atendimento assumido por ${conversation.assignee}.`);
   audit(data, data.staff!.role, 'Atendimento assumido', conversation.protocol);
 }));
 
+// Transferência para outro atendente (mesma fila ou outra): a conversa sai do "Meus" de quem passou.
+export const transferToAgent = command('mensagens/transferir-atendente', (id: string, userId: string) => updateLocal(data => {
+  const conversation = find(data, id);
+  needMessage(data, 'transferir');
+  const user = data.staffUsers?.find(item => item.id === userId && item.active);
+  if (!user) throw new LocalError('Atendente não encontrado ou inativo.', 404);
+  if (conversation.status === 'ENCERRADA') throw new LocalError('Reabra a conversa para transferir.');
+  const before = conversation.assignee ?? 'fila';
+  conversation.status = 'ATENDIMENTO'; conversation.assignee = user.name;
+  system(conversation, `Transferido de ${before} para ${user.name} por ${agent(data)}.`);
+  audit(data, data.staff!.role, 'Atendimento transferido para atendente', conversation.protocol, { before, after: user.name });
+}));
+
+// Vincula (ou desvincula) o contato a um cadastro de cliente; com telefone compartilhado, a equipe escolhe a pessoa.
+export const linkContact = command('mensagens/vincular-contato', (contactId: string, accountId: string | null) => updateLocal(data => {
+  requireStaff(data, 'automacoes');
+  const contact = data.inbox?.contacts.find(item => item.id === contactId);
+  if (!contact) throw new LocalError('Contato não encontrado.', 404);
+  const account = accountId ? data.accounts.find(item => item.id === accountId) : undefined;
+  if (accountId && !account) throw new LocalError('Cliente não encontrado.', 404);
+  const before = contact.accountId;
+  if (account) { contact.accountId = account.id; contact.tags = contact.tags.filter(item => item !== 'Não vinculado'); if (/^\+?\d+$/.test(contact.name)) contact.name = account.profile.name; }
+  else { delete contact.accountId; if (!contact.tags.includes('Não vinculado')) contact.tags.push('Não vinculado'); }
+  audit(data, data.staff!.role, 'Contato vinculado ao cliente', contact.id, { before, after: account?.id ?? 'sem vínculo' });
+  return true;
+}));
+
+// Confirmações do provedor (webhook messages.update): entregue e lida, só para frente (eventos fora de ordem não voltam o estado).
+const rank = { ENVIADA: 1, ENTREGUE: 2, LIDA: 3, FALHOU: 0 } as const;
+export function applyMessageStatus(data: LocalData, updates: Array<{ externalId: string; status: 'ENTREGUE' | 'LIDA' | 'FALHOU'; at?: string }>) {
+  let changed = 0;
+  const byId = new Map<string, InboxMessage>();
+  for (const conversation of data.inbox?.conversations ?? []) for (const message of conversation.messages) if (message.externalId) byId.set(message.externalId, message);
+  for (const update of updates) {
+    const at = update.at && Number.isFinite(Date.parse(update.at)) ? update.at : new Date().toISOString();
+    const message = byId.get(update.externalId);
+    if (message && (update.status === 'FALHOU' ? message.status !== 'LIDA' && message.status !== 'ENTREGUE' : rank[update.status] > rank[message.status ?? 'ENVIADA'])) { message.status = update.status; changed += 1; }
+    const notice = data.notices.find(item => item.whatsapp?.externalId === update.externalId);
+    if (notice?.whatsapp) {
+      if (update.status !== 'FALHOU' && !notice.whatsapp.deliveredAt) { notice.whatsapp.deliveredAt = at; (notice.history ??= []).push({ at, status: 'ENTREGUE' }); changed += 1; }
+      if (update.status === 'LIDA' && !notice.whatsapp.readAt) { notice.whatsapp.readAt = at; (notice.history ??= []).push({ at, status: 'LIDA' }); changed += 1; }
+    }
+  }
+  return changed;
+}
+
 export const transferConversation = command('mensagens/transferir', (id: string, queue: InboxQueue) => updateLocal(data => {
   const conversation = find(data, id);
+  needMessage(data, 'transferir');
   if (conversation.queue === queue) return;
   const before = queueLabels[conversation.queue];
   conversation.queue = queue; conversation.status = conversation.status === 'ENCERRADA' ? 'ENCERRADA' : 'FILA'; conversation.assignee = undefined;
@@ -221,11 +317,12 @@ export const startConversation = command('mensagens/iniciar', (contactId: string
 // esgotadas). Volta para a fila com novas tentativas; a chave do aviso continua a mesma, então não duplica.
 export const resendWhatsapp = command('mensagens/reenviar-whatsapp', (key: string) => updateLocal(data => {
   const actor = requireStaff(data, 'automacoes');
+  needMessage(data, 'historico');
   const notice = data.notices.find(item => item.key === key);
   if (!notice?.whatsapp) throw new LocalError('Aviso não encontrado.', 404);
   if (notice.whatsapp.status !== 'FALHOU' && notice.whatsapp.status !== 'DISPENSADA') throw new LocalError(notice.whatsapp.status === 'ENVIADA' ? 'Esta mensagem já foi enviada.' : 'Esta mensagem já está na fila de envio.', 409);
-  const { error, sentAt, ...delivery } = notice.whatsapp;
-  void error; void sentAt;
+  const { error, sentAt, retryAt, ...delivery } = notice.whatsapp;
+  void error; void sentAt; void retryAt;
   notice.whatsapp = { ...delivery, status: 'PENDENTE', attempts: 0 };
   notice.at = new Date().toISOString();
   audit(data, actor, 'WhatsApp reenviado', key, { before: delivery.status, after: 'PENDENTE' });
@@ -235,6 +332,7 @@ export const resendWhatsapp = command('mensagens/reenviar-whatsapp', (key: strin
 // Reenvio de um e-mail automático que falhou (Gmail fora, senha de app trocada). Os anexos guardados continuam no aviso.
 export const resendEmail = command('mensagens/reenviar-email', (key: string) => updateLocal(data => {
   const actor = requireStaff(data, 'automacoes');
+  needMessage(data, 'historico');
   const notice = data.notices.find(item => item.key === key);
   if (!notice?.email) throw new LocalError('Aviso não encontrado.', 404);
   if (notice.email.status !== 'FALHOU') throw new LocalError(notice.email.status === 'ENVIADA' ? 'Este e-mail já foi enviado.' : 'Este e-mail já está na fila de envio.', 409);

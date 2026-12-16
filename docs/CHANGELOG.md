@@ -1,5 +1,22 @@
 # Changelog
 
+## 16/12/2026 — Gestão de mensagens, automações, disparos e atendimento integrado (TASK 03)
+
+Regras em [RN12](business-rules/RN12-automacoes.md), [RN13](business-rules/RN13-disparos.md), [RN14](business-rules/RN14-atendimento.md) e [RN15](business-rules/RN15-comunicacao-contextual.md); arquitetura em [comunicacao.md](architecture/comunicacao.md), [eventos-de-dominio.md](architecture/eventos-de-dominio.md) e [fila-de-mensagens.md](architecture/fila-de-mensagens.md); integração em [evolution-api.md](integrations/evolution-api.md); critérios em [criterios-aceite-comunicacao.md](testing/criterios-aceite-comunicacao.md).
+
+### Adicionado
+- Configurações › “Modelos de mensagem” passou a **Gestão de mensagens** (mesma rota): cabeçalho com a conexão do WhatsApp e as pendências, Configurações técnicas (engrenagem) e as abas Mensagens automáticas, Disparos manuais e Histórico de envios.
+- Serviço central `local/messaging.ts`, automações (`local/automations.ts`), disparos (`local/campaigns.ts`) e eventos de domínio (`local/domainEvents.ts`), tudo sobre a tabela `avisos` (sem migration; configurações nas chaves `automacoes`, `campanhas` e `comunicacao`).
+- Revalidação de toda mensagem na hora do envio; horário autorizado, limite diário dos disparos, nova tentativa com espera, pausas gerais, contatos de teste.
+- Central: estado real da conexão, mídia recebida e envio de arquivos e documentos oficiais, confirmações de entrega e leitura, origem de cada mensagem, transferência para pessoa, vínculo com telefone compartilhado, resumo acadêmico.
+- Evolution: diagnóstico, webhook (`MESSAGES_UPDATE`, `CONNECTION_UPDATE`), reconexão por QR. Rotas `/api/painel/comunicacao` e `/api/painel/mensagens/midia`.
+- Botão “Enviar mensagem” em Clientes, Turmas, Inscrições, Alunos, Ingressos e Termos (abre o disparo preenchido).
+- Permissões de mensagens por perfil (`messagePermissions`), limitadas às turmas do professor.
+- `tests/comunicacao.test.mjs` (11 testes).
+
+### Preservado
+- Modelos personalizados, conversas, protocolos e mensagens existentes; automações padrão seguem ativas como estavam; nenhum envio retroativo.
+
 ## 15/12/2026 — Combinado de ingressos visível em Inscrições e Alunos (TASK 02.01)
 
 - Fonte única `dealSummary` (`local/courseRules.ts`) e componente único `TicketDealView.tsx` (modal, ficha, células), usados em Inscrições, Alunos, ficha do aluno, Ingressos e Termos.

@@ -11,7 +11,8 @@ import { studentTicketsEnabled } from './studentTickets';
 import { emitTickets, repeat } from './tickets';
 import { queueTermReminder } from './termNotices';
 import { checkAbsences, restrictionsOf } from './pendencies';
-import { deliveryPending } from './courseRules';
+import { dealSummary, deliveryPending } from './courseRules';
+import { emitDomainEvent } from './domainEvents';
 import { queueEnrollmentBlocked } from './welcome';
 
 export const roles: Record<Role, { label: string; grants: Capability[] }> = {
@@ -190,13 +191,15 @@ function changeLessonImpl(groupId: number, lessonId: string, transition: 'abrir'
           const present = enrollment.attendance[lesson.id].state === 'PRESENTE';
           enqueue(data, { key: `primeira-aula:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, present ? 'primeira-aula-presente' : 'primeira-aula-ausente', { turma: group.title }) });
         }
+        emitDomainEvent(data, 'aula.encerrada', { enrollmentId: enrollment.id }, { lessonId: lesson.id, lessonNumber: index + 1 });
+        if (group.lessons.every(item => item.status === 'ENCERRADA')) emitDomainEvent(data, 'curso.concluido', { enrollmentId: enrollment.id }, { anchor: 'curso' });
         if (queueTermReminder(data, group, enrollment, index + 1)) audit(data, 'sistema', 'Lembrete do termo agendado', enrollment.id, { after: `${index + 1}ª aula` });
       }
       reconcileQuotas(data);
       // Aula de entrega encerrada: quem não recebeu os ingressos (ausente ou presente sem a entrega) é avisado uma vez.
       for (const enrollment of data.enrollments.filter(item => item.groupId === groupId)) {
         const pending = deliveryPending(data, enrollment);
-        if (pending && pending.lesson.id === lesson.id) { queueEnrollmentBlocked(data, enrollment, `entrega:${lesson.id}`, `ingressos não recebidos na ${pending.number}ª aula`); audit(data, 'sistema', 'Bloqueio por ingressos não recebidos', enrollment.id, { after: `${pending.number}ª aula`, reason: pending.present ? 'Presente, sem a entrega' : 'Ausente' }); }
+        if (pending && pending.lesson.id === lesson.id) { emitDomainEvent(data, 'ingressos.nao_recebidos', { enrollmentId: enrollment.id }, { lessonId: lesson.id, lessonNumber: pending.number }); queueEnrollmentBlocked(data, enrollment, `entrega:${lesson.id}`, `ingressos não recebidos na ${pending.number}ª aula`); audit(data, 'sistema', 'Bloqueio por ingressos não recebidos', enrollment.id, { after: `${pending.number}ª aula`, reason: pending.present ? 'Presente, sem a entrega' : 'Ausente' }); }
       }
     }
     audit(data, actor, transition === 'abrir' ? 'Aula aberta' : 'Aula encerrada', lesson.id, { before, after: lesson.status });
@@ -301,6 +304,7 @@ export const updateQuotaRequest = command('cotas/atualizar-solicitacao', (id: st
   if (status === 'LINK_ENVIADO') enqueue(data, { key: `link:${id}`, enrollmentId: request.enrollmentId,
     title: 'Solicitação aprovada', text: 'A cobrança está aguardando confirmação no ambiente de demonstração.' });
   if (status === 'REJEITADA') for (const ticket of tickets) ticket.finance = 'ABERTO';
+  const owed = owedOf(data, request.enrollmentId);
   if (status === 'PAGA') {
     request.paidAt = nowIso();
     request.evidence = evidence.trim();
@@ -308,19 +312,29 @@ export const updateQuotaRequest = command('cotas/atualizar-solicitacao', (id: st
     enqueue(data, { key: `cota-paga:${id}`, enrollmentId: request.enrollmentId, ...renderMessage(data, 'baixa-confirmada', { quantidade: tickets.length }) });
   }
   audit(data, actor, 'Solicitação de baixa atualizada', id, { before, after: status, reason: evidence.trim() });
+  if (status === 'PAGA') emitSettled(data, request.enrollmentId, `baixa-${id}`, owed);
   detectBenefits(data);
 }));
+
+// Baixa aprovada e, se ela zerou o saldo do compromisso mínimo, compromisso concluído (evento uma vez por inscrição).
+const owedOf = (data: LocalData, enrollmentId: string) => { const enrollment = data.enrollments.find(item => item.id === enrollmentId); return enrollment ? dealSummary(data, enrollment).pendingCommitment : 0; };
+function emitSettled(data: LocalData, enrollmentId: string, ref: string, owedBefore: number) {
+  emitDomainEvent(data, 'baixa.aprovada', { enrollmentId }, { anchor: ref });
+  if (owedBefore > 0 && owedOf(data, enrollmentId) === 0) emitDomainEvent(data, 'compromisso.concluido', { enrollmentId }, { anchor: 'compromisso' });
+}
 
 export const settleQuotaManually = command('cotas/baixa-manual', (id: string, codes: string[], evidence: string) => updateLocal(data => {
   const actor = requireStaff(data, 'financeiro');
   if (!evidence.trim()) throw new LocalError('Informe a forma de pagamento e a referência do comprovante.');
   expireQuotaRequests(data);
   const tickets = quotaSelection(data, id, codes);
+  const owed = owedOf(data, id);
   for (const ticket of tickets) {
     ticket.finance = 'PAGO';
     ticket.paidAt = nowIso();
     audit(data, actor, 'Baixa manual', ticket.code, { before: 'ABERTO', after: 'PAGO', reason: evidence.trim() });
   }
+  emitSettled(data, id, `manual-${tickets.map(ticket => ticket.code).sort().join('-').slice(0, 60)}`, owed);
   detectBenefits(data);
   return tickets.length;
 }));
@@ -395,6 +409,7 @@ export const fileIncident = command('ocorrencias/abrir', (id: string, reason: st
   const issue = { id: uid(), enrollmentId: id, reason: reason.trim(), createdAt: nowIso() };
   data.incidents.push(issue);
   audit(data, actor, 'Ocorrência aberta', issue.id);
+  emitDomainEvent(data, 'ocorrencia.aberta', { enrollmentId: id }, { anchor: issue.id });
 }));
 
 export const resolveIncident = command('ocorrencias/resolver', (id: string, decision: 'ARQUIVADA' | 'ENCAMINHADA', resolution: string) => updateLocal(data => {

@@ -4,7 +4,9 @@ import { after } from 'next/server';
 import { backgroundFile, type Background } from '../documents/layout';
 import { renderPdf } from '../documents/pdf';
 import { LocalError } from '../local/mode';
+import { termLinkMarker } from '../local/messaging';
 import type { Notice } from '../local/types';
+import { absoluteUrl } from '../../utils/hosts';
 import { prisma, qualified } from './db/prisma';
 import { sendGmailEmail, smtpConfig, type EmailAttachment } from './smtp';
 
@@ -21,7 +23,7 @@ export function automaticEmailConfig(env: NodeJS.ProcessEnv = process.env) {
 
 // Arte dos documentos: do disco (incluída no build pelo next.config) ou, se faltar, do próprio site.
 const origin = () => (process.env.SITE_URL?.trim() || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000')).replace(/\/$/, '');
-async function loadArt(background: Background) {
+export async function loadArt(background: Background) {
   try { return new Uint8Array(await readFile(join(process.cwd(), 'public', 'docs', 'modelos', `${background}.jpg`))); }
   catch {
     const response = await fetch(`${origin()}${backgroundFile(background)}`);
@@ -52,7 +54,7 @@ export async function dispatchEmails(config = automaticEmailConfig(), limit = 5,
     if (Date.now() - Date.parse(row.dados.at) > maxAge) next = { ...delivery, status: 'FALHOU', error: 'Expirou sem envio (e-mail não configurado).' };
     else {
       try {
-        await send(config, { to: delivery.to, subject: row.dados.title, text: row.dados.text, attachments: await emailAttachments(delivery) });
+        await send(config, { to: delivery.to, subject: row.dados.title, text: row.dados.text.split(termLinkMarker).join(absoluteUrl('/minha-conta', origin())), attachments: await emailAttachments(delivery) });
         next = { ...delivery, status: 'ENVIADA', attempts: delivery.attempts + 1, sentAt: new Date().toISOString() };
         delete next.error;
         delete next.documents;

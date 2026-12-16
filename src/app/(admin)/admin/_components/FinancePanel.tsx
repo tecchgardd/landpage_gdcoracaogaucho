@@ -23,6 +23,7 @@ import { currentAcceptance, requestExpiry, settleQuotaManually, updateQuotaReque
 import { staffPaymentLabels, type Benefit, type Enrollment, type Group, type LocalData, type LocalOrder, type OrderStatus, type QuotaRequest, type StaffPayment, type Ticket } from '@/app/_shared/services/local/types';
 import { AdminDialog } from './AdminDialog';
 import { PaymentLinkButton } from './PaymentLinkButton';
+import { SendMessageLink } from './messages/SendMessageLink';
 import { ActionsRow, ActionsToggle, card, chip, docHref, Empty, firstName, orderCode, plain, PrintLink, Search, SendButtons, small, Stat, tones } from './CourseKit';
 import Link from 'next/link';
 import { appHref } from '@/app/_shared/utils/hosts';
@@ -196,6 +197,7 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
       <button type="button" className={`${secondary} min-h-11 gap-2 max-sm:w-full`} aria-haspopup="dialog" onClick={() => setEditingDeal(true)}><FontAwesomeIcon icon={faSliders} aria-hidden="true" />Editar combinado</button>
       <Link href={appHref('/admin/turmas')} className={`${secondary} min-h-11 gap-2 max-sm:w-full`}><FontAwesomeIcon icon={faPen} aria-hidden="true" />Editar turma</Link>
       <button type="button" className={`${secondary} min-h-11 gap-2 max-sm:w-full`} aria-haspopup="dialog" onClick={() => { setSummary(''); setAuditing(true); }}><FontAwesomeIcon icon={faListCheck} aria-hidden="true" />Auditar vínculos</button>
+      <SendMessageLink data={data} category="INGRESSOS" groupIds={[group.id]} ids={rows.map(row => `i:${row.enrollment.id}`)} className={`${secondary} min-h-11 gap-2 max-sm:w-full`} />
     </div>
     {event ? <dl className="grid gap-x-4 gap-y-1 rounded-xl bg-[var(--soft)] p-3 text-sm sm:grid-cols-2">
       <div><dt className="inline text-[var(--muted)]">Baile: </dt><dd className="inline font-semibold">{event.title}</dd></div>

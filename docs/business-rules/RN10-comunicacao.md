@@ -1,5 +1,7 @@
 # RN10 — Comunicação
 
+> Desde a TASK 03, as automações, os disparos, o atendimento e os botões contextuais estão em [RN12](RN12-automacoes.md), [RN13](RN13-disparos.md), [RN14](RN14-atendimento.md) e [RN15](RN15-comunicacao-contextual.md).
+
 ## Mensagens automáticas
 
 Fila em `local/whatsappQueue.ts`, envio pela Evolution API em `server/whatsapp.ts`. Os gatilhos ligados ao curso:

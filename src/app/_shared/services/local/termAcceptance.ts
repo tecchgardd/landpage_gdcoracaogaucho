@@ -115,6 +115,20 @@ export function planTermRequests(data: LocalData, ids: string[], channel: TermRe
   return plan;
 }
 
+// Link individual dentro de uma automação ou disparo (Gestão de mensagens): cria a solicitação na hora do envio,
+// sem equipe logada. O token só existe na mensagem enviada; o registro guarda o hash. null: não cabe agora.
+export function automaticTermRequest(data: LocalData, enrollmentId: string, token: { token: string; hash: string }, author: string, origin?: string) {
+  const term = data.terms.at(-1), enrollment = data.enrollments.find(item => item.id === enrollmentId);
+  if (!term || !enrollment || skipReason(data, enrollment, 'WHATSAPP')) return null;
+  const at = nowIso();
+  for (const item of liveRequests(enrollment)) Object.assign(item, { status: 'REVOGADA', revokedAt: at, revokedBy: author, reason: 'Substituída por nova solicitação' });
+  const request: TermRequest = { id: crypto.randomUUID(), channel: 'WHATSAPP', to: maskPhone(contactsOf(enrollment).phone), tokenHash: token.hash, version: term.version, status: 'ENVIADA', createdAt: at, sentAt: at, createdBy: author,
+    expiresAt: new Date(Date.now() + termRequestConfig.linkHours * 3_600_000).toISOString() };
+  enrollment.termRequests = [...(enrollment.termRequests ?? []), request].slice(-termRequestConfig.historyLimit);
+  audit(data, 'sistema', 'Solicitação de aceite criada', enrollment.id, { after: `WhatsApp · ${author} · versão ${term.version}` });
+  return acceptanceLink(token.token, origin);
+}
+
 export async function newTokens(count: number) { return Promise.all(Array.from({ length: count }, async () => { const token = newToken(); return { token, hash: await tokenDigest(token) }; })); }
 const idsOf = (value: unknown) => [...new Set((Array.isArray(value) ? value : []).map(String))].slice(0, 300);
 

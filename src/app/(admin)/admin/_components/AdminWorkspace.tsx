@@ -15,7 +15,7 @@ import { GraduationPanel, TermPanel, TermTextEditor } from './OperationsPanels';
 import { StudentsHub } from './StudentsHub';
 import { BadgesPanel } from './BadgesPanel';
 import { ReportsPanel } from './ReportsPanel';
-import { MessageTemplatesPanel } from './MessageTemplatesPanel';
+import { MessagesManagement } from './messages/MessagesManagement';
 import { CheckInPanel } from './CheckInPanel';
 import { FinancePanel, QuotaPanel } from './FinancePanel';
 import { AdminLogin } from './AdminLogin';
@@ -177,7 +177,7 @@ function Section({ section, studentId, data }: { section: string; studentId: str
     case 'configuracoes/perfis': return <ProfilesPanel data={data} />;
     case 'configuracoes/empresa': return <CompanyPanel data={data} />;
     case 'configuracoes/site': return <SiteContentPanel data={data} />;
-    case 'configuracoes/mensagens': return <MessageTemplatesPanel data={data} />;
+    case 'configuracoes/mensagens': return <MessagesManagement data={data} />;
     case 'configuracoes/termo': return <TermTextEditor data={data} open />;
     case 'configuracoes/certificado': return <CertificateTemplatePanel data={data} />;
     case 'relatorios': return <ReportsPanel data={data} />;

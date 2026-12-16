@@ -16,12 +16,14 @@ const sample: Record<string, string> = { nome: 'Maria', turma: 'Danças Gaúchas
 const groups = [{ key: 'AUTOMATICA', title: 'Automáticas', hint: 'Avisos que o sistema gera na central do aluno.', icon: faBell }, { key: 'EQUIPE', title: 'Envio pela equipe', hint: 'Textos dos botões de WhatsApp e e-mail.', icon: faUsers }] as const;
 type Form = Record<MessageKey, MessageTemplate>;
 
-// Configurações › Modelos de mensagem: título e texto de cada aviso e mensagem pronta, com campos e prévia.
-export function MessageTemplatesPanel({ data }: { data: LocalData }) {
+// Editor dos modelos (título e texto de cada aviso e mensagem pronta, com campos e prévia). Usado pela Gestão de mensagens:
+// keys restringe aos modelos de uma automação padrão (abas quando houver mais de um); sem keys, a lista completa.
+export function MessageTemplatesPanel({ data, keys, readOnly = false }: { data: LocalData; keys?: MessageKey[]; readOnly?: boolean }) {
   const action = useLocalAction();
   const initial = useMemo(() => Object.fromEntries(messageKeys.map(key => [key, templateOf(data, key)])) as Form, [data]);
   const [form, setForm] = useState<Form>(initial);
-  const [selected, setSelected] = useState<MessageKey>('inscricao-confirmada');
+  const [picked, setSelected] = useState<MessageKey>(keys?.[0] ?? 'inscricao-confirmada');
+  const selected = keys && !keys.includes(picked) ? keys[0] : picked;
   const textRef = useRef<HTMLTextAreaElement>(null);
   const definition = messageCatalog[selected];
   const current = form[selected];
@@ -37,8 +39,9 @@ export function MessageTemplatesPanel({ data }: { data: LocalData }) {
     requestAnimationFrame(() => { area.focus(); area.setSelectionRange(start + token.length, start + token.length); });
   };
   const preview = { title: fillFields(current.title, sample), text: fillFields(current.text, sample) };
-  return <form className="grid items-start gap-4 xl:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]" onSubmit={event => { event.preventDefault(); void action.run(() => saveMessageTemplates(form), dirty.length ? 'Modelos salvos. Os próximos avisos e mensagens já usam os novos textos.' : 'Nenhuma alteração para salvar.'); }}>
-    <nav aria-label="Mensagens" className="grid gap-4 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3 xl:sticky xl:top-6">
+  return <form className={keys ? 'grid gap-3' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]'} onSubmit={event => { event.preventDefault(); if (!readOnly) void action.run(() => saveMessageTemplates(form), dirty.length ? 'Modelos salvos. Os próximos avisos e mensagens já usam os novos textos.' : 'Nenhuma alteração para salvar.'); }}>
+    {keys ? keys.length > 1 && <div role="tablist" aria-label="Modelos desta automação" className="flex flex-wrap gap-2">{keys.map(key => <button key={key} type="button" role="tab" aria-selected={key === selected} onClick={() => setSelected(key)} className={`min-h-11 rounded-lg border px-3 text-sm ${key === selected ? 'border-gaucho-green bg-gaucho-green/10 font-bold text-gaucho-green' : 'border-[var(--line)] hover:border-gaucho-green'}`}>{messageCatalog[key].label}{dirty.includes(key) ? ' · não salva' : ''}</button>)}</div>
+    : <nav aria-label="Mensagens" className="grid gap-4 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3 xl:sticky xl:top-6">
       {groups.map(group => <div key={group.key} className="grid gap-1">
         <p className="flex items-center gap-2 px-2 pt-1 text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><FontAwesomeIcon icon={group.icon} aria-hidden="true" />{group.title}</p>
         <p className="px-2 pb-1 text-xs text-[var(--muted)]">{group.hint}</p>
@@ -47,12 +50,12 @@ export function MessageTemplatesPanel({ data }: { data: LocalData }) {
           {dirty.includes(key) ? <span className={`${chip} ${tones.warn} shrink-0`}>Não salva</span> : custom(key) && <span className={`${chip} ${tones.ok} shrink-0`}>Personalizada</span>}
         </button>)}
       </div>)}
-    </nav>
+    </nav>}
     <SettingsCard title={definition.label} subtitle={definition.description} bodyClassName="grid gap-4"
       actions={dirty.includes(selected) ? <span className={`${chip} ${tones.warn}`}>Não salva</span> : custom(selected) ? <span className={`${chip} ${tones.ok}`}>Personalizada</span> : <span className={`${chip} border-[var(--line)] text-[var(--muted)]`}>Texto padrão</span>}
       footer={<>
-        <button className={primary + ' min-h-11 gap-2'} disabled={action.busy || wrong.length > 0}><FontAwesomeIcon icon={faFloppyDisk} aria-hidden="true" />Salvar modelos{dirty.length ? ` (${dirty.length})` : ''}</button>
-        <button type="button" className={secondary + ' min-h-11 gap-2'} disabled={!custom(selected)} onClick={() => set({ title: definition.title, text: definition.text })}><FontAwesomeIcon icon={faRotateLeft} aria-hidden="true" />Restaurar padrão</button>
+        <button className={primary + ' min-h-11 gap-2'} disabled={readOnly || action.busy || wrong.length > 0}><FontAwesomeIcon icon={faFloppyDisk} aria-hidden="true" />Salvar modelos{dirty.length ? ` (${dirty.length})` : ''}</button>
+        <button type="button" className={secondary + ' min-h-11 gap-2'} disabled={readOnly || !custom(selected)} onClick={() => set({ title: definition.title, text: definition.text })}><FontAwesomeIcon icon={faRotateLeft} aria-hidden="true" />Restaurar padrão</button>
         <div className="min-w-0 basis-full sm:flex-1 sm:basis-0"><Feedback {...action} /></div>
       </>}>
       <label className="grid gap-1.5 text-sm font-semibold">{definition.group === 'AUTOMATICA' ? 'Título do aviso' : 'Assunto do e-mail'}<input aria-label={definition.group === 'AUTOMATICA' ? 'Título do aviso' : 'Assunto do e-mail'} className={inputStyle} maxLength={120} value={current.title} onChange={event => set({ title: event.target.value })} placeholder={definition.title} /></label>

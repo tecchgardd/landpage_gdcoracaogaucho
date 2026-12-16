@@ -5,7 +5,8 @@ import { audit } from './audit';
 import { browserDataMode, LocalError } from './mode';
 import { isDemoAdminUsername, staffDemoEmails } from './staffSession';
 import { updateLocal } from './storage';
-import { clientPermissions, staffRoles, type AccessProfile, type Capability, type ClientPermission, type CompanyProfile, type LocalData, type Role, type SiteContent, type StaffUser } from './types';
+import { canMessage } from './messaging';
+import { clientPermissions, messagePermissions, staffRoles, type AccessProfile, type Capability, type ClientPermission, type MessagePermission, type CompanyProfile, type LocalData, type Role, type SiteContent, type StaffUser } from './types';
 import { accessProfiles, profileOf, removedProfiles, requireStaff } from './workflow';
 import { command } from './command';
 import { messageCatalog, messageKeys, unknownFields, type MessageTemplates } from './messages';
@@ -150,7 +151,7 @@ async function resetStaffPasswordImpl(id: string, value: string, mustChange?: bo
 }
 export const resetStaffPassword = command('usuarios/redefinir-senha', resetStaffPasswordImpl);
 
-export const saveAccessProfile = command('perfis/salvar', (input: { id?: string; label: string; description: string; grants: Capability[]; sections?: AdminSectionKey[]; clientPermissions?: ClientPermission[] }) => updateLocal(data => {
+export const saveAccessProfile = command('perfis/salvar', (input: { id?: string; label: string; description: string; grants: Capability[]; sections?: AdminSectionKey[]; clientPermissions?: ClientPermission[]; messagePermissions?: MessagePermission[] }) => updateLocal(data => {
   const actor = requireSettingsSection(data, 'configuracoes/perfis');
   const label = text(input.label);
   if (!Array.isArray(input.grants)) throw new LocalError('Informe as permissões do perfil.');
@@ -170,7 +171,10 @@ export const saveAccessProfile = command('perfis/salvar', (input: { id?: string;
   if (input.clientPermissions !== undefined && (!Array.isArray(input.clientPermissions) || input.clientPermissions.some(item => !clientPermissions.includes(item)))) throw new LocalError('Há uma operação de clientes inválida.');
   const clientOps = input.clientPermissions === undefined ? previous?.clientPermissions : clientPermissions.filter(item => input.clientPermissions!.includes(item));
   const keepOps = clientOps !== undefined && grants.some(item => item === 'clientes' || item === 'alunos');
-  const profile: AccessProfile = { id, label, description: text(input.description), grants, ...(sections === undefined ? {} : { sections }), ...(keepOps ? { clientPermissions: clientOps } : {}), base: builtIn ? input.id as Role : baseFor(grants), builtIn: builtIn || undefined };
+  // Permissões da comunicação (Gestão de mensagens e central): sem lista, o perfil usa as padrão das permissões.
+  if (input.messagePermissions !== undefined && (!Array.isArray(input.messagePermissions) || input.messagePermissions.some(item => !messagePermissions.includes(item)))) throw new LocalError('Há uma permissão de mensagens inválida.');
+  const messageOps = input.messagePermissions === undefined ? previous?.messagePermissions : messagePermissions.filter(item => input.messagePermissions!.includes(item));
+  const profile: AccessProfile = { id, label, description: text(input.description), grants, ...(sections === undefined ? {} : { sections }), ...(keepOps ? { clientPermissions: clientOps } : {}), ...(messageOps !== undefined ? { messagePermissions: messageOps } : {}), base: builtIn ? input.id as Role : baseFor(grants), builtIn: builtIn || undefined };
   const current = profileOf(data);
   if (current?.id === id && !keepsOwnAccess(current, profile)) throw new LocalError('Você não pode tirar o seu próprio acesso às configurações.');
   if (input.sections !== undefined && profile.id !== 'admin' && sections?.some(section => !canAccessAdminSection(profile, section))) throw new LocalError('Confira as permissões de operação dos menus selecionados.');
@@ -227,6 +231,7 @@ export const saveCompany = command('empresa/salvar', (input: Partial<CompanyProf
 // Modelos de mensagem: guarda só o que difere do padrão; texto vazio volta ao padrão. Campos desconhecidos são recusados.
 export const saveMessageTemplates = command('configuracoes/mensagens', (input: MessageTemplates) => updateLocal(data => {
   const actor = requireStaff(data, 'configuracoes');
+  if (!canMessage(data, 'modelos')) throw new LocalError('Seu perfil não pode editar os modelos de mensagem.', 403);
   const saved: MessageTemplates = {};
   const changed: string[] = [];
   for (const key of messageKeys) {

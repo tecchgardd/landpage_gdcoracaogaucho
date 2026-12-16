@@ -1,6 +1,7 @@
 import { absoluteUrl, areaUrls, hostSplit } from '../../utils/hosts';
 import { isValidEmail } from '../../utils/validators';
 import { mergeCompany } from '../site/siteContent';
+import { emitDomainEvent } from './domainEvents';
 import { renderMessage } from './messages';
 import type { Acceptance, Enrollment, Group, LocalData, Notice } from './types';
 import { whatsappNumber } from './welcome';
@@ -61,6 +62,6 @@ export function queueTermReminder(data: LocalData, group: Group, enrollment: Enr
 
 // Confirmação depois da formalização válida (assinatura, aceite ou termo físico validado).
 export const queueTermConfirmation = (data: LocalData, enrollment: Enrollment, protocol: string) =>
-  queue(data, enrollment, `termo-confirmacao:${enrollment.id}:${latest(data)}`, renderMessage(data, 'termo-confirmacao', { nome: firstName(enrollment.participant.name), protocolo: protocol, area: areaLink(data) }));
+  (emitDomainEvent(data, 'termo.assinado', { enrollmentId: enrollment.id }, { anchor: protocol }), queue(data, enrollment, `termo-confirmacao:${enrollment.id}:${latest(data)}`, renderMessage(data, 'termo-confirmacao', { nome: firstName(enrollment.participant.name), protocolo: protocol, area: areaLink(data) })));
 
 export const acceptanceLink = (token: string, origin = typeof window !== 'undefined' && window.location ? window.location.origin : (process.env.SITE_URL || 'http://localhost:3000')) => absoluteUrl(`/termo/aceite/${token}`, origin);

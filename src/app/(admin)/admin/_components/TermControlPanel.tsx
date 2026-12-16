@@ -16,6 +16,7 @@ import { formalized, methodLabels, methodOf, termState, termStateLabels, type Te
 import type { Enrollment, LocalData, PhysicalTerm, TermRequestChannel } from '@/app/_shared/services/local/types';
 import { currentAcceptance, grantsOf } from '@/app/_shared/services/local/workflow';
 import { AdminDialog } from './AdminDialog';
+import { SendMessageLink } from './messages/SendMessageLink';
 import { card, chip, docHref, Empty, firstName, maskCpf, PrintLink, small, Stat, tones } from './CourseKit';
 
 // Controle dos termos de compromisso: indicadores, filtros, envio em lote do link de aceite (com resumo antes do
@@ -74,6 +75,7 @@ export function TermDashboard({ data, onCollect }: { data: LocalData; onCollect:
       <button type="button" className={small} disabled={!selected.length} onClick={() => setBatch('EMAIL')}><FontAwesomeIcon icon={faEnvelope} aria-hidden="true" />E-mail</button>
       <button type="button" className={small} disabled={!resendable.length} onClick={() => { setSelected(resendable); setBatch('WHATSAPP'); }}><FontAwesomeIcon icon={faClockRotateLeft} aria-hidden="true" />Reenviar pendentes ({resendable.length})</button>
       <button type="button" className={small} onClick={() => set({ state: 'PENDENTE' })}><FontAwesomeIcon icon={faListCheck} aria-hidden="true" />Pendências{filters.groupId ? ' da turma' : ''}</button>
+      <SendMessageLink data={data} category="TERMOS" reason="Termo pendente" ids={(selected.length ? selected : rows.map(row => row.enrollment.id)).map(id => `i:${id}`)} />
       {selected.length > 0 && <button type="button" className={small} onClick={() => setSelected([])}>Limpar seleção</button>}
     </div>
     {rows.length ? <div className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-0"><table aria-label="Termos por aluno" className="cg-mobile-table w-full min-w-[56rem] text-sm">

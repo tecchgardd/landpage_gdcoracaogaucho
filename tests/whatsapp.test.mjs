@@ -123,7 +123,8 @@ test('falha temporária tenta de novo até 3 vezes; número sem WhatsApp falha n
   const { reserved } = await enrolled();
   const key = reserved.key;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    await updateLocal(data => { claimWhatsapp(data); settleWhatsapp(data, [{ key, ok: false, error: 'O WhatsApp não respondeu.' }]); });
+    // Nova tentativa com intervalo progressivo (2, 4 minutos...): a fila é consultada depois do intervalo.
+    await updateLocal(data => { claimWhatsapp(data, 10, Date.now() + attempt * 20 * 60_000); settleWhatsapp(data, [{ key, ok: false, error: 'O WhatsApp não respondeu.' }]); });
     assert.equal(noticeOf(key).whatsapp.status, attempt < 3 ? 'PENDENTE' : 'FALHOU');
   }
   // Aparelho desconectado (QR code ainda não lido): volta para a fila sem gastar tentativa.

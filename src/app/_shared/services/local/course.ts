@@ -2,6 +2,7 @@ import { codeFor, nowIso, text, uid } from './accounts';
 import { personOf, syncStudentFromClient, validatePerson } from './clients';
 import { situationOf } from './adminPeople';
 import { audit } from './audit';
+import { emitDomainEvent } from './domainEvents';
 import { eventAvailability } from './catalog';
 import { command } from './command';
 import { renderMessage } from './messages';
@@ -328,6 +329,7 @@ export const decideBenefit = command('cotas/beneficio', (id: string, decision: '
   }
   Object.assign(benefit, { status: decision, decidedAt: nowIso(), decidedBy: data.staff?.name ?? actor, note: text(note) });
   enqueue(data, { key: `beneficio:${id}`, enrollmentId: benefit.enrollmentId, ...renderMessage(data, decision === 'CORTESIA' ? 'beneficio-cortesia' : decision === 'MESA' ? 'beneficio-mesa' : 'beneficio-recusado', { vendidos: benefit.milestone }) });
+  if (decision !== 'RECUSADO') emitDomainEvent(data, 'beneficio.concedido', { enrollmentId: benefit.enrollmentId }, { anchor: id });
   audit(data, actor, 'Benefício decidido', benefit.enrollmentId, { after: decision, reason: text(note) });
   detectBenefits(data);
   return benefit.ticketCode ?? true;

@@ -20,6 +20,7 @@ import { accountMatches, personMatches, studentMatches } from '@/app/_shared/ser
 import { AdminDialog } from './AdminDialog';
 import { PaymentLinkButton } from './PaymentLinkButton';
 import { BulkImportDialog } from './BulkImportDialog';
+import { SendMessageLink } from './messages/SendMessageLink';
 import { ActionsRow, ActionsToggle, card, chip, docHref, Empty, firstName, formatPhone, maskCpf, orderCode, PrintLink, ReleaseDialog, Search, SendButtons, siteUrl, small, tones } from './CourseKit';
 import { paymentLabel, StudentDialog } from './StudentsPanel';
 import { ClientDialog } from './ClientsPanel';
@@ -76,6 +77,8 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
         {([['todas', 'Todas', all.length], ['PAGO', 'Confirmadas', all.length - pending], ['PENDENTE', 'A pagar', pending]] as const).map(([key, label, count]) => <button key={key} role="tab" aria-selected={filter === key} onClick={() => setFilter(key)} className={`rounded-md px-3 py-2 ${filter === key ? 'bg-[var(--surface)] shadow-sm' : 'text-[var(--muted)]'}`}>{label} <span className="tabular-nums opacity-60">{count}</span></button>)}
       </div>
       <div className="flex gap-2 max-sm:w-full">
+      {filter === 'PENDENTE' ? <SendMessageLink data={data} subject="PEDIDO" category="INSCRICOES" reason="Pagamento pendente" ids={rows.map(row => `p:${row.order.id}`)} className={`${secondary} whitespace-nowrap max-sm:flex-1 gap-2`} />
+        : <SendMessageLink data={data} category="INSCRICOES" ids={rows.flatMap(row => row.enrollment ? [`i:${row.enrollment.id}`] : [])} className={`${secondary} whitespace-nowrap max-sm:flex-1 gap-2`} />}
       <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setDone(null); setNotice(''); setImporting(true); }}><FontAwesomeIcon icon={faFileCsv} className="mr-2" aria-hidden="true" />Importar CSV</button>
       <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setDone(null); setNotice(''); setCreating(true); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Nova inscrição</button>
       </div>

@@ -41,6 +41,10 @@ const commandSections: Record<string, readonly AdminSectionKey[]> = {
   'clientes/tornar-aluno': ['clientes', 'alunos', 'inscricoes'],
   'configuracoes/certificado': ['configuracoes/certificado'],
   'configuracoes/mensagens': ['configuracoes/mensagens'],
+  // Gestão de mensagens: automações, disparos e configurações gerais da comunicação (permissões finas em messagePermissions).
+  'automacoes': ['configuracoes/mensagens'],
+  'campanhas': ['configuracoes/mensagens'],
+  'comunicacao': ['configuracoes/mensagens', 'automacoes'],
   'cotas': ['solicitacoes-baixa'],
   'crachas': ['crachas'],
   'empresa': ['configuracoes/empresa'],

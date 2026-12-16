@@ -25,6 +25,9 @@ export type ClientInvite = { hash: string; at: string; expiresAt: string; by: st
 export type AccountAccess = { invite?: ClientInvite; grantedAt?: string; disabled?: { at: string; by: string; reason: string }; lastLoginAt?: string };
 export const clientPermissions = ['ver', 'cadastrar', 'editar', 'provisorio', 'acesso', 'aluno', 'cpf', 'arquivar', 'reativar', 'exportar'] as const;
 export type ClientPermission = typeof clientPermissions[number];
+// TASK 03 (RN14/RN12/RN13): operações da comunicação, por perfil. Sem a lista, valem as padrão (messagePermissionsOf).
+export const messagePermissions = ['ver', 'responder', 'assumir', 'transferir', 'academico', 'campanha-criar', 'campanha-aprovar', 'campanha-cancelar', 'modelos', 'automacao-criar', 'automacao-pausar', 'integracoes', 'historico'] as const;
+export type MessagePermission = typeof messagePermissions[number];
 export type Participant = Pick<Profile, 'name' | 'cpf' | 'email' | 'phone' | 'cep' | 'address' | 'number' | 'complement' | 'neighborhood' | 'city' | 'state'> & {
   partner: string;
   sponsorOne: string;
@@ -251,10 +254,49 @@ export type Notice = {
   status: 'AGENDADA' | 'REGISTRADA' | 'CANCELADA'; calendar?: boolean;
   // Histórico do WhatsApp e avisos disponíveis para envio manual.
   // DISPENSADA: a pendência acabou antes da hora do envio (cota paga, termo aceito) ou a pessoa não tem WhatsApp válido.
-  whatsapp?: { phone: string; status: 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU' | 'DISPENSADA'; attempts: number; sentAt?: string; error?: string; externalId?: string };
+  // deliveredAt/readAt: confirmações do aparelho do destinatário (webhook messages.update); ENVIADA = o provedor aceitou.
+  // documents: PDFs individuais (ficha, comprovante) montados na hora do envio. termLink: o link individual do termo é criado na hora do envio.
+  whatsapp?: { phone: string; status: 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU' | 'DISPENSADA'; attempts: number; sentAt?: string; error?: string; externalId?: string; deliveredAt?: string; readAt?: string; retryAt?: string; documents?: OfficialDocument[]; termLink?: boolean };
   // E-mail automático (Gmail SMTP, modo servidor): o título é o assunto, o texto é o corpo e os documentos viram PDFs
   // anexos na hora do envio (guardados como foram gerados; saem do registro depois de enviados, ficam só os nomes).
-  email?: { to: string; status: 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU'; attempts: number; sentAt?: string; error?: string; documents?: OfficialDocument[]; files: string[] };
+  // AGENDADA: e-mail de automação ou disparo que só vira PENDENTE na hora, depois da revalidação. CANCELADA: deixou de valer.
+  email?: { to: string; status: 'AGENDADA' | 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU' | 'CANCELADA'; attempts: number; sentAt?: string; error?: string; documents?: OfficialDocument[]; files: string[] };
+  // TASK 03: origem e vínculos do envio (uma só base de mensagens para automações, disparos e avisos do sistema).
+  source?: 'AUTOMACAO' | 'CAMPANHA' | 'SISTEMA'; automationId?: string; campaignId?: string; version?: number; category?: CommCategory; reason?: string;
+  // central: false = não aparece na Minha Conta (só WhatsApp/e-mail). ref: aula ou âncora que originou o envio.
+  central?: false; ref?: { lessonId?: string; anchor?: string; repeat?: number }; by?: string; docs?: string[];
+  history?: Array<{ at: string; status: string; note?: string }>;
+};
+export const commCategories = ['CLIENTES', 'INSCRICOES', 'CURSOS', 'PRESENCAS', 'INGRESSOS', 'TERMOS', 'OCORRENCIAS', 'FINANCEIRO', 'LOJA', 'EVENTOS', 'FORMATURAS', 'COMUNICADOS', 'ATENDIMENTO'] as const;
+export type CommCategory = typeof commCategories[number];
+export type CommChannel = 'WHATSAPP' | 'EMAIL' | 'CENTRAL';
+export type CommSubject = 'INSCRICAO' | 'CLIENTE' | 'PEDIDO';
+export type ConditionOp = 'eq' | 'ne' | 'gt' | 'gte' | 'lt' | 'lte' | 'between' | 'filled' | 'pending' | 'done' | 'overdue';
+export type Condition = { field: string; op: ConditionOp; value?: string | number; to?: string | number };
+export type ConditionGroup = { mode: 'E' | 'OU'; items: Condition[] };
+// Momento: logo após o evento, N minutos/horas/dias depois (ou antes da aula/evento/prazo, nas agendas), ou numa hora do dia.
+export type CommTiming = { mode: 'IMEDIATO' | 'DEPOIS' | 'ANTES'; amount?: number; unit?: 'MINUTOS' | 'HORAS' | 'DIAS'; hour?: string };
+export type Automation = {
+  id: string; name: string; category: CommCategory; reason: string; description: string; event: string; lesson?: number | 'ENTREGA' | 'QUALQUER';
+  conditions: ConditionGroup; groupIds?: number[]; channels: CommChannel[]; timing: CommTiming; repeat?: { everyHours: number; max: number };
+  title: string; text: string; documents?: string[]; status: 'RASCUNHO' | 'ATIVA' | 'PAUSADA' | 'ARQUIVADA';
+  version: number; versions?: Array<{ version: number; at: string; by: string; title: string; text: string }>;
+  createdAt: string; createdBy: string; updatedAt?: string; activatedAt?: string; lastRunAt?: string; runs?: number; preset?: string;
+};
+export type CampaignAudience = { subject: CommSubject; groupIds: number[] | 'TODAS'; lessonNumber?: number; conditions: ConditionGroup; include?: string[]; exclude?: string[] };
+export type Campaign = {
+  id: string; name: string; category: CommCategory; reason: string; description?: string; audience: CampaignAudience; channels: CommChannel[];
+  title: string; text: string; templateKey?: string; documents?: string[]; scheduleAt?: string; revalidate: boolean;
+  status: 'RASCUNHO' | 'AGENDADA' | 'AGUARDANDO' | 'EM_ANDAMENTO' | 'PAUSADA' | 'CONCLUIDA' | 'CONCLUIDA_FALHAS' | 'CANCELADA' | 'ARQUIVADA';
+  createdAt: string; createdBy: string; updatedAt?: string; approvedAt?: string; approvedBy?: string; total?: number; cancelReason?: string;
+  log?: Array<{ at: string; by: string; action: string; note?: string }>;
+};
+// Configurações gerais da comunicação (o resto: credenciais só nas variáveis de ambiente do servidor).
+export type CommSettings = {
+  hours?: { start: string; end: string }; dailyLimit?: number; reminderGapHours?: number; maxAttempts?: number;
+  pauseAutomations?: boolean; pauseCampaigns?: boolean; retentionDays?: number; testContacts?: string[];
+  builtins?: Record<string, 'ATIVA' | 'PAUSADA'>; optOut?: string[];
+  whatsappState?: { state: string; at: string; number?: string };
 };
 export type Audit = { id: string; actor: Role | 'aluno' | 'sistema'; at: string; action: string; target: string; before?: string; after?: string; reason?: string; by?: string };
 export type Incident = { id: string; enrollmentId: string; reason: string; createdAt: string; decision?: 'ARQUIVADA' | 'ENCAMINHADA'; resolution?: string };
@@ -270,14 +312,19 @@ export type LedgerEntry = {
   removed?: { at: string; actor: Role; reason: string };
 };
 // clientPermissions: operações do módulo Clientes. Sem a lista, valem as padrão da permissão (ver clientPermissionsOf).
-export type AccessProfile = { id: string; label: string; description: string; grants: Capability[]; sections?: AdminSectionKey[]; clientPermissions?: ClientPermission[]; base: Role; builtIn?: boolean; removed?: boolean };
+export type AccessProfile = { id: string; label: string; description: string; grants: Capability[]; sections?: AdminSectionKey[]; clientPermissions?: ClientPermission[]; messagePermissions?: MessagePermission[]; base: Role; builtIn?: boolean; removed?: boolean };
 // groupIds: turmas sob responsabilidade (professor); vazio ou ausente = todas.
 export type StaffUser = { groupIds?: number[]; id: string; name: string; email: string; cpf?: string; username?: string; photo?: string; profileId: string; active: boolean; password: { salt: string; digest: string }; createdAt: string; lastLoginAt?: string; mustChangePassword?: boolean };
 export type { CompanyProfile, SiteContent } from '../site/siteContent';
 export type InboxChannel = 'WHATSAPP' | 'INSTAGRAM' | 'SITE';
 export type InboxQueue = 'GERAL' | 'CURSO' | 'BAILES' | 'FINANCEIRO' | 'LOJA';
-export type InboxMessage = { id: string; at: string; from: 'CONTATO' | 'EQUIPE' | 'SISTEMA' | 'NOTA'; text: string; author?: string; externalId?: string };
-export type InboxContact = { id: string; name: string; phone?: string; email?: string; instagram?: string; instagramId?: string; tags: string[]; notes: string; createdAt: string };
+// origin: quem gerou a mensagem enviada (automação, disparo, atendente, celular). status: confirmações do provedor (ENTREGUE/LIDA só com o retorno do aparelho).
+// media: anexo recebido ou enviado (o arquivo fica no WhatsApp; a central baixa pela Evolution quando a equipe abre).
+export type InboxMedia = { kind: 'image' | 'video' | 'audio' | 'document' | 'sticker'; mimetype?: string; fileName?: string; remoteJid?: string };
+export type InboxMessage = { id: string; at: string; from: 'CONTATO' | 'EQUIPE' | 'SISTEMA' | 'NOTA'; text: string; author?: string; externalId?: string;
+  origin?: 'AUTOMACAO' | 'CAMPANHA' | 'ATENDIMENTO' | 'CELULAR'; status?: 'ENVIADA' | 'ENTREGUE' | 'LIDA' | 'FALHOU'; media?: InboxMedia; noticeKey?: string };
+// accountId: cadastro de cliente vinculado (pelo WhatsApp normalizado ou pela equipe, quando o telefone é compartilhado).
+export type InboxContact = { id: string; name: string; phone?: string; email?: string; instagram?: string; instagramId?: string; tags: string[]; notes: string; createdAt: string; accountId?: string };
 export type InboxConversation = {
   id: string; protocol: string; contactId: string; channel: InboxChannel; queue: InboxQueue; status: 'FILA' | 'ATENDIMENTO' | 'ENCERRADA';
   assignee?: string; unread: number; startedAt: string; closedAt?: string; messages: InboxMessage[];
@@ -300,4 +347,6 @@ export type LocalData = {
   students?: Student[]; benefits?: Benefit[]; certificates?: Certificate[]; certificateTemplate?: Partial<CertificateTemplate>;
   // Textos personalizados das mensagens (só o que difere do padrão de messages.ts).
   messageTemplates?: MessageTemplates;
+  // TASK 03: automações criadas pela equipe, disparos manuais e configurações gerais da comunicação (tabela configuracoes).
+  automations?: Automation[]; campaigns?: Campaign[]; commSettings?: CommSettings;
 };

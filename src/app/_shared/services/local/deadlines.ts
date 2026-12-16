@@ -40,7 +40,7 @@ export function noticeStillDue(data: LocalData, notice: Notice) {
 }
 // O que o aluno vê: avisos registrados e os agendados cujo horário já chegou.
 export const noticeVisible = (data: LocalData, notice: Notice) =>
-  !isWelcome(notice) && notice.status !== 'CANCELADA' && (notice.status === 'REGISTRADA' || Date.parse(notice.at) <= Date.now()) && noticeStillDue(data, notice);
+  !isWelcome(notice) && notice.central !== false && !(notice.source && notice.status !== 'REGISTRADA') && notice.status !== 'CANCELADA' && (notice.status === 'REGISTRADA' || Date.parse(notice.at) <= Date.now()) && noticeStillDue(data, notice);
 
 function validDeadline(input: DeadlineInput) {
   const day = String(input?.dueDate ?? '').slice(0, 10);

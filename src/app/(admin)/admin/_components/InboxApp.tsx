@@ -17,6 +17,7 @@ import { mergeCompany } from '@/app/_shared/services/site/siteContent';
 import { LocalError, serverDataMode } from '@/app/_shared/services/local/mode';
 import { localChanged } from '@/app/_shared/services/local/storage';
 import { AdminLogin } from './AdminLogin';
+import { AcademicSummary, AgentTransfer, AttachBar, ContactLink, MessageMeta, MessageTick } from './messages/InboxExtras';
 
 type View = 'conversas' | 'contatos' | 'automaticas';
 type Tab = 'fila' | 'meus' | 'todos' | 'encerrados';
@@ -28,7 +29,7 @@ const channels: Record<InboxChannel, { icon: IconDefinition; color: string; labe
 };
 const queues = Object.keys(queueLabels) as InboxQueue[];
 const activeChannels = (Object.keys(channels) as InboxChannel[]).filter(key => !serverDataMode || key !== 'SITE');
-type Connections = { whatsapp: boolean; whatsappConfigured?: boolean; instagram: boolean } | null;
+type Connections = { whatsapp: boolean; whatsappConfigured?: boolean; instagram: boolean; whatsappStatus?: { state: string; text: string } | null } | null;
 async function replyByChannel(conversationId: string, text: string) {
   const response = await fetch('/api/painel/mensagens', { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conversationId, text }) });
   const payload = await response.json().catch(() => ({})) as { message?: string };
@@ -40,10 +41,13 @@ function useConnections() {
   const [state, setState] = useState<Connections>(null);
   useEffect(() => {
     if (!serverDataMode) return;
-    fetch('/api/painel/mensagens', { credentials: 'same-origin', cache: 'no-store' }).then(response => response.ok ? response.json() : null).then((payload: { data?: Connections } | null) => setState(payload?.data ?? { whatsapp: false, instagram: false })).catch(() => setState({ whatsapp: false, instagram: false }));
+    // Estado real da instância, conferido de novo a cada minuto (nunca presumido).
+    const check = () => fetch('/api/painel/mensagens', { credentials: 'same-origin', cache: 'no-store' }).then(response => response.ok ? response.json() : null).then((payload: { data?: Connections } | null) => setState(payload?.data ?? { whatsapp: false, instagram: false })).catch(() => setState({ whatsapp: false, instagram: false }));
+    void check();
     // Mensagens novas chegam pelos webhooks: a central recarrega os dados a cada 8 segundos.
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') window.dispatchEvent(new CustomEvent(localChanged, { detail: 'leitura' })); }, 8_000);
-    return () => window.clearInterval(timer);
+    const status = window.setInterval(() => { if (document.visibilityState === 'visible') void check(); }, 60_000);
+    return () => { window.clearInterval(timer); window.clearInterval(status); };
   }, []);
   return state;
 }
@@ -115,7 +119,7 @@ function Inbox({ data, theme, onTheme }: { data: LocalData; theme: string; onThe
         <div className="border-b border-[var(--line)] p-4">
           <div className="flex items-center justify-between"><h1 className="font-display text-xl font-black">Atendimentos</h1>{serverDataMode ? <span className="flex items-center gap-2">{(['whatsapp', 'instagram'] as const).map(key => { const on = connections?.[key]; const channel = channels[key === 'whatsapp' ? 'WHATSAPP' : 'INSTAGRAM']; return <span key={key} title={`${channel.label} ${connections === null ? 'verificando…' : on ? 'conectado' : 'desconectado'}`} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ring-1 ${on ? 'text-gaucho-green ring-gaucho-green/30' : 'text-[var(--muted)] ring-[var(--line)]'}`}><FontAwesomeIcon icon={channel.icon} style={on ? { color: channel.color } : undefined} /><i className={`size-1.5 rounded-full ${on ? 'bg-[#1fae55]' : 'bg-[var(--muted)]'}`} /><span className="sr-only">{on ? 'conectado' : 'desconectado'}</span></span>; })}</span>
             : <span className="flex items-center gap-1.5 text-xs font-bold text-gaucho-green"><i className="size-2 rounded-full bg-[#1fae55]" />Online</span>}</div>
-          {serverDataMode && connections && (!connections.instagram || !connections.whatsapp) && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{[!connections.whatsapp && (connections.whatsappConfigured ? 'WhatsApp desconectado: leia o QR code na Evolution.' : 'WhatsApp não conectado à plataforma.'), !connections.instagram && 'Instagram desconectado.'].filter(Boolean).join(' ')}</p>}
+          {serverDataMode && connections && (!connections.instagram || !connections.whatsapp) && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{[!connections.whatsapp && (connections.whatsappConfigured ? `WhatsApp desconectado: ${connections.whatsappStatus?.text || 'leia o QR code na Evolution.'}` : 'WhatsApp não conectado à plataforma.'), !connections.instagram && 'Instagram desconectado.'].filter(Boolean).join(' ')}</p>}
           <div role="tablist" aria-label="Situação" className="mt-3 grid grid-cols-4 gap-1 rounded-xl bg-[var(--soft)] p-1">{tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`rounded-lg px-1 py-1.5 text-xs font-bold transition ${tab === key ? 'bg-[var(--surface)] text-[var(--ink)] shadow-[var(--shadow-sm)]' : 'text-[var(--muted)] hover:text-[var(--ink)]'}`}>{label}{key !== 'encerrados' && <span className={`ml-1 tabular-nums ${key === 'fila' && groups.fila.length ? 'text-gaucho-red' : ''}`}>{groups[key].length}</span>}</button>)}</div>
           <label className="relative mt-3 block"><span className="sr-only">Buscar conversa</span><FontAwesomeIcon icon={faMagnifyingGlass} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-[var(--muted)]" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Nome, telefone ou protocolo" className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] py-2 pl-8 pr-3 text-sm outline-none focus:border-gaucho-green" /></label>
           <div className="mt-2 flex gap-1.5">{([['', 'Todos'], ...activeChannels.map(key => [key, channels[key].label])] as Array<[InboxChannel | '', string]>).map(([key, label]) => <button key={key} type="button" aria-pressed={channel === key} onClick={() => setChannel(key)} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${channel === key ? 'border-gaucho-green bg-gaucho-green text-white' : 'border-[var(--line)] hover:bg-[var(--soft)]'}`}>{key && <FontAwesomeIcon icon={channels[key].icon} />}{label}</button>)}</div>
@@ -173,6 +177,7 @@ function Chat({ data, whatsappApi, conversation, contact, details, onDetails, on
         <Avatar name={contact?.name ?? '?'} channel={conversation.channel} size="size-10" />
         <button type="button" onClick={onDetails} className="min-w-0 flex-1 text-left"><b className="block truncate">{contact?.name ?? 'Contato'}</b><span className="block truncate text-xs text-[var(--muted)]">{channels[conversation.channel].label} · protocolo {conversation.protocol} · {closed ? 'encerrado' : conversation.status === 'FILA' ? 'na fila' : `com ${conversation.assignee}`}</span></button>
         <label className="flex items-center gap-2 text-xs font-bold text-[var(--muted)]"><FontAwesomeIcon icon={faArrowRightArrowLeft} /><span className="sr-only">Fila</span><select value={conversation.queue} disabled={action.busy} onChange={event => void action.run(() => transferConversation(conversation.id, event.target.value as InboxQueue))} className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1.5 text-xs font-bold text-[var(--ink)]">{queues.map(item => <option key={item} value={item}>{queueLabels[item]}</option>)}</select></label>
+        <AgentTransfer data={data} conversation={conversation} />
         {conversation.status === 'FILA' && <button type="button" disabled={action.busy} onClick={() => void action.run(() => assumeConversation(conversation.id))} className="inline-flex items-center gap-2 rounded-lg bg-gaucho-green px-3 py-2 text-sm font-bold text-white hover:bg-gaucho-green/90"><FontAwesomeIcon icon={faUserCheck} />Assumir</button>}
         {closed ? <button type="button" disabled={action.busy} onClick={() => void action.run(() => reopenConversation(conversation.id))} className="inline-flex items-center gap-2 rounded-lg border border-[var(--line)] px-3 py-2 text-sm font-bold hover:bg-[var(--soft)]"><FontAwesomeIcon icon={faRotateLeft} />Reabrir</button>
           : <button type="button" disabled={action.busy} onClick={() => void action.run(() => closeConversation(conversation.id))} className="inline-flex items-center gap-2 rounded-lg border border-[var(--line)] px-3 py-2 text-sm font-bold hover:border-gaucho-red/40 hover:text-gaucho-red"><FontAwesomeIcon icon={faCheck} />Encerrar</button>}
@@ -182,12 +187,13 @@ function Chat({ data, whatsappApi, conversation, contact, details, onDetails, on
           {showDay && <span className="mx-auto my-2 rounded-full bg-[var(--surface)] px-3 py-1 text-[11px] font-bold text-[var(--muted)] shadow-[var(--shadow-sm)]">{day}</span>}
           {message.from === 'SISTEMA' ? <p className="mx-auto max-w-md rounded-lg bg-[var(--soft)] px-3 py-1.5 text-center text-xs text-[var(--muted)] ring-1 ring-[var(--line)]">{message.text} · {clock(message.at)}</p>
             : message.from === 'NOTA' ? <div className="ml-auto max-w-[80%] rounded-2xl rounded-tr-sm border border-dashed border-gaucho-gold bg-gaucho-gold/15 px-4 py-2.5 text-sm"><span className="mb-1 flex items-center gap-1.5 text-[11px] font-bold text-[var(--ink-2)]"><FontAwesomeIcon icon={faNoteSticky} />Nota interna · {message.author}</span><p className="whitespace-pre-wrap">{message.text}</p><span className="mt-1 block text-right text-[10px] text-[var(--muted)]">{clock(message.at)}</span></div>
-            : <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm shadow-[var(--shadow-sm)] ${message.from === 'EQUIPE' ? 'ml-auto rounded-tr-sm bg-[#d9f4dd] text-gaucho-ink' : 'mr-auto rounded-tl-sm bg-[var(--surface)]'}`}>{message.from === 'EQUIPE' && <span className="mb-0.5 block text-[11px] font-bold text-gaucho-green">{message.author}</span>}<p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.text}</p><span className="mt-1 flex items-center justify-end gap-1 text-[10px] opacity-60">{clock(message.at)}{message.from === 'EQUIPE' && <FontAwesomeIcon icon={faCheck} />}</span></div>}
+            : <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm shadow-[var(--shadow-sm)] ${message.from === 'EQUIPE' ? 'ml-auto rounded-tr-sm bg-[#d9f4dd] text-gaucho-ink' : 'mr-auto rounded-tl-sm bg-[var(--surface)]'}`}>{message.from === 'EQUIPE' && <span className="mb-0.5 block text-[11px] font-bold text-gaucho-green">{message.author}</span>}<p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.text}</p><MessageMeta message={message} conversation={conversation} /><span className="mt-1 flex items-center justify-end gap-1 text-[10px] opacity-60">{clock(message.at)}{message.from === 'EQUIPE' && <MessageTick message={message} />}</span></div>}
         </li>; })}</ol>
         <div ref={end} />
       </div>
       <footer className="border-t border-[var(--line)] bg-[var(--surface)] p-3">
         <div className="mx-auto max-w-3xl">
+          {!manual && !note && <AttachBar data={data} conversation={conversation} caption={draft} onSent={() => setDraft('')} />}
           {replies && <ul className="mb-2 grid gap-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-1 shadow-[var(--shadow)]">{templates.map(([label, value]) => <li key={label}><button type="button" onClick={() => { setDraft(value); setReplies(false); }} className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[var(--soft)]"><b className="block text-xs">{label}</b><span className="line-clamp-1 text-xs text-[var(--muted)]">{value}</span></button></li>)}</ul>}
           <div className="mb-2 flex flex-wrap items-center gap-2 text-xs font-bold">
             <div role="group" aria-label="Tipo de mensagem" className="flex rounded-lg bg-[var(--soft)] p-0.5">{[[false, 'Responder'], [true, 'Nota interna']].map(([value, label]) => <button key={String(value)} type="button" aria-pressed={note === value} onClick={() => setNote(value as boolean)} className={`rounded-md px-3 py-1 ${note === value ? (value ? 'bg-gaucho-gold text-gaucho-ink' : 'bg-[var(--surface)] shadow-[var(--shadow-sm)]') : 'text-[var(--muted)]'}`}>{label as string}</button>)}</div>
@@ -241,6 +247,8 @@ function ContactPanel({ data, contact, current, onClose }: { data: LocalData; co
     </section>
     <section className="border-t border-[var(--line)] px-5 py-4"><h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">No Coração Gaúcho</h3>
       {enrollment ? <Link href={appHref(`/admin/alunos/${enrollment.id}`)} target="_blank" className="block rounded-xl bg-[var(--soft)] p-3 text-sm hover:ring-1 hover:ring-gaucho-green"><b className="block">Aluno · {situationLabels[situationOf(enrollment, data.groups.find(group => group.id === enrollment.groupId))]}</b><span className="text-xs text-[var(--muted)]">{group?.title ?? 'Turma'} · abrir ficha →</span></Link> : <p className="text-xs text-[var(--muted)]">Não encontramos matrícula com este telefone ou e-mail.</p>}
+      <div className="mt-2"><ContactLink data={data} contact={contact} /></div>
+      {data.inbox!.conversations.some(item => item.id === current) && <AcademicSummary data={data} conversation={data.inbox!.conversations.find(item => item.id === current)!} />}
       {account && <p className="mt-2 text-xs text-[var(--muted)]">Conta no site · {orders.length} pedido{orders.length === 1 ? '' : 's'} · {orders.filter(order => order.status === 'PAGO').length} pago{orders.filter(order => order.status === 'PAGO').length === 1 ? '' : 's'}</p>}
     </section>
     <section className="border-t border-[var(--line)] px-5 py-4"><h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Anotações</h3>
@@ -293,7 +301,7 @@ function Contacts({ data, onOpen }: { data: LocalData; onOpen: (id: string) => v
   </div>;
 }
 
-const whatsappLabels = { PENDENTE: 'aguardando envio', ENVIANDO: 'enviando', ENVIADA: 'enviado', FALHOU: 'não enviado', DISPENSADA: 'dispensado' } as const;
+const whatsappLabels = { AGENDADA: 'agendado', PENDENTE: 'aguardando envio', ENVIANDO: 'enviando', ENVIADA: 'enviado', FALHOU: 'não enviado', DISPENSADA: 'dispensado', CANCELADA: 'cancelado' } as const;
 function Automations({ data, automatic }: { data: LocalData; automatic: boolean }) {
   const action = useLocalAction();
   const list = data.notices.slice().sort((a, b) => Date.parse(b.at) - Date.parse(a.at));

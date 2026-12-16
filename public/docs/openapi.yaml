@@ -1306,39 +1306,108 @@ paths:
   /api/painel/mensagens:
     get:
       tags: [Painel e banco (Next.js)]
-      summary: Informa quais canais da central de Mensagens estão conectados
-      description: Modo servidor, sessão da equipe. Canal sem conexão aparece como aviso na central.
+      summary: Canais da central de Mensagens e estado real do WhatsApp
+      description: Modo servidor, sessão da equipe. O estado vem da Evolution API; sem resposta, o estado é unknown (nunca simulado).
       responses:
-        "200": { description: "data.whatsapp sempre false. data.instagram indica configuração do Instagram" }
+        "200": { description: "data.whatsapp (conectado), data.whatsappStatus { state open|connecting|close|unknown, reason, text, checkedAt, latencyMs }, data.instagram" }
         "401": { description: Sessão da equipe ausente }
         "404": { description: Modo servidor desligado }
     post:
       tags: [Painel e banco (Next.js)]
-      summary: Responde pelo Instagram. O WhatsApp é aberto manualmente no aparelho da equipe.
+      summary: Responde pela central (WhatsApp pela Evolution API ou Instagram), com texto, arquivo ou documento oficial
       description: >
-        Modo servidor. Mesma origem, sessão da equipe e a permissão de mensagens/enviar. O servidor resolve o
+        Modo servidor. Mesma origem, sessão da equipe e a permissão de mensagens responder. O servidor resolve o
         destinatário pela conversa; a mensagem sai primeiro pelo canal e depois entra no histórico com o id externo,
-        para o eco do webhook não duplicar. Instagram só aceita resposta até 24 h depois da última mensagem do contato.
+        para o eco do webhook não duplicar. Arquivo (imagem, vídeo, áudio, PDF; até 5 MB) e documento oficial (ficha ou
+        comprovante, só de uma inscrição do próprio contato) valem só no WhatsApp; o texto vira a legenda. Instagram só
+        aceita resposta até 24 h depois da última mensagem do contato.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [conversationId, text]
+              required: [conversationId]
               properties:
                 conversationId: { type: string }
-                text: { type: string, minLength: 1, maxLength: 4000 }
+                text: { type: string, maxLength: 4000, description: Obrigatório sem arquivo ou documento }
+                file:
+                  type: object
+                  properties:
+                    name: { type: string }
+                    type: { type: string }
+                    base64: { type: string }
+                document:
+                  type: object
+                  properties:
+                    kind: { type: string, enum: [FICHA, COMPROVANTE] }
+                    enrollmentId: { type: string }
       responses:
         "200": { description: "data.sent = true; data.registered indica se o histórico foi salvo." }
-        "400": { description: 'Corpo inválido, conversa encerrada ou fora da janela de 24 h do Instagram' }
+        "400": { description: 'Corpo inválido, arquivo não permitido, conversa encerrada ou fora da janela de 24 h do Instagram' }
         "401": { description: Sessão da equipe ausente }
-        "403": { description: Origem recusada ou acesso insuficiente }
+        "403": { description: Origem recusada ou sem a permissão responder }
         "404": { description: Conversa inexistente ou modo servidor desligado }
+        "413": { description: Arquivo acima de 5 MB }
         "415": { description: Content-Type incompatível }
         "422": { description: Canal manual ou contato indisponível }
         "502": { description: O canal não confirmou o envio }
         "503": { description: Canal não conectado }
+  /api/painel/mensagens/midia:
+    get:
+      tags: [Painel e banco (Next.js)]
+      summary: Baixa a mídia de uma mensagem recebida pelo WhatsApp
+      description: Modo servidor, sessão da equipe com a permissão de mensagens ver. Busca o arquivo na Evolution sob demanda; resposta sem cache.
+      parameters:
+        - { name: conversa, in: query, required: true, schema: { type: string } }
+        - { name: mensagem, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: "O arquivo, com o Content-Type original" }
+        "401": { description: Sessão da equipe ausente }
+        "403": { description: Sem a permissão ver }
+        "404": { description: Mensagem sem mídia ou inexistente }
+        "502": { description: A Evolution não devolveu o arquivo }
+        "503": { description: WhatsApp sem configuração }
+  /api/painel/comunicacao:
+    get:
+      tags: [Painel e banco (Next.js)]
+      summary: Diagnóstico das integrações da comunicação
+      description: >
+        Modo servidor, sessão da equipe com a permissão de mensagens integracoes. WhatsApp (estado, motivo, número,
+        latência, versão da Evolution, webhook com a URL sem o token e os eventos), e-mail (provedor e remetente
+        mascarado) e Instagram. Nenhuma chave é devolvida.
+      responses:
+        "200": { description: "data.whatsapp, data.email, data.instagram" }
+        "401": { description: Sessão da equipe ausente }
+        "403": { description: Sem a permissão integracoes }
+    post:
+      tags: [Painel e banco (Next.js)]
+      summary: Ações técnicas da comunicação (testes, webhook, reconexão)
+      description: >
+        Mesma origem. testar-mensagem (automacao-criar, campanha-criar ou integracoes) envia a prévia de um modelo;
+        testar-whatsapp e testar-email (integracoes) enviam uma mensagem de teste. Os três só aceitam destinatários da
+        lista de contatos de teste. configurar-webhook (integracoes, exige EVOLUTION_WEBHOOK_TOKEN) e reconectar
+        (integracoes, devolve o QR code). Toda ação vai para a auditoria.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [testar-mensagem, testar-whatsapp, testar-email, configurar-webhook, reconectar] }
+                to: { type: string, description: Contato de teste (telefone ou e-mail) }
+                title: { type: string }
+                text: { type: string }
+                channel: { type: string, enum: [WHATSAPP, EMAIL] }
+      responses:
+        "200": { description: "data.sent, data.webhook ou data.qr, conforme a ação" }
+        "400": { description: Ação ou destinatário inválido (fora dos contatos de teste) }
+        "401": { description: Sessão da equipe ausente }
+        "403": { description: Origem recusada ou permissão insuficiente }
+        "502": { description: A Evolution ou o SMTP recusou }
+        "503": { description: Integração sem configuração }
   /api/webhooks/instagram:
     get:
       tags: [Painel e banco (Next.js)]
@@ -1506,7 +1575,7 @@ paths:
           SiteContent. site/restaurar `(secao)` → true. Seção desconhecida responde 404. Valores
           antigos malformados recebem os padrões na leitura para preservar a renderização do site.
       parameters:
-        - { name: nome, in: path, required: true, schema: { type: string, enum: [alunos/importar, alunos/salvar, aulas/alterar, aulas/presenca, avisos/processar, carrinho/adicionar, carrinho/editar, clientes/acesso, clientes/arquivar, clientes/exportar, clientes/importar, clientes/reativar, clientes/redefinir-senha, clientes/salvar, clientes/tornar-aluno, configuracoes/certificado, configuracoes/mensagens, conta/perfil, conta/recuperar-senha, conta/redefinir-senha, conta/trocar-senha, cotas/adicionar, cotas/assinar-recebimento, cotas/atualizar-solicitacao, cotas/baixa-manual, cotas/beneficio, cotas/cancelar-entrega, cotas/devolver, cotas/editar-ingresso, cotas/registrar-papel, cotas/solicitar-baixa, crachas/emitir, empresa/salvar, equipe/perfil, equipe/trocar-senha, eventos/salvar, excecoes/autorizar, excecoes/revogar, financeiro/lancar, financeiro/remover-lancamento, formatura/dados, formatura/emitir, formatura/emitir-turma, ingressos/check-in, ingressos/desvincular, ingressos/entregar, ingressos/numerar-antigos, ingressos/registrar-papel, inscricoes/anotacao, inscricoes/cadastrar-equipe, inscricoes/compromisso, inscricoes/contato, inscricoes/convite-vinculo, inscricoes/editar, inscricoes/importar, inscricoes/liberar-fora-do-prazo, inscricoes/reservar, inscricoes/situacao, inscricoes/vincular, loja/arquivar-produto, loja/entrega, loja/movimentar-estoque, loja/salvar-produto, mensagens/abrir, mensagens/assumir, mensagens/encerrar, mensagens/enviar, mensagens/iniciar, mensagens/marcar-lida, mensagens/reabrir, mensagens/reenviar-email, mensagens/reenviar-whatsapp, mensagens/registrar-envio, mensagens/salvar-contato, mensagens/transferir, mesas/cancelar-reserva, mesas/reservar, mesas/salvar, ocorrencias/abrir, ocorrencias/resolver, pagamentos/baixa, pagamentos/escolher-forma, pagamentos/reabrir, pagamentos/simular, pedidos/criar, pendencias/abrir, pendencias/liberar, pendencias/liberar-varios, pendencias/reativar, pendencias/reavaliar-faltas, pendencias/regularizar, perfis/excluir, perfis/restaurar, perfis/salvar, site/restaurar, site/salvar, suporte/recuperacoes, termos/assinatura-papel, termos/desfazer-papel, termos/enviar, termos/liberar-online, termos/publicar, termos/recusar, termos/registrar-envio, termos/revogar-solicitacao, termos/validar-fisico, turmas/arquivar, turmas/combinado-ingressos, turmas/salvar, turmas/situacao, usuarios/atualizar, usuarios/criar, usuarios/redefinir-senha], example: alunos/salvar }, description: "dominio/acao (contém uma barra)" }
+        - { name: nome, in: path, required: true, schema: { type: string, enum: [alunos/importar, alunos/salvar, aulas/alterar, aulas/presenca, automacoes/duplicar, automacoes/estado, automacoes/modelos-academicos, automacoes/padrao, automacoes/salvar, avisos/processar, campanhas/arquivar, campanhas/cancelar, campanhas/confirmar, campanhas/duplicar, campanhas/pausar, campanhas/remover-destinatarios, campanhas/retomar, campanhas/salvar, carrinho/adicionar, carrinho/editar, clientes/acesso, clientes/arquivar, clientes/exportar, clientes/importar, clientes/reativar, clientes/redefinir-senha, clientes/salvar, clientes/tornar-aluno, comunicacao/configurar, configuracoes/certificado, configuracoes/mensagens, conta/perfil, conta/recuperar-senha, conta/redefinir-senha, conta/trocar-senha, cotas/adicionar, cotas/assinar-recebimento, cotas/atualizar-solicitacao, cotas/baixa-manual, cotas/beneficio, cotas/cancelar-entrega, cotas/devolver, cotas/editar-ingresso, cotas/registrar-papel, cotas/solicitar-baixa, crachas/emitir, empresa/salvar, equipe/perfil, equipe/trocar-senha, eventos/salvar, excecoes/autorizar, excecoes/revogar, financeiro/lancar, financeiro/remover-lancamento, formatura/dados, formatura/emitir, formatura/emitir-turma, ingressos/check-in, ingressos/desvincular, ingressos/entregar, ingressos/numerar-antigos, ingressos/registrar-papel, inscricoes/anotacao, inscricoes/cadastrar-equipe, inscricoes/compromisso, inscricoes/contato, inscricoes/convite-vinculo, inscricoes/editar, inscricoes/importar, inscricoes/liberar-fora-do-prazo, inscricoes/reservar, inscricoes/situacao, inscricoes/vincular, loja/arquivar-produto, loja/entrega, loja/movimentar-estoque, loja/salvar-produto, mensagens/abrir, mensagens/assumir, mensagens/encerrar, mensagens/enviar, mensagens/iniciar, mensagens/marcar-lida, mensagens/reabrir, mensagens/reenviar-email, mensagens/reenviar-whatsapp, mensagens/registrar-envio, mensagens/salvar-contato, mensagens/transferir, mensagens/transferir-atendente, mensagens/vincular-contato, mesas/cancelar-reserva, mesas/reservar, mesas/salvar, ocorrencias/abrir, ocorrencias/resolver, pagamentos/baixa, pagamentos/escolher-forma, pagamentos/reabrir, pagamentos/simular, pedidos/criar, pendencias/abrir, pendencias/liberar, pendencias/liberar-varios, pendencias/reativar, pendencias/reavaliar-faltas, pendencias/regularizar, perfis/excluir, perfis/restaurar, perfis/salvar, site/restaurar, site/salvar, suporte/recuperacoes, termos/assinatura-papel, termos/desfazer-papel, termos/enviar, termos/liberar-online, termos/publicar, termos/recusar, termos/registrar-envio, termos/revogar-solicitacao, termos/validar-fisico, turmas/arquivar, turmas/combinado-ingressos, turmas/salvar, turmas/situacao, usuarios/atualizar, usuarios/criar, usuarios/redefinir-senha], example: alunos/salvar }, description: "dominio/acao (contém uma barra)" }
       requestBody:
         content:
           application/json:

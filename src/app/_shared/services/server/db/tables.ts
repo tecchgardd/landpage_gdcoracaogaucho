@@ -73,11 +73,12 @@ export const tableSpecs: TableSpec[] = [
   },
   {
     table: 'configuracoes', idColumn: 'chave',
-    read: data => ([['empresa', data.company], ['site', data.siteContent], ['produto', data.product], ['certificado', data.certificateTemplate], ['modelos-mensagem', data.messageTemplates], ['mensagens', data.inbox ? true : undefined]] as const)
+    read: data => ([['empresa', data.company], ['site', data.siteContent], ['produto', data.product], ['certificado', data.certificateTemplate], ['modelos-mensagem', data.messageTemplates], ['mensagens', data.inbox ? true : undefined], ['automacoes', data.automations], ['campanhas', data.campaigns], ['comunicacao', data.commSettings]] as const)
       .filter(([, value]) => value !== undefined).map(([id, value]) => ({ id, value })),
     write: (data, rows) => {
       const value = (key: string) => rows.find(row => row.id === key)?.value as never;
       data.company = value('empresa'); data.siteContent = value('site'); data.product = value('produto'); data.certificateTemplate = value('certificado'); data.messageTemplates = value('modelos-mensagem');
+      data.automations = value('automacoes'); data.campaigns = value('campanhas'); data.commSettings = value('comunicacao');
       if (value('mensagens')) data.inbox ??= { contacts: [], conversations: [] };
     }
   }

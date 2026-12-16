@@ -19,6 +19,7 @@ import { currentAcceptance } from '@/app/_shared/services/local/workflow';
 import { isDataImage } from '@/app/_shared/services/site/siteContent';
 import type { Group, GroupStage, LocalData } from '@/app/_shared/services/local/types';
 import { AdminDialog } from './AdminDialog';
+import { SendMessageLink } from './messages/SendMessageLink';
 import { citiesOf } from './AdminScope';
 import { ImageField } from './ImageField';
 import { ImageFocusEditor } from './ImageFocusEditor';
@@ -118,8 +119,8 @@ function StageSelect({ group, busy, onStage }: { group: Group; busy: boolean; on
   </label>;
 }
 
-function RowActions({ group, onEdit, onShare }: Pick<Actions, 'onEdit' | 'onShare'> & { group: Group }) {
-  return <div className="flex gap-2"><button type="button" className={small} onClick={() => onEdit(group.id)}><FontAwesomeIcon icon={faPen} aria-hidden="true" />Editar</button><button type="button" className={small} onClick={() => onShare(group.id)} aria-label={`Link e QR de inscrição de ${group.title}`} title="Link e QR de inscrição"><FontAwesomeIcon icon={faQrcode} aria-hidden="true" /></button></div>;
+function RowActions({ data, group, onEdit, onShare }: Pick<Actions, 'onEdit' | 'onShare'> & { data: LocalData; group: Group }) {
+  return <div className="flex gap-2"><button type="button" className={small} onClick={() => onEdit(group.id)}><FontAwesomeIcon icon={faPen} aria-hidden="true" />Editar</button><button type="button" className={small} onClick={() => onShare(group.id)} aria-label={`Link e QR de inscrição de ${group.title}`} title="Link e QR de inscrição"><FontAwesomeIcon icon={faQrcode} aria-hidden="true" /></button><SendMessageLink data={data} category="CURSOS" groupIds={[group.id]} label="Mensagem" className={small} /></div>;
 }
 
 function GroupCard({ data, group, ...actions }: Actions & { data: LocalData; group: Group }) {
@@ -139,7 +140,7 @@ function GroupCard({ data, group, ...actions }: Actions & { data: LocalData; gro
         {info.signup && <li className={`flex gap-2 ${info.late ? 'font-bold text-red-800' : ''}`}><FontAwesomeIcon icon={info.late ? faLock : faUserClock} aria-hidden="true" className="mt-1 w-3.5 shrink-0 text-[var(--accent)]" /><span className="min-w-0">{info.signup}</span></li>}
       </ul>
       <div className="grid gap-1.5"><span className="flex justify-between text-xs font-bold text-[var(--muted)]"><span>Aulas</span><span className="tabular-nums">{info.done}/{group.lessons.length}</span></span><Bar part={info.done} whole={group.lessons.length} /></div>
-      <div className="mt-auto flex items-center gap-2 border-t border-[var(--line)] pt-3"><div className="min-w-0 flex-1"><StageSelect group={group} busy={actions.busy} onStage={actions.onStage} /></div><RowActions group={group} {...actions} /></div>
+      <div className="mt-auto flex items-center gap-2 border-t border-[var(--line)] pt-3"><div className="min-w-0 flex-1"><StageSelect group={group} busy={actions.busy} onStage={actions.onStage} /></div><RowActions data={data} group={group} {...actions} /></div>
     </div>
   </article>;
 }
@@ -153,7 +154,7 @@ function GroupTable({ data, groups, ...actions }: Actions & { data: LocalData; g
       <td data-label="Aulas" className="w-32 px-3"><span className="mb-1 block text-xs font-bold tabular-nums">{info.done}/{group.lessons.length}</span><Bar part={info.done} whole={group.lessons.length} /></td>
       <td data-label="Alunos" className="px-3 tabular-nums"><b>{info.students}/{group.capacity}</b><span className="block text-xs text-[var(--muted)]">{info.signed}/{info.students} termos</span></td>
       <td data-label="Situação" className="w-52 px-3 max-sm:col-span-2"><StageSelect group={group} busy={actions.busy} onStage={actions.onStage} />{info.signup && <span className={`mt-1 block text-xs ${info.late ? 'font-bold text-red-800' : 'text-[var(--muted)]'}`}>{info.signup}</span>}</td>
-      <td data-label="Ações" className="pr-5"><div className="flex sm:justify-end"><RowActions group={group} {...actions} /></div></td>
+      <td data-label="Ações" className="pr-5"><div className="flex sm:justify-end"><RowActions data={data} group={group} {...actions} /></div></td>
     </tr>; })}</tbody>
   </table></section>;
 }

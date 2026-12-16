@@ -28,6 +28,7 @@ import { DealCell, DealDetails, DealDialog } from './TicketDealView';
 import { dealSummary, type DealSummary } from '@/app/_shared/services/local/courseRules';
 import { restrictionsOf, studentStatusLabels } from '@/app/_shared/services/local/pendencies';
 import { grantsOf } from '@/app/_shared/services/local/workflow';
+import { SendMessageLink } from './messages/SendMessageLink';
 import { card, chip, docHref, Empty, formatPhone, maskCpf, orderCode, plain, PrintLink, Search, SendButtons, small, Stat, tones } from './CourseKit';
 
 const tone: Record<Situation, string> = { INSCRITO: 'bg-gaucho-cream text-gaucho-leather ring-1 ring-gaucho-leather/25', ATIVO: 'bg-gaucho-green text-white', ACOMPANHAMENTO: 'bg-gaucho-red/10 text-gaucho-red ring-1 ring-gaucho-red/25', DESISTENTE: 'bg-gaucho-ink/10 text-gaucho-ink/70', TRANSFERIDO: 'bg-gaucho-leather/15 text-gaucho-leather', FORMADO: 'bg-gaucho-gold text-gaucho-ink' };
@@ -69,6 +70,7 @@ export function StudentsPanel({ data, initialStatus = '' }: { data: LocalData; i
       <label className="min-w-0 basis-52 max-sm:flex-1"><span className="sr-only">Situação</span><select className={inputStyle} value={status} onChange={event => pick(event.target.value as typeof status)}><option value="">Todos os alunos</option><option value="bloqueados">Alunos bloqueados</option><option value="pendentes">Com pendência (inclui bloqueados)</option></select></label>
       <label className="min-w-0 basis-52 max-sm:flex-1"><span className="sr-only">Ingressos</span><select className={inputStyle} value={ticketFilter} onChange={event => setTicketFilter(event.target.value as TicketFilter | '')}><option value="">Todos os ingressos</option>{(Object.keys(ticketFilters) as TicketFilter[]).map(key => <option key={key} value={key}>{ticketFilters[key]}</option>)}</select></label>
       <span className="text-sm text-[var(--muted)]"><FontAwesomeIcon icon={faUsers} className="mr-1.5" aria-hidden="true" />{status || ticketFilter || query.trim() ? `${students.length} de ` : ''}{(data.students ?? []).length} aluno(s)</span>
+      <SendMessageLink data={data} category={status ? 'OCORRENCIAS' : 'COMUNICADOS'} ids={(selected.length ? students.filter(item => selected.includes(item.id)) : students).flatMap(item => enrollmentsOf(item)).filter(entry => entry.status === 'ATIVA').map(entry => `i:${entry.id}`)} className={`${secondary} whitespace-nowrap max-sm:flex-1 gap-2`} />
       {manage && <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setImporting(true); }}><FontAwesomeIcon icon={faFileCsv} className="mr-2" aria-hidden="true" />Importar CSV</button>}
       {manage && <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setEditing(''); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar aluno</button>}
     </section>

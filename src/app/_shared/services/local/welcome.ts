@@ -2,6 +2,7 @@ import { areaUrls, hostSplit } from '../../utils/hosts';
 import { isGenericPhone, onlyDigits } from '../../utils/validators';
 import { mergeCompany } from '../site/siteContent';
 import { paymentLink } from './emails';
+import { emitDomainEvent } from './domainEvents';
 import { renderMessage } from './messages';
 import { ticketNumberLabel } from './tickets';
 import type { Account, Enrollment, LocalData, LocalOrder, Notice, Ticket } from './types';
@@ -60,7 +61,7 @@ function queue(data: LocalData, notice: Omit<Notice, 'at' | 'status' | 'whatsapp
 }
 
 export const queueAccountWelcome = (data: LocalData, account: Account) =>
-  queue(data, { key: `boas-vindas:conta:${account.id}`, accountId: account.id, ...accountWelcome(data, account) }, account.profile.phone);
+  (emitDomainEvent(data, 'cliente.cadastrado', { accountId: account.id }), queue(data, { key: `boas-vindas:conta:${account.id}`, accountId: account.id, ...accountWelcome(data, account) }, account.profile.phone));
 
 // Boas-vindas automática da inscrição (modelo "boas-vindas-inscricao"): sem o código da matrícula, que só vale
 // depois de o aluno estar regular. A chave por matrícula impede a mensagem repetida.
@@ -79,9 +80,9 @@ export const queueEnrollmentWelcome = (data: LocalData, enrollment: Enrollment) 
 
 // Suspensão e reativação: uma mensagem por ocorrência (a chave leva o id do bloqueio).
 export const queueEnrollmentBlocked = (data: LocalData, enrollment: Enrollment, blockId: string, reason: string) =>
-  queue(data, { key: `boas-vindas:bloqueio:${enrollment.id}:${blockId}`, enrollmentId: enrollment.id, ...renderMessage(data, 'aluno-bloqueado', { nome: firstName(enrollment.participant.name), turma: data.groups.find(item => item.id === enrollment.groupId)?.title ?? '', motivo: reason }) }, enrollment.participant.phone);
+  (emitDomainEvent(data, 'inscricao.bloqueada', { enrollmentId: enrollment.id }, { anchor: blockId }), queue(data, { key: `boas-vindas:bloqueio:${enrollment.id}:${blockId}`, enrollmentId: enrollment.id, ...renderMessage(data, 'aluno-bloqueado', { nome: firstName(enrollment.participant.name), turma: data.groups.find(item => item.id === enrollment.groupId)?.title ?? '', motivo: reason }) }, enrollment.participant.phone));
 export const queueEnrollmentReactivated = (data: LocalData, enrollment: Enrollment, blockId: string) =>
-  queue(data, { key: `boas-vindas:reativacao:${enrollment.id}:${blockId}`, enrollmentId: enrollment.id, ...renderMessage(data, 'aluno-reativado', { nome: firstName(enrollment.participant.name), turma: data.groups.find(item => item.id === enrollment.groupId)?.title ?? '', acesso: `${siteOf(data)}/minha-conta` }) }, enrollment.participant.phone);
+  (emitDomainEvent(data, 'inscricao.desbloqueada', { enrollmentId: enrollment.id }, { anchor: blockId }), queue(data, { key: `boas-vindas:reativacao:${enrollment.id}:${blockId}`, enrollmentId: enrollment.id, ...renderMessage(data, 'aluno-reativado', { nome: firstName(enrollment.participant.name), turma: data.groups.find(item => item.id === enrollment.groupId)?.title ?? '', acesso: `${siteOf(data)}/minha-conta` }) }, enrollment.participant.phone));
 
 // Um aviso por pedido e evento; só pedidos do site (com conta e telefone no cadastro).
 export function queueOrderTickets(data: LocalData, order: LocalOrder, tickets: Ticket[]) {
@@ -100,6 +101,7 @@ const orderContact = (data: LocalData, order: LocalOrder) => {
 export function queueEnrollmentReserved(data: LocalData, order: LocalOrder) {
   const group = data.groups.find(item => item.id === order.items[0]?.eventId);
   if (!group || order.items[0]?.itemType !== 'DANCE' || order.status !== 'PENDENTE' || order.total <= 0) return false;
+  emitDomainEvent(data, 'inscricao.reservada', { orderId: order.id });
   const contact = orderContact(data, order);
   return queue(data, { key: `boas-vindas:whatsapp:inscricao:${order.id}`, orderId: order.id, ...withNote(renderMessage(data, 'whatsapp-inscricao-recebida', {
     nome: contact.name, turma: group.title, pedido: orderCode(order.id), valor: money(order.total), pagamento: paymentLink(data, order), validade: when(order.expiresAt),
@@ -124,6 +126,7 @@ export function queueStoreOrder(data: LocalData, order: LocalOrder) {
 export function queueOrderReady(data: LocalData, order: LocalOrder) {
   const { items, lines } = storeLines(data, order);
   if (!items.some(item => item.productId)) return false;
+  emitDomainEvent(data, 'pedido.pronto', { orderId: order.id });
   const contact = orderContact(data, order);
   return queue(data, { key: `boas-vindas:whatsapp:pronto:${order.id}`, orderId: order.id, accountId: contact.account?.id, ...renderMessage(data, 'whatsapp-pedido-pronto', { nome: contact.name, pedido: orderCode(order.id), itens: lines }) }, contact.phone);
 }

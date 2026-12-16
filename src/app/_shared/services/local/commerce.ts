@@ -18,6 +18,7 @@ import { queueEnrollmentConfirmed, queueEnrollmentReceived } from './emails';
 import { emitTickets } from './tickets';
 import { requireStudentFree } from './pendencies';
 import { prepareEnrollment } from './courseRules';
+import { emitDomainEvent } from './domainEvents';
 
 type InputLine = { eventId?: number; productId?: string; variantId?: string; courseId?: string; quantity: number; holders?: TicketHolder[] };
 type Quote = { item: ValidatedItem; cartItem: CartItem };
@@ -399,6 +400,7 @@ export function fulfillPaidOrder(data: LocalData, order: LocalOrder, actor: Audi
   }
   if (issued) audit(data, actor, 'Ingressos emitidos', String(order.id), { after: issued === 1 ? '1 ingresso' : `${issued} ingressos` });
   queueStoreOrder(data, order);
+  if (order.items.some(item => item.itemType !== 'DANCE')) emitDomainEvent(data, 'pedido.confirmado', { orderId: order.id });
 }
 
 function emitEnrollments(data: LocalData, order: LocalOrder, actor: Audit['actor']) {
@@ -421,6 +423,7 @@ function emitEnrollments(data: LocalData, order: LocalOrder, actor: Audit['actor
     scheduleReminders(data, enrollment, group);
   }
   queueEnrollmentConfirmed(data, order, created);
+  for (const enrollment of created) emitDomainEvent(data, 'inscricao.confirmada', { enrollmentId: enrollment.id });
 }
 
 export const settleOrder = command('pagamentos/baixa', (id: number, target: 'PAGO' | 'FALHOU' | 'CANCELADO' | 'ESTORNADO', reason: string, payment?: StaffPayment) => updateLocal(data => {
@@ -466,6 +469,7 @@ export function refundOrder(data: LocalData, order: LocalOrder, actor: Audit['ac
     const enrollments = data.enrollments.filter(item => item.orderId === id);
     for (const enrollment of enrollments) {
       enrollment.status = 'CANCELADA';
+      emitDomainEvent(data, 'inscricao.cancelada', { enrollmentId: enrollment.id });
       for (const request of data.quotaRequests.filter(item => item.enrollmentId === enrollment.id && !['PAGA', 'EXPIRADA', 'REJEITADA'].includes(item.status))) request.status = 'REJEITADA';
       for (const notice of data.notices.filter(item => item.enrollmentId === enrollment.id && item.status === 'AGENDADA')) notice.status = 'CANCELADA';
     }

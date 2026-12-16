@@ -1,5 +1,6 @@
 import { codeFor, nowIso, uid } from './accounts';
 import { audit } from './audit';
+import { emitDomainEvent } from './domainEvents';
 import { eventAvailability } from './catalog';
 import { command } from './command';
 import { LocalError } from './mode';
@@ -143,6 +144,7 @@ export const deliverTickets = command('ingressos/entregar', (enrollmentId: strin
   enqueue(data, { key: `cota:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, 'cota-entregue', { ...quotaValues(data, enrollment), quantidade: quantity, valor: price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), prazo }) });
   audit(data, actor, 'Ingressos entregues ao aluno', enrollment.id, { after: `${quantity} ingressos${list.length ? ` · nº ${numberRanges(list)}` : ''} · recebido por ${signer}${gate ? ' · com autorização excepcional do termo' : ''}` });
   audit(data, actor, 'Recebimento de ingressos assinado', enrollment.id, { after: `${quantity} ingresso(s) · ${signer}` });
+  emitDomainEvent(data, 'ingressos.recebidos', { enrollmentId: enrollment.id }, { anchor: 'entrega' });
   return { count: quantity, numbers: list.length ? numberRanges(list) : '', dueAt };
 }));
 
@@ -168,6 +170,7 @@ export const grantException = command('excecoes/autorizar', (enrollmentId: strin
   if (activeException(enrollment, scope)) throw new LocalError('Já existe uma autorização vigente com este escopo.', 409);
   const grant = { id: uid(), scope, reason: note, by: who(data), at: nowIso(), ...(limit ? { until: limit } : {}) };
   (enrollment.exceptions ??= []).push(grant);
+  emitDomainEvent(data, 'excecao.concedida', { enrollmentId: enrollment.id }, { anchor: grant.id });
   audit(data, actor, 'Autorização excepcional concedida', enrollment.id, { after: exceptionLabels[scope], reason: `${note}${limit ? ` · até ${new Date(limit).toLocaleDateString('pt-BR', { timeZone: zone })}` : ' · uma operação'}` });
   return grant.id;
 }));

@@ -15,6 +15,7 @@ import { formatCpf } from '@/app/_shared/utils/validators';
 import { AdminDialog } from './AdminDialog';
 import { BulkImportDialog } from './BulkImportDialog';
 import { ClientDialog } from './ClientForm';
+import { SendMessageLink } from './messages/SendMessageLink';
 import { card, chip, Empty, formatPhone, maskCpf, Search, SendButtons, small, tones } from './CourseKit';
 
 export { ClientDialog } from './ClientForm';
@@ -86,6 +87,7 @@ export function ClientsPanel({ data }: { data: LocalData }) {
       <div className="flex flex-wrap items-center gap-2">
         <Search value={filters.query} onChange={query => update({ query })} label="Buscar cliente" placeholder="Nome, CPF, WhatsApp ou e-mail" />
         {can.create && <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setImporting(true); }}><FontAwesomeIcon icon={faFileCsv} className="mr-2" aria-hidden="true" />Importar</button>}
+        <SendMessageLink data={data} subject="CLIENTE" category="CLIENTES" ids={clients.map(item => `c:${item.id}`)} className={`${secondary} whitespace-nowrap max-sm:flex-1 gap-2`} />
         {can.export && <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} disabled={action.busy || !clients.length} onClick={exportCsv}><FontAwesomeIcon icon={faFileExport} className="mr-2" aria-hidden="true" />Exportar</button>}
         <button type="button" aria-pressed={report} className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => setReport(value => !value)}><FontAwesomeIcon icon={faTriangleExclamation} className="mr-2" aria-hidden="true" />Regularização</button>
         {can.create && <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setEditing({ id: '' }); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar cliente</button>}

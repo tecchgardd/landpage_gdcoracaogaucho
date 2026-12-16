@@ -2,7 +2,9 @@
 import './accounts';
 import './adminCatalog';
 import './adminPeople';
+import './automations';
 import './bulkImport';
+import './campaigns';
 import './clients';
 import './commerce';
 import './course';
