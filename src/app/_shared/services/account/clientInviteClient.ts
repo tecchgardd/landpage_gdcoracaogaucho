@@ -12,8 +12,9 @@ async function post<T>(body: unknown): Promise<T> {
 }
 
 export type InviteOutcome = { clientId: string; email: string; expiresAt: string; delivered: boolean; error?: string; link?: string; message?: { title: string; text: string } };
-export async function sendClientInvite(clientId: string): Promise<InviteOutcome> {
-  if (serverDataMode) return post({ action: 'enviar', clientId });
+// share: devolve o link mesmo com o e-mail enviado, para a equipe repassar pelo WhatsApp.
+export async function sendClientInvite(clientId: string, options: { share?: boolean } = {}): Promise<InviteOutcome> {
+  if (serverDataMode) return post({ action: 'enviar', clientId, ...(options.share ? { share: true } : {}) });
   const plan = await inviteClient(clientId);
   return { clientId: plan.clientId, email: plan.email, expiresAt: plan.expiresAt, delivered: false, error: 'Demonstração: o e-mail não é enviado.', link: plan.link, message: plan.message };
 }

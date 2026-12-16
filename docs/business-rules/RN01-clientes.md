@@ -41,6 +41,7 @@ O formulário traz a opção "Liberar acesso à plataforma", **desmarcada por pa
   - O link `/acesso/convite/<token>` abre uma página pública (noindex) onde a própria pessoa cria a senha.
   - **Nenhuma senha padrão é gerada, e nenhuma senha é exibida ou guardada em texto.**
 - Se o e-mail falhar, o cadastro é mantido, o convite fica com o estado FALHOU, a resposta devolve o link para envio manual, e a equipe pode reenviar em Detalhes › Acesso à plataforma.
+- **Pelas Inscrições** (Curso › Inscrições › Ações, `AccessInviteButton.tsx`): o botão "Enviar acesso à plataforma" cria o mesmo convite para o cliente vinculado ao aluno (pelo `clientId` do aluno ou pelo CPF), envia por e-mail e pede o link de volta (`share: true`), para a equipe repassar pelo WhatsApp ou copiar. O link só aparece na tela de quem enviou; o histórico de mensagens registra o envio pelo WhatsApp com "[link de acesso individual]" no lugar do link. Sem e-mail válido, o botão fica indisponível com o motivo.
 
 **Situações do acesso** (`accessStatus`):
 

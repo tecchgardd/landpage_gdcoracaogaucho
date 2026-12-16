@@ -106,7 +106,8 @@ export function AdminWorkspace({ section }: { section: string }) {
   const info = { label: me ? profile?.label ?? 'Sem acesso' : data.staff.name ? `${data.staff.name} · ${profile?.label ?? 'Sem acesso'}` : profile?.label ?? roles[data.staff.role].label };
   const allowed = target && canAccessAdminSection(profile, target.key, attendanceEntry ? 'frequencia' : undefined);
   const badges: Record<string, number> = {
-    termos: data.enrollments.filter(item => item.status === 'ATIVA' && !currentAcceptance(data, item)).length,
+    // Só turmas que exigem o termo (Combinado › Exigir o termo); nas demais só vale o recibo da entrega dos ingressos.
+    termos: data.enrollments.filter(item => item.status === 'ATIVA' && data.groups.find(group => group.id === item.groupId)?.rules.requireTerm && !currentAcceptance(data, item)).length,
     'solicitacoes-baixa': data.quotaRequests.filter(item => ['NOVA', 'EM_ANALISE'].includes(item.status) && !requestExpiry(item)).length + (data.benefits ?? []).filter(item => item.status === 'PENDENTE').length,
     alunos: data.incidents.filter(item => !item.decision).length,
     automacoes: data.inbox?.conversations.filter(item => item.status === 'FILA').length ?? 0,

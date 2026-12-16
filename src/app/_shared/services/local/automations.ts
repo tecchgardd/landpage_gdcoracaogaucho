@@ -142,7 +142,8 @@ function anchorsOf(data: LocalData, automation: Automation, group: Group, enroll
   if (kind === 'BAILE') { const event = data.events.find(item => item.id === (enrollment.conditions?.eventId ?? group.rules.eventId)); return event ? [{ at: Date.parse(event.date), ctx: { anchor: event.date }, key: `${event.id}:${event.date}` }] : []; }
   if (kind === 'TERMO') {
     const opened = enrollment.termOpenedAt ?? group.lessons[0]?.closedAt;
-    return opened && termState(data, enrollment) === 'PENDENTE' ? [{ at: Date.parse(opened), ctx: { anchor: opened }, key: 'termo' }] : [];
+    // Turma que não exige o termo (só o recibo da entrega): nada de lembrete do termo.
+    return opened && group.rules.requireTerm && termState(data, enrollment) === 'PENDENTE' ? [{ at: Date.parse(opened), ctx: { anchor: opened }, key: 'termo' }] : [];
   }
   return [];
 }
@@ -186,6 +187,7 @@ export function automationOutcome(data: LocalData, notice: Notice): Outcome {
     if (!lesson || lesson.status !== 'AGENDADA') return { cancel: 'A aula não está mais programada (aberta, encerrada ou removida).' };
     if (notice.ref.anchor && lesson.date !== notice.ref.anchor) return { cancel: 'Aula reagendada: a nova data gera um novo lembrete.' };
   }
+  if (commEvents[automation.event]?.anchor === 'TERMO' && enrollment && !group?.rules.requireTerm) return { cancel: 'A turma não exige o termo de compromisso.' };
   if (commEvents[automation.event]?.anchor === 'TERMO' && enrollment && termSigned(data, enrollment)) return { cancel: 'Termo já formalizado.' };
   const ctx = { lessonId: notice.ref?.lessonId };
   if (!matches(data, automation.conditions, subject, ctx)) return { cancel: `Não elegível após revalidação (${automation.conditions.items.map(conditionText).join(automation.conditions.mode === 'OU' ? ' ou ' : ' e ')}).` };

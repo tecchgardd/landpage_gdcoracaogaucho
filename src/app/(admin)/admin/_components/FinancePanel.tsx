@@ -2,7 +2,9 @@
 
 import { Fragment, useEffect, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faAward, faTriangleExclamation, faChair, faCheck, faGift, faPlus, faReceipt, faTicket, faTicketSimple, faXmark, faSliders, faListCheck, faSignature, faUser, faPen } from '@fortawesome/free-solid-svg-icons';
+import { faAward, faTriangleExclamation, faChair, faCheck, faGift, faPlus, faReceipt, faTicket, faTicketSimple, faXmark, faSliders, faListCheck, faSignature, faUser, faPen, faFileCsv } from '@fortawesome/free-solid-svg-icons';
+import { reportCsv } from '@/app/_shared/services/local/reports';
+import { ticketRelation, ticketRelationColumns } from '@/app/_shared/services/local/ticketRelation';
 import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { commitmentOf, isCurrent } from '@/app/_shared/services/local/adminPeople';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
@@ -163,6 +165,14 @@ function quotaOf(data: LocalData, group: Group, enrollment: Enrollment) {
   return { tickets, delivered: tickets.length, paid, open: tickets.filter(item => item.finance === 'ABERTO').length, reserved: tickets.filter(item => item.finance === 'RESERVADO').length, commitment: commitmentOf(group, enrollment), courtesies: data.tickets.filter(item => item.enrollmentId === enrollment.id && item.kind === 'CORTESIA' && item.finance !== 'CANCELADO').length };
 }
 
+// Relação dos ingressos do baile (CSV, um por número): vínculo, recibo, baixa e validade separados.
+function downloadRelation(data: LocalData, eventId: number, title: string) {
+  const text = reportCsv({ kind: 'ingressos', title: 'Relação dos ingressos', filters: '', columns: [...ticketRelationColumns], rows: ticketRelation(data, eventId) });
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  const link = Object.assign(document.createElement('a'), { href: url, download: `relacao-ingressos-${title.normalize('NFD').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${new Date().toISOString().slice(0, 10)}.csv` });
+  link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: Group; groups: Group[]; onPick: (id: number) => void }) {
   const action = useLocalAction();
   const [settling, setSettling] = useState<string | null>(null);
@@ -197,6 +207,7 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
       <button type="button" className={`${secondary} min-h-11 gap-2 max-sm:w-full`} aria-haspopup="dialog" onClick={() => setEditingDeal(true)}><FontAwesomeIcon icon={faSliders} aria-hidden="true" />Editar combinado</button>
       <Link href={appHref('/admin/turmas')} className={`${secondary} min-h-11 gap-2 max-sm:w-full`}><FontAwesomeIcon icon={faPen} aria-hidden="true" />Editar turma</Link>
       <button type="button" className={`${secondary} min-h-11 gap-2 max-sm:w-full`} aria-haspopup="dialog" onClick={() => { setSummary(''); setAuditing(true); }}><FontAwesomeIcon icon={faListCheck} aria-hidden="true" />Auditar vínculos</button>
+      <button type="button" className={`${secondary} min-h-11 gap-2 max-sm:w-full`} disabled={!event} title={event ? `Todos os ingressos do baile ${event.title}, um por número` : 'Defina o baile no combinado da turma'} onClick={() => event && downloadRelation(data, event.id, event.title)}><FontAwesomeIcon icon={faFileCsv} aria-hidden="true" />Relação dos ingressos (CSV)</button>
       <SendMessageLink data={data} category="INGRESSOS" groupIds={[group.id]} ids={rows.map(row => `i:${row.enrollment.id}`)} className={`${secondary} min-h-11 gap-2 max-sm:w-full`} />
     </div>
     {event ? <dl className="grid gap-x-4 gap-y-1 rounded-xl bg-[var(--soft)] p-3 text-sm sm:grid-cols-2">
@@ -224,7 +235,7 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
         const note = !event ? 'Defina o baile dos ingressos em “Editar combinado” para entregar ingressos.' : gate === null ? 'Termo pendente: colete a assinatura do termo ou registre uma autorização excepcional na ficha do aluno antes de entregar.' : undefined;
         return <Fragment key={id}><tr className={`align-middle ${open ? 'bg-[var(--soft)]' : ''}`}>
         <td data-label="Aluno" className="py-3 pl-5"><b>{row.enrollment.participant.name}</b>{numberRange(row.tickets) && <span className="block text-xs tabular-nums text-[var(--muted)]">{numberRange(row.tickets)}</span>}{row.courtesies > 0 && <span className={`${chip} ${tones.ok} ml-2`}><FontAwesomeIcon icon={faGift} aria-hidden="true" />{row.courtesies} cortesia(s)</span>}</td>
-        <td data-label="Termo" className="px-3">{signed ? <span className={`${chip} ${tones.ok}`}>Assinado</span> : <span className={`${chip} ${tones.warn}`}>Pendente</span>}</td>
+        <td data-label="Termo" className="px-3">{signed ? <span className={`${chip} ${tones.ok}`}>Assinado</span> : group.rules.requireTerm ? <span className={`${chip} ${tones.warn}`}>Pendente</span> : <span className={`${chip} ${tones.off}`}>Não exigido</span>}</td>
         <td data-label="Entregues" className="px-3 text-center"><span className="grid justify-items-center gap-1"><DeliveryChip summary={summary} onOpen={() => setDeal(id)} />{summary.linked > 0 && <span className="text-xs tabular-nums text-[var(--muted)]">{summary.received} de {summary.linked} com recibo</span>}</span></td>
         <td data-label="Pagos / compromisso" className="px-3 text-center tabular-nums"><b className={met ? 'text-gaucho-green' : ''}>{summary.settled}</b> / {summary.commitment}</td>
         <td data-label="Em aberto" className="px-3 text-center tabular-nums">{row.open}</td>

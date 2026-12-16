@@ -1020,7 +1020,7 @@ paths:
       description: >
         action=enviar (equipe com a permissão "Liberar acesso"): cria um token de 256 bits (guardado só como SHA-256,
         72 h, o novo revoga o anterior) e envia por e-mail o link /acesso/convite/{token}. Se o e-mail falhar, o convite
-        fica FALHOU, o cadastro é mantido e a resposta traz o link para envio manual. action=abrir (público) devolve o nome
+        fica FALHOU, o cadastro é mantido e a resposta traz o link para envio manual (com share=true, traz sempre, para a equipe repassar pelo WhatsApp). action=abrir (público) devolve o nome
         e o e-mail mascarado; action=aceitar (público) grava a senha escolhida pela pessoa (hash no Better Auth) e ativa o
         acesso. Nenhuma senha padrão é gerada. Mesma origem, limite por IP, sem cache.
       requestBody:
@@ -1033,10 +1033,11 @@ paths:
               properties:
                 action: { type: string, enum: [enviar, abrir, aceitar] }
                 clientId: { type: string, description: 'Só em enviar' }
+                share: { type: boolean, description: 'Só em enviar: devolve link e message mesmo com o e-mail enviado' }
                 token: { type: string, pattern: '^[A-Za-z0-9_-]{43}$', description: 'Em abrir e aceitar' }
                 password: { type: string, maxLength: 128, description: 'Só em aceitar' }
       responses:
-        "200": { description: 'enviar: { clientId, email, expiresAt, delivered, error?, link? }; abrir: { name, email (mascarado), reset }; aceitar: { ok, email }' }
+        "200": { description: 'enviar: { clientId, email, expiresAt, delivered, error?, link?, message? }; abrir: { name, email (mascarado), reset }; aceitar: { ok, email }' }
         "400": { description: 'Senha fraca, e-mail ausente ou operação inválida' }
         "401": { description: Sem sessão do painel (enviar) }
         "403": { description: Outra origem ou sem a permissão Liberar acesso }

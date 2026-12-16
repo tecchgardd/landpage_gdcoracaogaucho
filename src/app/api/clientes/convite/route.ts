@@ -15,6 +15,7 @@ export const maxDuration = 60;
 
 // Convite de acesso do cliente (RN01.02). O token só existe nesta requisição e no e-mail: o banco guarda o SHA-256.
 //   { action: 'enviar', clientId }      equipe com a permissão "Liberar acesso": cria o convite e envia pelo Gmail
+//   { ..., share: true }                idem, e devolve o link para a equipe repassar pelo WhatsApp (Inscrições)
 //   { action: 'abrir', token }          página pública: primeiro nome e e-mail mascarado
 //   { action: 'aceitar', token, senha } página pública: grava a senha (hash) e ativa o acesso
 // Se o e-mail falhar, o convite fica gravado como FALHOU e a equipe pode reenviar; o link volta para envio manual.
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest) {
   try {
     if (!serverDataMode) throw new LocalError('Disponível só com o site conectado ao servidor.', 503);
     if (!sameOrigin(request)) throw new LocalError('Origem não permitida.', 403);
-    const body = await readJson(request, 8_000) as { action?: unknown; clientId?: unknown; token?: unknown; password?: unknown } | undefined;
+    const body = await readJson(request, 8_000) as { action?: unknown; clientId?: unknown; token?: unknown; password?: unknown; share?: unknown } | undefined;
     const action = String(body?.action ?? '');
     if (action === 'abrir' || action === 'aceitar') {
       if (!publicLimit(request, `convite-${action}`, action === 'abrir' ? 30 : 10)) throw new LocalError('Muitas tentativas. Aguarde um minuto.', 429);
@@ -50,7 +51,8 @@ export async function POST(request: NextRequest) {
     const { result: plan } = await withState(identity, () => planClientInvite(readLocal(), clientId, hash, link), { write: true });
     const sent = await deliverTermMessage('EMAIL', { email: plan.email }, { ...plan.message, link, button: plan.reset ? 'CRIAR NOVA SENHA' : 'CRIAR MINHA SENHA' });
     await withState(identity, () => applyInviteDelivery(readLocal(), plan.clientId, sent.ok, sent.error), { write: true });
-    // O link volta só quando o e-mail não saiu, para a equipe enviar por outro canal.
-    return withCookies(NextResponse.json({ clientId: plan.clientId, email: plan.email, expiresAt: plan.expiresAt, delivered: sent.ok, error: sent.error, ...(sent.ok ? {} : { link, message: plan.message }) }), [], setCookies);
+    // O link volta quando o e-mail não saiu ou quando a equipe pediu para repassar por outro canal (share). Nunca é gravado.
+    const share = body?.share === true || !sent.ok;
+    return withCookies(NextResponse.json({ clientId: plan.clientId, email: plan.email, expiresAt: plan.expiresAt, delivered: sent.ok, error: sent.error, ...(share ? { link, message: plan.message } : {}) }), [], setCookies);
   } catch (caught) { return failure(caught); }
 }

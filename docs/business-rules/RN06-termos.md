@@ -38,3 +38,7 @@ Termos assinados não são sobrescritos. Uma nova versão pede novo aceite e man
 ## Não revisado nesta entrega
 
 O componente de assinatura não foi alterado. Ele já usa Pointer Events com `touch-none` e redesenha ao girar a tela. Não houve teste manual em aparelho com caneta.
+
+## Turma sem termo
+
+Com "Exigir o termo de compromisso" desmarcado no combinado da turma, o termo não é cobrado: não vira pendência, não segura a entrega nem o crachá, não entra no contador do menu Termos, não dispara lembretes (inclusive a automação "Termo pendente") e aparece como "Não exigido" na tela de Ingressos. A única prova da operação é o recibo assinado na entrega dos ingressos, que é um documento distinto do termo.

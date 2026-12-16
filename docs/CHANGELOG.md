@@ -1,5 +1,16 @@
 # Changelog
 
+## 16/12/2026 — Acesso pelas inscrições, turma sem termo e relação dos ingressos
+
+### Adicionado
+- Inscrições › Ações: “Enviar acesso à plataforma” gera o convite do cliente vinculado (RN01), envia por e-mail e oferece “Enviar pelo WhatsApp” e “Copiar link”; o aluno cria a própria senha. `/api/clientes/convite` aceita `share: true`; o histórico grava a mensagem sem o link.
+- Ingressos: “Relação dos ingressos (CSV)”, um ingresso por linha na ordem da numeração, com vínculo, recebimento assinado, financeiro, validade e origem separados (`local/ticketRelation.ts`). Vínculo sem recibo sai como “Recebimento não comprovado”; o que não existe sai como “não registrado”.
+- `npm run db:auditoria-ingressos -- --turma "…"`: auditoria só leitura da turma (conta dos cards, verificações AUD, CSVs fora do projeto).
+
+### Corrigido
+- Inscrições: a coluna “Ações” fica fixa na borda direita a partir de 720 px e não é mais cortada.
+- Turma que não exige o termo: a automação “Termo pendente” não agenda nem envia, o contador do menu Termos ignora a turma e a tela de Ingressos mostra “Não exigido”.
+
 ## 16/12/2026 — Gestão de mensagens, automações, disparos e atendimento integrado (TASK 03)
 
 Regras em [RN12](business-rules/RN12-automacoes.md), [RN13](business-rules/RN13-disparos.md), [RN14](business-rules/RN14-atendimento.md) e [RN15](business-rules/RN15-comunicacao-contextual.md); arquitetura em [comunicacao.md](architecture/comunicacao.md), [eventos-de-dominio.md](architecture/eventos-de-dominio.md) e [fila-de-mensagens.md](architecture/fila-de-mensagens.md); integração em [evolution-api.md](integrations/evolution-api.md); critérios em [criterios-aceite-comunicacao.md](testing/criterios-aceite-comunicacao.md).
