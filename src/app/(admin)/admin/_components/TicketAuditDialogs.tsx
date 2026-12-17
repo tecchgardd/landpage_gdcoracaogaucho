@@ -12,7 +12,7 @@ const box = 'size-5 shrink-0 accent-[#005b25]';
 
 // Auditoria dos vínculos de ingressos sem prova de entrega. Prévia completa, nada marcado; só os elegíveis (sem
 // pagamento, análise, uso ou recibo) podem ser escolhidos, e a desvinculação pede justificativa e fica na auditoria.
-export function LinkAuditDialog({ data, groupId, onClose, onDone }: { data: LocalData; groupId?: number; onClose: () => void; onDone: (text: string) => void }) {
+export function LinkAuditDialog({ data, groupId, onClose, onDone, onExport }: { data: LocalData; groupId?: number; onClose: () => void; onDone: (text: string) => void; onExport?: () => void }) {
   const action = useLocalAction();
   const rows = ticketLinkAudit(data, groupId).filter(row => row.evidence !== 'Recebimento assinado');
   const [selected, setSelected] = useState<string[]>([]);
@@ -23,7 +23,7 @@ export function LinkAuditDialog({ data, groupId, onClose, onDone }: { data: Loca
   const run = () => void action.run(async () => { const result = await unlinkTickets(selected, note); onDone(`${result.tickets} ingresso(s) de ${result.students} aluno(s) desvinculados. Os códigos ficaram registrados como cancelados.`); });
   return <AdminDialog title="Auditoria dos ingressos vinculados" subtitle="Vínculos sem recebimento assinado. Nada é alterado sem a sua confirmação." busy={action.busy} onClose={onClose} wide
     footer={confirming ? <><button type="button" className={secondary} disabled={action.busy} onClick={() => setConfirming(false)}>Voltar</button><button type="button" className={primary} disabled={action.busy || note.trim().length < 10} onClick={run}>Confirmar desvinculação</button></>
-      : <><button type="button" className={secondary} onClick={onClose}>Fechar</button><button type="button" className={primary} disabled={!selected.length} onClick={() => setConfirming(true)}>Revisar desvinculação ({selected.length})</button></>}>
+      : <><button type="button" className={secondary} onClick={onClose}>Fechar</button>{onExport && <button type="button" className={secondary} onClick={onExport}>Exportar ingressos</button>}<button type="button" className={primary} disabled={!selected.length} onClick={() => setConfirming(true)}>Revisar desvinculação ({selected.length})</button></>}>
     <div className="grid gap-3 text-sm">
       {confirming ? <>
         <p>Serão desvinculados os ingressos em aberto de <b>{chosen.length} aluno(s)</b> ({chosen.reduce((sum, row) => sum + row.open, 0)} ingresso(s)). Os códigos e números não são apagados: ficam cancelados no histórico, e a inscrição volta a aguardar a entrega com assinatura.</p>

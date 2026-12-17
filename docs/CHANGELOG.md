@@ -1,5 +1,17 @@
 # Changelog
 
+## 17/12/2026 — Exportação dos ingressos
+
+### Corrigido
+- Ingressos: a “Relação dos ingressos (CSV)” levava só os ingressos gravados no baile atual da turma. Ingressos vinculados ao aluno mas gravados em outro evento (por exemplo, quando o baile da turma mudou depois da entrega) apareciam na tela e faltavam no arquivo. A exportação nova parte dos próprios ingressos e, na turma, usa o vínculo com a inscrição.
+
+### Adicionado
+- Ingressos e Auditar vínculos: “Exportar ingressos”, com os formatos consolidado por aluno, detalhado por ingresso, somente divergências e histórico. Recortes por evento, turma, aluno, intervalo ou seleção, com filtros explícitos (todos vazios por padrão). Antes de baixar, a prévia mostra alunos, ingressos, linhas e valor. Gera CSV para o Excel em pt-BR ou XLSX, que mantém o número como texto (`local/ticketExport.ts`, `utils/xlsx.ts`).
+- `npm run db:conferir-ingressos -- --aluno "…" --numeros 500-510`: conferência só leitura de um aluno e de uma faixa de números no banco.
+
+### Removido
+- `local/ticketRelation.ts` e o botão “Relação dos ingressos (CSV)”, que a exportação nova substitui.
+
 ## 16/12/2026 — Acesso pelas inscrições, turma sem termo e relação dos ingressos
 
 ### Adicionado

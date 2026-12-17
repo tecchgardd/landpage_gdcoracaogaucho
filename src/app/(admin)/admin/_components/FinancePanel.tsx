@@ -3,8 +3,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faAward, faTriangleExclamation, faChair, faCheck, faGift, faPlus, faReceipt, faTicket, faTicketSimple, faXmark, faSliders, faListCheck, faSignature, faUser, faPen, faFileCsv } from '@fortawesome/free-solid-svg-icons';
-import { reportCsv } from '@/app/_shared/services/local/reports';
-import { ticketRelation, ticketRelationColumns } from '@/app/_shared/services/local/ticketRelation';
 import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { commitmentOf, isCurrent } from '@/app/_shared/services/local/adminPeople';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
@@ -35,6 +33,7 @@ import { DueChip } from './DeliveryDialogs';
 import { TicketDeliveryDialog } from './TicketDeliveryDialog';
 import { DealDialog, DeliveryChip } from './TicketDealView';
 import { LinkAuditDialog } from './TicketAuditDialogs';
+import { TicketExportDialog } from './TicketExportDialog';
 import { dealSummary, deliveryLesson, deliveryPending, settlementDeadline, termGate } from '@/app/_shared/services/local/courseRules';
 import { PaperTicketsDialog } from './PaperTicketsDialog';
 import { QuotaTicketsDialog } from './QuotaTicketsDialog';
@@ -165,14 +164,6 @@ function quotaOf(data: LocalData, group: Group, enrollment: Enrollment) {
   return { tickets, delivered: tickets.length, paid, open: tickets.filter(item => item.finance === 'ABERTO').length, reserved: tickets.filter(item => item.finance === 'RESERVADO').length, commitment: commitmentOf(group, enrollment), courtesies: data.tickets.filter(item => item.enrollmentId === enrollment.id && item.kind === 'CORTESIA' && item.finance !== 'CANCELADO').length };
 }
 
-// Relação dos ingressos do baile (CSV, um por número): vínculo, recibo, baixa e validade separados.
-function downloadRelation(data: LocalData, eventId: number, title: string) {
-  const text = reportCsv({ kind: 'ingressos', title: 'Relação dos ingressos', filters: '', columns: [...ticketRelationColumns], rows: ticketRelation(data, eventId) });
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
-  const link = Object.assign(document.createElement('a'), { href: url, download: `relacao-ingressos-${title.normalize('NFD').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${new Date().toISOString().slice(0, 10)}.csv` });
-  link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: Group; groups: Group[]; onPick: (id: number) => void }) {
   const action = useLocalAction();
   const [settling, setSettling] = useState<string | null>(null);
@@ -200,6 +191,7 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
   const [summary, setSummary] = useState('');
   const [delivering, setDelivering] = useState<string | null>(null);
   const [auditing, setAuditing] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [deal, setDeal] = useState<string | null>(null);
   return <section className={`${card} grid gap-4 p-4 sm:p-6`}>
     <div className="flex flex-wrap items-end gap-3">
@@ -207,7 +199,7 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
       <button type="button" className={`${secondary} min-h-11 gap-2 max-sm:w-full`} aria-haspopup="dialog" onClick={() => setEditingDeal(true)}><FontAwesomeIcon icon={faSliders} aria-hidden="true" />Editar combinado</button>
       <Link href={appHref('/admin/turmas')} className={`${secondary} min-h-11 gap-2 max-sm:w-full`}><FontAwesomeIcon icon={faPen} aria-hidden="true" />Editar turma</Link>
       <button type="button" className={`${secondary} min-h-11 gap-2 max-sm:w-full`} aria-haspopup="dialog" onClick={() => { setSummary(''); setAuditing(true); }}><FontAwesomeIcon icon={faListCheck} aria-hidden="true" />Auditar vínculos</button>
-      <button type="button" className={`${secondary} min-h-11 gap-2 max-sm:w-full`} disabled={!event} title={event ? `Todos os ingressos do baile ${event.title}, um por número` : 'Defina o baile no combinado da turma'} onClick={() => event && downloadRelation(data, event.id, event.title)}><FontAwesomeIcon icon={faFileCsv} aria-hidden="true" />Relação dos ingressos (CSV)</button>
+      <button type="button" className={`${secondary} min-h-11 gap-2 max-sm:w-full`} aria-haspopup="dialog" title="CSV ou XLSX: consolidado por aluno, detalhado por ingresso, divergências ou histórico" onClick={() => setExporting(true)}><FontAwesomeIcon icon={faFileCsv} aria-hidden="true" />Exportar ingressos</button>
       <SendMessageLink data={data} category="INGRESSOS" groupIds={[group.id]} ids={rows.map(row => `i:${row.enrollment.id}`)} className={`${secondary} min-h-11 gap-2 max-sm:w-full`} />
     </div>
     {event ? <dl className="grid gap-x-4 gap-y-1 rounded-xl bg-[var(--soft)] p-3 text-sm sm:grid-cols-2">
@@ -260,7 +252,8 @@ function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: G
     {editingDeal && <TicketDealDialog data={data} group={group} onClose={() => setEditingDeal(false)} onSaved={message => { setSummary(message); setEditingDeal(false); }} />}
     {delivering && <TicketDeliveryDialog data={data} group={group} enrollment={data.enrollments.find(item => item.id === delivering)!} onClose={() => setDelivering(null)} onDone={text => { setDelivering(null); setSummary(text); }} />}
     {deal && <DealDialog data={data} enrollment={data.enrollments.find(item => item.id === deal)!} onClose={() => setDeal(null)} />}
-    {auditing && <LinkAuditDialog data={data} groupId={group.id} onClose={() => setAuditing(false)} onDone={text => { setAuditing(false); setSummary(text); }} />}
+    {auditing && <LinkAuditDialog data={data} groupId={group.id} onClose={() => setAuditing(false)} onDone={text => { setAuditing(false); setSummary(text); }} onExport={() => { setAuditing(false); setExporting(true); }} />}
+    {exporting && <TicketExportDialog data={data} groupId={group.id} eventId={event?.id} onClose={() => setExporting(false)} />}
     {managing && <QuotaTicketsDialog data={data} enrollment={data.enrollments.find(item => item.id === managing)!} receipt={receiptFor} onClose={() => setManaging(null)} onDone={setSummary} />}
     {paper && event && <PaperTicketsDialog data={data} event={event} target={{ kind: 'cota', enrollment: data.enrollments.find(item => item.id === paper)! }} onClose={() => setPaper(null)} onDone={setSummary} />}
     {adding && <ExtraDialog enrollment={data.enrollments.find(item => item.id === adding)!} onClose={() => setAdding(null)} />}

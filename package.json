@@ -15,6 +15,7 @@
     "db:contagem": "node --env-file-if-exists=.env.local scripts/db-contagem.mjs",
     "db:ingressos": "node --env-file-if-exists=.env.local scripts/ingressos-diagnostico.mjs",
     "db:auditoria-ingressos": "node --env-file-if-exists=.env.local scripts/ingressos-auditoria.mjs",
+    "db:conferir-ingressos": "node --env-file-if-exists=.env.local scripts/ingressos-conferencia.mjs",
     "docs:arte": "node scripts/documentos-arte.mjs",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
