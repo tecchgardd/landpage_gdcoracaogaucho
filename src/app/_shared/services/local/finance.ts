@@ -9,8 +9,8 @@ import { command } from './command';
 import { financeDay, financeSegments, validFinanceDay } from './financeReporting';
 
 export const ledgerCategories = {
-  SAIDA: ['Aluguel do salão', 'Professores', 'Músicos e som', 'Decoração', 'Trajes e material', 'Compra de mercadorias', 'Embalagens', 'Frete', 'Divulgação', 'Alimentação', 'Transporte', 'Taxas e tarifas', 'Outras despesas'],
-  ENTRADA: ['Venda na porta', 'Bar do baile', 'Patrocínio', 'Doação', 'Mensalidade avulsa', 'Outras receitas']
+  SAIDA: ['Aluguel do salão', 'Professores', 'Músicos e som', 'Decoração', 'Trajes e material', 'Compra de mercadorias', 'Embalagens', 'Frete', 'Divulgação', 'Alimentação', 'Transporte', 'Taxas e tarifas', 'Estorno de mesa', 'Outras despesas'],
+  ENTRADA: ['Venda na porta', 'Venda de mesas', 'Bar do baile', 'Patrocínio', 'Doação', 'Mensalidade avulsa', 'Outras receitas']
 } as const;
 export const methodLabels: Record<LedgerEntry['method'], string> = { PIX: 'Pix', CARTAO: 'Cartão', DINHEIRO: 'Dinheiro', TRANSFERENCIA: 'Transferência', OUTRO: 'Outro' };
 

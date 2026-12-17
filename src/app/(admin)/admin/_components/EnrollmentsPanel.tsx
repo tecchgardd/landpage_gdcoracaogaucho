@@ -6,7 +6,7 @@ import { orderMessageEmail } from '@/app/_shared/services/local/course';
 import { Fragment, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPix } from '@fortawesome/free-brands-svg-icons';
-import { faCircleCheck, faCreditCard, faPenToSquare, faUser, faTicket, faFileCsv, faGift, faLink, faLock, faLockOpen, faMoneyBill, faPlus, faReceipt, faUserPlus, faAddressCard, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { faCircleCheck, faCreditCard, faPenToSquare, faUserXmark, faUser, faTicket, faFileCsv, faGift, faLink, faLock, faLockOpen, faMoneyBill, faPlus, faReceipt, faUserPlus, faAddressCard, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { brl, Feedback, Field, inputStyle, localDate, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { isCurrent } from '@/app/_shared/services/local/adminPeople';
 import { deadlineLabel, groupAvailability, orderStatus, signupExpired, signupLesson } from '@/app/_shared/services/local/catalog';
@@ -26,10 +26,14 @@ import { paymentLabel, StudentDialog } from './StudentsPanel';
 import { ClientDialog } from './ClientsPanel';
 import { DealCell, DealDialog, SettlementChip } from './TicketDealView';
 import { AccessInviteButton } from './AccessInviteButton';
+import { CancelEnrollmentDialog } from './CancelEnrollmentDialog';
 import { dealSummary } from '@/app/_shared/services/local/courseRules';
 
-const labels: Record<OrderStatus, string> = { PAGO: 'Confirmada', PENDENTE: 'Aguardando pagamento', EXPIRADO: 'Expirada', FALHOU: 'Pagamento falhou', CANCELADO: 'Cancelada', ESTORNADO: 'Estornada' };
-const statusTone: Record<OrderStatus, keyof typeof tones> = { PAGO: 'ok', PENDENTE: 'warn', EXPIRADO: 'off', FALHOU: 'bad', CANCELADO: 'off', ESTORNADO: 'bad' };
+type RowStatus = OrderStatus | 'INSCRICAO_CANCELADA';
+// Pedido pago com a inscrição cancelada pela equipe: a linha mostra o cancelamento, não "Confirmada".
+const rowStatus = (order: LocalOrder, enrollment?: Enrollment): RowStatus => enrollment?.status === 'CANCELADA' && orderStatus(order) === 'PAGO' ? 'INSCRICAO_CANCELADA' : orderStatus(order);
+const labels: Record<RowStatus, string> = { INSCRICAO_CANCELADA: 'Inscrição cancelada', PAGO: 'Confirmada', PENDENTE: 'Aguardando pagamento', EXPIRADO: 'Expirada', FALHOU: 'Pagamento falhou', CANCELADO: 'Cancelada', ESTORNADO: 'Estornada' };
+const statusTone: Record<RowStatus, keyof typeof tones> = { INSCRICAO_CANCELADA: 'off', PAGO: 'ok', PENDENTE: 'warn', EXPIRADO: 'off', FALHOU: 'bad', CANCELADO: 'off', ESTORNADO: 'bad' };
 const payIcons: Record<StaffPayment, IconDefinition> = { PIX: faPix, DEBITO: faCreditCard, CREDITO: faCreditCard, DINHEIRO: faMoneyBill, TRANSFERENCIA: faMoneyBill, CORTESIA: faGift };
 type Row = { key: string; order: LocalOrder; person: Participant; enrollment?: Enrollment; group?: LocalData['groups'][number] };
 
@@ -60,15 +64,17 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
   const [linkError, setLinkError] = useState('');
   const [done, setDone] = useState<{ orderId: number; enrollmentId: string | null } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [canceling, setCanceling] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [deal, setDeal] = useState<string | null>(null);
   const all = rowsOf(data);
   const dealOf = deal ? data.enrollments.find(item => item.id === deal) : undefined;
   const term = query.trim();
-  const rows = all.filter(row => (!groupId || row.group?.id === groupId) && (filter === 'todas' || orderStatus(row.order) === filter)
+  const rows = all.filter(row => (!groupId || row.group?.id === groupId) && (filter === 'todas' || rowStatus(row.order, row.enrollment) === filter)
     && personMatches(query, { ...row.person, code: row.enrollment?.qr ?? orderCode(row.order.id) }));
   const pending = all.filter(row => orderStatus(row.order) === 'PENDENTE').length;
   const editRow = editing ? all.find(row => row.key === editing) : undefined;
+  const cancelRow = canceling ? all.find(row => row.key === canceling) : undefined;
   const doneOrder = done ? data.orders.find(item => item.id === done.orderId) : undefined;
   const doneEnrollment = done?.enrollmentId ? data.enrollments.find(item => item.id === done.enrollmentId) : undefined;
   return <div className="grid gap-4">
@@ -103,7 +109,7 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
 
     {rows.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Inscrições" className="cg-mobile-table w-full min-w-[66rem] text-sm">
       <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Aluno</th><th className="px-3">Turma</th><th className="px-3">Data</th><th className="px-3">Pagamento</th><th className="px-3">Situação</th><th className="px-3">Ingressos</th><th className="px-3">Compromisso</th><th className="px-3 text-right">Valor</th><th className="pr-5 text-right sm:sticky sm:right-0 sm:bg-[var(--surface)] sm:pl-3 sm:shadow-[-10px_0_12px_-12px_rgba(0,0,0,.35)]">Ações</th></tr></thead>
-      <tbody className="divide-y divide-[var(--line)]">{rows.map(({ key, order, person, enrollment, group }) => { const status = orderStatus(order); const summary = enrollment ? dealSummary(data, enrollment) : undefined; const open = expanded === key; const actionsId = `acoes-${key}`; return <Fragment key={key}><tr className={`align-middle ${open ? 'bg-[var(--soft)]' : ''}`}>
+      <tbody className="divide-y divide-[var(--line)]">{rows.map(({ key, order, person, enrollment, group }) => { const status = rowStatus(order, enrollment); const summary = enrollment ? dealSummary(data, enrollment) : undefined; const open = expanded === key; const actionsId = `acoes-${key}`; return <Fragment key={key}><tr className={`align-middle ${open ? 'bg-[var(--soft)]' : ''}`}>
         <td data-label="Aluno" className="py-3 pl-5">{enrollment ? <Link href={appHref(`/admin/alunos/${enrollment.id}`)} className="font-bold text-[var(--accent)] hover:underline">{person.name}</Link> : <b>{person.name}</b>}
           <span className="block text-xs text-[var(--muted)]">CPF {maskCpf(person.cpf)}{person.partner ? ` · par: ${person.partner}` : ''}</span>{enrollment?.lateSignup && <span className={`${chip} ${tones.warn} mt-1`}>Fora do prazo</span>}</td>
         <td data-label="Turma" className="min-w-40 px-3">{group?.title ?? '—'}{group?.city && !group.title.toLowerCase().includes(group.city.toLowerCase()) && <span className="block text-xs text-[var(--muted)]">{group.city}</span>}</td>
@@ -115,14 +121,17 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
         <td data-label="Valor" className="px-3 text-right font-bold tabular-nums">{brl(order.total / order.participants!.length)}</td>
         <td data-label="Ações" className={`pr-5 text-right sm:sticky sm:right-0 sm:pl-3 sm:shadow-[-10px_0_12px_-12px_rgba(0,0,0,.35)] ${open ? 'sm:bg-[var(--soft)]' : 'sm:bg-[var(--surface)]'}`}><ActionsToggle open={open} onToggle={() => setExpanded(open ? null : key)} controls={actionsId} label={`Ações da inscrição de ${person.name}`} /></td>
       </tr>
-      {open && <ActionsRow id={actionsId} colSpan={9} note={status === 'PAGO' || status === 'PENDENTE' ? undefined : `Inscrição ${labels[status].toLowerCase()}: sem ações disponíveis.`}>
+      {open && <ActionsRow id={actionsId} colSpan={9} note={status === 'PAGO' || status === 'PENDENTE' ? undefined : status === 'INSCRICAO_CANCELADA' ? `Cancelada em ${localDate(enrollment?.canceled?.at ?? order.createdAt)}${enrollment?.canceled ? `: ${enrollment.canceled.reason}` : ''}. O aluno continua cadastrado.` : `Inscrição ${labels[status].toLowerCase()}: sem ações disponíveis.`}>
         {enrollment && status === 'PAGO' && <><PrintLink href={docHref('ficha', { id: enrollment.id })} label="Imprimir ficha" row /><Link href={appHref(`/admin/alunos/${enrollment.id}`)} className={small}><FontAwesomeIcon icon={faUser} aria-hidden="true" />Ficha do aluno</Link>{summary?.delivery !== 'SEM_COTA' && <button type="button" className={small} onClick={() => setDeal(enrollment.id)}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />Visualizar combinado</button>}<SendButtons row phone={person.phone} email={person.email} {...enrollmentWelcome(data, enrollment)} target={{ enrollmentId: enrollment.id }} /><AccessInviteButton key={enrollment.id} data={data} enrollment={enrollment} phone={person.phone} /></>}
         {status === 'PENDENTE' && <><PaymentLinkButton className={small} order={order} onError={setLinkError} /><SendButtons row phone={person.phone} email={orderMessageEmail(data, order)} {...paymentMessage(data, order)} target={{ orderId: order.id }} /><Link href={appHref(`/admin/financeiro?pedido=${order.id}`)} className={small}><FontAwesomeIcon icon={faReceipt} aria-hidden="true" />Dar baixa</Link></>}
         {(status === 'PAGO' || status === 'PENDENTE') && <button type="button" className={`${small} border-gaucho-green text-[var(--accent)]`} onClick={() => { setNotice(''); setEditing(key); }}><FontAwesomeIcon icon={faPenToSquare} aria-hidden="true" />Editar inscrição</button>}
+        {(status === 'PAGO' || status === 'PENDENTE') && <button type="button" className={`${small} text-gaucho-red`} onClick={() => { setNotice(''); setCanceling(key); }}><FontAwesomeIcon icon={faUserXmark} aria-hidden="true" />Cancelar inscrição</button>}
+        {status === 'INSCRICAO_CANCELADA' && enrollment && <Link href={appHref(`/admin/alunos/${enrollment.id}`)} className={small}><FontAwesomeIcon icon={faUser} aria-hidden="true" />Ficha do aluno</Link>}
       </ActionsRow>}
       </Fragment>; })}</tbody>
     </table></section> : <Empty>{term || groupId || filter !== 'todas' ? 'Nenhuma inscrição com esses filtros.' : 'Nenhuma inscrição ainda. Use “Nova inscrição” ou divulgue o link da turma.'}</Empty>}
     {dealOf && <DealDialog data={data} enrollment={dealOf} onClose={() => setDeal(null)} />}
+    {cancelRow && <CancelEnrollmentDialog data={data} enrollment={cancelRow.enrollment} order={cancelRow.order} name={cancelRow.person.name} onClose={() => setCanceling(null)} onDone={message => { setCanceling(null); setExpanded(null); setNotice(message); }} />}
     {editRow && <EditEnrollmentDialog data={data} row={editRow} onClose={() => setEditing(null)} onSaved={message => { setEditing(null); setNotice(message); }} />}
     {creating && <EnrollmentDialog data={data} onClose={() => setCreating(false)} onDone={value => { setCreating(false); setDone(value); }} />}
   </div>;

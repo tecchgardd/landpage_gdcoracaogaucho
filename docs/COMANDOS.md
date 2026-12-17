@@ -6,7 +6,7 @@ Cada regra de negócio de `src/app/_shared/services/local/*.ts` é registrada co
 
 **Nível de acesso** (fixo, conferido antes da regra em `server/access.ts`): `público` (sem login), `conta` (cliente logado; a regra confere se o registro é dele), `equipe` (sessão do painel; a regra confere a permissão) e `bloqueado` (só existe no modo local; no servidor tem rota própria). **Permissão** é a capacidade exigida por `requireStaff`; **Telas** são as páginas do painel que precisam estar liberadas para perfis com menus escolhidos.
 
-Total: **149** comandos em 33 domínios · público 4 · conta 11 · equipe 114 · bloqueado 20.
+Total: **155** comandos em 33 domínios · público 4 · conta 11 · equipe 120 · bloqueado 20.
 
 ## Índice
 
@@ -30,11 +30,11 @@ Total: **149** comandos em 33 domínios · público 4 · conta 11 · equipe 114 
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `automacoes/duplicar` | `(id)` | equipe | — | configuracoes/mensagens | — | [automations.ts:323](../src/app/_shared/services/local/automations.ts#L323) `duplicateAutomation` |
-| `automacoes/estado` | `(id, status, reason = '')` | equipe | — | configuracoes/mensagens | — | [automations.ts:299](../src/app/_shared/services/local/automations.ts#L299) `setAutomationStatus` |
-| `automacoes/modelos-academicos` | `(—)` | equipe | — | configuracoes/mensagens | Calendário acadêmico: cria os modelos que ainda não existem, sempre em rascunho (nunca ativa nem dispara nada). | [automations.ts:335](../src/app/_shared/services/local/automations.ts#L335) `addAcademicPresets` |
-| `automacoes/padrao` | `(id, status)` | equipe | — | configuracoes/mensagens | — | [automations.ts:349](../src/app/_shared/services/local/automations.ts#L349) `setBuiltinStatus` |
-| `automacoes/salvar` | `(input, options = {})` | equipe | — | configuracoes/mensagens | — | [automations.ts:254](../src/app/_shared/services/local/automations.ts#L254) `saveAutomation` |
+| `automacoes/duplicar` | `(id)` | equipe | — | configuracoes/mensagens | — | [automations.ts:325](../src/app/_shared/services/local/automations.ts#L325) `duplicateAutomation` |
+| `automacoes/estado` | `(id, status, reason = '')` | equipe | — | configuracoes/mensagens | — | [automations.ts:301](../src/app/_shared/services/local/automations.ts#L301) `setAutomationStatus` |
+| `automacoes/modelos-academicos` | `(—)` | equipe | — | configuracoes/mensagens | Calendário acadêmico: cria os modelos que ainda não existem, sempre em rascunho (nunca ativa nem dispara nada). | [automations.ts:337](../src/app/_shared/services/local/automations.ts#L337) `addAcademicPresets` |
+| `automacoes/padrao` | `(id, status)` | equipe | — | configuracoes/mensagens | — | [automations.ts:351](../src/app/_shared/services/local/automations.ts#L351) `setBuiltinStatus` |
+| `automacoes/salvar` | `(input, options = {})` | equipe | — | configuracoes/mensagens | — | [automations.ts:256](../src/app/_shared/services/local/automations.ts#L256) `saveAutomation` |
 
 ## avisos
 
@@ -82,7 +82,7 @@ Total: **149** comandos em 33 domínios · público 4 · conta 11 · equipe 114 
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `comunicacao/configurar` | `(input)` | equipe | — | configuracoes/mensagens, automacoes | — | [automations.ts:378](../src/app/_shared/services/local/automations.ts#L378) `saveCommSettings` |
+| `comunicacao/configurar` | `(input)` | equipe | — | configuracoes/mensagens, automacoes | — | [automations.ts:380](../src/app/_shared/services/local/automations.ts#L380) `saveCommSettings` |
 
 ## configuracoes
 
@@ -187,6 +187,7 @@ Total: **149** comandos em 33 domínios · público 4 · conta 11 · equipe 114 
 |---|---|---|---|---|---|---|
 | `inscricoes/anotacao` | `(id, note)` | equipe | alunos | alunos | — | [adminPeople.ts:66](../src/app/_shared/services/local/adminPeople.ts#L66) `addNote` |
 | `inscricoes/cadastrar-equipe` | `(groupId, input, payment, release?, courtesy?)` | equipe | alunos | inscricoes | — | [commerce.ts:162](../src/app/_shared/services/local/commerce.ts#L162) `enrollByStaff` |
+| `inscricoes/cancelar` | `(target, input)` | equipe | — | inscricoes, alunos | — | [enrollmentCancel.ts:78](../src/app/_shared/services/local/enrollmentCancel.ts#L78) `cancelEnrollment` |
 | `inscricoes/compromisso` | `(id, value, reason)` | equipe | alunos | alunos | Acordo individual: muda só este aluno, nunca o padrão da turma nem o par. O motivo é interno. | [adminPeople.ts:76](../src/app/_shared/services/local/adminPeople.ts#L76) `adjustCommitment` |
 | `inscricoes/contato` | `(enrollmentId, channel, reason, note = '')` | equipe | — | alunos, solicitacoes-baixa | Contato feito com o aluno (faltas, ingressos sem baixa, outros). | [course.ts:339](../src/app/_shared/services/local/course.ts#L339) `registerContact` |
 | `inscricoes/convite-vinculo` | `(id)` | equipe | alunos | alunos | — | [workflow.ts:377](../src/app/_shared/services/local/workflow.ts#L377) `issueClaim` |
@@ -230,9 +231,14 @@ Total: **149** comandos em 33 domínios · público 4 · conta 11 · equipe 114 
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `mesas/cancelar-reserva` | `(eventId, tableId, reservationId)` | equipe | catalogo | eventos/mesas | — | [eventTables.ts:70](../src/app/_shared/services/local/eventTables.ts#L70) `cancelEventTableReservation` |
-| `mesas/reservar` | `(eventId, tableId, input)` | equipe | catalogo | eventos/mesas | — | [eventTables.ts:47](../src/app/_shared/services/local/eventTables.ts#L47) `reserveEventTable` |
-| `mesas/salvar` | `(eventId, input)` | equipe | catalogo | eventos/mesas | — | [eventTables.ts:23](../src/app/_shared/services/local/eventTables.ts#L23) `saveEventTable` |
+| `mesas/cancelar-reserva` | `(eventId, tableId, reservationId, options?)` | equipe | catalogo, financeiro | eventos/mesas | Cancelar a reserva ou a venda: a mesa volta a ficar livre. Venda paga: refund=true lança a saída (devolução do valor, exige Financeiro); sem devolução, o valor fica no caixa e o cancelamento é registrado com o motivo. | [eventTables.ts:189](../src/app/_shared/services/local/eventTables.ts#L189) `cancelEventTableReservation` |
+| `mesas/excluir` | `(eventId, tableId)` | equipe | catalogo | eventos/mesas | — | [eventTables.ts:116](../src/app/_shared/services/local/eventTables.ts#L116) `removeEventTable` |
+| `mesas/gerar` | `(eventId, input)` | equipe | catalogo | eventos/mesas | Várias mesas de uma vez (ex.: 1 a 40, 8 lugares, R$ 150), numeradas em sequência e dispostas em grade no mapa. | [eventTables.ts:85](../src/app/_shared/services/local/eventTables.ts#L85) `createEventTables` |
+| `mesas/pagar` | `(eventId, tableId, reservationId, method)` | equipe | financeiro | eventos/mesas | Pagamento de uma reserva a pagar: vira venda e lança a entrada no Financeiro. | [eventTables.ts:172](../src/app/_shared/services/local/eventTables.ts#L172) `payEventTable` |
+| `mesas/planta` | `(eventId, image)` | equipe | catalogo | eventos/mesas | Planta do salão (imagem enviada pelo upload do painel) ou nenhuma (o mapa fica num fundo liso). | [eventTables.ts:125](../src/app/_shared/services/local/eventTables.ts#L125) `saveTableMap` |
+| `mesas/posicionar` | `(eventId, positions)` | equipe | catalogo | eventos/mesas | Posições depois de arrastar no mapa (várias de uma vez); não mexe em reserva nem valor. | [eventTables.ts:103](../src/app/_shared/services/local/eventTables.ts#L103) `placeEventTables` |
+| `mesas/reservar` | `(eventId, tableId, input)` | equipe | catalogo, financeiro | eventos/mesas | Reserva (a pagar) ou venda paga na hora (payment, exige a permissão Financeiro). O valor é o da mesa naquele momento. | [eventTables.ts:137](../src/app/_shared/services/local/eventTables.ts#L137) `reserveEventTable` |
+| `mesas/salvar` | `(eventId, input)` | equipe | catalogo | eventos/mesas | — | [eventTables.ts:57](../src/app/_shared/services/local/eventTables.ts#L57) `saveEventTable` |
 
 ## ocorrencias
 

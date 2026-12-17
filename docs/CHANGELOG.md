@@ -1,5 +1,16 @@
 # Changelog
 
+## 17/12/2026 — Mapa e venda das mesas
+
+### Adicionado
+- Eventos › Mesas: mapa das mesas sobre a planta do salão (upload da imagem). As mesas podem ser criadas em lote (“Criar várias”) e posicionadas arrastando, em “Organizar mapa”. Cada mesa tem valor e formato próprios, e a cor no mapa mostra se está livre, reservada a pagar ou vendida.
+- Venda das mesas pelo painel: reserva a pagar ou venda paga na hora. A venda paga lança “Venda de mesas” no Financeiro, ligada ao evento. O cancelamento de uma venda paga pede motivo; se o valor foi devolvido, lança a saída “Estorno de mesa”. A mesa reserva só o lugar, sem ingressos.
+
+## 17/12/2026 — Cancelamento da inscrição
+
+### Adicionado
+- Curso: “Cancelar inscrição”, na ficha do aluno e nas ações das Inscrições (`inscricoes/cancelar`). O aluno sai da turma e a vaga volta; o cliente, o registro de aluno e o histórico continuam. Motivo obrigatório: desistência, transferência ou decisão da coordenação. Os ingressos em aberto são devolvidos; os pagos ficam com o aluno, a menos que a equipe escolha devolvê-los, o que gera estorno. Com baixa em análise, o cancelamento fica bloqueado. A reserva ainda não paga tem o pedido cancelado.
+
 ## 17/12/2026 — Exportação dos ingressos
 
 ### Corrigido

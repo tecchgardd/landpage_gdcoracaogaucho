@@ -4,7 +4,7 @@ import { appHref } from '@/app/_shared/utils/hosts';
 import Link from 'next/link';
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBan, faIdCard, faSignature, faTicket, faUnlock } from '@fortawesome/free-solid-svg-icons';
+import { faBan, faIdCard, faSignature, faTicket, faUnlock, faUserXmark } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, inputStyle, localDate, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { derivedTypes, levelLabels, openPendency, pendencyLabels, regularize, releaseStudent, releaseStudents, restrictionsOf, studentStatusLabels } from '@/app/_shared/services/local/pendencies';
 import { grantsOf, profileOf, registerAttendance } from '@/app/_shared/services/local/workflow';
@@ -17,13 +17,15 @@ import { TicketDeliveryDialog } from './TicketDeliveryDialog';
 import { SettingsCard } from './SettingsCard';
 import { chip, small, tones } from './CourseKit';
 import { printIssued } from './BadgesPanel';
+import { CancelEnrollmentDialog } from './CancelEnrollmentDialog';
+import { cancelMotiveLabels } from '@/app/_shared/services/local/enrollmentCancel';
 
 const muted = 'text-xs text-[var(--muted)]';
 const statusTone = { ATIVO: 'ok', PENDENTE: 'warn', BLOQUEADO: 'bad', EM_REGULARIZACAO: 'warn', CONCLUIDO: 'ok', DESISTENTE: 'off', CANCELADO: 'off' } as const;
 const levelTone = { INFORMATIVA: 'off', RESTRITIVA: 'warn', SUSPENSAO: 'bad' } as const;
 const lessonTone = { PRESENTE: 'bg-gaucho-green text-white', FALTA: 'bg-red-100 text-red-800', JUSTIFICADA: 'bg-amber-100 text-amber-900' } as const;
 const stateLabels = { PRESENTE: 'Presente', FALTA: 'Falta', JUSTIFICADA: 'Falta justificada' } as const;
-type Dialog = '' | 'reativar' | 'bloquear' | 'ingressos' | 'termo' | 'excecao' | { resolve: Pendency } | { revoke: ExceptionGrant } | { lesson: string };
+type Dialog = '' | 'reativar' | 'bloquear' | 'cancelar' | 'ingressos' | 'termo' | 'excecao' | { resolve: Pendency } | { revoke: ExceptionGrant } | { lesson: string };
 
 // Situação do aluno no cadastro: o que falta (termo, pagamento, ingressos, crachá, faltas) com a ação de cada um,
 // reativar e bloquear. A equipe nunca é barrada; as restrições valem só do lado do aluno.
@@ -54,9 +56,11 @@ export function StudentSituationCard({ data, enrollment, group, badges = true }:
     footer={active && <div className="flex flex-wrap gap-2">
       {!info.regular && <button type="button" className={primary} onClick={() => setDialog('reativar')}><FontAwesomeIcon icon={faUnlock} className="mr-2" aria-hidden="true" />Reativar cadastro</button>}
       {!info.suspended && <button type="button" className={secondary} onClick={() => setDialog('bloquear')}><FontAwesomeIcon icon={faBan} className="mr-2" aria-hidden="true" />Bloquear aluno</button>}
+      {grantsOf(data).includes('alunos') && <button type="button" className={`${secondary} text-gaucho-red sm:ml-auto`} onClick={() => setDialog('cancelar')}><FontAwesomeIcon icon={faUserXmark} className="mr-2" aria-hidden="true" />Cancelar inscrição</button>}
     </div>}>
     <div className="grid gap-3 text-sm">
       <Feedback message={notice} error={action.error} />
+      {enrollment.canceled && <p className="rounded-xl border border-[var(--line)] bg-[var(--soft)] p-3"><b>Inscrição cancelada em {localDate(enrollment.canceled.at)}</b> por {enrollment.canceled.by} · {cancelMotiveLabels[enrollment.canceled.motive]}<span className={`block ${muted}`}>{enrollment.canceled.reason}. O aluno saiu da turma; cliente, aluno e histórico continuam cadastrados.</span></p>}
       <ul className="grid gap-2">
         {info.pendencies.map(item => <li key={item.id} className="grid gap-1.5 rounded-xl border border-[var(--line)] p-3">
           <div className="flex flex-wrap items-center gap-2"><b>{pendencyLabels[item.type]}</b><span className={`${chip} ${tones[levelTone[item.level]]}`}>{levelLabels[item.level]}</span>{item.status === 'EM_REGULARIZACAO' && <span className={`${chip} ${tones.warn}`}>Em regularização</span>}</div>
@@ -83,6 +87,7 @@ export function StudentSituationCard({ data, enrollment, group, badges = true }:
       </ul>
     </div>
     {dialog === 'reativar' && <ReleaseDialog data={data} enrollments={[enrollment]} onClose={() => setDialog('')} onDone={done} />}
+    {dialog === 'cancelar' && <CancelEnrollmentDialog data={data} enrollment={enrollment} name={enrollment.participant.name} onClose={() => setDialog('')} onDone={done} />}
     {dialog === 'bloquear' && <BlockDialog enrollment={enrollment} onClose={() => setDialog('')} onDone={done} />}
     {dialog === 'ingressos' && group && <TicketDeliveryDialog data={data} enrollment={enrollment} group={group} onClose={() => setDialog('')} onDone={done} />}
     {dialog === 'termo' && <InPersonTermDialog data={data} enrollment={enrollment} onClose={() => setDialog('')} />}

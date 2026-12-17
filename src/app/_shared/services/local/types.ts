@@ -83,6 +83,8 @@ export type LocalEvent = {
   price: number; capacity: number; date: string; status: Publication;
   // Texto extra no fim das mensagens de WhatsApp deste evento (traje, horário de entrada, estacionamento).
   whatsappNote?: string;
+  // Planta do salão para o mapa das mesas (imagem enviada pelo painel); as mesas ficam posicionadas por cima.
+  tableMap?: string;
   // Arte do ingresso: subtítulo na faixa do título, atração (conjunto musical) e destaques separados por "|".
   subtitle?: string; attraction?: string; highlights?: string;
   // Último número de ingresso emitido para o evento (services/local/tickets.ts). Só avança.
@@ -184,7 +186,12 @@ export type Enrollment = {
   conditions?: EnrollmentConditions;
   // Autorizações excepcionais (nunca marcam o termo como assinado): escopo, justificativa, responsável e validade.
   exceptions?: ExceptionGrant[];
+  // Cancelamento pela equipe (inscricoes/cancelar): sai da turma e libera a vaga; cliente, aluno e histórico ficam.
+  canceled?: EnrollmentCancellation;
 };
+export const cancelMotives = ['DESISTENCIA', 'TRANSFERENCIA', 'COORDENACAO'] as const;
+export type CancelMotive = typeof cancelMotives[number];
+export type EnrollmentCancellation = { at: string; by: string; actor: Role; motive: CancelMotive; reason: string; returned: string[]; keptPaid: string[] };
 export type EnrollmentConditions = { at: string; price: number; termVersion?: number; eventId?: number; commitment: number; delivery: number; ticketPrice: number; deliveryLesson: number; courtesyEvery: number };
 export const exceptionScopes = ['CRACHA', 'ENTREGA_INGRESSOS', 'AREA_ALUNO', 'ENTREGA_PENDENTE'] as const;
 export type ExceptionScope = typeof exceptionScopes[number];
@@ -242,8 +249,15 @@ export type Ticket = {
   closed?: { as: 'DEVOLVIDO' | 'CANCELADO'; at: string; by: string; reason?: string; previous?: 'PAGO'; paidAt?: string };
 };
 export type TicketReceipt = { id: string; at: string; by: Role; signer: string; codes: string[]; numbers?: string; signature: string };
-export type TableReservation = { id: string; name: string; guests: number; enrollmentId?: string };
-export type EventTable = { id: string; eventId: number; number: number; seats: number; reservation?: TableReservation };
+// Reserva/venda da mesa (só pelo painel): a pagar (RESERVADA) ou paga (PAGA, com lançamento de entrada no Financeiro).
+// Reservas antigas não têm status nem preço (contam como reservadas).
+export type TableReservation = {
+  id: string; name: string; guests: number; enrollmentId?: string; phone?: string; cpf?: string; note?: string;
+  status?: 'RESERVADA' | 'PAGA'; price?: number; at?: string; by?: string;
+  payment?: { method: LedgerMethod; at: string; by: string; ledgerId: string };
+};
+// x/y: centro da mesa no mapa, em % da planta (0–100); price: valor da mesa (só o lugar, sem ingressos).
+export type EventTable = { id: string; eventId: number; number: number; seats: number; reservation?: TableReservation; x?: number; y?: number; shape?: 'REDONDA' | 'QUADRADA'; price?: number };
 export type QuotaRequest = {
   id: string; enrollmentId: string; codes: string[]; total: number; createdAt: string; expiresAt: string;
   status: 'NOVA' | 'EM_ANALISE' | 'LINK_ENVIADO' | 'PAGA' | 'REJEITADA' | 'EXPIRADA';

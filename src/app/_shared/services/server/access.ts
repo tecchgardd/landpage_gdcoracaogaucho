@@ -55,6 +55,7 @@ const commandSections: Record<string, readonly AdminSectionKey[]> = {
   'inscricoes': ['alunos'],
   'inscricoes/cadastrar-equipe': ['inscricoes'],
   'inscricoes/editar': ['inscricoes', 'alunos'],
+  'inscricoes/cancelar': ['inscricoes', 'alunos'],
   'inscricoes/importar': ['inscricoes'],
   'inscricoes/contato': ['alunos', 'solicitacoes-baixa'],
   'inscricoes/liberar-fora-do-prazo': ['inscricoes'],

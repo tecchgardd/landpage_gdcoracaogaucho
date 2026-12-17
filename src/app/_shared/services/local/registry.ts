@@ -9,6 +9,7 @@ import './clients';
 import './commerce';
 import './course';
 import './deadlines';
+import './enrollmentCancel';
 import './eventTables';
 import './finance';
 import './inbox';
