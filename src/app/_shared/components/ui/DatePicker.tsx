@@ -1,9 +1,7 @@
 'use client';
 
-import 'react-day-picker/style.css';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { DayPicker } from 'react-day-picker';
-import { ptBR } from 'react-day-picker/locale';
+import { Calendar } from './Calendar';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCalendarDays } from '@fortawesome/free-solid-svg-icons';
 import { applyDateEdit, brToIso, dateProblem, dateToIso, isoToBr } from '@/app/_shared/utils/dateInput';
@@ -84,11 +82,11 @@ export function DatePicker({ label: text, value, defaultValue = '', onChange, na
     </div>
     {(problem || hint) && <span id={`${id}-ajuda`} className={`text-xs ${problem ? 'font-semibold text-gaucho-red' : 'opacity-70'}`}>{problem || hint}</span>}
     {name && <input type="hidden" name={name} value={current} />}
-    {open && <div ref={pop} role="dialog" aria-label={`Escolher ${text.toLowerCase()}`} style={place ? { top: place.top, left: place.left } : { top: 0, left: 0, visibility: 'hidden' }} className="fixed z-[80] max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] overflow-auto rounded-2xl border border-black/10 bg-white p-3 text-black shadow-2xl [--rdp-accent-background-color:#e8f3ec] [--rdp-accent-color:#005b25] [--rdp-day-height:2.6rem] [--rdp-day-width:2.6rem] [--rdp-day_button-height:2.4rem] [--rdp-day_button-width:2.4rem] [--rdp-today-color:#cf1616]">
-      <DayPicker mode="single" locale={ptBR} captionLayout="dropdown" autoFocus selected={selected} onSelect={pick}
+    {open && <div ref={pop} role="dialog" aria-label={`Escolher ${text.toLowerCase()}`} style={place ? { top: place.top, left: place.left } : { top: 0, left: 0, visibility: 'hidden' }} className="fixed z-[80] max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] overflow-auto rounded-lg border border-gaucho-ink/15 bg-white text-gaucho-ink shadow-2xl">
+      <Calendar mode="single" captionLayout="dropdown" autoFocus selected={selected} onSelect={pick}
         defaultMonth={selected ?? defaultMonth} startMonth={dateOf(minIso) ?? new Date(today.getFullYear() - 120, 0)} endMonth={dateOf(maxIso) ?? new Date(today.getFullYear() + 5, 11)}
         disabled={[...(minIso ? [{ before: dateOf(minIso)! }] : []), ...(maxIso ? [{ after: dateOf(maxIso)! }] : [])]} />
-      <div className="flex justify-between border-t border-black/10 px-1 pt-2 text-sm font-bold">
+      <div className="flex justify-between border-t border-gaucho-ink/10 px-3 text-sm font-bold">
         {!required && current ? <button type="button" onClick={() => { setTyped(''); set(''); setOpen(false); }} className="min-h-11 text-black/60 hover:text-gaucho-red">Limpar</button> : <span />}
         <button type="button" onClick={() => { setOpen(false); field.current?.focus(); }} className="min-h-11 px-2 text-gaucho-green">Fechar</button>
       </div>

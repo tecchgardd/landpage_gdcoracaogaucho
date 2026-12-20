@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Central de agentes</title>
+<meta name="claude:search" content="Escritório isométrico animado, parecido com um jogo de simulação de escritório, onde nove agentes de IA de uma equipe de software (gerente, produto, analista, tech lead, web designer, design system, frontend, backend e dados) entregam um projeto. Envie um prompt no chat, acompanhe o quadro de tarefas, aprove as etapas e fale com cada agente com @menção. Modo demonstração simulado.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: palco isométrico à esquerda, painel de gestão (chat, quadro, time, log) à direita. Laranja de escritório como acento. */
+:root{
+  --bg:#f5f2ee; --surface:#ffffff; --surface-2:#efebe5; --ink:#1d1a17; --ink-2:#5e564e; --line:#e2dcd4;
+  --accent:#e8590c; --accent-ink:#ffffff; --accent-soft:#fde8da;
+  --good:#15803d; --warn:#b45309; --bad:#b91c1c; --info:#1d4ed8; --review:#6d28d9;
+  --display:'Bricolage Grotesque',system-ui,sans-serif; --body:'Figtree',system-ui,sans-serif; --mono:'JetBrains Mono',ui-monospace,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#141210; --surface:#1c1917; --surface-2:#26221e; --ink:#f4efe8; --ink-2:#a79e93; --line:#37312b;
+    --accent:#ff7a2f; --accent-ink:#1a0e05; --accent-soft:#3a2415;
+    --good:#4ade80; --warn:#fbbf24; --bad:#f87171; --info:#7aa2ff; --review:#b794f6; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#141210; --surface:#1c1917; --surface-2:#26221e; --ink:#f4efe8; --ink-2:#a79e93; --line:#37312b;
+  --accent:#ff7a2f; --accent-ink:#1a0e05; --accent-soft:#3a2415;
+  --good:#4ade80; --warn:#fbbf24; --bad:#f87171; --info:#7aa2ff; --review:#b794f6; color-scheme:dark;
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--body);display:flex;flex-direction:column}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<style>
+header.top{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
+.brand{display:flex;flex-direction:column;line-height:1.1;margin-right:auto;min-width:0}
+.brand h1{margin:0;font:700 19px var(--display);letter-spacing:-.01em}
+.brand small{color:var(--ink-2);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:99px;background:var(--surface-2);font-size:13px;font-weight:600}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--ink-2)}
+.chip[data-s="run"] i{background:var(--warn);animation:pulse 1.2s infinite}
+.chip[data-s="wait"] i{background:var(--accent);animation:pulse 1s infinite}
+.chip[data-s="done"] i{background:var(--good)}
+.demo{font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2);border:1px dashed var(--line);padding:3px 8px;border-radius:6px}
+@keyframes pulse{50%{opacity:.35}}
+.btn{border:1px solid var(--line);background:var(--surface);padding:7px 12px;border-radius:9px;font-weight:600;font-size:13.5px;cursor:pointer;min-height:36px}
+.btn:hover{background:var(--surface-2)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.pri:hover{filter:brightness(1.06)}
+.btn[disabled]{opacity:.5;cursor:default}
+.bar{height:3px;background:var(--line)}
+.bar>div{height:100%;width:0;background:var(--accent);transition:width .5s}
+</style>
+<header class="top">
+  <div class="brand"><h1>Central de agentes</h1><small id="proj">Nenhum projeto em andamento</small></div>
+  <span class="demo" id="mode" title="Os agentes são simulados nesta página">Demonstração</span>
+  <span class="chip" id="chip" data-s="idle"><i></i><span id="chipt">Pronto</span></span>
+  <button class="btn" id="bPause" type="button">Pausar</button>
+  <button class="btn" id="bSpeed" type="button" aria-label="Velocidade da simulação">1x</button>
+  <button class="btn" id="bNew" type="button">Novo projeto</button>
+</header>
+<div class="bar" aria-hidden="true"><div id="prog"></div></div>
+
+<style>
+.app{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 420px}
+.stage{padding:12px 16px;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto}
+.stage canvas{display:block;width:100%;height:auto;aspect-ratio:900/560;border-radius:14px;background:#26211d;cursor:default;touch-action:manipulation}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--ink-2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:9px;height:9px;border-radius:50%}
+.hint{font-size:12.5px;color:var(--ink-2);margin:0}
+.panel{border-left:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;min-height:0;min-width:0}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tab{flex:1;padding:11px 6px;background:none;border:0;border-bottom:2px solid transparent;color:var(--ink-2);font-weight:600;font-size:14px;cursor:pointer}
+.tab[aria-selected="true"]{color:var(--ink);border-color:var(--accent)}
+.view{flex:1;min-height:0;display:none;overflow:auto;padding:12px}
+.view.on{display:block}
+#v-chat.on{display:flex;flex-direction:column;padding:0}
+.msgs{flex:1;min-height:0;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:92%;display:flex;flex-direction:column;gap:3px}
+.msg.me{align-self:flex-end;align-items:flex-end}
+.msg .who{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--ink-2)}
+.msg .who i{width:9px;height:9px;border-radius:50%}
+.bub{background:var(--surface-2);padding:8px 11px;border-radius:4px 14px 14px 14px;overflow-wrap:anywhere}
+.msg.me .bub{background:var(--accent);color:var(--accent-ink);border-radius:14px 4px 14px 14px}
+.gate{display:flex;flex-direction:column;gap:6px}
+.gate p{margin:0}
+.gate .row{display:flex;gap:8px;flex-wrap:wrap}
+.gate .res{font-weight:700;font-size:13px;color:var(--good)}
+.dock{border-top:1px solid var(--line);padding:8px 12px 12px;display:flex;flex-direction:column;gap:8px;background:var(--surface)}
+.ments{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.ment{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:4px 10px;font-size:12.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:30px}
+.ment i{width:8px;height:8px;border-radius:50%}
+.ment:hover{background:var(--surface-2)}
+.send{display:flex;gap:8px;align-items:flex-end}
+.send textarea{flex:1;resize:none;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:9px 12px;max-height:120px;min-height:42px}
+.send .btn{min-height:42px}
+.cols{display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:10px;overflow-x:auto;padding-bottom:6px}
+.col h3{margin:0 0 8px;font:700 13px var(--body);color:var(--ink-2);text-transform:uppercase;letter-spacing:.05em;display:flex;justify-content:space-between}
+.col h3 span{font-family:var(--mono);font-weight:500}
+.col{display:flex;flex-direction:column;gap:8px;min-width:0}
+.card{background:var(--surface-2);border-radius:10px;padding:9px 10px;border-left:4px solid var(--c,var(--line));display:flex;flex-direction:column;gap:5px}
+.card b{font:500 11.5px var(--mono);color:var(--ink-2)}
+.card span{font-size:13.5px;line-height:1.3}
+.card em{font-style:normal;font-size:12px;color:var(--ink-2)}
+.team{display:flex;flex-direction:column;gap:8px}
+.ag{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center;padding:9px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer;text-align:left;width:100%}
+.ag[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.ag .dot{grid-row:1/3;width:12px;height:12px;border-radius:50%}
+.ag strong{font-size:14.5px}
+.ag small{color:var(--ink-2);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;grid-column:2}
+.pill{grid-row:1/3;grid-column:3;font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:99px;background:var(--surface-2);color:var(--ink-2);display:inline-flex;gap:6px;align-items:center}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+.detail{margin-top:4px;padding:10px 12px;border-radius:12px;background:var(--surface-2);display:flex;flex-direction:column;gap:6px;font-size:13.5px}
+.detail p{margin:0;color:var(--ink-2)}
+details{margin-top:14px;font-size:13.5px;color:var(--ink-2)}
+details summary{cursor:pointer;font-weight:700;color:var(--ink)}
+details pre{background:var(--surface-2);padding:10px;border-radius:10px;overflow:auto;font:12px/1.5 var(--mono);color:var(--ink)}
+.log{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.log li{display:grid;grid-template-columns:auto auto 1fr;gap:8px;font-size:13px;align-items:baseline}
+.log time{font:12px var(--mono);color:var(--ink-2)}
+.log i{width:8px;height:8px;border-radius:50%;align-self:center}
+.empty{color:var(--ink-2);font-size:14px;padding:6px 2px}
+@media (max-width:860px){
+  html,body{height:auto}
+  body{display:block}
+  .app{display:block}
+  .stage{overflow:visible;padding:10px 12px}
+  .panel{border-left:0;border-top:1px solid var(--line);height:78vh;min-height:520px}
+  .brand small{max-width:60vw}
+}
+</style>
+<main class="app">
+  <section class="stage">
+    <canvas id="cv" aria-label="Escritório com nove agentes de IA. Use a aba Time para selecionar um agente."></canvas>
+    <div class="legend" id="legend"></div>
+    <p class="hint">Toque num agente para ver detalhes. Digite <b>@nome</b> no chat para falar direto com ele.</p>
+  </section>
+  <aside class="panel">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true" data-v="chat" type="button">Chat</button>
+      <button class="tab" role="tab" aria-selected="false" data-v="board" type="button">Quadro</button>
+      <button class="tab" role="tab" aria-selected="false" data-v="team" type="button">Time</button>
+      <button class="tab" role="tab" aria-selected="false" data-v="log" type="button">Log</button>
+    </div>
+    <div class="view on" id="v-chat">
+      <div class="msgs" id="msgs" aria-live="polite"></div>
+      <div class="dock">
+        <div class="ments" id="ments"></div>
+        <form class="send" id="form">
+          <textarea id="inp" rows="1" placeholder="Projeto, ou @agente + pedido" aria-label="Mensagem para o time"></textarea>
+          <button class="btn pri" type="submit">Enviar</button>
+        </form>
+      </div>
+    </div>
+    <div class="view" id="v-board"></div>
+    <div class="view" id="v-team"></div>
+    <div class="view" id="v-log"></div>
+  </aside>
+</main>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const h = (tag, attrs, ...kids) => {
+  const el = document.createElement(tag);
+  for (const k in (attrs || {})) {
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el[k] = v; else el.setAttribute(k, v);
+  }
+  kids.flat().forEach(c => { if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(c)); });
+  return el;
+};
+const trunc = (s, n) => s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s;
+
+/* ---------- Dados do time ---------- */
+const AG = [
+  {id:'gerente-projetos', nome:'Gerente',       papel:'Gerente de projetos',        cor:'#f97316', skin:'#f1c9a5', hair:'#3b2417', x:1, y:2, stack:'Orquestra o time, delega, controla tarefas e os portões de aprovação.'},
+  {id:'product-manager',  nome:'Product',       papel:'Product Manager',            cor:'#6366f1', skin:'#e8b996', hair:'#7a3f1d', x:4, y:2, long:true, stack:'PRD, histórias de usuário, escopo e critérios de aceite.'},
+  {id:'analista-dpo',     nome:'Analista/DPO',  papel:'Analista de sistemas e DPO', cor:'#0ea5e9', skin:'#d9a67f', hair:'#1f1f1f', x:7, y:2, stack:'Fluxos, requisitos, documentação e conformidade com a LGPD.'},
+  {id:'tech-lead',        nome:'Tech Lead',     papel:'Tech Lead',                  cor:'#475569', skin:'#c98f69', hair:'#2a1c14', x:1, y:5, stack:'Arquitetura, contrato de API e code review.'},
+  {id:'web-designer',     nome:'Web Designer',  papel:'Web Designer',               cor:'#ec4899', skin:'#f0c4a0', hair:'#b4531f', x:4, y:5, long:true, stack:'UX/UI, wireframes, protótipos, direção visual e QA visual.'},
+  {id:'design-system',    nome:'Design System', papel:'Design System',              cor:'#14b8a6', skin:'#e0b08c', hair:'#222', x:7, y:5, stack:'Tokens, componentes, guidelines e acessibilidade.'},
+  {id:'frontend',         nome:'Frontend',      papel:'Engenheiro frontend',        cor:'#eab308', skin:'#e8b996', hair:'#4a2e1b', x:1, y:8, stack:'HTML, CSS, Tailwind, Sass, React, React Native, Next.js.'},
+  {id:'backend',          nome:'Backend',       papel:'Engenheiro backend',         cor:'#22c55e', skin:'#d9a67f', hair:'#171717', x:4, y:8, stack:'Node.js, TypeScript, JavaScript, Python, Rust.'},
+  {id:'dados',            nome:'Dados',         papel:'Engenheiro de dados',        cor:'#a855f7', skin:'#f1c9a5', hair:'#5b3a1e', x:7, y:8, long:true, stack:'MySQL, MariaDB, PostgreSQL, SQL e bancos NoSQL.'},
+];
+const byId = id => AG.find(a => a.id === id);
+const ALIAS = {gerente:'gerente-projetos', gp:'gerente-projetos', pm:'product-manager', product:'product-manager', produto:'product-manager',
+  analista:'analista-dpo', dpo:'analista-dpo', tech:'tech-lead', techlead:'tech-lead', web:'web-designer', designer:'web-designer', ui:'web-designer', ux:'web-designer',
+  ds:'design-system', front:'frontend', back:'backend', db:'dados', banco:'dados'};
+const ROUTES = [
+  [/design system|token|componente|biblioteca de/i,'design-system'],
+  [/wireframe|layout|cor(es)?\b|visual|ux|ui\b|protótipo|prototipo|identidade|logo/i,'web-designer'],
+  [/banco|dados|sql|schema|tabela|migra|índice|indice/i,'dados'],
+  [/api\b|backend|servidor|endpoint|rota|auth|login/i,'backend'],
+  [/tela|front|react|next|tailwind|css|botão|botao|página|pagina/i,'frontend'],
+  [/doc|fluxo|lgpd|privacidade|requisito|changelog/i,'analista-dpo'],
+  [/produto|escopo|prd|hist[oó]ria|prioridade|backlog/i,'product-manager'],
+  [/arquitetura|review|revis|stack|seguran/i,'tech-lead'],
+];
+const STC = {idle:'#22c55e', working:'#f59e0b', review:'#a855f7', blocked:'#ef4444', wait:'#facc15', done:'#3b82f6'};
+const STL = {idle:'Livre', working:'Trabalhando', review:'Revisando', blocked:'Bloqueado', wait:'Aguardando você', done:'Entregue'};
+
+const TASKS0 = [
+  ['T1','PRD, escopo e critérios de aceite','product-manager'],
+  ['T2','Fluxos, requisitos e mapa LGPD','analista-dpo'],
+  ['T3','Arquitetura e contrato da API','tech-lead'],
+  ['T4','Direção visual e wireframes','web-designer'],
+  ['T5','Tokens e componentes do design system','design-system'],
+  ['T6','Modelagem, schema e migrations','dados'],
+  ['T7','API e regras de negócio','backend'],
+  ['T8','Telas e integração com a API','frontend'],
+  ['T9','Code review e testes','tech-lead'],
+  ['T10','Documentação e changelog','analista-dpo'],
+  ['T11','QA visual e acessibilidade','web-designer'],
+];
+const J = {
+  T1:{a:'product-manager', say:'Lendo o briefing e escrevendo o PRD', done:'PRD pronto em docs/prd.md', dur:5200},
+  T2:{a:'analista-dpo', say:'Desenhando fluxos e mapeando dados pessoais', done:'Fluxos e mapa LGPD em docs/', dur:6500},
+  T3:{a:'tech-lead', say:'Definindo arquitetura e contrato da API', done:'Arquitetura e docs/api.md prontos', dur:6000},
+  T4:{a:'web-designer', say:'Desenhando wireframes das telas', done:'Wireframes em docs/design/', dur:7000},
+  T5:{a:'design-system', say:'Criando tokens e componentes', done:'Design system publicado em design-system/', dur:5500},
+  T6:{a:'dados', say:'Modelando tabelas e índices', done:'Schema e migrations em db/migrations/', dur:5000},
+  T7:{a:'backend', say:'Implementando endpoints e testes', done:'API pronta, testes passando', dur:7500},
+  T8:{a:'frontend', say:'Montando telas com o design system', done:'Telas integradas à API', dur:8200},
+  T10:{a:'analista-dpo', say:'Atualizando docs e changelog', done:'Docs e CHANGELOG atualizados', dur:3500},
+  T11:{a:'web-designer', say:'Conferindo fidelidade visual e contraste', done:'QA visual ok: contraste e responsivo', dur:3800},
+};
+const STAGES = [
+  {nome:'Descoberta', jobs:['T1'], gate:{title:'Portão 1 · PRD pronto', ask:'Revise o PRD (escopo, histórias e critérios de aceite). Posso seguir para o desenho?', owner:'product-manager'}},
+  {nome:'Desenho', jobs:['T2','T3','T4'], gate:{title:'Portão 2 · Plano pronto', ask:'Fluxos, arquitetura e wireframes concluídos. Posso iniciar a construção?', owner:'tech-lead'}},
+  {nome:'Fundação', jobs:['T5','T6']},
+  {nome:'Implementação', jobs:['T7','T8']},
+  {nome:'Revisão', review:true},
+  {nome:'Fechamento', jobs:['T10','T11'], gate:{title:'Portão 3 · Pronto para merge e deploy', ask:'Tudo revisado e documentado. Autoriza o merge e a entrega?', owner:'tech-lead'}},
+];
+
+/* ---------- Estado ---------- */
+const S = {}; AG.forEach(a => S[a.id] = {status:'idle', say:'', until:0, task:'Livre', sel:false});
+let tasks = [], logs = [], flies = [];
+let running = false, paused = false, speed = 1, runId = 0, phase = 'Pronto', finished = false, pendingGate = null, adjN = 0, review = 0;
+let project = '', activeTab = 'chat';
+const TOKEN = '__TOKEN__';
+let live = false;
+
+const msgs = $('msgs');
+function addMsg(who, content) {
+  const me = who === 'voce', a = byId(who);
+  const el = h('div', {class:'msg ' + (me ? 'me' : 'bot')},
+    !me && h('div', {class:'who'}, h('i', {style:'background:' + (a ? a.cor : '#888')}), a ? a.papel : 'Sistema'),
+    h('div', {class:'bub'}, content));
+  msgs.append(el); msgs.scrollTop = msgs.scrollHeight; return el;
+}
+function log(who, text) {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  logs.unshift({t:`${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`, who, text});
+  if (logs.length > 200) logs.pop();
+  if (activeTab === 'log') renderLog();
+}
+function setStatus(id, st, say, task) {
+  const s = S[id]; if (!s) return;
+  if (st) s.status = st;
+  if (say) { s.say = say; s.until = performance.now() + Math.max(3400, say.length * 75); }
+  if (task !== undefined) s.task = task;
+  if (activeTab === 'team') renderTeam();
+}
+function setTask(id, col) { const t = tasks.find(x => x.id === id); if (t) t.col = col; updProg(); if (activeTab === 'board') renderBoard(); }
+function updProg() {
+  const T = tasks.filter(t => !t.x); const d = T.filter(t => t.col === 'done').length;
+  progress = T.length ? d / T.length : 0; $('prog').style.width = (progress * 100) + '%';
+}
+let progress = 0;
+function setChip() {
+  let s = 'idle', t = phase;
+  if (finished) { s = 'done'; t = 'Concluído'; }
+  else if (paused && running) { s = 'wait'; t = 'Pausado'; }
+  else if (pendingGate) { s = 'wait'; t = 'Aguardando você'; }
+  else if (running) { s = 'run'; t = 'Em andamento · ' + phase; }
+  $('chip').dataset.s = s; $('chipt').textContent = t;
+}
+function fly(from, to) { if (from !== to) flies.push({from, to, t0:performance.now(), dur:950 / speed}); }
+
+/* ---------- Tempo simulado (pausa e velocidade) ---------- */
+async function wait(ms, id) {
+  let left = ms;
+  while (left > 0) {
+    if (id !== runId) throw 'cancel';
+    await new Promise(r => setTimeout(r, 100));
+    if (!paused) left -= 100 * speed;
+  }
+  if (id !== runId) throw 'cancel';
+}
+
+/* ---------- Fluxo do projeto ---------- */
+function resetBoard() {
+  tasks = live ? [] : TASKS0.map(([id, t, a]) => ({id, t, a, col:'todo'}));
+  AG.forEach(a => { S[a.id].status = 'idle'; S[a.id].say = ''; S[a.id].task = 'Livre'; });
+  flies = []; updProg();
+  if (activeTab === 'board') renderBoard(); if (activeTab === 'team') renderTeam();
+}
+async function job(tid, id) {
+  const j = J[tid], t = tasks.find(x => x.id === tid);
+  setTask(tid, 'doing'); setStatus(j.a, 'working', j.say, t.t); fly('gerente-projetos', j.a); log(j.a, 'Iniciou: ' + t.t);
+  await wait(j.dur, id);
+  setTask(tid, 'done'); setStatus(j.a, 'done', j.done, 'Entregue: ' + t.t); fly(j.a, 'gerente-projetos'); log(j.a, j.done);
+  addMsg(j.a, j.done);
+}
+async function reviewStage(id) {
+  setTask('T9', 'doing'); setStatus('tech-lead', 'review', 'Revisando as branches de backend e frontend', 'Code review');
+  fly('backend', 'tech-lead'); fly('frontend', 'tech-lead'); log('tech-lead', 'Iniciou code review');
+  addMsg('gerente-projetos', 'Revisão iniciada. O Tech Lead confere as duas branches.');
+  await wait(3600, id);
+  setStatus('tech-lead', 'review', 'Backend reprovado: falta validar a entrada na criação');
+  setStatus('backend', 'blocked', 'Entendi, vou corrigir a validação', 'Correção pedida na revisão');
+  fly('tech-lead', 'backend'); log('tech-lead', 'Reprovou o backend: validação de entrada ausente'); review++;
+  addMsg('tech-lead', 'Reprovado (backend): a rota de criação não valida a entrada. Frontend aprovado.');
+  await wait(2600, id);
+  setStatus('backend', 'working', 'Corrigindo e adicionando testes'); await wait(3000, id);
+  fly('backend', 'tech-lead'); setStatus('tech-lead', 'review', 'Conferindo a correção'); await wait(2200, id);
+  setTask('T9', 'done'); setStatus('backend', 'done', 'Correção aprovada', 'Entregue'); setStatus('frontend', 'done', 'Revisão ok'); setStatus('tech-lead', 'done', 'Tudo aprovado', 'Entregue: code review');
+  log('tech-lead', 'Aprovou backend e frontend'); addMsg('tech-lead', 'Aprovado. Testes passando nas duas branches.');
+}
+function askGate(g) {
+  return new Promise(res => {
+    const ok = h('button', {class:'btn pri', type:'button'}, 'Aprovar');
+    const adj = h('button', {class:'btn', type:'button'}, 'Pedir ajustes');
+    const row = h('div', {class:'row'}, ok, adj);
+    const card = h('div', {class:'gate'}, h('strong', {}, g.title), h('p', {}, g.ask), row);
+    addMsg('gerente-projetos', card);
+    setStatus('gerente-projetos', 'wait', 'Aguardando sua aprovação', 'Portão de aprovação');
+    const close = txt => { row.replaceChildren(h('span', {class:'res'}, txt)); pendingGate = null; $('inp').placeholder = 'Projeto, ou @agente + pedido'; setChip(); };
+    pendingGate = {adjusting:false, res, close};
+    ok.onclick = () => { close('Aprovado'); setStatus('gerente-projetos', 'working', 'Aprovado, seguindo', 'Orquestrando'); log('voce', g.title + ': aprovado'); res({ok:true}); };
+    adj.onclick = () => { pendingGate.adjusting = true; $('inp').placeholder = 'O que você quer ajustar?'; $('inp').focus(); addMsg('gerente-projetos', 'Certo. Descreva o ajuste e eu repasso ao responsável.'); };
+    setChip(); activate('chat');
+  });
+}
+async function gateStep(g, id) {
+  for (;;) {
+    const r = await askGate(g);
+    if (r.ok) return;
+    const target = pickAgent(r.note) || byId(g.owner);
+    addMsg('gerente-projetos', 'Repassando ao ' + target.papel + '.'); log('voce', 'Ajuste: ' + r.note);
+    setStatus(target.id, 'working', 'Ajustando: ' + trunc(r.note, 38), 'Ajuste pedido no portão'); fly('gerente-projetos', target.id);
+    await wait(3400, id);
+    setStatus(target.id, 'done', 'Ajuste aplicado', 'Entregue'); addMsg(target.id, 'Ajuste aplicado: ' + trunc(r.note, 90));
+  }
+}
+async function startProject(prompt) {
+  runId++; const id = runId; running = true; finished = false; paused = false; review = 0; $('bPause').textContent = 'Pausar';
+  project = trunc(prompt.replace(/\s+/g, ' '), 70); $('proj').textContent = project;
+  resetBoard();
+  setStatus('gerente-projetos', 'working', 'Entendendo o pedido', 'Orquestrando'); log('voce', 'Novo projeto: ' + project);
+  addMsg('gerente-projetos', 'Recebi o pedido. Vou conduzir em 6 etapas e paro em 3 portões para você aprovar: PRD, plano técnico e merge.');
+  try {
+    let n = 0;
+    for (const st of STAGES) {
+      n++; phase = `${n}/6 ${st.nome}`; setChip();
+      if (st.review) { await reviewStage(id); }
+      else {
+        const who = st.jobs.map(t => J[t].a);
+        setStatus('gerente-projetos', 'working', 'Delegando: ' + st.nome, 'Etapa ' + st.nome);
+        addMsg('gerente-projetos', `Etapa ${n} · ${st.nome}: delegando para ${who.map(a => byId(a).nome).join(', ')}.`);
+        await Promise.all(st.jobs.map((t, i) => wait(i * 600, id).then(() => job(t, id))));
+      }
+      setStatus('gerente-projetos', 'working', `Etapa ${st.nome} concluída`, 'Orquestrando');
+      if (st.gate) await gateStep(st.gate, id);
+    }
+    finished = true; running = false; phase = 'Concluído'; setChip();
+    AG.forEach(a => { if (S[a.id].status !== 'done') setStatus(a.id, 'done', null, 'Entregue'); });
+    setStatus('gerente-projetos', 'done', 'Entrega concluída!', 'Entregue');
+    log('gerente-projetos', 'Projeto concluído');
+    addMsg('gerente-projetos', h('div', {class:'gate'}, h('strong', {}, 'Entrega concluída'),
+      h('p', {}, `${tasks.filter(t => !t.x).length} tarefas feitas, 3 aprovações suas e ${review} correção na revisão. Branches prontas para merge; eu não faço deploy sem você.`)));
+  } catch (e) { if (e !== 'cancel') throw e; }
+}
+
+/* ---------- Chat: roteamento e comandos ---------- */
+function pickAgent(text) {
+  const m = text.match(/@([\w-]+)/);
+  if (m) {
+    const k = m[1].toLowerCase();
+    const a = byId(ALIAS[k] || k) || AG.find(x => x.id.startsWith(k));
+    if (a) return a;
+  }
+  for (const [re, id] of ROUTES) if (re.test(text)) return byId(id);
+  return null;
+}
+function statusReport() {
+  const doing = tasks.filter(t => t.col === 'doing'), done = tasks.filter(t => t.col === 'done').length;
+  const parts = [`${Math.round(progress * 100)}% concluído (${tasks.filter(t=>!t.x && t.col==='done').length} de ${tasks.filter(t=>!t.x).length} tarefas).`];
+  if (pendingGate) parts.push('Estou aguardando a sua aprovação.');
+  else if (doing.length) parts.push('Em andamento: ' + doing.map(t => `${byId(t.a).nome} (${trunc(t.t, 28)})`).join('; ') + '.');
+  else if (!running) parts.push(finished ? 'Projeto entregue.' : 'Time livre. Envie um prompt para começar.');
+  return parts.join(' ');
+}
+function delegate(a, text) {
+  const id = 'A' + (++adjN);
+  tasks.push({id, t:'Pedido: ' + trunc(text.replace(/@[\w-]+\s*/g, ''), 54), a:a.id, col:'doing', x:true});
+  const before = S[a.id].status, busy = before === 'working' || before === 'review' || before === 'blocked';
+  fly('gerente-projetos', a.id); log('voce', `@${a.id}: ${text}`);
+  if (!busy) setStatus(a.id, 'working', 'Recebi: ' + trunc(text.replace(/@[\w-]+\s*/g, ''), 34), 'Pedido direto');
+  else setStatus(a.id, null, 'Anotado, entra na minha fila');
+  addMsg(a.id, busy ? 'Anotado. Termino o que estou fazendo e pego isso em seguida.' : 'Recebi. Já estou nisso.');
+  if (activeTab === 'board') renderBoard();
+  setTimeout(() => {
+    const t = tasks.find(x => x.id === id); if (t) t.col = 'done';
+    if (!busy && S[a.id].status === 'working') setStatus(a.id, before === 'idle' ? 'idle' : 'done', 'Pedido concluído', before === 'idle' ? 'Livre' : 'Entregue');
+    addMsg(a.id, 'Pedido concluído.'); log(a.id, 'Concluiu o pedido direto'); if (activeTab === 'board') renderBoard();
+  }, (busy ? 6500 : 4200) / speed);
+}
+function onSend(raw) {
+  const text = raw.trim(); if (!text) return;
+  addMsg('voce', text);
+  if (live) return liveSend(text);
+  if (pendingGate && pendingGate.adjusting) { const g = pendingGate; g.close('Ajuste pedido'); g.res({ok:false, note:text}); return; }
+  const low = text.toLowerCase();
+  if (/^(status|como (está|esta|anda)|andamento)/.test(low)) { addMsg('gerente-projetos', statusReport()); return; }
+  if (/^(pausar|pause)$/.test(low)) { $('bPause').click(); return; }
+  if (/^(continuar|retomar)$/.test(low)) { if (paused) $('bPause').click(); return; }
+  if (/^(novo|reiniciar|resetar)/.test(low)) { $('bNew').click(); return; }
+  const a = pickAgent(text);
+  if (!running && !finished && !/^@/.test(text)) { startProject(text); return; }
+  if (!running && finished && !/^@/.test(text)) { resetAll(false); startProject(text); return; }
+  if (a && a.id !== 'gerente-projetos') delegate(a, text);
+  else addMsg('gerente-projetos', running ? statusReport() : 'Descreva o projeto que o time deve entregar, ou fale com um agente usando @nome.');
+}
+function resetAll(say) {
+  runId++; running = false; finished = false; paused = false; pendingGate = null; project = ''; phase = 'Pronto';
+  $('proj').textContent = 'Nenhum projeto em andamento'; $('bPause').textContent = 'Pausar'; $('inp').placeholder = 'Projeto, ou @agente + pedido';
+  resetBoard(); setChip(); S['gerente-projetos'].say = 'Pronto para começar';  S['gerente-projetos'].until = performance.now() + 5000;
+  if (say) addMsg('gerente-projetos', 'Time zerado. Descreva o próximo projeto.');
+}
+
+/* ---------- Painéis ---------- */
+function activate(v) {
+  activeTab = v;
+  document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === v)));
+  document.querySelectorAll('.view').forEach(x => x.classList.toggle('on', x.id === 'v-' + v));
+  if (v === 'board') renderBoard(); if (v === 'team') renderTeam(); if (v === 'log') renderLog();
+}
+function renderBoard() {
+  const root = $('v-board'); root.replaceChildren();
+  const COLS = [['todo','A fazer'], ['doing','Fazendo'], ['review','Revisão'], ['done','Pronto']];
+  const wrap = h('div', {class:'cols'});
+  COLS.forEach(([k, l]) => {
+    const list = tasks.filter(t => t.col === k);
+    const col = h('section', {class:'col'}, h('h3', {}, l, h('span', {}, String(list.length))));
+    list.forEach(t => { const a = byId(t.a); col.append(h('div', {class:'card', style:'--c:' + a.cor}, h('b', {}, t.id), h('span', {}, t.t), h('em', {}, a.nome))); });
+    wrap.append(col);
+  });
+  root.append(wrap);
+}
+function renderTeam() {
+  const root = $('v-team'); root.replaceChildren();
+  const list = h('div', {class:'team'});
+  AG.forEach(a => {
+    const s = S[a.id];
+    list.append(h('button', {class:'ag', type:'button', 'aria-pressed':String(s.sel), onclick:() => select(a.id, false)},
+      h('span', {class:'dot', style:'background:' + a.cor}), h('strong', {}, a.papel), h('small', {}, s.task),
+      h('span', {class:'pill', style:'--c:' + STC[s.status]}, h('i'), STL[s.status])));
+  });
+  root.append(list);
+  const sel = AG.find(a => S[a.id].sel);
+  if (sel) {
+    root.append(h('div', {class:'detail'}, h('strong', {}, sel.papel), h('p', {}, sel.stack),
+      h('p', {}, 'Agora: ' + S[sel.id].task),
+      h('div', {}, h('button', {class:'btn pri', type:'button', onclick:() => talk(sel.id)}, 'Falar com @' + sel.id))));
+  }
+  root.append(h('details', {},
+    h('summary', {}, 'Como ligar isto ao Claude Code de verdade'),
+    h('p', {}, 'Esta página simula os agentes. Para usar os reais, abra este arquivo a partir de um servidor local que rode "claude --agent gerente-projetos" e envie eventos para a página:'),
+    h('pre', {}, 'window.CentralAgentes.handle({\n  type: "status", agent: "backend",\n  status: "working", say: "Criando API",\n  task: "T7 API e regras"\n});\nwindow.CentralAgentes.handle({\n  type: "chat", from: "tech-lead",\n  text: "Backend aprovado"\n});')));
+}
+function renderLog() {
+  const root = $('v-log'); root.replaceChildren();
+  if (!logs.length) { root.append(h('p', {class:'empty'}, 'Os eventos do time aparecem aqui.')); return; }
+  const ul = h('ul', {class:'log'});
+  logs.forEach(l => { const a = byId(l.who); ul.append(h('li', {}, h('time', {}, l.t), h('i', {style:'background:' + (a ? a.cor : 'var(--ink-2)')}), h('span', {}, (a ? a.nome : 'Você') + ': ' + l.text))); });
+  root.append(ul);
+}
+function select(id, fromCanvas) {
+  AG.forEach(a => S[a.id].sel = (a.id === id && !S[a.id].sel) || (a.id === id && fromCanvas));
+  if (fromCanvas) activate('team'); else renderTeam();
+}
+function talk(id) { const i = $('inp'); i.value = '@' + id + ' '; activate('chat'); i.focus(); }
+
+/* ---------- Eventos externos (ponte futura) ---------- */
+window.CentralAgentes = {handle(e) {
+  if (!e || !e.type) return;
+  if (e.type === 'status' && S[e.agent]) setStatus(e.agent, e.status, e.say, e.task);
+  if (e.type === 'task') { const t = tasks.find(x => x.id === e.id); if (t) { if (e.col) t.col = e.col; } else tasks.push({id:e.id, t:e.title, a:e.agent, col:e.col || 'todo'}); updProg(); if (activeTab === 'board') renderBoard(); }
+  if (e.type === 'chat') addMsg(e.from || 'gerente-projetos', e.text);
+  if (e.type === 'log') log(e.agent, e.text);
+}};
+
+/* ---------- Canvas isométrico ---------- */
+const W = 900, H = 560, TW = 72, TH = 36, OX = 450, OY = 140, N = 10, WH = 112;
+const cv = $('cv'), ctx = cv.getContext('2d');
+cv._d = Math.min(window.devicePixelRatio || 1, 2); cv.width = W * cv._d; cv.height = H * cv._d;
+const P = (x, y, z = 0) => [OX + (x - y) * TW / 2, OY + (x + y) * TH / 2 - z];
+function poly(pts, fill, stroke, lw) {
+  ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); }
+}
+function box(x, y, w, d, hh, c, z0 = 0) {
+  poly([P(x, y + d, z0), P(x + w, y + d, z0), P(x + w, y + d, z0 + hh), P(x, y + d, z0 + hh)], c[1]);
+  poly([P(x + w, y, z0), P(x + w, y + d, z0), P(x + w, y + d, z0 + hh), P(x + w, y, z0 + hh)], c[2]);
+  poly([P(x, y, z0 + hh), P(x + w, y, z0 + hh), P(x + w, y + d, z0 + hh), P(x, y + d, z0 + hh)], c[0]);
+}
+const rr = (x, y, w, hh, r) => { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, hh, r) : ctx.rect(x, y, w, hh); };
+const circ = (x, y, r, f) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = f; ctx.fill(); };
+const ell = (x, y, rx, ry, f) => { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.fillStyle = f; ctx.fill(); };
+const wallR = (x0, x1, z0, z1, f, s) => poly([P(x0, 0, z0), P(x1, 0, z0), P(x1, 0, z1), P(x0, 0, z1)], f, s);   // parede do fundo à direita (plano y=0)
+const wallL = (y0, y1, z0, z1, f, s) => poly([P(0, y0, z0), P(0, y1, z0), P(0, y1, z1), P(0, y0, z1)], f, s);   // parede do fundo à esquerda (plano x=0)
+
+function floor() {
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) poly([P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], (i + j) % 2 ? '#d8d4ce' : '#cdc9c2');
+  poly([P(.3, 1.1), P(3.7, 1.1), P(3.7, 4), P(.3, 4)], 'rgba(120,160,190,.35)');
+  poly([P(0, N, 0), P(N, N, 0), P(N, N, -14), P(0, N, -14)], '#4b433c');
+  poly([P(N, 0, 0), P(N, N, 0), P(N, N, -14), P(N, 0, -14)], '#383028');
+}
+function walls(t) {
+  wallL(0, N, 0, WH, '#e8570d'); wallR(0, N, 0, WH, '#f77c2e');
+  wallL(0, N, 0, 8, '#a83d08'); wallR(0, N, 0, 8, '#c24c0e');
+  wallL(0, N, WH - 5, WH, '#ffd7b8'); wallR(0, N, WH - 5, WH, '#ffe6d2');
+  // janelas (parede esquerda)
+  [[1.3, 3.9], [5.2, 7.8]].forEach(([a, b]) => { wallL(a, b, 36, 92, '#bfe4f8', '#fff'); const m = (a + b) / 2; wallL(m - .04, m + .04, 36, 92, '#fff'); wallL(a, b, 63, 66, '#fff'); });
+  // porta, armário, tela de progresso e relógio (parede direita)
+  wallR(.7, 2.0, 0, 84, '#c98a45', '#8a5a25'); wallR(.95, 1.75, 10, 74, '#b87a38');
+  wallR(2.6, 4.4, 14, 74, '#dde1e7', '#9aa3ad');
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) wallR(2.7 + c * .43, 3.05 + c * .43, 18 + r * 19, 31 + r * 19, (r + c) % 3 ? '#2f63d8' : '#f2f4f7');
+  const bx = 5.0, bw = 3.6, bh = 62;
+  wallR(bx - .08, bx + bw + .08, 32, 32 + bh + 6, '#26262b');
+  const [tx, ty] = P(bx, 0, 32 + bh);
+  ctx.save(); ctx.setTransform(cv._d, 0, 0, cv._d, 0, 0); ctx.transform(1, .5, 0, 1, tx, ty);
+  const pw = bw * TW / 2;
+  ctx.fillStyle = '#131317'; ctx.fillRect(0, 0, pw, bh);
+  ctx.fillStyle = '#fff'; ctx.font = '700 11px Figtree,system-ui,sans-serif'; ctx.fillText('ENTREGA', 8, 17);
+  ctx.fillStyle = '#a79e93'; ctx.font = '500 9.5px Figtree,system-ui,sans-serif'; ctx.fillText(project ? trunc(project, 24) : 'Aguardando projeto', 8, 31);
+  ctx.fillStyle = '#34302c'; ctx.fillRect(8, 40, pw - 16, 8);
+  ctx.fillStyle = '#ff7a2f'; ctx.fillRect(8, 40, (pw - 16) * progress, 8);
+  ctx.fillStyle = '#fff'; ctx.font = '700 10px Figtree,system-ui,sans-serif'; ctx.fillText(Math.round(progress * 100) + '%', 8, 58);
+  ctx.restore();
+  const [kx, ky] = P(9.3, 0, 82); circ(kx, ky, 10, '#fff'); circ(kx, ky, 8.5, '#f4f1ec');
+  ctx.strokeStyle = '#222'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(kx, ky); ctx.lineTo(kx, ky - 6); ctx.moveTo(kx, ky); ctx.lineTo(kx + 4.5, ky + 1.5); ctx.stroke();
+}
+function station(a, t) {
+  const s = S[a.id], work = s.status === 'working' || s.status === 'review';
+  box(a.x, a.y, 2, 1, 22, ['#ecd0a0', '#d3b078', '#bd9860']);
+  box(a.x + .9, a.y + .32, .2, .1, 5, ['#333', '#2a2a2a', '#222'], 22);
+  const flick = work && !RM && Math.sin(t / 220 + a.x * 3) > .2;
+  const scr = work ? (flick ? '#7fb2ff' : '#5b97f0') : (s.status === 'blocked' ? '#ef6a6a' : s.status === 'done' ? '#7be0a0' : '#2b3646');
+  box(a.x + .6, a.y + .32, .8, .08, 18, ['#2e2e34', scr, '#18181c'], 27);
+  box(a.x + .55, a.y + .55, .9, .3, 2.5, ['#f1f1f1', '#cfcfcf', '#b3b3b3'], 22);
+  box(a.x + 1.65, a.y + .55, .18, .18, 6, ['#fff', '#e4e4e4', '#cfcfcf'], 22);
+  // cadeira e pessoa
+  const [cx, cy] = P(a.x + 1, a.y + 1.55);
+  if (s.sel) { ctx.strokeStyle = '#ff7a2f'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(cx, cy + 2, 25, 12.5, 0, 0, 7); ctx.stroke(); }
+  ell(cx, cy + 2, 17, 8, 'rgba(0,0,0,.2)');
+  ctx.strokeStyle = '#3b3b3b'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(cx, cy - 2); ctx.lineTo(cx, cy - 14); ctx.moveTo(cx - 11, cy + 1); ctx.lineTo(cx + 11, cy + 1); ctx.stroke();
+  ell(cx, cy - 16, 15, 7, '#e8742a');
+  const bob = work && !RM ? Math.sin(t / 150 + a.x) * 1.4 : 0;
+  rr(cx - 11, cy - 46 + bob, 22, 31, 9); ctx.fillStyle = a.cor; ctx.fill();
+  if (a.long) { rr(cx - 10, cy - 58 + bob, 20, 22, 8); ctx.fillStyle = a.hair; ctx.fill(); }
+  circ(cx, cy - 54 + bob * 1.4, 9.6, a.hair); circ(cx - 9.6, cy - 53 + bob * 1.4, 2.2, a.skin); circ(cx + 9.6, cy - 53 + bob * 1.4, 2.2, a.skin);
+  if (work) { const j = RM ? 0 : Math.sin(t / 90 + a.y) * 2; circ(cx - 9 + j, cy - 36, 3.4, a.skin); circ(cx + 12 - j, cy - 37, 3.4, a.skin); }
+}
+function prop(kind, x, y) {
+  if (kind === 'plant') { box(x, y, .45, .45, 12, ['#b45a2a', '#9a4a20', '#7e3b18']); const [px, py] = P(x + .22, y + .22, 12); circ(px - 7, py - 12, 9, '#2f9e55'); circ(px + 7, py - 14, 9, '#3fb866'); circ(px, py - 24, 10, '#2a8a4b'); }
+  if (kind === 'cooler') { box(x, y, .5, .5, 30, ['#eef2f6', '#d7dde4', '#c1c8d0']); const [px, py] = P(x + .25, y + .25, 30); ell(px, py - 12, 10, 13, 'rgba(110,190,240,.85)'); ctx.fillStyle = '#3b8fc4'; ctx.fillRect(px - 5, py - 6, 10, 3); }
+  if (kind === 'glass') {
+    poly([P(.3, 4, 0), P(3.7, 4, 0), P(3.7, 4, 74), P(.3, 4, 74)], 'rgba(190,225,255,.2)', 'rgba(255,255,255,.65)', 1.5);
+    poly([P(3.7, 1.1, 0), P(3.7, 4, 0), P(3.7, 4, 74), P(3.7, 1.1, 74)], 'rgba(190,225,255,.2)', 'rgba(255,255,255,.65)', 1.5);
+  }
+}
+function tagOf(a, t) {
+  const s = S[a.id], [cx, cy] = P(a.x + 1, a.y + 1.55);
+  ctx.font = '700 11px Figtree,system-ui,sans-serif';
+  const txt = a.nome.toUpperCase(), w = ctx.measureText(txt).width + 30, x = cx - w / 2, y = cy - 88;
+  rr(x, y, w, 20, 10); ctx.fillStyle = 'rgba(18,16,14,.9)'; ctx.fill();
+  if (s.sel) { ctx.strokeStyle = '#ff7a2f'; ctx.lineWidth = 2; ctx.stroke(); }
+  const pulse = (!RM && (s.status === 'working' || s.status === 'wait')) ? Math.sin(t / 220) * 1 : 0;
+  circ(x + 12, y + 10, 4 + pulse, STC[s.status]);
+  ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x + 21, y + 10.5); ctx.textBaseline = 'alphabetic';
+}
+function wrap(text, maxW) {
+  const words = text.split(' '), lines = []; let cur = '';
+  for (const w of words) { const test = cur ? cur + ' ' + w : w; if (ctx.measureText(test).width > maxW && cur) { lines.push(cur); cur = w; } else cur = test; }
+  if (cur) lines.push(cur); if (lines.length > 3) { lines.length = 3; lines[2] = trunc(lines[2], 18); } return lines;
+}
+function bubble(a, t) {
+  const s = S[a.id]; if (!s.say || t > s.until) return;
+  const [cx, cy] = P(a.x + 1, a.y + 1.55);
+  ctx.font = '500 12px Figtree,system-ui,sans-serif';
+  const lines = wrap(s.say, 150), w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 18, hh = lines.length * 15 + 12;
+  let x = Math.min(Math.max(cx - w / 2, 4), W - w - 4); const y = cy - 88 - 8 - hh;
+  ctx.globalAlpha = Math.min(1, (s.until - t) / 350);
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+  rr(x, y, w, hh, 9); ctx.fillStyle = '#fff'; ctx.fill(); ctx.restore();
+  ctx.beginPath(); ctx.moveTo(cx - 6, y + hh - .5); ctx.lineTo(cx + 6, y + hh - .5); ctx.lineTo(cx, y + hh + 6); ctx.closePath(); ctx.fillStyle = '#fff'; ctx.fill();
+  ctx.fillStyle = '#1d1a17'; lines.forEach((l, i) => ctx.fillText(l, x + 9, y + 16 + i * 15));
+  ctx.globalAlpha = 1;
+}
+function drawFlies(t) {
+  flies = flies.filter(f => t - f.t0 < f.dur);
+  flies.forEach(f => {
+    const u = (t - f.t0) / f.dur, A = byId(f.from), B = byId(f.to); if (!A || !B) return;
+    const [ax, ay] = P(A.x + 1, A.y + .6, 40), [bx, by] = P(B.x + 1, B.y + .6, 40);
+    const x = ax + (bx - ax) * u, y = ay + (by - ay) * u - Math.sin(u * Math.PI) * 46;
+    ctx.save(); ctx.translate(x, y); ctx.rotate((u - .5) * .6);
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#ff7a2f'; ctx.lineWidth = 1.5; rr(-7, -9, 14, 18, 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#c9c2b8'; ctx.fillRect(-4, -5, 8, 1.6); ctx.fillRect(-4, -1, 8, 1.6); ctx.fillRect(-4, 3, 5, 1.6); ctx.restore();
+  });
+}
+function draw(t) {
+  ctx.setTransform(cv._d, 0, 0, cv._d, 0, 0);
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2e2824'); g.addColorStop(1, '#1d1916'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  floor(); walls(t);
+  const items = AG.map(a => [a.x + a.y + 2.6, () => station(a, t)]);
+  items.push([7.8, () => prop('glass')], [10, () => prop('plant', 9.2, .7)], [9.9, () => prop('plant', .6, 9.2)], [18.4, () => prop('plant', 9.2, 9.2)], [13, () => prop('cooler', 9.2, 3.6)]);
+  items.sort((p, q) => p[0] - q[0]).forEach(i => i[1]());
+  AG.forEach(a => tagOf(a, t)); AG.forEach(a => bubble(a, t)); drawFlies(t);
+}
+function frame(t) { draw(t); requestAnimationFrame(frame); }
+
+/* clique e hover no palco */
+function hit(e) {
+  const r = cv.getBoundingClientRect(), mx = (e.clientX - r.left) * W / r.width, my = (e.clientY - r.top) * H / r.height;
+  let best = null, bd = 1e9;
+  AG.forEach(a => {
+    const [cx, cy] = P(a.x + 1, a.y + 1.55), [dx, dy] = P(a.x + 1, a.y + .5, 12);
+    const d = Math.min(Math.hypot(mx - cx, my - (cy - 46)) * (40 / 40), Math.hypot(mx - dx, my - dy) * 1.0);
+    if (d < 44 && d < bd) { bd = d; best = a; }
+  });
+  return best;
+}
+cv.addEventListener('click', e => { const a = hit(e); if (a) select(a.id, true); });
+cv.addEventListener('pointermove', e => { cv.style.cursor = hit(e) ? 'pointer' : 'default'; });
+
+/* ---------- Controles ---------- */
+$('legend').append(...Object.keys(STL).map(k => h('span', {}, h('i', {style:'background:' + STC[k]}), STL[k])));
+$('ments').append(...AG.map(a => h('button', {class:'ment', type:'button', onclick:() => { const i = $('inp'); i.value = (i.value ? i.value.trimEnd() + ' ' : '') + '@' + a.id + ' '; i.focus(); }}, h('i', {style:'background:' + a.cor}), a.nome)));
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => activate(b.dataset.v));
+$('bPause').onclick = () => { paused = !paused; $('bPause').textContent = paused ? 'Continuar' : 'Pausar'; setChip(); };
+$('bSpeed').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('bSpeed').textContent = speed + 'x'; };
+$('bNew').onclick = () => live ? api('/api/reset') : resetAll(true);
+const inp = $('inp');
+inp.addEventListener('input', () => { inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 120) + 'px'; });
+inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('form').requestSubmit(); } });
+$('form').addEventListener('submit', e => { e.preventDefault(); const v = inp.value; inp.value = ''; inp.style.height = 'auto'; onSend(v); });
+
+/* ---------- Estado inicial ---------- */
+resetBoard(); setChip();
+S['gerente-projetos'].say = 'Time pronto. Qual é o projeto?'; S['gerente-projetos'].until = performance.now() + 9000;
+addMsg('gerente-projetos', 'Oi! Sou o gerente do time. Descreva o projeto que você quer entregar e eu coordeno os 8 especialistas, parando em 3 portões para você aprovar.');
+addMsg('gerente-projetos', h('div', {class:'gate'}, h('p', {}, 'Experimente um exemplo ou escreva o seu. Depois você pode falar com qualquer agente usando @nome.'),
+  h('div', {class:'row'},
+    h('button', {class:'btn pri', type:'button', onclick:() => onSend('App de agendamento para clínicas, com painel web e app mobile')}, 'App de agendamento'),
+    h('button', {class:'btn', type:'button', onclick:() => onSend('Loja virtual de cafés especiais com checkout e painel de pedidos')}, 'Loja virtual'))));
+requestAnimationFrame(frame);
+
+/* ---------- Modo ao vivo (servidor local ui/server.js) ---------- */
+const api = (p, b) => fetch(p, {method:'POST', headers:{'content-type':'application/json', 'x-token':TOKEN}, body:JSON.stringify(b || {})})
+  .then(r => r.json().catch(() => ({}))).catch(() => ({error:'sem conexão com o servidor local'}));
+function goLive(info) {
+  live = true; const m = $('mode'); m.textContent = 'Ao vivo'; m.title = 'Conectado ao Claude Code em ' + info.dir;
+  m.style.cssText = 'color:var(--good);border:1px solid var(--good)';
+  $('bPause').hidden = true; $('bSpeed').hidden = true;
+  runId++; resetBoard(); setChip(); msgs.replaceChildren();
+  addMsg('gerente-projetos', 'Conectado ao Claude Code em ' + info.dir + '. Descreva o projeto e eu coloco o time para trabalhar de verdade.');
+  const es = new EventSource('/events?t=' + encodeURIComponent(TOKEN));
+  es.onmessage = ev => { try { liveEvent(JSON.parse(ev.data)); } catch (e) { console.error(e); } };
+}
+function liveEvent(e) {
+  switch (e.type) {
+    case 'reset': resetAll(true); msgs.replaceChildren(); addMsg('gerente-projetos', 'Time zerado. Descreva o próximo projeto.'); break;
+    case 'project': project = e.text; $('proj').textContent = e.text; finished = false; resetBoard(); AG.forEach(a => S[a.id].status = 'idle'); break;
+    case 'phase': running = !!e.running; finished = false; phase = e.text || phase; setChip(); break;
+    case 'status': setStatus(e.agent, e.status, e.say, e.task); break;
+    case 'fly': fly(e.from, e.to); break;
+    case 'task': { const t = tasks.find(x => x.id === e.id); if (t) t.col = e.col; else tasks.push({id:e.id, t:e.title, a:e.agent, col:e.col || 'doing', x:!!e.x}); updProg(); if (activeTab === 'board') renderBoard(); break; }
+    case 'chat': addMsg(e.from || 'gerente-projetos', e.text); break;
+    case 'log': log(e.agent, e.text); break;
+    case 'gate': running = false; phase = 'Aguardando você'; liveGate(e); break;
+    case 'done': running = false; finished = true; phase = 'Concluído'; AG.forEach(a => { if (S[a.id].status !== 'done') setStatus(a.id, 'done', null, 'Entregue'); }); setStatus('gerente-projetos', 'done', 'Entrega concluída!'); setChip(); break;
+    case 'error': running = false; phase = 'Erro'; setChip(); addMsg('gerente-projetos', 'Erro: ' + e.text); break;
+  }
+}
+function liveGate(e) {
+  const ok = h('button', {class:'btn pri', type:'button'}, 'Aprovar'), adj = h('button', {class:'btn', type:'button'}, 'Pedir ajustes');
+  const row = h('div', {class:'row'}, ok, adj);
+  addMsg('gerente-projetos', h('div', {class:'gate'}, h('strong', {}, e.title), h('p', {}, e.ask), row));
+  setStatus('gerente-projetos', 'wait', 'Aguardando sua aprovação', 'Portão de aprovação');
+  const close = txt => { row.replaceChildren(h('span', {class:'res'}, txt)); pendingGate = null; $('inp').placeholder = 'Projeto, ou @agente + pedido'; setChip(); };
+  pendingGate = {adjusting:false, close};
+  ok.onclick = () => { close('Aprovado'); setStatus('gerente-projetos', 'working', 'Aprovado, seguindo'); api('/api/gate', {approve:true}); };
+  adj.onclick = () => { pendingGate.adjusting = true; $('inp').placeholder = 'O que você quer ajustar?'; $('inp').focus(); addMsg('gerente-projetos', 'Certo. Descreva o ajuste e eu repasso ao responsável.'); };
+  setChip(); activate('chat');
+}
+function liveSend(text) {
+  if (pendingGate && pendingGate.adjusting) { const g = pendingGate; g.close('Ajuste pedido'); api('/api/gate', {approve:false, note:text}); return; }
+  const low = text.toLowerCase();
+  if (/^(status|andamento)/.test(low)) { addMsg('gerente-projetos', statusReport()); return; }
+  if (/^(novo|reiniciar|resetar)/.test(low)) { api('/api/reset'); return; }
+  if (/^@/.test(text)) {
+    const a = pickAgent(text), t = text.replace(/^@[\w-]+\s*/, '');
+    if (a && a.id !== 'gerente-projetos' && t) { api('/api/agent', {agent:a.id, text:t}).then(r => r.error && addMsg('gerente-projetos', 'Não consegui: ' + r.error)); return; }
+  }
+  if (!running && !pendingGate) { api('/api/start', {text}).then(r => r.error && addMsg('gerente-projetos', 'Não consegui iniciar: ' + r.error)); return; }
+  api('/api/say', {text}); addMsg('gerente-projetos', 'Anotado. Levo isso ao time no próximo portão.');
+}
+if (TOKEN !== '__' + 'TOKEN__') fetch('/api/ping', {headers:{'x-token':TOKEN}}).then(r => r.ok ? r.json() : Promise.reject()).then(goLive).catch(() => {});
+})();
+</script>
+</body>
+</html>

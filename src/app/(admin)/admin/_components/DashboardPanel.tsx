@@ -3,6 +3,7 @@
 import { appHref } from '@/app/_shared/utils/hosts';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
+import { useNow } from './useNow';
 import { motion, useReducedMotion } from 'framer-motion';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBrazilianRealSign, faChevronLeft, faChevronRight, faCircleCheck, faClipboardCheck, faFileSignature, faGraduationCap, faQrcode, faReceipt, faTicket, faTriangleExclamation, faUserClock, faUserPlus, faUsers, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
@@ -33,12 +34,13 @@ function presence(group: Group, list: Enrollment[]) {
 export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capability[] }) {
   const today = monthKey(new Date());
   const [month, setMonth] = useState(today);
+  const clock = useNow();
   const still = useReducedMotion();
   const can = (grant: Capability) => grants.includes(grant);
   const profile = profileOf(data);
   const canOpen = (section: AdminSectionKey) => profile?.sections === undefined || canAccessAdminSection(profile, section);
   const canFollow = (href: string) => {
-    const key = href.slice('/admin/'.length);
+    const key = href.slice('/admin/'.length).split('?')[0];
     return key === 'frequencia' ? profile?.sections === undefined || canAccessAdminSection(profile, 'check-in', 'frequencia') : isAdminSectionKey(key) && canOpen(key);
   };
   const showRevenue = can('financeiro') && canOpen('financeiro/resumo');
@@ -63,9 +65,9 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
     { show: can('termos'), count: active.filter(item => groupOf(item)?.rules.requireTerm && !currentAcceptance(data, item)).length, icon: faFileSignature, title: 'Termos sem assinatura', text: 'O aluno fica com a pendência até aceitar a versão atual do termo.', href: '/admin/termos' },
     { show: can('alunos'), count: active.filter(item => { const limit = groupOf(item)?.rules.absenceAlert ?? 0; return limit > 0 && attendanceCount(item, 'FALTA') >= limit; }).length, icon: faUserClock, title: 'Alunos no limite de faltas', text: 'Vale um contato antes que desistam.', href: '/admin/alunos' },
     { show: can('termos'), count: active.filter(item => item.termPlan?.alertTeam && termOverdue(data, item)).length, icon: faTriangleExclamation, title: 'Termos com prazo vencido', text: 'O prazo do aceite passou e o termo segue sem assinatura.', href: '/admin/termos' },
-    { show: can('financeiro'), count: active.filter(item => item.quotaPlan?.alertTeam && quotaOverdue(data, item)).length, icon: faTicket, title: 'Ingressos com prazo vencido', text: 'Prazo de pagamento passou com ingressos sem baixa.', href: '/admin/solicitacoes-baixa' },
-    { show: can('termos'), count: data.incidents.filter(item => !item.decision).length, icon: faTriangleExclamation, title: 'Ocorrências abertas', text: 'Esperando decisão da equipe.', href: '/admin/ocorrencias' },
-    { show: can('financeiro'), count: data.quotaRequests.filter(item => ['NOVA', 'EM_ANALISE', 'LINK_ENVIADO'].includes(item.status) && !requestExpiry(item)).length, icon: faTicket, title: 'Ingressos para dar baixa', text: 'Alunos pediram para quitar ingressos.', href: '/admin/solicitacoes-baixa' },
+    { show: can('financeiro'), count: active.filter(item => item.quotaPlan?.alertTeam && quotaOverdue(data, item)).length, icon: faTicket, title: 'Ingressos com prazo vencido', text: 'O prazo de pagamento passou com ingressos a pagar.', href: '/admin/solicitacoes-baixa?aba=prazos' },
+    { show: can('termos'), count: data.incidents.filter(item => !item.decision && !item.answeredAt).length, icon: faTriangleExclamation, title: 'Ocorrências abertas', text: 'Esperando decisão da equipe.', href: '/admin/ocorrencias' },
+    { show: can('financeiro'), count: data.quotaRequests.filter(item => ['NOVA', 'EM_ANALISE', 'LINK_ENVIADO'].includes(item.status) && !requestExpiry(item)).length, icon: faTicket, title: 'Ingressos para dar baixa', text: 'Alunos pediram a baixa de ingressos vendidos.', href: '/admin/solicitacoes-baixa?aba=solicitacoes' },
     { show: can('financeiro'), count: data.orders.filter(order => orderStatus(order) === 'PENDENTE').length, icon: faReceipt, title: 'Pedidos aguardando pagamento', text: 'Pix ou cartão ainda sem confirmação.', href: '/admin/financeiro' },
     { show: can('formatura'), count: active.filter(item => { const group = groupOf(item); return group && mayGraduate(group, item) && !item.certificate; }).length, icon: faGraduationCap, title: 'Certificados a emitir', text: 'Alunos aptos à formatura sem certificado.', href: '/admin/formaturas' }
   ].filter(item => item.show && canFollow(item.href));
@@ -85,7 +87,7 @@ export function DashboardPanel({ data, grants }: { data: LocalData; grants: Capa
   const pix = now.paid.filter(order => order.method === 'PIX').length;
   const cardPaid = now.paid.filter(order => order.method === 'CARTAO').length;
   const siteRevenue = sum(now.paid.map(order => order.total));
-  const upcoming = data.events.filter(event => event.status === 'PUBLICADO' && Date.parse(event.date) >= Date.now() - 864e5).sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).slice(0, 8);
+  const upcoming = data.events.filter(event => event.status === 'PUBLICADO' && Date.parse(event.date) >= clock - 864e5).sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).slice(0, 8);
   const bySituation = situations.map(item => ({ item, count: data.enrollments.filter(entry => situationOf(entry, data.groups.find(group => group.id === entry.groupId)) === item).length }));
   const situationTotal = sum(bySituation.map(entry => entry.count));
   const situationMax = Math.max(1, ...bySituation.map(entry => entry.count));

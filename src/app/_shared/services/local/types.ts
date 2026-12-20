@@ -223,7 +223,11 @@ export type Notice = {
   email?: { to: string; status: 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU'; attempts: number; sentAt?: string; error?: string; documents?: OfficialDocument[]; files: string[] };
 };
 export type Audit = { id: string; actor: Role | 'aluno' | 'sistema'; at: string; action: string; target: string; before?: string; after?: string; reason?: string; by?: string };
-export type Incident = { id: string; enrollmentId: string; reason: string; createdAt: string; decision?: 'ARQUIVADA' | 'ENCAMINHADA'; resolution?: string };
+// kind: ocorrências abertas pelo aluno na Minha Conta (solicitação de baixa ou pedido de mais ingressos), que fecham com a
+// resposta da equipe. Sem kind: ocorrência aberta pela equipe.
+export type IncidentKind = 'SOLICITACAO_BAIXA' | 'PEDIDO_INGRESSOS';
+export type Incident = { id: string; enrollmentId: string; reason: string; createdAt: string; decision?: 'ARQUIVADA' | 'ENCAMINHADA'; resolution?: string;
+  kind?: IncidentKind; quotaRequestId?: string; quantity?: number; message?: string; answeredAt?: string; answeredBy?: string };
 export type OnlineAccess = { id: string; accountId?: string; courseId: string; code: string; completed: string[]; lastLessonId?: string };
 export type PlaybackDevice = { id: string; accountId: string; courseId: string; deviceId: string; name: string; at: string; revoked: boolean };
 export const ledgerMethods = ['PIX', 'CARTAO', 'DINHEIRO', 'TRANSFERENCIA', 'OUTRO'] as const;

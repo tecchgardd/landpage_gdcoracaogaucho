@@ -2,18 +2,21 @@
 
 import { appHref } from '@/app/_shared/utils/hosts';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCertificate, faCommentDots, faFileSignature, faGear, faLockOpen, faSignature, faGraduationCap, faPenNib, faRotateLeft, faTicket, faTriangleExclamation, faUserClock } from '@fortawesome/free-solid-svg-icons';
-import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
+import { brl, danger, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { isCurrent, situationOf } from '@/app/_shared/services/local/adminPeople';
 import { signupDeadline } from '@/app/_shared/services/local/catalog';
-import { graduates, issueGroupCertificates, registerContact, openOnlineTerm, registerPaperTerm, undoPaperTerm, type ContactChannel } from '@/app/_shared/services/local/course';
+import { answerMoreTickets, graduates, issueGroupCertificates, registerContact, openOnlineTerm, registerPaperTerm, undoPaperTerm, type ContactChannel } from '@/app/_shared/services/local/course';
 import { attendanceCount, currentAcceptance, fileIncident, maySign, publishTerm, resolveIncident } from '@/app/_shared/services/local/workflow';
 import { termOverview } from '@/app/_shared/services/local/termSigning';
 import { defaultTermText } from '@/app/_shared/services/local/documents';
 import { renderMessage } from '@/app/_shared/services/local/messages';
-import type { Enrollment, Group, LocalData } from '@/app/_shared/services/local/types';
+import type { Enrollment, Group, Incident, LocalData } from '@/app/_shared/services/local/types';
+import { RequestDialog } from './QuotaPanel';
+import { openRequestStatuses, quotaRequestLabel } from './quotaRows';
 import { AdminDialog } from './AdminDialog';
 import { InPersonTermDialog } from './InPersonTermDialog';
 import { TermDashboard, TermStudentDialog } from './TermControlPanel';
@@ -111,11 +114,13 @@ export function TermTextEditor({ data }: { data: LocalData; open?: boolean }) {
 export function IncidentPanel({ data }: { data: LocalData }) {
   const action = useLocalAction();
   const [contact, setContact] = useState<{ enrollment: Enrollment; reason: string } | null>(null);
-  const [tab, setTab] = useState<'faltas' | 'ingressos' | 'registros'>('faltas');
+  // ?ocorrencia=<id> (links de Ingressos) abre os registros com a ocorrência em destaque.
+  const focus = useSearchParams()?.get('ocorrencia') ?? '';
+  const [tab, setTab] = useState<'faltas' | 'ingressos' | 'registros'>(() => focus ? 'registros' : 'faltas');
   const groups = new Map(data.groups.map(group => [group.id, group]));
   const absent = active(data).map(item => { const group = groups.get(item.groupId); const limit = group?.rules.absenceAlert || 3; return { item, group, limit, count: attendanceCount(item, 'FALTA') }; }).filter(row => row.group && row.count >= row.limit).sort((a, b) => b.count - a.count);
   const unpaid = active(data).map(item => { const open = data.tickets.filter(ticket => ticket.enrollmentId === item.id && (ticket.finance === 'ABERTO' || ticket.finance === 'RESERVADO') && ticket.kind !== 'CORTESIA'); return { item, group: groups.get(item.groupId), open, value: open.reduce((sum, ticket) => sum + ticket.price, 0) }; }).filter(row => row.open.length).sort((a, b) => b.open.length - a.open.length);
-  const openIncidents = data.incidents.filter(item => !item.decision);
+  const openIncidents = data.incidents.filter(item => !item.decision && !item.answeredAt);
   const lastContact = (enrollment: Enrollment) => enrollment.contacts?.[0];
   return <div className="grid gap-4">
     <dl className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-3">
@@ -144,10 +149,10 @@ export function IncidentPanel({ data }: { data: LocalData }) {
         <td data-label="Turma" className="px-3">{group?.title}</td>
         <td data-label="Sem baixa" className="px-3 text-center"><span className={`${chip} ${tones.warn}`}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />{open.length}</span></td>
         <td data-label="Valor" className="px-3 text-right font-bold tabular-nums">{brl(value)}</td>
-        <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2"><SendButtons compact phone={item.participant.phone} email={item.participant.email} {...renderMessage(data, 'ingressos-sem-baixa', { nome: firstName(item.participant.name), quantidade: open.length, valor: brl(value) })} target={{ enrollmentId: item.id }} /><Link href={appHref('/admin/solicitacoes-baixa')} className={small}><FontAwesomeIcon icon={faTicket} aria-hidden="true" /><span className="max-sm:sr-only">Ingressos</span></Link><button type="button" className={small} onClick={() => setContact({ enrollment: item, reason: `Ingressos sem baixa: ${open.length}` })}><FontAwesomeIcon icon={faCommentDots} aria-hidden="true" /><span className="max-sm:sr-only">Registrar contato</span></button></div></td>
+        <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2"><SendButtons compact phone={item.participant.phone} email={item.participant.email} {...renderMessage(data, 'ingressos-sem-baixa', { nome: firstName(item.participant.name), quantidade: open.length, valor: brl(value) })} target={{ enrollmentId: item.id }} /><Link href={appHref(`/admin/solicitacoes-baixa?aluno=${item.id}`)} className={small}><FontAwesomeIcon icon={faTicket} aria-hidden="true" /><span className="max-sm:sr-only">Ingressos</span></Link><button type="button" className={small} onClick={() => setContact({ enrollment: item, reason: `Ingressos sem baixa: ${open.length}` })}><FontAwesomeIcon icon={faCommentDots} aria-hidden="true" /><span className="max-sm:sr-only">Registrar contato</span></button></div></td>
       </tr>)}</tbody>
     </table></section> : <Empty>Todos os ingressos entregues estão com baixa.</Empty>)}
-    {tab === 'registros' && <Records data={data} />}
+    {tab === 'registros' && <Records data={data} focus={focus} />}
     {contact && <ContactDialog enrollment={contact.enrollment} reason={contact.reason} onClose={() => setContact(null)} />}
   </div>;
 }
@@ -169,7 +174,7 @@ function ContactDialog({ enrollment, reason: initial, onClose }: { enrollment: E
   </AdminDialog>;
 }
 
-function Records({ data }: { data: LocalData }) {
+function Records({ data, focus }: { data: LocalData; focus: string }) {
   const action = useLocalAction();
   const enrollments = active(data);
   return <div className="grid gap-4">
@@ -181,23 +186,86 @@ function Records({ data }: { data: LocalData }) {
       </form>
       <Feedback error={action.error} message={action.message} />
     </Panel>
-    {data.incidents.length ? data.incidents.slice().reverse().map(item => <IncidentLine key={item.id} data={data} id={item.id} />) : <Empty>Nenhuma ocorrência registrada.</Empty>}
+    {data.incidents.length ? data.incidents.slice().reverse().map(item => <IncidentLine key={item.id} data={data} id={item.id} focus={focus === item.id} />) : <Empty>Nenhuma ocorrência registrada.</Empty>}
   </div>;
 }
 
-function IncidentLine({ data, id }: { data: LocalData; id: string }) {
+const incidentKinds: Record<NonNullable<Incident['kind']>, string> = { SOLICITACAO_BAIXA: 'Solicitação de baixa', PEDIDO_INGRESSOS: 'Pedido de mais ingressos' };
+const incidentStatus = (item: Incident) => item.kind === 'PEDIDO_INGRESSOS' && item.decision ? item.decision === 'ENCAMINHADA' ? 'Ingressos entregues' : 'Recusado' : item.answeredAt ? 'Respondida' : item.decision === 'ARQUIVADA' ? 'Arquivada' : item.decision === 'ENCAMINHADA' ? 'Encaminhada' : 'Aguardando resposta';
+
+function IncidentLine({ data, id, focus }: { data: LocalData; id: string; focus: boolean }) {
   const action = useLocalAction();
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => { if (focus) box.current?.scrollIntoView({ block: 'center' }); }, [focus]);
   const item = data.incidents.find(entry => entry.id === id)!;
   const enrollment = data.enrollments.find(entry => entry.id === item.enrollmentId);
-  return <section className={`${card} grid gap-3 p-4`}>
-    <p className="text-sm"><b>{enrollment?.participant.name ?? 'Aluno'}</b> · {localDate(item.createdAt)} · <span className={`${chip} ${item.decision ? tones.off : tones.warn}`}>{item.decision === 'ARQUIVADA' ? 'Arquivada' : item.decision === 'ENCAMINHADA' ? 'Encaminhada' : 'Em análise'}</span></p>
-    <p className="text-sm">{item.reason}</p>
-    {item.resolution ? <p className="text-sm text-[var(--muted)]">Decisão: {item.resolution}</p> : <form className="grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-end" onSubmit={event => { event.preventDefault(); const values = new FormData(event.currentTarget); void action.run(() => resolveIncident(item.id, values.get('decision') as 'ARQUIVADA' | 'ENCAMINHADA', String(values.get('resolution'))), 'Decisão registrada.'); }}>
-      <label className="grid gap-1.5 text-sm font-semibold">Decisão<select className={inputStyle} name="decision"><option value="ARQUIVADA">Arquivar</option><option value="ENCAMINHADA">Encaminhar ao financeiro</option></select></label>
-      <Field name="resolution" label="Justificativa" required /><button className={secondary} disabled={action.busy}>Registrar</button>
-    </form>}
-    <Feedback error={action.error} message={action.message} />
+  const group = data.groups.find(entry => entry.id === enrollment?.groupId);
+  const closed = Boolean(item.decision || item.answeredAt);
+  return <section ref={box} aria-label={`Ocorrência de ${enrollment?.participant.name ?? 'aluno'}`} className={`${card} grid gap-3 p-4 ${focus ? 'outline outline-2 outline-offset-2 outline-gaucho-green/60' : ''}`}>
+    <p className="flex flex-wrap items-center gap-2 text-sm"><b>{enrollment?.participant.name ?? 'Aluno'}</b>{group && <span className="text-[var(--muted)]">· {group.title}</span>}<span className="text-[var(--muted)]">· {localDate(item.createdAt)}</span>
+      {item.kind && <span className={`${chip} ${tones.off}`}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />{incidentKinds[item.kind]}</span>}
+      <span className={`${chip} ${closed ? tones.off : tones.warn}`}>{incidentStatus(item)}</span></p>
+    {item.kind === 'SOLICITACAO_BAIXA' ? <QuotaRequestIncident data={data} item={item} />
+      : item.kind === 'PEDIDO_INGRESSOS' ? <MoreTicketsIncident data={data} item={item} enrollment={enrollment} />
+      : <>
+        <p className="text-sm">{item.reason}</p>
+        {item.resolution ? <p className="text-sm text-[var(--muted)]">Decisão: {item.resolution}</p> : <form className="grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-end" onSubmit={event => { event.preventDefault(); const values = new FormData(event.currentTarget); void action.run(() => resolveIncident(item.id, values.get('decision') as 'ARQUIVADA' | 'ENCAMINHADA', String(values.get('resolution'))), 'Decisão registrada.'); }}>
+          <label className="grid gap-1.5 text-sm font-semibold">Decisão<select className={inputStyle} name="decision"><option value="ARQUIVADA">Arquivar</option><option value="ENCAMINHADA">Encaminhar ao financeiro</option></select></label>
+          <Field name="resolution" label="Justificativa" required /><button className={secondary} disabled={action.busy}>Registrar</button>
+        </form>}
+        <Feedback error={action.error} message={action.message} />
+      </>}
   </section>;
+}
+
+// Solicitação de baixa do aluno: a conferência é a mesma janela de Curso › Ingressos.
+function QuotaRequestIncident({ data, item }: { data: LocalData; item: Incident }) {
+  const [open, setOpen] = useState(false);
+  const [notice, setNotice] = useState('');
+  const request = data.quotaRequests.find(entry => entry.id === item.quotaRequestId);
+  const pending = request && openRequestStatuses.includes(request.status);
+  return <>
+    <p className="text-sm">{item.message || item.reason}{request && <span className="block text-xs text-[var(--muted)]">{request.codes.length} ingresso(s) · {brl(request.total)} · {quotaRequestLabel(request.status)}</span>}</p>
+    {item.resolution && <p className="text-sm text-[var(--muted)]">Resposta: {item.resolution}</p>}
+    <div className="flex flex-wrap gap-2">
+      {pending && <button type="button" className={primary} aria-haspopup="dialog" onClick={() => { setNotice(''); setOpen(true); }}><FontAwesomeIcon icon={faTicket} className="mr-2" aria-hidden="true" />Conferir solicitação</button>}
+      {request && <Link href={appHref(`/admin/solicitacoes-baixa?${new URLSearchParams({ aluno: request.enrollmentId, aba: 'solicitacoes' })}`)} className={small}>Ver em Ingressos</Link>}
+    </div>
+    {!request && <p className="text-xs text-[var(--muted)]">A solicitação não está mais disponível.</p>}
+    <Feedback message={notice} />
+    {open && request && pending && <RequestDialog data={data} request={request} onClose={() => setOpen(false)} onDone={(text, closed) => { setNotice(text); if (closed) setOpen(false); }} />}
+  </>;
+}
+
+// Pedido de mais ingressos feito pelo aluno: a equipe entrega a quantidade pedida ou recusa com o motivo.
+function MoreTicketsIncident({ data, item, enrollment }: { data: LocalData; item: Incident; enrollment?: Enrollment }) {
+  const action = useLocalAction();
+  const [refusing, setRefusing] = useState(false);
+  const [reason, setReason] = useState('');
+  const quantity = item.quantity ?? 0;
+  const answered = Boolean(item.answeredAt || item.decision);
+  const group = data.groups.find(entry => entry.id === enrollment?.groupId);
+  const event = data.events.find(entry => entry.id === group?.rules.eventId);
+  const price = enrollment?.quotaPlan?.price ?? event?.price ?? 0;
+  const why = !enrollment || enrollment.status !== 'ATIVA' ? 'A inscrição não está ativa.' : !event ? 'A turma está sem o baile dos ingressos.' : '';
+  const answer = (accept: boolean) => void action.run(async () => { await answerMoreTickets(item.id, accept, accept ? undefined : reason.trim()); return true; },
+    accept ? `${quantity} ingresso(s) entregues a ${enrollment?.participant.name ?? 'o aluno'}.` : 'Pedido recusado. O aluno vê o motivo na Minha Conta.').then(ok => { if (ok) { setRefusing(false); setReason(''); } });
+  return <>
+    <p className="text-sm">Pediu <b>{quantity} ingresso(s)</b> a mais{price ? ` (${brl(quantity * price)} a pagar)` : ''}.{item.message ? <span className="mt-1 block rounded-lg bg-[var(--soft)] px-3 py-2">“{item.message}”</span> : null}</p>
+    {answered ? <p className="text-sm text-[var(--muted)]">{item.resolution ? `Resposta: ${item.resolution}` : 'Pedido respondido.'}{item.answeredBy ? ` · ${item.answeredBy}` : ''}{item.answeredAt ? ` · ${localDate(item.answeredAt)}` : ''}</p>
+      : <div className="grid gap-3">
+        {why && <p className="text-sm font-semibold text-red-800">{why}</p>}
+        {!refusing ? <div className="flex flex-wrap gap-2">
+          <button type="button" className={primary} disabled={action.busy || Boolean(why) || quantity < 1} onClick={() => answer(true)}><FontAwesomeIcon icon={faTicket} className="mr-2" aria-hidden="true" />{action.busy ? 'Entregando…' : `Entregar ${quantity} ingresso(s)`}</button>
+          <button type="button" className={secondary} disabled={action.busy} onClick={() => setRefusing(true)}>Recusar</button>
+        </div> : <form className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end" onSubmit={submit => { submit.preventDefault(); if (reason.trim().length >= 3) answer(false); }}>
+          <Field label="Motivo da recusa (obrigatório)" required minLength={3} maxLength={300} value={reason} disabled={action.busy} onChange={change => setReason(change.target.value)} />
+          <button className={danger} disabled={action.busy || reason.trim().length < 3}>Confirmar recusa</button>
+          <button type="button" className={secondary} disabled={action.busy} onClick={() => setRefusing(false)}>Voltar</button>
+        </form>}
+      </div>}
+    <Feedback error={action.error} message={action.message} />
+  </>;
 }
 
 // Formatura: certificados da turma inteira (um por aluno e um por casal de padrinhos), com o modelo de Configurações.

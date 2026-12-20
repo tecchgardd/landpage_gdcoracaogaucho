@@ -12,7 +12,7 @@ export type Access = 'publico' | 'conta' | 'equipe' | 'bloqueado';
 const publicCommands = new Set(['carrinho/adicionar', 'carrinho/editar', 'conta/recuperar-senha', 'conta/redefinir-senha']);
 // Cliente ou aluno logado (a regra confere se o pedido, a inscrição ou o ingresso é dele).
 const accountCommands = new Set([
-  'conta/perfil', 'conta/trocar-senha', 'cotas/solicitar-baixa', 'formatura/dados', 'inscricoes/reservar', 'inscricoes/vincular',
+  'conta/perfil', 'conta/trocar-senha', 'cotas/pedir-adicionais', 'cotas/solicitar-baixa', 'formatura/dados', 'inscricoes/reservar', 'inscricoes/vincular',
   'pedidos/criar', 'pagamentos/escolher-forma', 'pagamentos/simular', 'pagamentos/reabrir', 'termos/recusar'
 ]);
 // Demonstração e sessão: no modo servidor, entrar e sair passam pelo BetterAuth.
@@ -34,6 +34,7 @@ const commandSections: Record<string, readonly AdminSectionKey[]> = {
   'configuracoes/certificado': ['configuracoes/certificado'],
   'configuracoes/mensagens': ['configuracoes/mensagens'],
   'cotas': ['solicitacoes-baixa'],
+  'cotas/responder-pedido-adicionais': ['solicitacoes-baixa', 'ocorrencias'],
   'crachas': ['crachas'],
   'empresa': ['configuracoes/empresa'],
   'eventos': ['eventos'],

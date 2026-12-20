@@ -18,7 +18,7 @@ import { formatCpf, maskPhoneInput, onlyDigits } from '@/app/_shared/utils/valid
 import { AdminDialog } from './AdminDialog';
 
 export const card = 'rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-sm)]';
-export const small = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[var(--line)] px-3 text-xs font-bold hover:border-gaucho-green focus-visible:outline focus-visible:outline-2 focus-visible:outline-gaucho-green disabled:pointer-events-none disabled:opacity-45';
+export const small = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--line)] px-3 text-xs font-bold hover:border-gaucho-green focus-visible:outline focus-visible:outline-2 focus-visible:outline-gaucho-green disabled:pointer-events-none disabled:opacity-45';
 export const chip = 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-bold';
 export const tones = { ok: 'border-gaucho-green/30 bg-green-50 text-gaucho-green', warn: 'border-amber-300/60 bg-amber-50 text-amber-900', bad: 'border-red-300/60 bg-red-50 text-red-800', off: 'border-[var(--line)] bg-[var(--soft)] text-[var(--muted)]' } as const;
 export const plain = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();

@@ -11,7 +11,7 @@ import { acceptanceLink, courseLabel, formalized, methodOf, queueTermConfirmatio
 import { termCode } from './termSigning';
 import type { Enrollment, LocalData, PhysicalTerm, SignedTerm, TermIdentity, TermRequest, TermRequestChannel } from './types';
 import { whatsappNumber } from './welcome';
-import { currentAcceptance, findGroup, grantsOf, lessonClosed, quotaReady, reconcileQuotas, requireStaff } from './workflow';
+import { currentAcceptance, findGroup, grantsOf, quotaReady, reconcileQuotas, requireStaff } from './workflow';
 
 // Aceite eletrônico do Termo de Compromisso: solicitação individual (link com token), validação de identidade por
 // código (OTP) enviado ao contato do cadastro e termo físico anexado e validado. As mesmas regras valem na
@@ -408,7 +408,6 @@ export function quotaSituation(data: LocalData, enrollment: Enrollment): QuotaSi
   if (!group?.rules.quotaSize) return 'SEM_COTA';
   if (enrollment.quotaIssued) return 'ENTREGUE';
   if (quotaReady(data, group, enrollment)) return 'LIBERADA';
-  if (!lessonClosed(group, group.rules.quotaLesson)) return 'AGUARDANDO_AULA';
   return 'AGUARDANDO_AULA';
 }
 

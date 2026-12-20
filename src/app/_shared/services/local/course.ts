@@ -2,13 +2,16 @@ import { codeFor, nowIso, text, uid } from './accounts';
 import { personOf, syncStudentFromClient, validatePerson } from './clients';
 import { situationOf } from './adminPeople';
 import { audit } from './audit';
-import { eventAvailability } from './catalog';
+import { eventAvailability, moneyTotal } from './catalog';
 import { command } from './command';
 import { renderMessage } from './messages';
 import { LocalError } from './mode';
 import { updateLocal } from './storage';
 import type { Capability, Certificate, CertificateTemplate, Enrollment, Group, LocalData, Role, Student, Ticket } from './types';
-import { attendanceCount, currentAcceptance, detectBenefits, enqueue, findGroup, grantsOf, issueQuota, reconcileQuotas, requireStaff } from './workflow';
+import { attendanceCount, benefitEligible, canReceiveQuota, currentAcceptance, detectBenefits, enqueue, expireQuotaRequests, findGroup, grantsOf, issueQuota, ownEnrollment, reconcileQuotas, requireStaff } from './workflow';
+import { restrictionsOf } from './pendencies';
+import { studentTicketsEnabled } from './studentTickets';
+import { applyQuotaPlan, queueQuotaDelivered, quotaNotices } from './deadlines';
 import { emitPaperTickets, emitTickets, numberLegacyTickets, numberRanges, parseTicketNumbers, repeat, ticketLabel, ticketNumberLabel } from './tickets';
 import { isValidCpf, onlyDigits } from '../../utils/validators';
 import { signatureBytes } from './termSigning';
@@ -116,8 +119,7 @@ export const undoPaperTerm = command('termos/desfazer-papel', (enrollmentId: str
   return true;
 }));
 
-// Entrega a cota (10 ingressos para o compromisso de 7) a todos os inscritos ativos da turma. Quem ainda não assinou
-// o termo fica de fora quando a turma exige o termo.
+// Entrega manual em lote. O termo continua como pendência e não impede a entrega.
 export const issueGroupQuotas = command('cotas/gerar-turma', (groupId: number) => updateLocal(data => {
   const actor = requireStaff(data, 'financeiro');
   const group = findGroup(data, groupId);
@@ -125,30 +127,81 @@ export const issueGroupQuotas = command('cotas/gerar-turma', (groupId: number) =
   if (!event) throw new LocalError('Escolha o baile dos ingressos no combinado de ingressos da turma.');
   const count = group.details?.initialTickets ?? 10;
   const pending = data.enrollments.filter(item => item.groupId === groupId && item.status === 'ATIVA' && !item.quotaIssued);
-  const skipped: string[] = [];
-  let issued = 0;
-  for (const enrollment of pending) {
-    if (eventAvailability(data, event) < count) throw new LocalError(`O baile não tem ${count} ingressos livres para o próximo aluno. Ingressos entregues a ${issued} aluno(s).`, 409);
-    issueQuota(data, group, enrollment, event, actor);
-    issued += 1;
-  }
+  const skipped = pending.filter(item => !canReceiveQuota(item)).map(item => item.participant.name);
+  const eligible = pending.filter(canReceiveQuota);
+  const issued = eligible.length;
+  if (eventAvailability(data, event) < issued * count) throw new LocalError(`O baile não tem os ${issued * count} ingressos necessários. Nenhum ingresso foi entregue.`, 409);
+  for (const enrollment of eligible) issueQuota(data, group, enrollment, event, actor);
   if (issued) audit(data, actor, 'Ingressos da turma entregues', String(groupId), { after: `${issued} aluno(s) · ${count} ingressos cada` });
   return { issued, skipped };
 }));
 
 // Ingressos a mais pedidos pelo aluno (na aula ou pelo WhatsApp).
-export const addExtraTickets = command('cotas/adicionar', (enrollmentId: string, quantity: number, reason: string) => updateLocal(data => {
+export const addExtraTickets = command('cotas/adicionar', (enrollmentId: string, quantity: number, reason: string, expectedCount?: number) => updateLocal(data => {
   const actor = requireStaff(data, 'financeiro');
   const enrollment = data.enrollments.find(item => item.id === enrollmentId && item.status === 'ATIVA');
   if (!enrollment) throw new LocalError('Inscrição não encontrada ou cancelada.', 404);
+  if (!canReceiveQuota(enrollment)) throw new LocalError('Aluno desistente ou transferido não pode receber mais ingressos.', 409);
+  if (!enrollment.quotaIssued) throw new LocalError('Faça a entrega inicial antes de adicionar ingressos.', 409);
+  if (expectedCount !== undefined && expectedCount !== data.tickets.filter(item => item.enrollmentId === enrollmentId).length) throw new LocalError('Os ingressos do aluno mudaram. Atualize a lista antes de confirmar outra entrega.', 409);
+  return deliverExtras(data, actor, enrollment, quantity, text(reason) || 'Pedido do aluno');
+}));
+
+// Regra única dos adicionais (cotas/adicionar e pedido do aluno aceito): preço da entrega ou do baile e, sem prazo
+// ainda, o prazo padrão (última aula).
+function deliverExtras(data: LocalData, actor: Role, enrollment: Enrollment, quantity: number, reason: string) {
   const group = findGroup(data, enrollment.groupId);
   const event = data.events.find(item => item.id === group.rules.eventId);
   if (!event) throw new LocalError('Escolha o baile dos ingressos no combinado de ingressos da turma.');
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 30) throw new LocalError('Informe de 1 a 30 ingressos.');
   if (eventAvailability(data, event) < quantity) throw new LocalError('O baile não tem ingressos livres suficientes.', 409);
-  emitTickets(data, event, repeat(quantity, { enrollmentId, price: enrollment.quotaPlan?.price ?? event.price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'EXTRA' }), { prefix: 'COTA' });
-  audit(data, actor, 'Ingressos adicionais entregues', enrollmentId, { after: `${quantity} ingresso(s)`, reason: text(reason) || 'Pedido do aluno' });
+  const price = enrollment.quotaPlan?.price ?? event.price;
+  emitTickets(data, event, repeat(quantity, { enrollmentId: enrollment.id, price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'EXTRA' }), { prefix: 'COTA' });
+  const prazo = enrollment.quotaPlan ? '' : applyQuotaPlan(data, enrollment, actor, quantity, price);
+  audit(data, actor, 'Ingressos adicionais entregues', enrollment.id, { after: `${quantity} ingresso(s)${prazo ? ` · prazo ${prazo}` : ''}`, reason });
   return quantity;
+}
+
+const openMoreRequest = (data: LocalData, enrollmentId: string) =>
+  data.incidents.find(item => item.kind === 'PEDIDO_INGRESSOS' && item.enrollmentId === enrollmentId && !item.decision);
+
+// Pedido de mais ingressos pelo aluno (Minha Conta): vira ocorrência até a equipe responder. Um pedido aberto por inscrição.
+export const requestMoreTickets = command('cotas/pedir-adicionais', (enrollmentId: string, quantity: number, message: string = '') => updateLocal(data => {
+  const enrollment = ownEnrollment(data, enrollmentId);
+  if (!studentTicketsEnabled(findGroup(data, enrollment.groupId))) throw new LocalError('Os ingressos não estão habilitados para esta turma.', 403);
+  if (!canReceiveQuota(enrollment) || !enrollment.quotaIssued) throw new LocalError('Os ingressos ainda não estão disponíveis para esta inscrição.', 409);
+  if (restrictionsOf(data, enrollment).suspended) throw new LocalError('Sua inscrição está bloqueada. Procure o professor ou a coordenação na próxima aula.', 409, 'ALUNO_BLOQUEADO');
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 30) throw new LocalError('Peça de 1 a 30 ingressos.');
+  if (openMoreRequest(data, enrollmentId)) throw new LocalError('Você já tem um pedido de ingressos aguardando resposta.', 409, 'PEDIDO_ABERTO');
+  const note = text(message).slice(0, 500);
+  const issue = { id: uid(), enrollmentId, kind: 'PEDIDO_INGRESSOS' as const, quantity, ...(note ? { message: note } : {}), createdAt: nowIso(),
+    reason: `Pedido de ${quantity} ingresso(s) a mais${note ? `: ${note}` : '.'}` };
+  data.incidents.unshift(issue);
+  audit(data, 'aluno', 'Ingressos adicionais pedidos', enrollmentId, { after: `${quantity} ingresso(s) · ocorrência ${issue.id} · conta ${enrollment.accountId ?? '—'}` });
+  return { incidentId: issue.id };
+}));
+
+// Resposta da equipe: aceitar entrega a quantidade pedida (mesma regra de cotas/adicionar); recusar exige motivo.
+export const answerMoreTickets = command('cotas/responder-pedido-adicionais', (incidentId: string, accept: boolean, reason: string = '') => updateLocal(data => {
+  const actor = requireStaff(data, 'financeiro');
+  const issue = data.incidents.find(item => item.id === incidentId && item.kind === 'PEDIDO_INGRESSOS');
+  if (!issue) throw new LocalError('Pedido de ingressos não encontrado.', 404);
+  if (issue.decision) throw new LocalError('Este pedido já foi respondido.', 409, 'PEDIDO_RESPONDIDO');
+  if (typeof accept !== 'boolean') throw new LocalError('Escolha entregar ou recusar.');
+  const note = text(reason).slice(0, 300);
+  if (!accept && note.length < 3) throw new LocalError('Informe o motivo da recusa.');
+  const enrollment = data.enrollments.find(item => item.id === issue.enrollmentId);
+  const quantity = issue.quantity ?? 0;
+  if (accept) {
+    if (!enrollment || !canReceiveQuota(enrollment) || !enrollment.quotaIssued) throw new LocalError('A inscrição não pode receber mais ingressos. Recuse o pedido com o motivo.', 409);
+    deliverExtras(data, actor, enrollment, quantity, `Pedido do aluno (ocorrência ${issue.id})${note ? ` · ${note}` : ''}`);
+  }
+  Object.assign(issue, { decision: accept ? 'ENCAMINHADA' : 'ARQUIVADA', answeredAt: nowIso(), answeredBy: data.staff?.name || actor,
+    resolution: accept ? `${quantity} ingresso(s) entregue(s).${note ? ` ${note}` : ''}` : note });
+  enqueue(data, { key: `adicionais:${issue.id}`, enrollmentId: issue.enrollmentId,
+    ...renderMessage(data, accept ? 'ingressos-adicionais-aceitos' : 'ingressos-adicionais-recusados', { quantidade: quantity, motivo: note, turma: data.groups.find(item => item.id === enrollment?.groupId)?.title ?? '' }) });
+  audit(data, actor, 'Pedido de ingressos respondido', issue.enrollmentId, { after: accept ? `entregue · ${quantity} ingresso(s)` : 'recusado', reason: note || undefined });
+  return accept ? quantity : 0;
 }));
 
 // Ingressos em papel entregues ao aluno (bloco impresso): entram na cota como os da plataforma, com os números do papel.
@@ -157,16 +210,21 @@ export const registerPaperQuota = command('cotas/registrar-papel', (enrollmentId
   const actor = requireStaff(data, 'financeiro');
   const enrollment = data.enrollments.find(item => item.id === enrollmentId && item.status === 'ATIVA');
   if (!enrollment) throw new LocalError('Inscrição não encontrada ou cancelada.', 404);
+  if (!canReceiveQuota(enrollment)) throw new LocalError('Aluno desistente ou transferido não pode receber ingressos.', 409);
   const group = findGroup(data, enrollment.groupId);
   const event = data.events.find(item => item.id === group.rules.eventId);
   if (!event) throw new LocalError('Escolha o baile dos ingressos no combinado de ingressos da turma.');
-  const value = price === undefined || price === null || Number.isNaN(Number(price)) ? enrollment.quotaPlan?.price ?? event.price : Number(price);
-  if (value < 0 || value > 10000) throw new LocalError('Valor do ingresso inválido.');
+  const value = price ?? enrollment.quotaPlan?.price ?? event.price;
+  if (!Number.isFinite(value) || value < 0 || value > 10000) throw new LocalError('Valor do ingresso inválido.');
   const list = parseTicketNumbers(numbers);
-  emitPaperTickets(data, event, list, { enrollmentId, price: value, finance: 'ABERTO', access: 'DISPONIVEL', kind: enrollment.quotaIssued ? 'EXTRA' : 'COTA' });
+  const first = !enrollment.quotaIssued;
+  emitPaperTickets(data, event, list, { enrollmentId, price: moneyTotal(value), finance: 'ABERTO', access: 'DISPONIVEL', kind: first ? 'COTA' : 'EXTRA' });
   enrollment.quotaIssued = true;
   delete enrollment.quotaCanceled;
-  audit(data, actor, 'Ingressos em papel registrados', enrollmentId, { after: `${list.length} ingresso(s) · nº ${numberRanges(list)} · ${event.title}` });
+  // Papel como primeira entrega: mesmo prazo padrão e aviso das outras entregas novas.
+  const prazo = first ? applyQuotaPlan(data, enrollment, actor, list.length, value) : '';
+  if (first) queueQuotaDelivered(data, group, enrollment, list.length, value, prazo);
+  audit(data, actor, 'Ingressos em papel registrados', enrollmentId, { after: `${list.length} ingresso(s) · nº ${numberRanges(list)} · ${event.title}${first ? ` · ${prazo ? `prazo ${prazo}` : 'sem prazo'}` : ''}` });
   return list.length;
 }));
 
@@ -174,6 +232,7 @@ export const registerPaperQuota = command('cotas/registrar-papel', (enrollmentId
 // Usado na portaria e baixa em análise não saem. O ingresso sai do saldo do aluno e libera a vaga do baile; o número não é reaproveitado.
 export const closeQuotaTickets = command('cotas/devolver', (enrollmentId: string, codes: string[], outcome: 'DEVOLVIDO' | 'CANCELADO', reason = '') => updateLocal(data => {
   const actor = requireStaff(data, 'financeiro');
+  expireQuotaRequests(data);
   if (outcome !== 'DEVOLVIDO' && outcome !== 'CANCELADO') throw new LocalError('Escolha devolver ou cancelar.');
   const note = text(reason).slice(0, 300);
   if (outcome === 'CANCELADO' && note.length < 3) throw new LocalError('Informe o motivo do cancelamento.');
@@ -235,8 +294,10 @@ export const signTicketReceipt = command('cotas/assinar-recebimento', (enrollmen
 
 // Desfaz a entrega da cota (erro ou teste): fecha todos os ingressos ainda válidos do aluno e volta a cota para "não entregue".
 // A entrega automática não refaz sozinha; só uma nova entrega da equipe (Entregar cotas, papel ou gerar da turma).
-export const cancelQuotaDelivery = command('cotas/cancelar-entrega', (enrollmentId: string, outcome: 'DEVOLVIDO' | 'CANCELADO', reason: string = '') => updateLocal(data => {
+// expectedCodes: códigos dos ingressos válidos que a tela mostrava (obrigatório). Lista diferente da atual responde 409.
+export const cancelQuotaDelivery = command('cotas/cancelar-entrega', (enrollmentId: string, outcome: 'DEVOLVIDO' | 'CANCELADO', reason: string, expectedCodes: string[]) => updateLocal(data => {
   const actor = requireStaff(data, 'financeiro');
+  expireQuotaRequests(data);
   if (outcome !== 'DEVOLVIDO' && outcome !== 'CANCELADO') throw new LocalError('Escolha devolver ou cancelar.');
   const note = text(reason).slice(0, 300);
   if (note.length < 3) throw new LocalError('Informe o motivo.');
@@ -244,11 +305,17 @@ export const cancelQuotaDelivery = command('cotas/cancelar-entrega', (enrollment
   if (!enrollment) throw new LocalError('Inscrição não encontrada.', 404);
   if (!enrollment.quotaIssued) throw new LocalError('Os ingressos deste aluno não estão entregues.', 409);
   const tickets = data.tickets.filter(item => item.enrollmentId === enrollmentId && item.finance !== 'CANCELADO');
+  if (!Array.isArray(expectedCodes) || expectedCodes.some(code => typeof code !== 'string')) throw new LocalError('Informe os ingressos da entrega.');
+  const expected = new Set(expectedCodes);
+  if (expected.size !== expectedCodes.length || expected.size !== tickets.length || tickets.some(ticket => !expected.has(ticket.code))) throw new LocalError('Os ingressos do aluno mudaram. Atualize a lista e confira a entrega antes de desfazer.', 409, 'INGRESSOS_MUDARAM');
   const total = tickets.length ? closeTickets(data, actor, enrollmentId, tickets, outcome, note) : 0;
   enrollment.quotaIssued = false;
   enrollment.quotaCanceled = { at: nowIso(), by: actor, reason: note };
   delete enrollment.quotaPlan;
+  delete enrollment.quotaLesson;
   for (const notice of data.notices) if (notice.status === 'AGENDADA' && notice.key.startsWith(`cota-prazo:${enrollment.id}:`)) notice.status = 'CANCELADA';
+  // O aviso da entrega desfeita sai da central do aluno; uma nova entrega gera outro aviso (quotaNoticeKey).
+  for (const notice of quotaNotices(data, enrollment.id)) if (notice.status !== 'CANCELADA') notice.status = 'CANCELADA';
   audit(data, actor, 'Entrega dos ingressos desfeita', enrollmentId, { after: `${total} ingresso(s) ${outcome === 'DEVOLVIDO' ? 'devolvido(s)' : 'cancelado(s)'}`, reason: note });
   return total;
 }));
@@ -256,6 +323,7 @@ export const cancelQuotaDelivery = command('cotas/cancelar-entrega', (enrollment
 // Correção de um ingresso da cota: valor (enquanto em aberto), número do papel (único no baile e na capacidade) e portador.
 export const editQuotaTicket = command('cotas/editar-ingresso', (enrollmentId: string, code: string, input: { price?: number; number?: number; holder?: string; holderCpf?: string }) => updateLocal(data => {
   const actor = requireStaff(data, 'financeiro');
+  expireQuotaRequests(data);
   const ticket = data.tickets.find(item => item.enrollmentId === enrollmentId && item.code === code);
   if (!ticket) throw new LocalError('Ingresso não encontrado nesta inscrição.', 404);
   if (ticket.finance === 'CANCELADO') throw new LocalError('Ingresso cancelado ou devolvido não pode ser editado.', 409);
@@ -316,6 +384,7 @@ export const decideBenefit = command('cotas/beneficio', (id: string, decision: '
   const benefit = data.benefits?.find(item => item.id === id);
   if (!benefit) throw new LocalError('Benefício não encontrado.', 404);
   if (benefit.status !== 'PENDENTE') throw new LocalError('Este benefício já foi decidido.', 409);
+  if (!benefitEligible(data, benefit)) throw new LocalError('A inscrição ou as vendas com baixa não atendem mais aos critérios deste benefício.', 409);
   if (!['CORTESIA', 'MESA', 'RECUSADO'].includes(decision)) throw new LocalError('Escolha cortesia, mesa ou recusar.');
   if (decision === 'RECUSADO' && text(note).length < 3) throw new LocalError('Informe o motivo da recusa.');
   if (decision === 'CORTESIA') {

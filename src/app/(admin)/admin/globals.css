@@ -156,6 +156,10 @@
 .cg-adm[data-theme="dark"] :is(.bg-red-50) { background-color: rgba(240, 68, 56, .14); }
 .cg-adm[data-theme="dark"] :is(.text-red-900, .text-red-800, .text-red-700) { color: #f97066; }
 .cg-adm[data-theme="dark"] .hover\:bg-gaucho-paper\/60:hover { background-color: var(--soft); }
+.cg-adm[data-theme="dark"] :is(.bg-emerald-50, .has-\[\:checked\]\:bg-green-50:has(:checked)) { background-color: rgba(18, 146, 74, .14); }
+.cg-adm[data-theme="dark"] .border-amber-400 { border-color: rgba(254, 200, 75, .55); }
+/* Caixas de seleção e opções: a linha inteira é a área de toque (44 px), mesmo com a caixa pequena. */
+.cg-adm label:has(> input:is([type="checkbox"], [type="radio"])):not(.sr-only) { min-height: 2.75rem; }
 
 /* Modal do painel (AdminDialog). O ::backdrop não herda variáveis: a cor é fixa. */
 .cg-adm-dialog { position: fixed; inset: 0; width: min(calc(100% - 2rem), 46rem); max-width: none; max-height: min(92dvh, calc(100dvh - 2rem)); margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }

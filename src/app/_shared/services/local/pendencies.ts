@@ -337,7 +337,7 @@ export const deliverStudentTickets = command('pendencias/entregar-ingressos', (e
     enrollment.attendance[lesson.id] = { state: 'PRESENTE', at, actor, reason: `Presença registrada na entrega dos ingressos (${index + 1}ª aula)` };
     audit(data, actor, 'Frequência registrada', `${enrollment.id}/${lesson.id}`, { before, after: 'PRESENTE', reason: 'Entrega dos ingressos' });
   }
-  issueQuota(data, group, enrollment, event, actor);
+  const { prazo } = issueQuota(data, group, enrollment, event, actor, `entrega na ${index + 1}ª aula${markPresent ? ', com presença' : ''}`);
   enrollment.quotaLesson = { lessonId: lesson.id, number: index + 1, at, by };
-  return { count, lesson: index + 1, present: attendanceCount(enrollment, 'PRESENTE') };
+  return { count, lesson: index + 1, present: attendanceCount(enrollment, 'PRESENTE'), prazo };
 }));

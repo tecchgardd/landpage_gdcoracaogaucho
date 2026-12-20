@@ -1325,6 +1325,28 @@ paths:
           cota entregue e studentTicketsEnabled=true na turma; desabilitado responde 403. Reserva
           apenas ingressos ABERTO da inscrição. Solicitar não confirma pagamento; a equipe confirma
           por cotas/atualizar-solicitacao ou cotas/baixa-manual, com referência obrigatória.
+          A solicitação NÃO expira (desde 20/12/2026; `expiresAt` é só histórico): os ingressos ficam RESERVADO até
+          PAGA ou REJEITADA. Cada solicitação abre uma ocorrência (`incidents[]`, `kind: SOLICITACAO_BAIXA`,
+          `quotaRequestId`), que fecha sozinha na resposta: PAGA → ENCAMINHADA, REJEITADA → ARQUIVADA, com
+          `resolution`, `answeredAt` e `answeredBy`. ocorrencias/resolver recusa (409 `PEDIDO_ABERTO`) ocorrência de
+          solicitação ainda aberta e qualquer pedido de ingressos sem resposta.
+
+        - cotas/pedir-adicionais `(inscricaoId, quantidade 1..30, mensagem?)` → `{ incidentId }` (nível conta).
+          Matrícula própria, ativa, não desistente/transferida, sem suspensão (409 `ALUNO_BLOQUEADO`), com entrega já
+          feita (409) e studentTicketsEnabled=true (403). Um pedido aberto por matrícula (409 `PEDIDO_ABERTO`). Cria a
+          ocorrência `kind: PEDIDO_INGRESSOS` com `quantity` e `message` (até 500 caracteres).
+
+        - cotas/responder-pedido-adicionais `(ocorrenciaId, aceitar: boolean, motivo?)` → quantidade entregue (0 na
+          recusa); permissão financeiro. Aceitar entrega a quantidade pedida pela regra de cotas/adicionar (preço da
+          entrega ou do baile; prazo padrão se ainda não houver) e fecha como ENCAMINHADA. Recusar exige motivo e fecha
+          como ARQUIVADA. Responder de novo → 409 `PEDIDO_RESPONDIDO`. O aluno recebe o aviso
+          `ingressos-adicionais-aceitos` ou `ingressos-adicionais-recusados` (chave `adicionais:<ocorrencia>`).
+
+        - Liberação automática: a aula `quotaLesson` libera a entrega ao ser ABERTA (ou encerrada); aulas/alterar
+          (abrir e encerrar) e aulas/presenca reconciliam na hora. O mínimo de presenças continua valendo.
+
+        - Benefícios: inscrição não ATIVA ou com situação DESISTENTE não gera benefício, e o pendente deixa de ser
+          elegível (cotas/beneficio → 409).
 
         - alunos/salvar `({ id?, clientId, partner?, sponsorOne?, sponsorTwo? }, liberarPlataforma)` →
           `{ id, access: LIBERADO|null }`. Os dados pessoais vêm do cliente (que precisa ter CPF, WhatsApp e
@@ -1341,11 +1363,37 @@ paths:
 
         - termos/assinatura-papel `(inscricaoId)` → true ou false (já assinado)
 
-        - cotas/gerar-turma `(turmaId)` → `{ issued, skipped }`. Gera 10 ingressos (`initialTickets`) para o
-          compromisso de 7 (`quotaSize`), ao preço do evento, e pula quem está sem termo.
+        - cotas/gerar-turma `(turmaId)` → `{ issued, skipped }`. Gera `initialTickets` (padrão 10) ingressos para o
+          compromisso de `quotaSize` (padrão 7), ao preço do evento, a quem ainda não recebeu. O termo pendente não
+          impede a entrega; desistente e transferido ficam em `skipped`. Sem vagas para todos, nada é entregue (409).
+
+        - Prazo das entregas novas: toda entrega nova (automática, cotas/gerar-turma, pendencias/entregar-ingressos e
+          cotas/registrar-papel como primeira entrega) grava `inscricao.quotaPlan` com a data da última aula da turma
+          (23h59 de Brasília) e lembretes 3, 1 e 0 dias, quando essa data ainda não passou; sem data futura, a entrega
+          fica sem prazo. Em cotas/entregar vale o prazo escolhido. Entregas antigas não são alteradas.
+
+        - Aviso da entrega: a primeira usa a chave `cota:<inscricao>`; depois de cotas/cancelar-entrega o aviso fica
+          CANCELADA e uma nova entrega gera `cota:<inscricao>:<n>`. Turma com `studentTicketsEnabled=false` recebe o
+          modelo `cota-disponivel-aula` (sem indicar a central).
+
+        - cotas/cancelar-entrega `(inscricaoId, DEVOLVIDO|CANCELADO, motivo, codigosExibidos[])` → quantidade fechada.
+          `codigosExibidos` (obrigatório) são os códigos dos ingressos válidos que a tela mostrava; ausente → 400,
+          lista diferente da atual → 409 `INGRESSOS_MUDARAM`, sem alterar nada. Usado na portaria ou com baixa em
+          análise → 409.
+
+        - cotas/devolver `(inscricaoId, codigos[], DEVOLVIDO|CANCELADO, motivo)`; pago exige motivo e vira estorno.
+          cotas/registrar-papel `(inscricaoId, "011-020, 025", preco?)`: número ocupado → 409 `NUMERO_OCUPADO`.
+          cotas/assinar-recebimento `(inscricaoId, codigos[], assinatura, signatario?)`; cotas/editar-ingresso
+          `(inscricaoId, codigo, { price?, number?, holder?, holderCpf? })`.
+
+        - pendencias/entregar-ingressos `(inscricaoId, aulaId, registrarPresenca)` → `{ count, lesson, present, prazo }`
+          (permissão alunos ou frequencia; turma fora de `StaffUser.groupIds` → 403). `prazo` é dd/mm/aaaa ou ''.
+
+        - aulas/alterar e aulas/presenca: turma fora de `StaffUser.groupIds` do usuário → 403.
 
         - cotas/entregar `(turmaId, inscricaoIds[], { quantity 1..50, price, dueDate AAAA-MM-DD, reminders: [7|3|1|0],
-          alertStudent, alertTeam })` → `{ delivered, updated, skipped }` (permissão financeiro). Entrega a cota com
+          alertStudent, alertTeam, expectedNewIds?, paper? })` → `{ delivered, updated, skipped }`. `expectedNewIds` são
+          as inscrições que a tela esperava entregar pela primeira vez; diferença → 409 (permissão financeiro). Entrega a cota com
           quantidade e valor escolhidos; quem já tem cota só recebe o novo prazo. Grava `inscricao.quotaPlan` e agenda
           os avisos `cota-prazo:<inscricao>:<dia>:<dias antes|vencido>` (9h de Brasília), que deixam de valer quando
           não há mais ingressos sem baixa
@@ -1354,7 +1402,8 @@ paths:
           (permissão termos). Libera o aceite do termo vigente na hora, grava `inscricao.termPlan` e agenda os avisos
           `termo-prazo:...`, que deixam de valer com o aceite. Um novo prazo cancela os avisos do anterior
 
-        - cotas/adicionar `(inscricaoId, quantidade 1..30, motivo)`; cotas/baixa-manual `(inscricaoId, codigos[], comprovante)`
+        - cotas/adicionar `(inscricaoId, quantidade 1..30, motivo, quantidadeExibida?)` (diferença do total de
+          ingressos da inscrição → 409; exige entrega inicial e aluno não desistente/transferido); cotas/baixa-manual `(inscricaoId, codigos[], comprovante)`
 
         - cotas/beneficio `(beneficioId, CORTESIA|MESA|RECUSADO, nota)`: um benefício a cada 10 ingressos pagos
 
@@ -1416,7 +1465,7 @@ paths:
           SiteContent. site/restaurar `(secao)` → true. Seção desconhecida responde 404. Valores
           antigos malformados recebem os padrões na leitura para preservar a renderização do site.
       parameters:
-        - { name: nome, in: path, required: true, schema: { type: string, enum: [alunos/importar, alunos/salvar, aulas/alterar, aulas/presenca, avisos/processar, carrinho/adicionar, carrinho/editar, clientes/importar, clientes/redefinir-senha, clientes/salvar, configuracoes/certificado, configuracoes/mensagens, conta/perfil, conta/recuperar-senha, conta/redefinir-senha, conta/trocar-senha, cotas/adicionar, cotas/assinar-recebimento, cotas/atualizar-solicitacao, cotas/baixa-manual, cotas/beneficio, cotas/cancelar-entrega, cotas/devolver, cotas/editar-ingresso, cotas/entregar, cotas/gerar-turma, cotas/registrar-papel, cotas/solicitar-baixa, crachas/emitir, empresa/salvar, equipe/perfil, equipe/trocar-senha, eventos/salvar, financeiro/lancar, financeiro/remover-lancamento, formatura/dados, formatura/emitir, formatura/emitir-turma, ingressos/check-in, ingressos/numerar-antigos, ingressos/registrar-papel, inscricoes/anotacao, inscricoes/cadastrar-equipe, inscricoes/compromisso, inscricoes/contato, inscricoes/convite-vinculo, inscricoes/editar, inscricoes/importar, inscricoes/liberar-fora-do-prazo, inscricoes/reservar, inscricoes/situacao, inscricoes/vincular, loja/arquivar-produto, loja/entrega, loja/movimentar-estoque, loja/salvar-produto, mensagens/abrir, mensagens/assumir, mensagens/encerrar, mensagens/enviar, mensagens/iniciar, mensagens/marcar-lida, mensagens/reabrir, mensagens/reenviar-email, mensagens/reenviar-whatsapp, mensagens/registrar-envio, mensagens/salvar-contato, mensagens/transferir, mesas/cancelar-reserva, mesas/reservar, mesas/salvar, ocorrencias/abrir, ocorrencias/resolver, pagamentos/baixa, pagamentos/escolher-forma, pagamentos/reabrir, pagamentos/simular, pedidos/criar, pendencias/abrir, pendencias/entregar-ingressos, pendencias/liberar, pendencias/liberar-varios, pendencias/reativar, pendencias/regularizar, perfis/excluir, perfis/restaurar, perfis/salvar, site/restaurar, site/salvar, suporte/recuperacoes, termos/assinatura-papel, termos/desfazer-papel, termos/enviar, termos/liberar-online, termos/publicar, termos/recusar, termos/registrar-envio, termos/revogar-solicitacao, termos/validar-fisico, turmas/arquivar, turmas/combinado-ingressos, turmas/salvar, turmas/situacao, usuarios/atualizar, usuarios/criar, usuarios/redefinir-senha], example: alunos/salvar }, description: "dominio/acao (contém uma barra)" }
+        - { name: nome, in: path, required: true, schema: { type: string, enum: [alunos/importar, alunos/salvar, aulas/alterar, aulas/presenca, avisos/processar, carrinho/adicionar, carrinho/editar, clientes/importar, clientes/redefinir-senha, clientes/salvar, configuracoes/certificado, configuracoes/mensagens, conta/perfil, conta/recuperar-senha, conta/redefinir-senha, conta/trocar-senha, cotas/adicionar, cotas/assinar-recebimento, cotas/atualizar-solicitacao, cotas/baixa-manual, cotas/beneficio, cotas/cancelar-entrega, cotas/devolver, cotas/editar-ingresso, cotas/entregar, cotas/gerar-turma, cotas/pedir-adicionais, cotas/registrar-papel, cotas/responder-pedido-adicionais, cotas/solicitar-baixa, crachas/emitir, empresa/salvar, equipe/perfil, equipe/trocar-senha, eventos/salvar, financeiro/lancar, financeiro/remover-lancamento, formatura/dados, formatura/emitir, formatura/emitir-turma, ingressos/check-in, ingressos/numerar-antigos, ingressos/registrar-papel, inscricoes/anotacao, inscricoes/cadastrar-equipe, inscricoes/compromisso, inscricoes/contato, inscricoes/convite-vinculo, inscricoes/editar, inscricoes/importar, inscricoes/liberar-fora-do-prazo, inscricoes/reservar, inscricoes/situacao, inscricoes/vincular, loja/arquivar-produto, loja/entrega, loja/movimentar-estoque, loja/salvar-produto, mensagens/abrir, mensagens/assumir, mensagens/encerrar, mensagens/enviar, mensagens/iniciar, mensagens/marcar-lida, mensagens/reabrir, mensagens/reenviar-email, mensagens/reenviar-whatsapp, mensagens/registrar-envio, mensagens/salvar-contato, mensagens/transferir, mesas/cancelar-reserva, mesas/reservar, mesas/salvar, ocorrencias/abrir, ocorrencias/resolver, pagamentos/baixa, pagamentos/escolher-forma, pagamentos/reabrir, pagamentos/simular, pedidos/criar, pendencias/abrir, pendencias/entregar-ingressos, pendencias/liberar, pendencias/liberar-varios, pendencias/reativar, pendencias/regularizar, perfis/excluir, perfis/restaurar, perfis/salvar, site/restaurar, site/salvar, suporte/recuperacoes, termos/assinatura-papel, termos/desfazer-papel, termos/enviar, termos/liberar-online, termos/publicar, termos/recusar, termos/registrar-envio, termos/revogar-solicitacao, termos/validar-fisico, turmas/arquivar, turmas/combinado-ingressos, turmas/salvar, turmas/situacao, usuarios/atualizar, usuarios/criar, usuarios/redefinir-senha], example: alunos/salvar }, description: "dominio/acao (contém uma barra)" }
       requestBody:
         content:
           application/json:

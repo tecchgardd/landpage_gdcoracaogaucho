@@ -19,6 +19,9 @@ export const auditCategories = {
 
 const categoriesByAction = {
   'Ingressos entregues ao aluno': 'ingressos',
+  'Entrega automática aguardando vagas': 'ingressos',
+  'Ingressos adicionais pedidos': 'ingressos',
+  'Pedido de ingressos respondido': 'ingressos',
   'Cota atribuída': 'ingressos',
   'Baixa solicitada': 'ingressos',
   'Solicitação de baixa atualizada': 'ingressos',

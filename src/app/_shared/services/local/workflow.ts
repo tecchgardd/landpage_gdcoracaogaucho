@@ -3,14 +3,14 @@ import { audit } from './audit';
 import { eventAvailability, moneyTotal } from './catalog';
 import { LocalError } from './mode';
 import { updateLocal } from './storage';
-import { staffRoles, type AccessProfile, type Audit, type Capability, type Enrollment, type Graduation, type Group, type LocalData, type Notice, type QuotaRequest, type Role, type Ticket } from './types';
+import { staffRoles, type AccessProfile, type Audit, type Benefit, type Capability, type Enrollment, type Graduation, type Group, type LocalData, type Notice, type QuotaRequest, type Role } from './types';
 import { command } from './command';
 import { renderMessage } from './messages';
-import { noticeStillDue } from './deadlines';
+import { applyQuotaPlan, noticeStillDue, queueQuotaDelivered } from './deadlines';
 import { studentTicketsEnabled } from './studentTickets';
 import { emitTickets, repeat } from './tickets';
 import { queueTermReminder } from './termNotices';
-import { checkAbsences, restrictionsOf } from './pendencies';
+import { canSeeGroup, checkAbsences, restrictionsOf } from './pendencies';
 
 export const roles: Record<Role, { label: string; grants: Capability[] }> = {
   admin: { label: 'Administração', grants: ['catalogo', 'frequencia', 'financeiro', 'evento', 'alunos', 'clientes', 'formatura', 'termos', 'automacoes', 'auditoria', 'configuracoes'] },
@@ -73,6 +73,11 @@ export function scheduleReminders(data: LocalData, enrollment: Enrollment, group
   }
 }
 
+// Professor com turmas definidas (StaffUser.groupIds) só opera as próprias turmas.
+export function requireGroupScope(data: LocalData, groupId: number) {
+  if (!canSeeGroup(data, groupId)) throw new LocalError('Esta turma não está sob a sua responsabilidade.', 403);
+}
+
 export function findGroup(data: LocalData, id: number) {
   const group = data.groups.find(item => item.id === id);
   if (!group) throw new LocalError('Turma não encontrada.', 404);
@@ -94,20 +99,29 @@ export const lessonClosed = (group: Group, position: number) => group.lessons[po
 export const maySign = (group: Group, enrollment: Enrollment) => enrollment.status === 'ATIVA' && (lessonClosed(group, 1) || Boolean(enrollment.termPlan || enrollment.termOpenedAt) || enrollment.terms.length > 0);
 export const mayGraduate = (group: Group, enrollment: Enrollment) => enrollment.status === 'ATIVA' && lessonClosed(group, group.rules.graduationLesson);
 export const currentAcceptance = (data: LocalData, enrollment: Enrollment) => enrollment.terms.find(item => item.version === data.terms.at(-1)?.version);
+export const canReceiveQuota = (enrollment: Enrollment) => enrollment.status === 'ATIVA' && enrollment.situation !== 'DESISTENTE' && enrollment.situation !== 'TRANSFERIDO';
 // Entrega automática só para aluno regular: sem pagamento em aberto ou suspensão (pendencies.ts).
 // O termo não segura a entrega em nenhuma turma: continua como pendência do aluno, com os lembretes.
+// A aula da entrega libera ao ser aberta (ou depois de encerrada).
+export const quotaLessonReached = (group: Group) => ['ABERTA', 'ENCERRADA'].includes(group.lessons[group.rules.quotaLesson - 1]?.status ?? '');
 export const quotaReady = (data: LocalData, group: Group, enrollment: Enrollment) =>
-  enrollment.status === 'ATIVA' && lessonClosed(group, group.rules.quotaLesson) &&
+  canReceiveQuota(enrollment) && enrollment.groupId === group.id && (group.details?.initialTickets ?? 10) > 0 && quotaLessonReached(group) &&
   attendanceCount(enrollment, 'PRESENTE') >= group.rules.minimumAttendances && restrictionsOf(data, enrollment).blocking.every(item => item.type === 'TERMO_NAO_ASSINADO');
 
 // Entrega da cota: `initialTickets` ingressos (padrão 10) para o compromisso de `quotaSize` (padrão 7).
-export function issueQuota(data: LocalData, group: Group, enrollment: Enrollment, event: LocalData['events'][number], actor: Audit['actor'] = 'sistema') {
+// Sem prazo escolhido, vale o prazo padrão (última aula da turma), aplicado só a esta entrega nova.
+export function issueQuota(data: LocalData, group: Group, enrollment: Enrollment, event: LocalData['events'][number], actor: Audit['actor'] = 'sistema', detail = '') {
   const count = group.details?.initialTickets ?? 10;
+  if (!canReceiveQuota(enrollment) || enrollment.groupId !== group.id || event.id !== group.rules.eventId) throw new LocalError('Esta inscrição não pode receber ingressos desta turma.', 409);
+  if (enrollment.quotaIssued) throw new LocalError('Os ingressos deste aluno já foram entregues.', 409);
+  if (count < 1) throw new LocalError('Defina a quantidade inicial de ingressos no combinado da turma.');
   emitTickets(data, event, repeat(count, { enrollmentId: enrollment.id, price: event.price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'COTA' }), { prefix: 'COTA' });
   enrollment.quotaIssued = true;
   delete enrollment.quotaCanceled;
-  audit(data, actor, 'Ingressos entregues ao aluno', enrollment.id, { after: `${count} ingressos · compromisso ${enrollment.commitment ?? group.rules.quotaSize}` });
-  enqueue(data, { key: `cota:${enrollment.id}`, enrollmentId: enrollment.id, ...renderMessage(data, 'cota-disponivel', { turma: group.title, quantidade: count }) });
+  const prazo = applyQuotaPlan(data, enrollment, actor, count, event.price);
+  audit(data, actor, 'Ingressos entregues ao aluno', enrollment.id, { after: `${count} ingressos · compromisso ${enrollment.commitment ?? group.rules.quotaSize} · ${prazo ? `prazo ${prazo}` : 'sem prazo'}${detail ? ` · ${detail}` : ''}` });
+  queueQuotaDelivered(data, group, enrollment, count, event.price, prazo);
+  return { count, prazo };
 }
 
 // Cada inscrição aponta para o cadastro do aluno (um por CPF). Inscrições do site criam o cadastro na hora.
@@ -131,14 +145,23 @@ export function linkStudents(data: LocalData) {
   }
 }
 
+// Desistente ou desligado (inscrição não ativa) não tem direito a cortesia.
+export const benefitAllowed = (enrollment: Enrollment) => enrollment.status === 'ATIVA' && enrollment.situation !== 'DESISTENTE';
+const paidSales = (data: LocalData, enrollmentId: string) => data.tickets.filter(item => item.enrollmentId === enrollmentId && item.finance === 'PAGO' && item.kind !== 'CORTESIA').length;
+
+// Um estorno pode tirar o aluno da meta antes da decisão. O histórico fica e a mesma oferta volta ao recuperar a meta.
+export const benefitEligible = (data: LocalData, benefit: Benefit) =>
+  data.enrollments.some(item => item.id === benefit.enrollmentId && item.groupId === benefit.groupId && benefitAllowed(item) && item.quotaIssued) &&
+  paidSales(data, benefit.enrollmentId) >= benefit.milestone;
+
 // A cada `courtesyEvery` ingressos pagos (padrão 10), nasce um benefício pendente para a equipe decidir: cortesia ou mesa.
 export function detectBenefits(data: LocalData) {
   data.benefits ??= [];
-  for (const enrollment of data.enrollments.filter(item => item.status === 'ATIVA')) {
+  for (const enrollment of data.enrollments.filter(benefitAllowed)) {
     const group = data.groups.find(item => item.id === enrollment.groupId);
     const every = group?.details?.courtesyEvery ?? 10;
     if (!group || every < 1) continue;
-    const paid = data.tickets.filter(item => item.enrollmentId === enrollment.id && item.finance === 'PAGO' && item.kind !== 'CORTESIA').length;
+    const paid = paidSales(data, enrollment.id);
     for (let milestone = every; milestone <= paid; milestone += every) {
       if (data.benefits.some(item => item.enrollmentId === enrollment.id && item.milestone === milestone)) continue;
       data.benefits.push({ id: uid(), enrollmentId: enrollment.id, groupId: group.id, milestone, paid, createdAt: nowIso(), status: 'PENDENTE' });
@@ -154,7 +177,14 @@ export function reconcileQuotas(data: LocalData) {
     const group = findGroup(data, enrollment.groupId);
     const event = data.events.find(item => item.id === group.rules.eventId && item.status === 'PUBLICADO');
     const count = group.details?.initialTickets ?? 10;
-    if (!event || !group.rules.quotaSize || !quotaReady(data, group, enrollment) || eventAvailability(data, event) < count) continue;
+    if (!event || !group.rules.quotaSize || !quotaReady(data, group, enrollment)) continue;
+    if (eventAvailability(data, event) < count) {
+      // Um registro por matrícula: a entrega acontece sozinha quando houver vagas (ou pela equipe).
+      if (!data.audit.some(entry => entry.action === 'Entrega automática aguardando vagas' && entry.target === enrollment.id)) {
+        audit(data, 'sistema', 'Entrega automática aguardando vagas', enrollment.id, { after: `${count} ingressos · ${eventAvailability(data, event)} livre(s) em ${event.title}` });
+      }
+      continue;
+    }
     issueQuota(data, group, enrollment, event);
   }
   detectBenefits(data);
@@ -171,6 +201,7 @@ function changeLessonImpl(groupId: number, lessonId: string, transition: 'abrir'
   return updateLocal(data => {
     const actor = requireStaff(data, 'frequencia');
     const group = findGroup(data, groupId);
+    requireGroupScope(data, group.id);
     const index = group.lessons.findIndex(item => item.id === lessonId);
     const lesson = group.lessons[index];
     if (!lesson) throw new LocalError('Aula não encontrada.', 404);
@@ -182,6 +213,7 @@ function changeLessonImpl(groupId: number, lessonId: string, transition: 'abrir'
       }
       lesson.status = 'ABERTA';
       lesson.openedAt = nowIso();
+      reconcileQuotas(data);
     } else {
       if (before !== 'ABERTA') throw new LocalError('Abra a aula antes de encerrá-la.');
       lesson.status = 'ENCERRADA';
@@ -219,6 +251,7 @@ function registerAttendanceImpl(groupId: number, lessonId: string, identifier: s
     const actor = requireStaff(data, 'frequencia');
     const offline = offlineMoment(offlineInput);
     const group = findGroup(data, groupId);
+    requireGroupScope(data, group.id);
     const lesson = group.lessons.find(item => item.id === lessonId);
     const enrollment = data.enrollments.find(item => item.qr === identifier.trim().toUpperCase() || item.id === identifier);
     if (!lesson || lesson.status === 'AGENDADA' || !enrollment || enrollment.groupId !== groupId || enrollment.status !== 'ATIVA') {
@@ -251,19 +284,43 @@ export const publishTerm = command('termos/publicar', (value: string) => updateL
   audit(data, actor, 'Termo publicado', String(version));
 }));
 
-export const requestExpiry = (request: QuotaRequest) => !['PAGA', 'REJEITADA', 'EXPIRADA'].includes(request.status) && Date.parse(request.expiresAt) <= Date.now();
-function expireQuotaRequests(data: LocalData) {
-  for (const request of data.quotaRequests.filter(requestExpiry)) {
-    request.status = 'EXPIRADA';
-    for (const ticket of data.tickets.filter(item => request.codes.includes(item.code) && item.finance === 'RESERVADO')) ticket.finance = 'ABERTO';
+export const openRequest = (request: QuotaRequest) => ['NOVA', 'EM_ANALISE', 'LINK_ENVIADO'].includes(request.status);
+// Desde 20/12/2026 a solicitação do aluno não expira: fica pendente, com os ingressos reservados, até a equipe responder
+// (confirmar o pagamento ou devolver). Vale também para as antigas com `expiresAt` vencido. EXPIRADA fica só no histórico.
+export const requestExpiry = (_request: QuotaRequest) => false;
+
+// Na consulta, mostra o saldo disponível mesmo antes da próxima gravação. Não altera o estado original.
+export function withExpiredQuotaRequests(data: LocalData): LocalData {
+  const expired = new Set(data.quotaRequests.filter(requestExpiry));
+  if (!expired.size) return data;
+  const released = new Map<string, string>();
+  for (const request of expired) for (const code of request.codes) released.set(code, request.enrollmentId);
+  for (const request of data.quotaRequests) {
+    if (openRequest(request) && !expired.has(request)) for (const code of request.codes) released.delete(code);
   }
+  return { ...data,
+    quotaRequests: data.quotaRequests.map(request => expired.has(request) ? { ...request, status: 'EXPIRADA' } : request),
+    tickets: data.tickets.map(ticket => ticket.finance === 'RESERVADO' && ticket.enrollmentId && released.get(ticket.code) === ticket.enrollmentId ? { ...ticket, finance: 'ABERTO' } : ticket)
+  };
 }
 
-function quotaSelection(data: LocalData, enrollmentId: string, codes: string[]) {
-  const unique = [...new Set(codes)];
-  const tickets = unique.map(code => data.tickets.find(item => item.enrollmentId === enrollmentId && item.code === code));
-  if (!tickets.length || tickets.some(ticket => ticket?.finance !== 'ABERTO')) throw new LocalError('Selecione apenas ingressos em aberto. Atualize a lista se houve outra solicitação.');
-  return tickets as Ticket[];
+export function expireQuotaRequests(data: LocalData) {
+  const current = withExpiredQuotaRequests(data);
+  data.quotaRequests = current.quotaRequests;
+  data.tickets = current.tickets;
+}
+
+function quotaSelection(data: LocalData, enrollmentId: string, codes: string[], state: 'ABERTO' | 'RESERVADO' = 'ABERTO') {
+  const enrollment = data.enrollments.find(item => item.id === enrollmentId && item.status === 'ATIVA');
+  if (!enrollment) throw new LocalError('Inscrição não encontrada ou cancelada.', 404);
+  if (!enrollment.quotaIssued) throw new LocalError('Os ingressos ainda não foram entregues.', 409);
+  if (!Array.isArray(codes) || !codes.length || codes.some(code => !text(code))) throw new LocalError('Selecione os ingressos para a baixa.');
+  const wanted = new Set(codes);
+  const tickets = data.tickets.filter(ticket => ticket.enrollmentId === enrollmentId && wanted.has(ticket.code));
+  if (tickets.length !== wanted.size || tickets.some(ticket => ticket.finance !== state || ticket.access !== 'DISPONIVEL' || ticket.kind === 'CORTESIA')) {
+    throw new LocalError(state === 'RESERVADO' ? 'A reserva dos ingressos não está mais disponível.' : 'Selecione apenas ingressos em aberto desta inscrição. Atualize a lista se houve outra solicitação.', 409);
+  }
+  return tickets;
 }
 
 export const requestQuota = command('cotas/solicitar-baixa', (id: string, codes: string[]) => updateLocal(data => {
@@ -279,7 +336,10 @@ export const requestQuota = command('cotas/solicitar-baixa', (id: string, codes:
   };
   for (const ticket of tickets) ticket.finance = 'RESERVADO';
   data.quotaRequests.push(request);
-  audit(data, 'aluno', 'Baixa solicitada', request.id, { after: request.status });
+  // A solicitação vira ocorrência e só fecha com a resposta da equipe.
+  data.incidents.unshift({ id: uid(), enrollmentId: id, kind: 'SOLICITACAO_BAIXA', quotaRequestId: request.id, quantity: tickets.length, createdAt: request.createdAt,
+    reason: `Solicitação de baixa de ${tickets.length} ingresso(s), total ${request.total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.` });
+  audit(data, 'aluno', 'Baixa solicitada', request.id, { after: `${request.status} · ${tickets.length} ingresso(s) · ${request.total} · conta ${enrollment.accountId ?? '—'} · inscrição ${id}` });
 }));
 
 export const updateQuotaRequest = command('cotas/atualizar-solicitacao', (id: string, status: 'EM_ANALISE' | 'LINK_ENVIADO' | 'PAGA' | 'REJEITADA', evidence: string = '') => updateLocal(data => {
@@ -287,38 +347,51 @@ export const updateQuotaRequest = command('cotas/atualizar-solicitacao', (id: st
   expireQuotaRequests(data);
   const request = data.quotaRequests.find(item => item.id === id);
   if (!request) throw new LocalError('Solicitação não encontrada.', 404);
+  if (!['EM_ANALISE', 'LINK_ENVIADO', 'PAGA', 'REJEITADA'].includes(status)) throw new LocalError('Operação de baixa inválida.');
   if (request.status === status) return;
   const before = request.status;
+  if (before === 'EXPIRADA') throw new LocalError('A solicitação expirou. Atualize a lista antes de dar baixa.', 409);
   const allowed = before === 'NOVA' ? ['EM_ANALISE', 'LINK_ENVIADO', 'REJEITADA']
     : before === 'EM_ANALISE' ? ['LINK_ENVIADO', 'REJEITADA'] : before === 'LINK_ENVIADO' ? ['PAGA', 'REJEITADA'] : [];
-  if (!allowed.includes(status)) throw new LocalError('A solicitação já mudou de estado.');
-  const tickets = data.tickets.filter(item => item.enrollmentId === request.enrollmentId && request.codes.includes(item.code));
-  if (tickets.length !== request.codes.length || tickets.some(ticket => ticket.finance !== 'RESERVADO')) throw new LocalError('A reserva dos ingressos não está mais disponível.');
-  if (status === 'PAGA' && !evidence.trim()) throw new LocalError('Registre a referência da confirmação simulada.');
+  if (!allowed.includes(status)) throw new LocalError('A solicitação já mudou de estado.', 409);
+  const tickets = quotaSelection(data, request.enrollmentId, request.codes, 'RESERVADO');
+  if (status === 'PAGA' && !text(evidence)) throw new LocalError('Registre a referência do comprovante de pagamento.');
+  if (status === 'PAGA' && moneyTotal(tickets.reduce((sum, item) => sum + item.price, 0)) !== request.total) throw new LocalError('O valor dos ingressos não corresponde ao da solicitação.', 409);
   request.status = status;
   request.operator = actor;
   if (status === 'LINK_ENVIADO') enqueue(data, { key: `link:${id}`, enrollmentId: request.enrollmentId,
-    title: 'Solicitação aprovada', text: 'A cobrança está aguardando confirmação no ambiente de demonstração.' });
+    title: 'Solicitação aprovada', text: 'A equipe aprovou a solicitação e aguarda a confirmação do pagamento.' });
   if (status === 'REJEITADA') for (const ticket of tickets) ticket.finance = 'ABERTO';
   if (status === 'PAGA') {
     request.paidAt = nowIso();
-    request.evidence = evidence.trim();
+    request.evidence = text(evidence);
     for (const ticket of tickets) { ticket.finance = 'PAGO'; ticket.paidAt = request.paidAt; }
     enqueue(data, { key: `cota-paga:${id}`, enrollmentId: request.enrollmentId, ...renderMessage(data, 'baixa-confirmada', { quantidade: tickets.length }) });
   }
-  audit(data, actor, 'Solicitação de baixa atualizada', id, { before, after: status, reason: evidence.trim() });
+  if (status === 'PAGA' || status === 'REJEITADA') closeRequestIncident(data, request, status === 'PAGA' ? 'ENCAMINHADA' : 'ARQUIVADA',
+    status === 'PAGA' ? `Baixa confirmada de ${tickets.length} ingresso(s).` : `Solicitação devolvida; os ingressos voltaram para em aberto.${text(evidence) ? ` ${text(evidence)}` : ''}`);
+  audit(data, actor, 'Solicitação de baixa atualizada', id, { before, after: status, reason: text(evidence) });
   detectBenefits(data);
 }));
 
+// Fecha a ocorrência ligada à solicitação de baixa com a resposta da equipe.
+function closeRequestIncident(data: LocalData, request: QuotaRequest, decision: 'ARQUIVADA' | 'ENCAMINHADA', resolution: string) {
+  const at = nowIso(), by = data.staff?.name || data.staff?.role || 'equipe';
+  for (const issue of data.incidents.filter(item => item.kind === 'SOLICITACAO_BAIXA' && item.quotaRequestId === request.id && !item.decision)) {
+    Object.assign(issue, { decision, resolution, answeredAt: at, answeredBy: by });
+  }
+}
+
 export const settleQuotaManually = command('cotas/baixa-manual', (id: string, codes: string[], evidence: string) => updateLocal(data => {
   const actor = requireStaff(data, 'financeiro');
-  if (!evidence.trim()) throw new LocalError('Informe a forma de pagamento e a referência do comprovante.');
+  if (!text(evidence)) throw new LocalError('Informe a forma de pagamento e a referência do comprovante.');
   expireQuotaRequests(data);
   const tickets = quotaSelection(data, id, codes);
+  const paidAt = nowIso();
   for (const ticket of tickets) {
     ticket.finance = 'PAGO';
-    ticket.paidAt = nowIso();
-    audit(data, actor, 'Baixa manual', ticket.code, { before: 'ABERTO', after: 'PAGO', reason: evidence.trim() });
+    ticket.paidAt = paidAt;
+    audit(data, actor, 'Baixa manual', ticket.code, { before: 'ABERTO', after: 'PAGO', reason: text(evidence) });
   }
   detectBenefits(data);
   return tickets.length;
@@ -399,7 +472,13 @@ export const fileIncident = command('ocorrencias/abrir', (id: string, reason: st
 export const resolveIncident = command('ocorrencias/resolver', (id: string, decision: 'ARQUIVADA' | 'ENCAMINHADA', resolution: string) => updateLocal(data => {
   const actor = requireStaff(data, 'termos');
   const issue = data.incidents.find(item => item.id === id && !item.decision);
-  if (!issue || !resolution.trim()) throw new LocalError('Informe a justificativa da decisão.');
+  if (!issue || !text(resolution)) throw new LocalError('Informe a justificativa da decisão.');
+  // Pedidos do aluno fecham com a resposta (Curso › Ingressos): arquivar sem responder deixaria o aluno sem retorno
+  // e os ingressos reservados.
+  if (issue.kind === 'PEDIDO_INGRESSOS') throw new LocalError('Responda ao pedido de ingressos (entregar ou recusar) em Curso › Ingressos.', 409, 'PEDIDO_ABERTO');
+  if (issue.kind === 'SOLICITACAO_BAIXA' && data.quotaRequests.some(item => item.id === issue.quotaRequestId && openRequest(item))) {
+    throw new LocalError('Confirme o pagamento ou devolva a solicitação de baixa em Curso › Ingressos.', 409, 'PEDIDO_ABERTO');
+  }
   issue.decision = decision;
   issue.resolution = resolution.trim();
   audit(data, actor, 'Ocorrência revisada', issue.id, { after: decision, reason: issue.resolution });

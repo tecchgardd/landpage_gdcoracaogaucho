@@ -347,9 +347,12 @@ test('entrega da cota já paga: devolver ou cancelar com motivo vira estorno, e 
   const lines = financialStatement(readLocal()).lines.filter(line => line.description.includes(t1.code));
   assert.deepEqual(lines.map(line => [line.kind, line.origin, line.amount]).sort(), [['ENTRADA', 'Cota', 30], ['SAIDA', 'Estorno', 30]], 'a entrada fica e o estorno sai na data do cancelamento');
   await updateLocal(data => { data.tickets.find(item => item.enrollmentId === b.id).access = 'UTILIZADO'; });
-  await assert.rejects(cancelQuotaDelivery(b.id, 'CANCELADO', 'Teste'), error => error.status === 409 && /portaria/.test(error.message));
-  await assert.rejects(cancelQuotaDelivery(a.id, 'CANCELADO', ''), /motivo/);
-  assert.equal(await cancelQuotaDelivery(a.id, 'CANCELADO', 'Entrega de teste'), 2);
+  const live = id => of(id).filter(ticket => ticket.finance !== 'CANCELADO').map(ticket => ticket.code);
+  await assert.rejects(cancelQuotaDelivery(b.id, 'CANCELADO', 'Teste', live(b.id)), error => error.status === 409 && /portaria/.test(error.message));
+  await assert.rejects(cancelQuotaDelivery(a.id, 'CANCELADO', '', live(a.id)), /motivo/);
+  await assert.rejects(cancelQuotaDelivery(a.id, 'CANCELADO', 'Entrega de teste'), /Informe os ingressos/, 'a lista exibida é obrigatória');
+  await assert.rejects(cancelQuotaDelivery(a.id, 'CANCELADO', 'Entrega de teste', live(a.id).slice(1)), error => error.status === 409, 'seleção desatualizada não cancela ingressos');
+  assert.equal(await cancelQuotaDelivery(a.id, 'CANCELADO', 'Entrega de teste', live(a.id)), 2);
   let enrollment = readLocal().enrollments.find(item => item.id === a.id);
   assert.equal(enrollment.quotaIssued, false);
   assert.equal(enrollment.quotaCanceled.reason, 'Entrega de teste');

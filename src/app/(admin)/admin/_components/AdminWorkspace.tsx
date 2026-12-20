@@ -16,7 +16,8 @@ import { BadgesPanel } from './BadgesPanel';
 import { ReportsPanel } from './ReportsPanel';
 import { MessageTemplatesPanel } from './MessageTemplatesPanel';
 import { CheckInPanel } from './CheckInPanel';
-import { FinancePanel, QuotaPanel } from './FinancePanel';
+import { FinancePanel } from './FinancePanel';
+import { QuotaPanel } from './QuotaPanel';
 import { AdminLogin } from './AdminLogin';
 import { ClassesPanel } from './ClassesPanel';
 import { StudentFile, StudentsPanel } from './StudentsPanel';
@@ -30,7 +31,7 @@ import { FinanceSummaryPanel, LedgerPanel } from './FinanceModule';
 import { AdminSidebar, type NavEntry, type NavLeaf, type QuickAction } from './AdminSidebar';
 import { faIdCard, faAddressBook, faEnvelopeOpenText, faBagShopping, faCalendarDays, faChair, faArrowRightArrowLeft, faBuilding, faCertificate, faChartColumn, faGear, faGlobe, faUserShield, faUsersGear, faChartPie, faWallet, faClipboardList, faSchool, faComments, faFileSignature, faGraduationCap, faHouse, faPeopleGroup, faQrcode, faReceipt, faShieldHalved, faStore, faBoxesStacked, faTicket, faTriangleExclamation, faUserGraduate, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { useEffect, useState } from 'react';
-import { attendanceCount, currentAcceptance, requestExpiry } from '@/app/_shared/services/local/workflow';
+import { attendanceCount, benefitEligible, currentAcceptance, requestExpiry } from '@/app/_shared/services/local/workflow';
 import { CertificateTemplatePanel } from './CertificateTemplatePanel';
 import { StaffPasswordChange } from './StaffPasswordChange';
 import { StaffProfileDialog } from './StaffProfileDialog';
@@ -107,8 +108,8 @@ export function AdminWorkspace({ section }: { section: string }) {
   const allowed = target && canAccessAdminSection(profile, target.key, attendanceEntry ? 'frequencia' : undefined);
   const badges: Record<string, number> = {
     termos: data.enrollments.filter(item => item.status === 'ATIVA' && !currentAcceptance(data, item)).length,
-    'solicitacoes-baixa': data.quotaRequests.filter(item => ['NOVA', 'EM_ANALISE'].includes(item.status) && !requestExpiry(item)).length + (data.benefits ?? []).filter(item => item.status === 'PENDENTE').length,
-    ocorrencias: data.incidents.filter(item => !item.decision).length + data.enrollments.filter(item => { const group = data.groups.find(entry => entry.id === item.groupId); return item.status === 'ATIVA' && group && attendanceCount(item, 'FALTA') >= (group.rules.absenceAlert || 3); }).length,
+    'solicitacoes-baixa': data.quotaRequests.filter(item => ['NOVA', 'EM_ANALISE', 'LINK_ENVIADO'].includes(item.status) && !requestExpiry(item)).length + (data.benefits ?? []).filter(item => item.status === 'PENDENTE' && benefitEligible(data, item)).length,
+    ocorrencias: data.incidents.filter(item => !item.decision && !item.answeredAt).length + data.enrollments.filter(item => { const group = data.groups.find(entry => entry.id === item.groupId); return item.status === 'ATIVA' && group && attendanceCount(item, 'FALTA') >= (group.rules.absenceAlert || 3); }).length,
     automacoes: data.inbox?.conversations.filter(item => item.status === 'FILA').length ?? 0,
     inscricoes: data.orders.filter(item => item.items[0]?.itemType === 'DANCE' && orderStatus(item) === 'PENDENTE').length,
     financeiro: data.orders.filter(item => orderStatus(item) === 'PENDENTE').length,

@@ -7,7 +7,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBan, faIdCard, faSignature, faTicket, faUnlock } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, inputStyle, localDate, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { deliverStudentTickets, derivedTypes, levelLabels, openPendency, pendencyLabels, regularize, releaseStudent, releaseStudents, restrictionsOf, studentStatusLabels } from '@/app/_shared/services/local/pendencies';
-import { grantsOf, lessonClosed, registerAttendance } from '@/app/_shared/services/local/workflow';
+import { canReceiveQuota, grantsOf, lessonClosed, registerAttendance } from '@/app/_shared/services/local/workflow';
 import type { Enrollment, Group, LocalData, Pendency } from '@/app/_shared/services/local/types';
 import { AdminDialog } from './AdminDialog';
 import { InPersonTermDialog } from './InPersonTermDialog';
@@ -31,13 +31,17 @@ export function StudentSituationCard({ data, enrollment, group, badges = true }:
   const info = restrictionsOf(data, enrollment);
   const active = enrollment.status === 'ATIVA';
   const event = group && data.events.find(item => item.id === group.rules.eventId);
-  const ticketsDue = Boolean(active && group && event && !enrollment.quotaIssued && group.rules.quotaSize && lessonClosed(group, group.rules.quotaLesson));
+  const initialTickets = group?.details?.initialTickets ?? 10;
+  const ticketsDue = Boolean(active && group && event && !enrollment.quotaIssued && canReceiveQuota(enrollment) && group.rules.quotaSize && initialTickets > 0 && lessonClosed(group, group.rules.quotaLesson));
+  // Por que a entrega pela ficha não está disponível (o servidor confere de novo ao entregar).
+  const deliverWhy = !group ? '' : !event ? 'A turma ainda não tem o baile dos ingressos (Combinado da turma em Curso › Ingressos).' : !canReceiveQuota(enrollment) ? 'Aluno desistente ou transferido não recebe ingressos.' : initialTickets < 1 ? 'O combinado da turma está sem entrega inicial de ingressos.' : '';
+  const ticketsHref = group ? appHref(`/admin/solicitacoes-baixa?${new URLSearchParams({ turma: String(group.id), aluno: enrollment.id })}`) : appHref('/admin/solicitacoes-baixa');
   const badge = enrollment.badges?.at(-1);
   const done = (text: string) => { setNotice(text); setDialog(''); };
   const actionFor = (item: Pendency) => {
     if (item.type === 'TERMO_NAO_ASSINADO') return <button type="button" className={small} onClick={() => setDialog('termo')}><FontAwesomeIcon icon={faSignature} aria-hidden="true" />Coletar assinatura</button>;
     if (item.type === 'PAGAMENTO_INSCRICAO_PENDENTE') return <Link className={small} href={appHref('/admin/financeiro')}>Dar baixa no Financeiro</Link>;
-    if (item.type === 'PAGAMENTO_EM_ATRASO' || item.type === 'INGRESSOS_PENDENTES') return <Link className={small} href={appHref('/admin/solicitacoes-baixa')}>Baixa dos ingressos</Link>;
+    if (item.type === 'PAGAMENTO_EM_ATRASO' || item.type === 'INGRESSOS_PENDENTES') return <Link className={small} href={ticketsHref}>Baixa dos ingressos</Link>;
     if (item.type === 'CADASTRO_INCOMPLETO') return <span className={muted}>Complete o endereço em Clientes.</span>;
     if (item.type === 'FALTAS_CONSECUTIVAS') return <span className={muted}>Corrija a presença abaixo ou reative.</span>;
     if (!derivedTypes.includes(item.type) && item.level !== 'SUSPENSAO') return <button type="button" className={small} onClick={() => setDialog({ resolve: item })}>Resolver</button>;
@@ -57,9 +61,10 @@ export function StudentSituationCard({ data, enrollment, group, badges = true }:
           <p className="text-[var(--ink-2)]">{item.description}</p>
           <div>{actionFor(item)}</div>
         </li>)}
-        {active && group && event && <li className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] p-3">
-          <span className="mr-auto"><b>Entrega de ingressos</b><span className={`block ${muted}`}>{enrollment.quotaIssued ? `Entregues${enrollment.quotaLesson ? ` na ${enrollment.quotaLesson.number}ª aula` : ''}.` : ticketsDue ? `Era para ter saído na ${group.rules.quotaLesson}ª aula e ainda não foi entregue.` : `Sai na ${group.rules.quotaLesson}ª aula.`}</span></span>
-          {!enrollment.quotaIssued && <button type="button" className={small} onClick={() => setDialog('ingressos')}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />Entregar ingressos</button>}
+        {active && group && <li className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] p-3">
+          <span className="mr-auto"><b>Entrega de ingressos</b><span className={`block ${muted}`}>{enrollment.quotaIssued ? `Entregues${enrollment.quotaLesson ? ` na ${enrollment.quotaLesson.number}ª aula` : ''}.` : deliverWhy || (ticketsDue ? `Era para ter saído na ${group.rules.quotaLesson}ª aula e ainda não foi entregue.` : `Sai na ${group.rules.quotaLesson}ª aula.`)}</span></span>
+          {!enrollment.quotaIssued && !deliverWhy && <button type="button" className={small} aria-haspopup="dialog" onClick={() => setDialog('ingressos')}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />Entregar ingressos</button>}
+          {(enrollment.quotaIssued || deliverWhy) && <Link className={small} href={ticketsHref}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />Ver em Ingressos</Link>}
         </li>}
         {active && group && badges && <li className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] p-3">
           <span className="mr-auto"><b>Crachá</b><span className={`block ${muted}`}>{badge ? `Gerado em ${localDate(badge.at)} por ${badge.by}.` : 'Ainda não gerado.'}</span></span>
@@ -151,7 +156,7 @@ function DeliverDialog({ data, enrollment, group, onClose, onDone }: { data: Loc
   const count = group.details?.initialTickets ?? 10;
   const event = data.events.find(item => item.id === group.rules.eventId);
   return <AdminDialog title="Entregar ingressos" subtitle={`${enrollment.participant.name} · ${count} ingressos${event ? ` do ${event.title}` : ''}`} busy={action.busy} onClose={onClose}
-    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button type="button" className={primary} disabled={action.busy || !lessonId} onClick={() => void action.run(async () => { const result = await deliverStudentTickets(enrollment.id, lessonId, present); onDone(`${result.count} ingressos entregues na ${result.lesson}ª aula${present ? ', com presença registrada' : ''}.`); })}>Entregar</button></>}>
+    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button type="button" className={primary} disabled={action.busy || !lessonId} onClick={() => void action.run(async () => { const result = await deliverStudentTickets(enrollment.id, lessonId, present); onDone(`${result.count} ingressos entregues na ${result.lesson}ª aula${present ? ', com presença registrada' : ''}${result.prazo ? `. Prazo para pagar: ${result.prazo}` : ''}.`); })}>Entregar</button></>}>
     <div className="grid gap-3 text-sm">
       {lessons.length ? <label className="grid gap-1.5 font-semibold">Aula da entrega<select className={inputStyle} value={lessonId} onChange={event => setLessonId(event.target.value)}>{lessons.map(({ lesson, index }) => <option key={lesson.id} value={lesson.id}>{index + 1}ª aula · {localDate(lesson.date)}{lesson.status === 'ABERTA' ? ' · aberta' : ''}</option>)}</select></label> : <p>Nenhuma aula aberta ou encerrada ainda.</p>}
       <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-4 accent-[#005b25]" checked={present} onChange={event => setPresent(event.target.checked)} />Registrar a presença do aluno nesta aula</label>

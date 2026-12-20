@@ -75,11 +75,19 @@ export function whatsappMessage(data: LocalData, notice: Notice): { title: strin
 }
 
 // Telefone do aviso: o da matrícula (sempre o atual do cadastro), senão o guardado no aviso, senão o da conta.
+// Aviso de matrícula vai só para o aluno (nunca para o comprador ou outro participante do mesmo pedido).
 export function noticePhone(data: LocalData, notice: Notice) {
-  const enrollment = notice.enrollmentId ? data.enrollments.find(item => item.id === notice.enrollmentId) : undefined;
+  if (notice.enrollmentId) {
+    const enrollment = data.enrollments.find(item => item.id === notice.enrollmentId);
+    const own = enrollment?.accountId ? data.accounts.find(item => item.id === enrollment.accountId) : undefined;
+    return whatsappNumber(enrollment?.participant.phone) || whatsappNumber(notice.whatsapp?.phone) || whatsappNumber(own?.profile.phone);
+  }
   const order = notice.orderId ? data.orders.find(item => item.id === notice.orderId) : undefined;
   const account = data.accounts.find(item => item.id === (notice.accountId ?? order?.accountId));
-  return whatsappNumber(enrollment?.participant.phone) || whatsappNumber(notice.whatsapp?.phone) || whatsappNumber(account?.profile.phone) || whatsappNumber(order?.participants?.[0]?.phone);
+  // Sem telefone na conta, o participante só serve quando é o próprio comprador (mesmo CPF) ou o único do pedido.
+  const participants = order?.participants ?? [];
+  const buyer = participants.find(person => account?.profile.cpf && person.cpf === account.profile.cpf) ?? (participants.length === 1 ? participants[0] : undefined);
+  return whatsappNumber(notice.whatsapp?.phone) || whatsappNumber(account?.profile.phone) || whatsappNumber(buyer?.phone);
 }
 
 export function dueWhatsapp(data: Pick<LocalData, 'notices'>, now = Date.now()) {
