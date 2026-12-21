@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Feedback, localDate, Panel, primary, useLocalData } from '@/app/_shared/components/local/LocalUi';
 import { situationOf } from '@/app/_shared/services/local/adminPeople';
+import { orderStatus } from '@/app/_shared/services/local/catalog';
 import { restrictionsOf } from '@/app/_shared/services/local/pendencies';
 import type { Enrollment, Group, LocalData } from '@/app/_shared/services/local/types';
 
@@ -22,7 +23,15 @@ export function LocalEnrollments() {
   if (error) return <Feedback error={error} />;
   if (!data) return <p>Carregando suas inscrições…</p>;
   const items = data.enrollments.filter(item => item.accountId === data.session && data.session);
+  // A inscrição nasce com o pagamento: a reserva ainda em aberto aparece aqui com o caminho para pagar.
+  const reserved = data.orders.filter(order => order.accountId === data.session && order.items[0]?.itemType === 'DANCE' && orderStatus(order) === 'PENDENTE');
   return <div className="grid gap-5">
+    {reserved.length > 0 && <div className="grid gap-3 sm:grid-cols-2">{reserved.map(order => <article key={order.id} className="rounded-xl border border-amber-300 bg-amber-50 p-5">
+      <span className="text-sm font-bold text-amber-900">Aguardando pagamento</span>
+      <h2 className="mt-2 font-display text-xl font-bold">{order.items[0]?.name}</h2>
+      <p className="mt-1 text-sm">{(order.participants ?? []).map(person => person.name).join(', ') || 'Inscrição'} • reservada até {localDate(order.expiresAt)}</p>
+      <Link href={order.gateway?.invoiceUrl ?? `/checkout/local/${order.id}`} className={`${primary} mt-3`}>Pagar a inscrição</Link>
+    </article>)}</div>}
     {items.length ? <div className="grid gap-3 sm:grid-cols-2">{items.map(item => {
       const group = data.groups.find(group => item.groupId === group.id);
       const status = statusOf(data, item, group);
@@ -32,6 +41,6 @@ export function LocalEnrollments() {
         <p className="mt-1 text-sm">{item.participant.name} • {localDate(item.joinedAt)}</p>
         <p className="mt-3 text-sm font-bold text-gaucho-green">Abrir matrícula</p>
       </Link>;
-    })}</div> : <Panel title="Suas inscrições aparecem aqui"><p>Depois da confirmação do pedido, você poderá abrir a ficha e acompanhar a frequência. Se a inscrição foi feita pela equipe, ela aparece aqui quando a equipe liberar o seu acesso à plataforma.</p><Link href="/inscricao" className={primary}>Escolher uma turma</Link></Panel>}
+    })}</div> : !reserved.length && <Panel title="Suas inscrições aparecem aqui"><p>Depois da confirmação do pedido, você poderá abrir a ficha e acompanhar a frequência. Se a inscrição foi feita pela equipe, ela aparece aqui quando a equipe liberar o seu acesso à plataforma.</p><Link href="/inscricao" className={primary}>Escolher uma turma</Link></Panel>}
   </div>;
 }

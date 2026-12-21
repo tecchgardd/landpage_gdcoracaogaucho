@@ -278,6 +278,7 @@ export type QuotaRequest = {
   // Link de pagamento gerado pela equipe (Asaas): a baixa vem pelo webhook (referência ingressos-<id>).
   gateway?: OrderGateway; createdBy?: string;
 };
+export const recoveryMarker = '[código de recuperação]';
 export type Notice = {
   key: string; enrollmentId?: string; orderId?: number; accountId?: string; title: string; text: string; at: string;
   status: 'AGENDADA' | 'REGISTRADA' | 'CANCELADA'; calendar?: boolean;
@@ -289,7 +290,8 @@ export type Notice = {
   // E-mail automático (Gmail SMTP, modo servidor): o título é o assunto, o texto é o corpo e os documentos viram PDFs
   // anexos na hora do envio (guardados como foram gerados; saem do registro depois de enviados, ficam só os nomes).
   // AGENDADA: e-mail de automação ou disparo que só vira PENDENTE na hora, depois da revalidação. CANCELADA: deixou de valer.
-  email?: { to: string; status: 'AGENDADA' | 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU' | 'CANCELADA'; attempts: number; sentAt?: string; error?: string; documents?: OfficialDocument[]; files: string[] };
+  // secret: valor que só vai no e-mail, no lugar de recoveryMarker (código de recuperação de senha); sai do registro depois do envio.
+  email?: { to: string; status: 'AGENDADA' | 'PENDENTE' | 'ENVIANDO' | 'ENVIADA' | 'FALHOU' | 'CANCELADA'; attempts: number; sentAt?: string; error?: string; documents?: OfficialDocument[]; files: string[]; secret?: string };
   // TASK 03: origem e vínculos do envio (uma só base de mensagens para automações, disparos e avisos do sistema).
   source?: 'AUTOMACAO' | 'CAMPANHA' | 'SISTEMA'; automationId?: string; campaignId?: string; version?: number; category?: CommCategory; reason?: string;
   // central: false = não aparece na Minha Conta (só WhatsApp/e-mail). ref: aula ou âncora que originou o envio.

@@ -9,7 +9,7 @@ import { command } from './command';
 import { canMessage } from './messaging';
 import { enrollmentForm, purchaseReceipt } from './documents';
 import { siteOf } from './welcome';
-import type { MessagePermission } from './types';
+import { recoveryMarker, type MessagePermission } from './types';
 
 // Permissões da comunicação (perfil de acesso › Mensagens). A equipe sem a permissão vê, mas não age.
 const permissionErrors: Partial<Record<MessagePermission, string>> = { responder: 'Seu perfil não pode responder conversas.', assumir: 'Seu perfil não pode assumir atendimentos.', transferir: 'Seu perfil não pode transferir atendimentos.', historico: 'Seu perfil não pode reprocessar envios.' };
@@ -336,6 +336,7 @@ export const resendEmail = command('mensagens/reenviar-email', (key: string) => 
   const notice = data.notices.find(item => item.key === key);
   if (!notice?.email) throw new LocalError('Aviso não encontrado.', 404);
   if (notice.email.status !== 'FALHOU') throw new LocalError(notice.email.status === 'ENVIADA' ? 'Este e-mail já foi enviado.' : 'Este e-mail já está na fila de envio.', 409);
+  if (notice.text.includes(recoveryMarker)) throw new LocalError('O código de recuperação de senha não é reenviado: a pessoa pede um novo na página "Esqueci minha senha".', 409);
   const { error, sentAt, ...delivery } = notice.email;
   void error; void sentAt;
   notice.email = { ...delivery, status: 'PENDENTE', attempts: 0 };

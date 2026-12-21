@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { Header } from '@/app/_shared/components/layout/Header';
 import { Feedback, Field, Panel, primary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { requestRecovery, resetPassword, returnPath } from '@/app/_shared/services/local/accounts';
-import { localDataMode, LocalError } from '@/app/_shared/services/local/mode';
+import { localDataMode, LocalError, serverDataMode } from '@/app/_shared/services/local/mode';
 
 export default function RecoveryPage() {
   const params = useSearchParams();
@@ -23,7 +23,8 @@ export default function RecoveryPage() {
         const values = new FormData(event.currentTarget);
         void action.run(async () => { await requestRecovery(String(values.get('identifier'))); setSent(true); });
       }}><Field name="identifier" label="E-mail ou CPF" required /><button className={primary} disabled={action.busy}>Solicitar código</button></form></Panel> :
-      <Panel title="Redefinir senha"><p className="text-sm text-gaucho-ink/70">Se houver uma conta correspondente, o código aparece na caixa de recuperação simulada do suporte.</p>
+      <Panel title="Redefinir senha"><p className="text-sm text-gaucho-ink/70">{serverDataMode ? 'Se houver uma conta com esse e-mail ou CPF, enviamos o código para o e-mail do cadastro. Ele vale por 30 minutos; confira também a caixa de spam. Sem e-mail no cadastro, fale com a equipe pelo WhatsApp.' : 'Se houver uma conta correspondente, o código aparece na caixa de recuperação simulada do suporte.'}</p>
+        <button type="button" className="inline-flex min-h-11 items-center text-sm font-bold text-gaucho-green underline" onClick={() => setSent(false)}>Pedir um novo código</button>
         <form className="grid gap-4" onSubmit={event => {
           event.preventDefault();
           const values = new FormData(event.currentTarget);

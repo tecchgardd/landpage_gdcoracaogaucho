@@ -5,7 +5,7 @@ import { LocalError, serverDataMode } from './mode';
 import { passwordProblem } from './password';
 import { DEMO_ID } from './seed';
 import { readLocal, updateLocal } from './storage';
-import type { Account, LocalData, Participant } from './types';
+import { recoveryMarker, type Account, type LocalData, type Participant } from './types';
 import { command } from './command';
 import { checkCredential, makeCredential } from './credential';
 import { queueAccountWelcome } from './welcome';
@@ -154,11 +154,21 @@ export const requestRecovery = command('conta/recuperar-senha', (identifier: str
   const value = identifier.trim().toLowerCase();
   const account = data.accounts.find(entry => entry.password && (entry.profile.email === value || (/^[\d.\-]+$/.test(value) && entry.profile.cpf === onlyDigits(value))));
   if (!account) return;
-  const existing = data.recovery.find(entry => entry.accountId === account.id && Date.parse(entry.until) > Date.now());
-  if (existing) return;
+  const now = Date.now();
+  // Novo pedido troca o código (o e-mail anterior pode não ter chegado); só um por minuto por conta.
+  const existing = data.recovery.find(entry => entry.accountId === account.id && Date.parse(entry.until) > now);
+  if (existing && Date.parse(existing.until) - recoveryTtl > now - 60_000) return;
+  const code = codeFor('REC');
   data.recovery = data.recovery.filter(entry => entry.accountId !== account.id);
-  data.recovery.push({ accountId: account.id, code: codeFor('REC'), until: new Date(Date.now() + 30 * 60_000).toISOString() });
+  data.recovery.push({ accountId: account.id, code, until: new Date(now + recoveryTtl).toISOString() });
+  // O código vai só no e-mail: o texto gravado no histórico leva o marcador, trocado no envio (server/email.ts).
+  const to = account.profile.email.trim();
+  if (!isValidEmail(to)) return;
+  data.notices.unshift({ key: `senha:${account.id}:${now}`, accountId: account.id, title: 'Código para redefinir sua senha', at: new Date(now).toISOString(), status: 'REGISTRADA', central: false, source: 'SISTEMA',
+    text: `Olá, ${account.profile.name.trim().split(/\s+/)[0] || 'tudo bem'}!\n\nRecebemos um pedido para redefinir a senha da sua conta no Coração Gaúcho. Copie o código abaixo e cole na página de recuperação de senha. Ele vale por 30 minutos.\n\nCódigo: ${recoveryMarker}\n\nSe você não fez esse pedido, ignore este e-mail: sua senha continua a mesma.`,
+    email: { to, status: 'PENDENTE', attempts: 0, files: [], secret: code } });
 }));
+const recoveryTtl = 30 * 60_000;
 
 async function resetPasswordImpl(token: string, password: string) {
   const updated = await makePassword(password);
@@ -180,7 +190,7 @@ async function changePasswordImpl(current: string, next: string) {
   if (!await checkCredential(credential, String(current))) throw new LocalError('A senha atual não confere.', 401);
   const problem = passwordProblem(String(next));
   if (problem) throw new LocalError(problem);
-  if (String(next) === String(current)) throw new LocalError('A nova senha precisa ser diferente da senha temporária.');
+  if (String(next) === String(current)) throw new LocalError('A nova senha precisa ser diferente da senha atual.');
   const password = await makeCredential(String(next));
   return updateLocal(data => {
     const target = requireAccount(data, true);

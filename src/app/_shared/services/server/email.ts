@@ -5,7 +5,7 @@ import { backgroundFile, type Background } from '../documents/layout';
 import { renderPdf } from '../documents/pdf';
 import { LocalError } from '../local/mode';
 import { termLinkMarker } from '../local/messaging';
-import type { Notice } from '../local/types';
+import { recoveryMarker, type Notice } from '../local/types';
 import { absoluteUrl } from '../../utils/hosts';
 import { prisma, qualified } from './db/prisma';
 import { sendGmailEmail, smtpConfig, type EmailAttachment } from './smtp';
@@ -52,18 +52,21 @@ export async function dispatchEmails(config = automaticEmailConfig(), limit = 5,
     const delivery = row.dados.email as Delivery;
     let next: Delivery;
     if (Date.now() - Date.parse(row.dados.at) > maxAge) next = { ...delivery, status: 'FALHOU', error: 'Expirou sem envio (e-mail não configurado).' };
+    else if (delivery.secret && Date.now() - Date.parse(row.dados.at) > 30 * 60_000) next = { ...delivery, status: 'FALHOU', error: 'O código de recuperação expirou antes do envio.' };
     else {
       try {
-        await send(config, { to: delivery.to, subject: row.dados.title, text: row.dados.text.split(termLinkMarker).join(absoluteUrl('/minha-conta', origin())), attachments: await emailAttachments(delivery) });
+        await send(config, { to: delivery.to, subject: row.dados.title, text: row.dados.text.split(termLinkMarker).join(absoluteUrl('/minha-conta', origin())).split(recoveryMarker).join(delivery.secret ?? ''), attachments: await emailAttachments(delivery) });
         next = { ...delivery, status: 'ENVIADA', attempts: delivery.attempts + 1, sentAt: new Date().toISOString() };
         delete next.error;
         delete next.documents;
+        delete next.secret;
         sent += 1;
       } catch (caught) {
         const attempts = delivery.attempts + 1;
         next = { ...delivery, attempts, status: attempts >= maxAttempts ? 'FALHOU' : 'PENDENTE', error: caught instanceof LocalError ? caught.message : 'Falha ao montar ou enviar o e-mail.' };
       }
     }
+    if (next.status === 'FALHOU') delete next.secret;
     await db.$executeRawUnsafe(`update ${table} set dados = jsonb_set(dados, '{email}', $1::jsonb), atualizado_em = now() where id = $2`, JSON.stringify(next), row.id);
   }
   if (claimed.length) console.info(`[email] fila: ${sent} de ${claimed.length} enviado(s).`);

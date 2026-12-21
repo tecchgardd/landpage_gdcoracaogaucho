@@ -14,7 +14,8 @@ require.extensions['.ts'] = (module, filename) => {
   module._compile(outputText, filename);
 };
 process.env.NEXT_PUBLIC_DATA_MODE = 'local';
-const { enterDemo, normalizeParticipant, register, signIn, signOutLocal, uid } = require('../src/app/_shared/services/local/accounts.ts');
+const { enterDemo, normalizeParticipant, register, requestRecovery, resetPassword, signIn, signOutLocal, uid } = require('../src/app/_shared/services/local/accounts.ts');
+const { recoveryMarker } = require('../src/app/_shared/services/local/types.ts');
 const { createEnrollmentOrder, createCartOrder, selectPayment, settleOrder, simulatePayment } = require('../src/app/_shared/services/local/commerce.ts');
 const { saveEvent, saveTicketDeal } = require('../src/app/_shared/services/local/adminCatalog.ts');
 const { issueGroupQuotas } = require('../src/app/_shared/services/local/course.ts');
@@ -366,4 +367,24 @@ test('auditoria registra a liberação e a revogação de um curso por pedido', 
   assert.equal(refunded.onlineAccess.filter(item => item.accountId === session.user.id).length, 0);
   const revoked = refunded.audit.filter(item => item.action === 'Acesso ao curso revogado');
   assert.deepEqual(revoked.map(({ actor, target }) => ({ actor, target })), [{ actor: 'financeiro', target: String(order.id) }]);
+});
+
+test('recuperação de senha manda o código só no e-mail, troca o código a cada pedido e permite entrar com a nova senha', async () => {
+  values.clear();
+  await register({ name: 'Rita Ficticia', email: 'rita@example.test', cpf: '390.533.447-05', phone: '48991112233', cep: '88000000', address: 'Rua A', number: '1', neighborhood: 'Centro', city: 'Florianópolis', state: 'SC', password: 'Antiga2026' });
+  await signOutLocal();
+  await requestRecovery('rita@example.test');
+  const first = readLocal();
+  const notice = first.notices.find(item => item.key.startsWith('senha:'));
+  const code = first.recovery[0].code;
+  assert.ok(notice && notice.email.to === 'rita@example.test' && notice.email.status === 'PENDENTE' && notice.central === false);
+  assert.equal(notice.email.secret, code, 'o código vai no campo do envio');
+  assert.ok(!notice.text.includes(code) && notice.text.includes(recoveryMarker), 'o texto gravado no histórico não tem o código');
+  await requestRecovery('390.533.447-05');
+  assert.equal(readLocal().notices.filter(item => item.key.startsWith('senha:')).length, 1, 'um pedido por minuto');
+  await assert.rejects(resetPassword('REC-INVALIDO', 'Nova2026x'), /inválido/);
+  await resetPassword(code, 'Nova2026x');
+  assert.equal(readLocal().recovery.length, 0);
+  await assert.rejects(signIn('rita@example.test', 'Antiga2026'));
+  assert.ok(await signIn('rita@example.test', 'Nova2026x'));
 });
