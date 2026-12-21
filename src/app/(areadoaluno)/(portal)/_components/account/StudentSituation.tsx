@@ -26,14 +26,18 @@ export function BlockedEnrollment({ data, enrollment }: { data: LocalData; enrol
 }
 
 // Pendências que seguram crachá, QR e ingressos, com o caminho de cada regularização.
-export function PendingNotice({ data, enrollment, base }: { data: LocalData; enrollment: Enrollment; base: string }) {
+// compact: nas outras abas da matrícula, uma linha com o resumo e o caminho para a ficha.
+export function PendingNotice({ data, enrollment, base, compact = false }: { data: LocalData; enrollment: Enrollment; base: string; compact?: boolean }) {
   const info = restrictionsOf(data, enrollment);
   if (!info.pendencies.length) return null;
   const restrictive = info.blocking.length > 0;
-  const action = (type: string) => type === 'TERMO_NAO_ASSINADO' ? <Link href={`${base}/termo`} className="font-bold text-gaucho-green underline">Assinar o termo</Link>
-    : type === 'PAGAMENTO_INSCRICAO_PENDENTE' ? <Link href="/minha-conta/pedidos" className="font-bold text-gaucho-green underline">Ver o pagamento</Link>
-    : type === 'PAGAMENTO_EM_ATRASO' || type === 'INGRESSOS_PENDENTES' ? <Link href={`${base}/cota`} className="font-bold text-gaucho-green underline">Acertar os ingressos</Link>
-    : type === 'CADASTRO_INCOMPLETO' ? <Link href="/minha-conta/perfil" className="font-bold text-gaucho-green underline">Completar o cadastro</Link> : null;
+  if (compact) return <Link href={base} className={`flex min-h-11 items-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold ${restrictive ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-gaucho-ink/15 bg-white'}`}>
+    <FontAwesomeIcon icon={faTriangleExclamation} aria-hidden="true" /><span className="flex-1">{info.pendencies.length} {info.pendencies.length === 1 ? 'pendência' : 'pendências'} na inscrição</span><span className="text-gaucho-green underline">Ver</span></Link>;
+  const link = 'inline-flex min-h-11 items-center font-bold text-gaucho-green underline';
+  const action = (type: string) => type === 'TERMO_NAO_ASSINADO' ? <Link href={`${base}/termo`} className={link}>Assinar o termo</Link>
+    : type === 'PAGAMENTO_INSCRICAO_PENDENTE' ? <Link href="/minha-conta/pedidos" className={link}>Ver o pagamento</Link>
+    : type === 'PAGAMENTO_EM_ATRASO' || type === 'INGRESSOS_PENDENTES' ? <Link href={`${base}/cota`} className={link}>Acertar os ingressos</Link>
+    : type === 'CADASTRO_INCOMPLETO' ? <Link href="/minha-conta/perfil" className={link}>Completar o cadastro</Link> : null;
   return <section aria-label="Pendências da inscrição" className={`rounded-xl border p-4 ${restrictive ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-gaucho-ink/15 bg-white'}`}>
     <h2 className="flex items-center gap-2 font-bold"><FontAwesomeIcon icon={faTriangleExclamation} aria-hidden="true" />{restrictive ? 'Pendências da sua inscrição' : 'Avisos da sua inscrição'}</h2>
     {restrictive && <p className="mt-1 text-sm">Enquanto houver pendência, o QR da matrícula, o crachá e a entrega dos ingressos ficam bloqueados. A presença nas aulas é registrada pelo professor.</p>}

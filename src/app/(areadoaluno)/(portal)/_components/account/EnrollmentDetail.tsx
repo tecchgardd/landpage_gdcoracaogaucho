@@ -31,11 +31,11 @@ export function EnrollmentDetail({ id, section }: { id: string; section: string 
   if (restrictionsOf(data, enrollment).suspended) return <div className="grid gap-5"><BlockedEnrollment data={data} enrollment={enrollment} /></div>;
   return <div className="grid gap-5">
     <Link href="/minha-conta/inscricoes" className="inline-flex min-h-11 items-center text-sm font-bold text-gaucho-green">Voltar às inscrições</Link>
-    <nav aria-label="Etapas da matrícula" className="flex flex-wrap gap-2 print:hidden">
+    <nav aria-label="Etapas da matrícula" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 print:hidden sm:mx-0 sm:flex-wrap sm:px-0">
       {[['ficha', 'Ficha e frequência'], ['termo', 'Termo'], ['documentos', 'Documentos'], ...(quotaVisible ? [['cota', 'Ingressos']] : []), ['formatura', 'Formatura']].map(([key, label]) =>
-        <Link key={key} aria-current={section === key ? 'page' : undefined} href={key === 'ficha' ? base : `${base}/${key}`} className={section === key ? primary : secondary}>{label}</Link>)}
+        <Link key={key} aria-current={section === key ? 'page' : undefined} href={key === 'ficha' ? base : `${base}/${key}`} className={`${section === key ? primary : secondary} shrink-0 whitespace-nowrap`}>{label}</Link>)}
     </nav>
-    <PendingNotice data={data} enrollment={enrollment} base={base} />
+    <PendingNotice data={data} enrollment={enrollment} base={base} compact={section !== 'ficha'} />
     {section === 'ficha' && <Ficha {...{ group, enrollment, data }} />}
     {section === 'termo' && <TermSigning {...{ group, enrollment, data }} returnTo={`${base}/termo`} />}
     {section === 'documentos' && <EnrollmentDocuments {...{ enrollment, data, base }} />}
@@ -67,11 +67,11 @@ function Ficha({ group, enrollment, data }: { group: Group; enrollment: Enrollme
       <p className="text-sm">{group.lessons[0]?.status === 'ENCERRADA'
         ? `${attendanceCount(enrollment, 'PRESENTE')} presença(s) e ${attendanceCount(enrollment, 'FALTA')} falta(s) registradas.`
         : 'O histórico começa após o encerramento da primeira aula.'}</p>
-      <ul className="divide-y divide-gaucho-ink/10">{group.lessons.map((lesson, index) => <li key={lesson.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-3 text-sm">
-        <span>Aula {index + 1} · {localDate(lesson.date)}</span>
-        <b>{lesson.status !== 'ENCERRADA' ? 'Aguardando encerramento'
-          : enrollment.attendance[lesson.id] ? attendanceLabel[enrollment.attendance[lesson.id].state] : 'Sem registro'}</b>
-      </li>)}</ul>
+      <ul className="divide-y divide-gaucho-ink/10">{group.lessons.map((lesson, index) => { const state = enrollment.attendance[lesson.id]?.state; return <li key={lesson.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+        <span>Aula {index + 1} · {new Date(lesson.date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</span>
+        {lesson.status !== 'ENCERRADA' ? <span className="text-gaucho-ink/55">{lesson.status === 'ABERTA' ? 'Em andamento' : 'Agendada'}</span>
+          : <b className={state === 'PRESENTE' ? 'text-gaucho-green' : state === 'FALTA' ? 'text-gaucho-red' : ''}>{state ? attendanceLabel[state] : 'Sem registro'}</b>}
+      </li>; })}</ul>
     </Panel>
     {!!notices.length && <Panel title="Avisos da turma"><ul className="space-y-3">{notices.map(item => <li key={item.key}><b>{item.title}</b><p className="text-sm">{item.text}</p></li>)}</ul></Panel>}
   </>;
@@ -94,28 +94,31 @@ function QuotaView({ group, enrollment, data }: { group: Group; enrollment: Enro
   </Panel>;
   return <>
     <Panel title="Ingressos atribuídos">
-      <p className="text-sm"><b>{group.title}</b> · {data.events.find(event => event.id === group.rules.eventId)?.title ?? 'Evento a definir'}</p>
+      <p className="text-sm"><b>{group.title}</b> · {data.events.find(event => event.id === group.rules.eventId)?.title ?? 'Evento a definir'} · {tickets.filter(ticket => ticket.finance !== 'CANCELADO').length} ingresso(s)</p>
       {enrollment.quotaPlan && pending.length > 0 && <p className={`rounded-lg p-3 text-sm font-semibold ${Date.parse(enrollment.quotaPlan.dueAt) < Date.now() ? 'bg-red-50 text-red-800' : 'bg-gaucho-gold/20'}`}>Prazo para o pagamento dos ingressos: {dueLabel(enrollment.quotaPlan)}{Date.parse(enrollment.quotaPlan.dueAt) < Date.now() ? ' · prazo encerrado, fale com a equipe' : ''}</p>}
       {exempt ? <p className="text-sm font-bold text-gaucho-green">Ingressos isentos (cortesia): sem compromisso de venda.</p>
         : <p className="text-sm">Compromisso de venda: <b>{commitment} ingresso(s)</b> · {remaining ? <>Faltam <b>{remaining}</b> pagamento(s) para cumprir.</> : 'Compromisso cumprido.'} Contam os ingressos entregues; adicionais e cortesias ficam de fora.</p>}
       {links.map(link => <div key={link.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-gaucho-gold/20 p-3 text-sm"><span>Link de pagamento de <b>{link.count} ingresso(s)</b> · {brl(link.total)} · válido até {localDate(link.expiresAt)}</span><a href={link.url} target="_blank" rel="noopener noreferrer" className={primary}>Pagar agora</a></div>)}
       <dl className="grid grid-cols-2 gap-3 rounded-lg bg-gaucho-paper/60 p-4 text-sm sm:grid-cols-4">
-        {[[tickets.filter(ticket => ticket.finance !== 'CANCELADO').length, 'Atribuídos'], [paid.length, 'Pagos'], [pending.length, 'Pendentes'], [brl(balance), 'Saldo em aberto']].map(([value, label]) =>
+        {[[paid.length, 'Pagos'], [pending.filter(ticket => ticket.finance === 'RESERVADO' && !expired.has(ticket.code)).length, 'Em análise'], [pending.filter(open).length, 'Em aberto'], [brl(balance), 'A pagar']].map(([value, label]) =>
           <div key={label}><dt>{label}</dt><dd className="text-lg font-bold">{value}</dd></div>)}
       </dl>
       <div className="divide-y divide-gaucho-ink/10">{tickets.map(ticket => <div key={ticket.code} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-        <div className="min-w-0"><label className="flex items-center gap-2"><input type="checkbox" aria-label={`Selecionar ${ticketLabel(ticket)}`}
+        <div className="min-w-0"><label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5 shrink-0 accent-gaucho-green" aria-label={`Selecionar ${ticketLabel(ticket)}`}
           disabled={!open(ticket) || enrollment.status !== 'ATIVA'} checked={open(ticket) && selected.includes(ticket.code)} onChange={event => setSelected(current => event.target.checked ? [...current, ticket.code] : current.filter(code => code !== ticket.code))} />
-          <b className="break-all">{ticketLabel(ticket)}{ticket.number && <span className="ml-2 font-mono text-xs font-normal text-gaucho-ink/60">{ticket.code}</span>}</b></label><p className="ml-6 mt-1">{open(ticket) ? 'Em aberto' : ticket.finance === 'PAGO' ? 'Pago' : ticket.finance === 'CANCELADO' ? 'Cancelado' : 'Reservado'} · {brl(ticket.price)}{ticket.kind === 'CORTESIA' ? ' · Cortesia' : ticket.kind === 'EXTRA' ? ' · Adicional' : ''}{ticket.paidAt ? ` · Baixa em ${localDate(ticket.paidAt)}` : ''}</p></div>
+          <b className="break-all">{ticketLabel(ticket)}{ticket.number && <span className="ml-2 font-mono text-xs font-normal text-gaucho-ink/60">{ticket.code}</span>}</b></label><p className="ml-8">{open(ticket) ? 'Em aberto' : ticket.finance === 'PAGO' ? 'Pago' : ticket.finance === 'CANCELADO' ? 'Cancelado' : 'Em análise'} · {brl(ticket.price)}{ticket.kind === 'CORTESIA' ? ' · Cortesia' : ticket.kind === 'EXTRA' ? ' · Adicional' : ''}{ticket.paidAt ? ` · Baixa em ${localDate(ticket.paidAt)}` : ''}</p></div>
         {ticket.finance === 'PAGO' && ticket.access === 'DISPONIVEL' && <button className={secondary} onClick={() => setQr(qr === ticket.code ? '' : ticket.code)}>{qr === ticket.code ? 'Ocultar QR' : 'Mostrar QR'}</button>}
         {ticket.access === 'UTILIZADO' && <span>Utilizado na entrada</span>}
         {qr === ticket.code && ticket.finance === 'PAGO' && ticket.access === 'DISPONIVEL' && <div className="w-full"><TicketQrCode value={ticket.code} /></div>}
       </div>)}</div>
-      {eligible.length > 0 && <p className="text-sm font-bold">{eligible.length} selecionado(s) · {brl(eligible.reduce((sum, item) => sum + item.price, 0))}</p>}
-      <button className={primary} disabled={!eligible.length || action.busy || enrollment.status !== 'ATIVA'} onClick={() => void action.run(async () => {
-        await requestQuota(enrollment.id, eligible.map(item => item.code));
-        setSelected([]);
-      }, 'Solicitação enviada ao financeiro.')}>Solicitar baixa dos selecionados</button>
+      {/* No celular, a ação acompanha a rolagem acima da barra inferior enquanto houver ingressos marcados. */}
+      <div style={eligible.length ? { bottom: 'calc(4rem + env(safe-area-inset-bottom))' } : undefined} className={`${eligible.length ? 'sticky z-10 -mx-2 rounded-xl border border-gaucho-ink/10 bg-white p-2 shadow-lg sm:static sm:mx-0 sm:border-0 sm:p-0 sm:shadow-none' : ''} flex flex-wrap items-center gap-3`}>
+        {eligible.length > 0 && <p className="text-sm font-bold">{eligible.length} selecionado(s) · {brl(eligible.reduce((sum, item) => sum + item.price, 0))}</p>}
+        <button className={primary} disabled={!eligible.length || action.busy || enrollment.status !== 'ATIVA'} onClick={() => void action.run(async () => {
+          await requestQuota(enrollment.id, eligible.map(item => item.code));
+          setSelected([]);
+        }, 'Solicitação enviada ao financeiro.')}>Solicitar baixa dos selecionados</button>
+      </div>
       <Feedback {...action} />
       <p className="text-sm text-gaucho-ink/70">A solicitação reserva os ingressos para análise. A baixa e o QR Code são liberados após a confirmação do financeiro.</p>
     </Panel>
