@@ -14,6 +14,8 @@ export const models: Record<string, string> = {
 // Tabelas com chave inteira (o snapshot guarda as chaves como texto).
 export const intIdTables = new Set(['turmas', 'eventos', 'pedidos', 'termos']);
 // A senha nunca vai para `dados`: o hash fica em neon_auth.account (Better Auth).
+// Ingresso devolvido ou cancelado sem uso na portaria grava numero nulo: o número fica livre no índice único
+// (evento_id, numero) e segue no histórico em `dados` (mesma regra de holdsNumber, local/tickets.ts).
 const withoutPassword = <T extends { password?: unknown }>(row: T) => { const { password, ...rest } = row; void password; return rest; };
 export type TableSpec = {
   table: string; idColumn?: string; newestFirst?: boolean;
@@ -38,7 +40,7 @@ export const tableSpecs: TableSpec[] = [
   list<LocalEvent>('eventos', 'events', row => row.id, row => ({ slug: row.slug, titulo: row.title, status: row.status, data: iso(row.date) })),
   list<LocalOrder>('pedidos', 'orders', row => row.id, row => ({ conta_id: row.accountId || null, status: row.status, total: row.total ?? 0, turma_id: row.participants?.length ? row.items[0]?.eventId ?? null : null })),
   list<Enrollment>('inscricoes', 'enrollments', row => row.id, row => ({ turma_id: row.groupId, aluno_id: row.studentId ?? null, pedido_id: row.orderId || null, conta_id: row.accountId ?? null, status: row.status })),
-  list<Ticket>('ingressos', 'tickets', row => row.code, row => ({ evento_id: row.eventId, numero: row.number ?? null, inscricao_id: row.enrollmentId ?? null, pedido_id: row.orderId ?? null, financeiro: row.finance, acesso: row.access, tipo: row.kind ?? null })),
+  list<Ticket>('ingressos', 'tickets', row => row.code, row => ({ evento_id: row.eventId, numero: row.finance !== 'CANCELADO' || row.access === 'UTILIZADO' ? row.number ?? null : null, inscricao_id: row.enrollmentId ?? null, pedido_id: row.orderId ?? null, financeiro: row.finance, acesso: row.access, tipo: row.kind ?? null })),
   list<{ id: string; eventId: number }>('mesas', 'eventTables', row => row.id, row => ({ evento_id: row.eventId })),
   list<LedgerEntry>('lancamentos', 'ledger', row => row.id, row => ({ tipo: row.kind, valor: row.amount ?? 0, data: day(row.date) })),
   list<{ id: string }>('perfis_acesso', 'accessProfiles', row => row.id),

@@ -7,9 +7,12 @@ import type { LocalData, LocalEvent, Ticket } from './types';
 //   code: código de validação aleatório (o que o QR leva e o check-in confere; nunca o número);
 //   number: número sequencial do evento (001, 002 ... 999, 1000 ...), compartilhado entre cotas e avulsos;
 //   issuedAt: data da emissão.
-// A sequência fica em `event.ticketSeq` e só avança: número de ingresso cancelado não volta a ser usado. No modo
-// servidor toda gravação roda sob a mesma trava consultiva (server/db/state.ts) e o banco tem índice único
-// (evento_id, numero), então duas emissões simultâneas nunca recebem o mesmo número.
+// A sequência fica em `event.ticketSeq` e só avança. Número de ingresso devolvido ou cancelado (nunca usado na
+// portaria) fica livre: a emissão da plataforma preenche primeiro os números liberados de ingressos da plataforma e
+// o bloco em papel pode registrar de novo o mesmo número para outra pessoa. O ingresso fechado guarda o número no
+// histórico. No modo servidor toda gravação roda sob a mesma trava consultiva (server/db/state.ts) e o banco tem
+// índice único (evento_id, numero) só para quem ocupa o número (o fechado grava numero nulo; server/db/tables.ts),
+// então duas emissões simultâneas nunca recebem o mesmo número.
 // Ingresso em papel (origin PAPEL): bloco impresso já numerado; a equipe registra o número do papel, que não se repete
 // com os da plataforma (a emissão pula os números já ocupados). Na portaria ele entra pelo número digitado.
 export type TicketDraft = Omit<Ticket, 'code' | 'eventId' | 'number' | 'issuedAt'>;
@@ -24,8 +27,15 @@ export function lastTicketNumber(data: Pick<LocalData, 'tickets' | 'events'>, ev
   return data.tickets.reduce((max, ticket) => ticket.eventId === eventId && ticket.number && ticket.number > max ? ticket.number : max, event?.ticketSeq ?? 0);
 }
 
-// Números ocupados no evento, inclusive de ingressos cancelados (número cancelado não volta).
-export const usedNumbers = (data: Pick<LocalData, 'tickets'>, eventId: number) => new Set(data.tickets.filter(ticket => ticket.eventId === eventId && ticket.number).map(ticket => ticket.number!));
+// Ingresso devolvido ou cancelado sem uso na portaria não ocupa mais o número (fica só no histórico dele).
+export const holdsNumber = (ticket: Pick<Ticket, 'finance' | 'access'>) => ticket.finance !== 'CANCELADO' || ticket.access === 'UTILIZADO';
+// Números ocupados no evento: ingressos válidos, pagos ou em aberto, e os já usados na portaria.
+export const usedNumbers = (data: Pick<LocalData, 'tickets'>, eventId: number) => new Set(data.tickets.filter(ticket => ticket.eventId === eventId && ticket.number && holdsNumber(ticket)).map(ticket => ticket.number!));
+// Números liberados por ingressos da plataforma devolvidos ou cancelados, do menor para o maior. Os do papel ficam
+// para o bloco impresso (o papel devolvido volta para outra pessoa com o mesmo número).
+const releasedNumbers = (data: Pick<LocalData, 'tickets'>, eventId: number, used: Set<number>) => [...new Set(data.tickets
+  .filter(ticket => ticket.eventId === eventId && ticket.number && ticket.origin !== 'PAPEL' && !holdsNumber(ticket) && !used.has(ticket.number))
+  .map(ticket => ticket.number!))].sort((a, b) => a - b);
 // Contador da plataforma: os números do papel não empurram a sequência, só são pulados quando ela chega neles.
 const platformSeq = (data: Pick<LocalData, 'tickets'>, event: LocalEvent) => event.ticketSeq ?? data.tickets.reduce((max, ticket) => ticket.eventId === event.id && ticket.origin !== 'PAPEL' && ticket.number && ticket.number > max ? ticket.number : max, 0);
 
@@ -45,14 +55,19 @@ export function emitTickets(data: LocalData, event: LocalEvent, drafts: TicketDr
     if (free < drafts.length) throw new LocalError(free ? `O evento tem só ${free} ingresso(s) livre(s) da capacidade de ${event.capacity}.` : `Os ${event.capacity} ingressos do evento já foram emitidos ou reservados.`, 409, 'INGRESSOS_ESGOTADOS');
   }
   const codes = new Set(data.tickets.map(ticket => ticket.code)), used = usedNumbers(data, event.id);
+  // O número de um papel devolvido fica para o bloco impresso: a plataforma não usa ele.
+  for (const ticket of data.tickets) if (ticket.eventId === event.id && ticket.origin === 'PAPEL' && ticket.number) used.add(ticket.number);
+  const released = releasedNumbers(data, event.id, used);
   let next = platformSeq(data, event);
   const issuedAt = nowIso();
   const tickets = drafts.map(draft => {
-    do next += 1; while (used.has(next));
-    return { ...draft, code: uniqueCode(codes, options.prefix), eventId: event.id, number: next, issuedAt };
+    let number = released.shift();
+    if (number === undefined) { do next += 1; while (used.has(next)); number = next; }
+    used.add(number);
+    return { ...draft, code: uniqueCode(codes, options.prefix), eventId: event.id, number, issuedAt };
   });
   data.tickets.push(...tickets);
-  event.ticketSeq = next;
+  event.ticketSeq = Math.max(next, event.ticketSeq ?? 0);
   return tickets;
 }
 
@@ -88,11 +103,12 @@ export function numberRanges(numbers: number[]) {
   return parts.join(', ');
 }
 
-// Registra ingressos em papel com os números impressos. Cada número existe uma vez no evento e cabe na capacidade.
+// Registra ingressos em papel com os números impressos. Cada número é ocupado por um ingresso válido por vez no evento
+// (o de um ingresso devolvido ou cancelado pode ser registrado de novo) e cabe na capacidade.
 export function emitPaperTickets(data: LocalData, event: LocalEvent, numbers: number[], draft: TicketDraft): Ticket[] {
   const over = numbers.filter(value => value > event.capacity);
   if (over.length) throw new LocalError(`A capacidade do baile vai até o nº ${ticketNumberLabel(event.capacity)}: ${numberRanges(over)} fica(m) de fora. Ajuste a capacidade no cadastro do evento.`);
-  const taken = data.tickets.filter(ticket => ticket.eventId === event.id && ticket.number && numbers.includes(ticket.number));
+  const taken = data.tickets.filter(ticket => ticket.eventId === event.id && ticket.number && holdsNumber(ticket) && numbers.includes(ticket.number));
   if (taken.length) throw new LocalError(`Número já registrado neste baile: ${numberRanges(taken.map(ticket => ticket.number!))}.`, 409, 'NUMERO_OCUPADO');
   const free = eventAvailability(data, event);
   if (free < numbers.length) throw new LocalError(`O baile tem só ${free} ingresso(s) livre(s) da capacidade de ${event.capacity}.`, 409, 'INGRESSOS_ESGOTADOS');
@@ -120,7 +136,7 @@ export function ticketDiagnosis(data: Pick<LocalData, 'tickets' | 'events'>) {
   const byCode = new Map<string, number>(), byNumber = new Map<string, string[]>();
   for (const ticket of data.tickets) {
     byCode.set(ticket.code, (byCode.get(ticket.code) ?? 0) + 1);
-    if (ticket.number) { const key = `${ticket.eventId}:${ticket.number}`; byNumber.set(key, [...(byNumber.get(key) ?? []), ticket.code]); }
+    if (ticket.number && holdsNumber(ticket)) { const key = `${ticket.eventId}:${ticket.number}`; byNumber.set(key, [...(byNumber.get(key) ?? []), ticket.code]); }
   }
   return {
     total: data.tickets.length,
