@@ -25,6 +25,7 @@ import { ImageField } from './ImageField';
 import { ImageFocusEditor } from './ImageFocusEditor';
 import { focusPosition, focusZoom, type ImageFocus } from '@/app/_shared/utils/imageFocus';
 import { RowMenu, rowMenuButton } from './RowMenu';
+import { sortRows, SortSelect, Th, theadClass, theadRow, useSort } from './DataTable';
 
 const weekdays = ['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado', 'Domingo'];
 const flyerTypes = ['image/jpeg', 'image/png', 'image/webp'];
@@ -149,9 +150,12 @@ function GroupCard({ data, group, ...actions }: Actions & { data: LocalData; gro
   </article>;
 }
 
-function GroupTable({ data, groups, ...actions }: Actions & { data: LocalData; groups: Group[] }) {
-  return <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Turmas" className="cg-mobile-table w-full min-w-[56rem] text-sm">
-    <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Turma</th><th className="px-3">Início e horário</th><th className="px-3">Aulas</th><th className="px-3">Alunos</th><th className="px-3">Situação</th><th className="pr-5 text-right">Ações</th></tr></thead>
+const groupColumns = [['turma', 'Turma'], ['inicio', 'Início e horário'], ['aulas', 'Aulas'], ['alunos', 'Alunos'], ['situacao', 'Situação']] as const;
+function GroupTable({ data, groups: list, ...actions }: Actions & { data: LocalData; groups: Group[] }) {
+  const { sort, sortBy, choose } = useSort<typeof groupColumns[number][0]>('inicio');
+  const groups = sortRows(list, sort, (group, key) => { const info = summary(data, group); return { turma: group.title, inicio: group.lessons[0]?.date ? Date.parse(group.lessons[0].date) : null, aulas: group.lessons.length ? info.done / group.lessons.length : null, alunos: info.students, situacao: stages.indexOf(stageOf(group)) }[key]; }, (a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+  return <section className={`${card} overflow-x-auto p-3 sm:p-0`}><div className="mb-3 flex sm:hidden"><SortSelect columns={groupColumns} sort={sort} onChange={choose} /></div><table aria-label="Turmas" className="cg-mobile-table w-full min-w-[56rem] text-sm">
+    <thead className={theadClass}><tr className={theadRow}>{groupColumns.map(([key, label], index) => <Th key={key} label={label} sortKey={key} sort={sort} onSort={sortBy} first={index === 0} />)}<th scope="col" className="pr-5"><span className="sr-only">Ações</span></th></tr></thead>
     <tbody className="divide-y divide-[var(--line)]">{groups.map(group => { const info = summary(data, group); return <tr key={group.id} className="align-middle">
       <td data-label="Turma" className="py-3 pl-5"><div className="flex items-center gap-3"><Flyer group={group} className="h-14 w-11 rounded-md ring-1 ring-[var(--line)]" sizes="44px" /><div className="min-w-0"><b className="block leading-tight">{group.title}</b><span className="block text-xs text-[var(--muted)]">{group.place} · {group.city}{info.details.archived ? ' · Arquivada' : ''}</span></div></div></td>
       <td data-label="Início e horário" className="px-3"><b className="block font-semibold tabular-nums">{dayOf(group.lessons[0]?.date)}</b><span className="text-xs text-[var(--muted)]">{info.schedule}</span></td>

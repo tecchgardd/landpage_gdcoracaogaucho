@@ -30,6 +30,7 @@ import { CancelEnrollmentDialog } from './CancelEnrollmentDialog';
 import { CourtesyChip, CourtesyDialog } from './CourtesyDialog';
 import { RowMenu, rowMenuButton } from './RowMenu';
 import { dealSummary } from '@/app/_shared/services/local/courseRules';
+import { FilterBar, FilterSelect, sortRows, SortSelect, Th, theadClass, theadRow, useSort } from './DataTable';
 
 type RowStatus = OrderStatus | 'INSCRICAO_CANCELADA';
 // Pedido pago com a inscrição cancelada pela equipe: a linha mostra o cancelamento, não "Confirmada".
@@ -37,6 +38,8 @@ const rowStatus = (order: LocalOrder, enrollment?: Enrollment): RowStatus => enr
 const labels: Record<RowStatus, string> = { INSCRICAO_CANCELADA: 'Inscrição cancelada', PAGO: 'Confirmada', PENDENTE: 'Aguardando pagamento', EXPIRADO: 'Expirada', FALHOU: 'Pagamento falhou', CANCELADO: 'Cancelada', ESTORNADO: 'Estornada' };
 const statusTone: Record<RowStatus, keyof typeof tones> = { INSCRICAO_CANCELADA: 'off', PAGO: 'ok', PENDENTE: 'warn', EXPIRADO: 'off', FALHOU: 'bad', CANCELADO: 'off', ESTORNADO: 'bad' };
 const payIcons: Record<StaffPayment, IconDefinition> = { PIX: faPix, DEBITO: faCreditCard, CREDITO: faCreditCard, DINHEIRO: faMoneyBill, TRANSFERENCIA: faMoneyBill, CORTESIA: faGift };
+const sortColumns = [['aluno', 'Aluno'], ['turma', 'Turma'], ['data', 'Data'], ['pagamento', 'Pagamento'], ['situacao', 'Situação'], ['ingressos', 'Ingressos'], ['compromisso', 'Compromisso'], ['valor', 'Valor']] as const;
+type SortKey = typeof sortColumns[number][0];
 type Row = { key: string; order: LocalOrder; person: Participant; enrollment?: Enrollment; group?: LocalData['groups'][number] };
 
 // Uma linha por pessoa inscrita: inscrições do site e da equipe, confirmadas ou aguardando pagamento.
@@ -70,10 +73,16 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
   const [deal, setDeal] = useState<string | null>(null);
   const [courtesyFor, setCourtesyFor] = useState<string | null>(null);
   const all = rowsOf(data);
+  const { sort, sortBy, choose } = useSort<SortKey>('data', true);
   const dealOf = deal ? data.enrollments.find(item => item.id === deal) : undefined;
   const term = query.trim();
-  const rows = all.filter(row => (!groupId || row.group?.id === groupId) && (filter === 'todas' || rowStatus(row.order, row.enrollment) === filter)
-    && personMatches(query, { ...row.person, code: row.enrollment?.qr ?? orderCode(row.order.id) }));
+  const rows = sortRows(all.filter(row => (!groupId || row.group?.id === groupId) && (filter === 'todas' || rowStatus(row.order, row.enrollment) === filter)
+    && personMatches(query, { ...row.person, code: row.enrollment?.qr ?? orderCode(row.order.id) })), sort, (row, key) => {
+    const summary = key === 'ingressos' || key === 'compromisso' ? (row.enrollment ? dealSummary(data, row.enrollment) : undefined) : undefined;
+    const status = rowStatus(row.order, row.enrollment);
+    return { aluno: row.person.name, turma: row.group?.title, data: Date.parse(row.order.createdAt), pagamento: status === 'PENDENTE' ? 'Link de pagamento' : paymentLabel(row.order), situacao: labels[status],
+      ingressos: summary && summary.delivery !== 'SEM_COTA' ? summary.received : null, compromisso: summary && summary.delivery !== 'SEM_COTA' && summary.commitment ? summary.settled / summary.commitment : null, valor: row.order.total / (row.order.participants?.length || 1) }[key];
+  }, (a, b) => a.person.name.localeCompare(b.person.name, 'pt-BR'));
   const pending = all.filter(row => orderStatus(row.order) === 'PENDENTE').length;
   const editRow = editing ? all.find(row => row.key === editing) : undefined;
   const cancelRow = canceling ? all.find(row => row.key === canceling) : undefined;
@@ -85,17 +94,18 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
       <div role="tablist" aria-label="Situação" className="grid grid-cols-3 rounded-lg bg-[var(--soft)] p-1 text-sm font-bold max-sm:w-full">
         {([['todas', 'Todas', all.length], ['PAGO', 'Confirmadas', all.length - pending], ['PENDENTE', 'A pagar', pending]] as const).map(([key, label, count]) => <button key={key} role="tab" aria-selected={filter === key} onClick={() => setFilter(key)} className={`rounded-md px-3 py-2 ${filter === key ? 'bg-[var(--surface)] shadow-sm' : 'text-[var(--muted)]'}`}>{label} <span className="tabular-nums opacity-60">{count}</span></button>)}
       </div>
-      <div className="flex gap-2 max-sm:w-full">
+      <div className="flex flex-wrap gap-2 max-sm:w-full">
       {filter === 'PENDENTE' ? <SendMessageLink data={data} subject="PEDIDO" category="INSCRICOES" reason="Pagamento pendente" ids={rows.map(row => `p:${row.order.id}`)} className={`${secondary} whitespace-nowrap max-sm:flex-1 gap-2`} />
         : <SendMessageLink data={data} category="INSCRICOES" ids={rows.flatMap(row => row.enrollment ? [`i:${row.enrollment.id}`] : [])} className={`${secondary} whitespace-nowrap max-sm:flex-1 gap-2`} />}
       <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setDone(null); setNotice(''); setImporting(true); }}><FontAwesomeIcon icon={faFileCsv} className="mr-2" aria-hidden="true" />Importar CSV</button>
-      <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setDone(null); setNotice(''); setCreating(true); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Nova inscrição</button>
+      <button type="button" className={`${primary} whitespace-nowrap max-sm:basis-full`} onClick={() => { setDone(null); setNotice(''); setCreating(true); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Nova inscrição</button>
       </div>
       </div>
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(12rem,18rem)]">
-      <Search value={query} onChange={setQuery} label="Buscar inscrição" placeholder="Nome, CPF, telefone, e-mail ou código" />
-      <label className="min-w-0"><span className="sr-only">Turma</span><select className={inputStyle} value={groupId} onChange={event => setGroupId(Number(event.target.value))}><option value={0}>Todas as turmas</option>{data.groups.map(group => <option key={group.id} value={group.id}>{group.title} · {group.city}</option>)}</select></label>
-      </div>
+      <FilterBar>
+        <Search value={query} onChange={setQuery} label="Buscar inscrição" placeholder="Nome, CPF, telefone, e-mail ou código" />
+        <FilterSelect label="Turma" value={groupId} onChange={value => setGroupId(Number(value))}><option value={0}>Todas as turmas</option>{data.groups.map(group => <option key={group.id} value={group.id}>{group.title} · {group.city}</option>)}</FilterSelect>
+        <SortSelect columns={sortColumns} sort={sort} onChange={choose} />
+      </FilterBar>
     </section>
     {notice && <Feedback message={notice} />}
     {linkError && <Feedback error={linkError} />}
@@ -110,18 +120,18 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
     </section>}
 
     {rows.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Inscrições" className="cg-mobile-table w-full min-w-[66rem] text-sm">
-      <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Aluno</th><th className="px-3">Turma</th><th className="px-3">Data</th><th className="px-3">Pagamento</th><th className="px-3">Situação</th><th className="px-3">Ingressos</th><th className="px-3">Compromisso</th><th className="px-3 text-right">Valor</th><th className="pr-5 text-right sm:sticky sm:right-0 sm:bg-[var(--surface)] sm:pl-3 sm:shadow-[-10px_0_12px_-12px_rgba(0,0,0,.35)]">Ações</th></tr></thead>
+      <thead className={theadClass}><tr className={theadRow}>{sortColumns.map(([key, label], index) => <Th key={key} label={label} sortKey={key} sort={sort} onSort={sortBy} first={index === 0} align={key === 'valor' ? 'right' : 'left'} />)}<th scope="col" className="pr-3"><span className="sr-only">Ações</span></th></tr></thead>
       <tbody className="divide-y divide-[var(--line)]">{rows.map(({ key, order, person, enrollment, group }) => { const status = rowStatus(order, enrollment); const summary = enrollment ? dealSummary(data, enrollment) : undefined; return <Fragment key={key}><tr className="align-middle">
-        <td data-label="Aluno" className="py-3 pl-5">{enrollment ? <Link href={appHref(`/admin/alunos/${enrollment.id}`)} className="font-bold text-[var(--accent)] hover:underline">{person.name}</Link> : <b>{person.name}</b>}
+        <td data-label="Aluno" className="min-w-[11rem] py-3 pl-5">{enrollment ? <Link href={appHref(`/admin/alunos/${enrollment.id}`)} className="font-bold text-[var(--accent)] hover:underline">{person.name}</Link> : <b>{person.name}</b>}
           <span className="block text-xs text-[var(--muted)]">CPF {maskCpf(person.cpf)}{person.partner ? ` · par: ${person.partner}` : ''}</span>{enrollment?.lateSignup && <span className={`${chip} ${tones.warn} mt-1`}>Fora do prazo</span>}<CourtesyChip courtesy={enrollment?.courtesy} className="mt-1" /></td>
         <td data-label="Turma" className="min-w-40 px-3">{group?.title ?? '—'}{group?.city && !group.title.toLowerCase().includes(group.city.toLowerCase()) && <span className="block text-xs text-[var(--muted)]">{group.city}</span>}</td>
         <td data-label="Data" className="px-3 text-xs"><span className="whitespace-nowrap">{localDate(order.createdAt)}</span><span className="block max-w-44 truncate text-[var(--muted)]">{order.createdBy ? `Equipe · ${order.createdBy}` : order.accountId.startsWith('equipe:') ? 'Equipe' : 'Site'}</span></td>
         <td data-label="Pagamento" className="px-3 text-xs font-semibold">{status === 'PENDENTE' ? 'Link de pagamento' : paymentLabel(order)}</td>
-        <td data-label="Situação" className="px-3"><span className={`${chip} ${tones[statusTone[status]]}`}>{labels[status]}</span></td>
-        <td data-label="Ingressos" className="px-3">{summary ? <DealCell summary={summary} onOpen={() => setDeal(summary.enrollment.id)} /> : <span className="text-xs text-[var(--muted)]">—</span>}</td>
+        <td data-label="Situação" className="max-w-[10rem] px-3 [&_*]:whitespace-normal"><span className={`${chip} ${tones[statusTone[status]]}`}>{labels[status]}</span></td>
+        <td data-label="Ingressos" className="max-w-[12rem] px-3 [&_*]:whitespace-normal">{summary ? <DealCell summary={summary} onOpen={() => setDeal(summary.enrollment.id)} /> : <span className="text-xs text-[var(--muted)]">—</span>}</td>
         <td data-label="Compromisso" className="px-3">{summary && summary.delivery !== 'SEM_COTA' ? <span className="grid justify-items-start gap-1"><span className="text-xs tabular-nums"><b>{summary.settled}</b> de {summary.commitment} acertados</span><SettlementChip summary={summary} /></span> : <span className="text-xs text-[var(--muted)]">—</span>}</td>
         <td data-label="Valor" className="px-3 text-right font-bold tabular-nums">{brl(order.total / order.participants!.length)}</td>
-        <td data-label="Ações" className="bg-[var(--surface)] pr-3 text-right sm:sticky sm:right-0 sm:pl-3 sm:shadow-[-10px_0_12px_-12px_rgba(0,0,0,.35)]"><RowMenu label={`Ações da inscrição de ${person.name}`} title={person.name}
+        <td data-label="Ações" className="pl-1 pr-3 text-right"><RowMenu label={`Ações da inscrição de ${person.name}`} title={person.name}
           note={status === 'PAGO' || status === 'PENDENTE' ? undefined : status === 'INSCRICAO_CANCELADA' ? `Cancelada em ${localDate(enrollment?.canceled?.at ?? order.createdAt)}${enrollment?.canceled ? `: ${enrollment.canceled.reason}` : ''}. O aluno continua cadastrado.` : `Inscrição ${labels[status].toLowerCase()}: sem ações disponíveis.`}
           items={[
             (status === 'PAGO' || status === 'PENDENTE') && { label: 'Editar inscrição', icon: faPenToSquare, strong: true, onSelect: () => { setNotice(''); setEditing(key); } },

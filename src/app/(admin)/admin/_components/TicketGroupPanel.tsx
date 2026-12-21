@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBan, faCheck, faFileCsv, faGift, faSignature, faPen, faSliders, faSort, faSortDown, faSortUp } from '@fortawesome/free-solid-svg-icons';
+import { faBan, faCheck, faFileCsv, faGift, faSignature, faPen, faSliders } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, inputStyle, localDate, primary, secondary } from '@/app/_shared/components/local/LocalUi';
 import { dealSummary, settlementDeadline } from '@/app/_shared/services/local/courseRules';
 import { currentAcceptance, grantsOf } from '@/app/_shared/services/local/workflow';
@@ -15,6 +15,7 @@ import { TicketDealDialog } from './TicketDealPanel';
 import { TicketExportDialog } from './TicketExportDialog';
 import { CourtesyChip } from './CourtesyDialog';
 import { RowMenu } from './RowMenu';
+import { FilterBar, FilterSelect, SortSelect, Th, theadClass, theadRow } from './DataTable';
 
 const situations = ['Aguardando entrega', 'Não recebidos', 'Aguardando acerto', 'Acerto parcial', 'Acerto em análise', 'Prazo vencido', 'Isento (cortesia)', 'Acertado'];
 const columns = [['nome', 'Nome'], ['cpf', 'CPF'], ['termo', 'Termo'], ['entrega', 'Entrega'], ['numeros', 'Nº dos ingressos'], ['situacao', 'Situação'], ['acertados', 'Acertados']] as const;
@@ -66,16 +67,15 @@ export function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; g
     <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-xl border border-[var(--line)] bg-[var(--soft)] px-4 py-3 text-sm"><b>{event?.title ?? 'Baile não definido'}</b><span>{group.details?.initialTickets ?? 10} por aluno</span><span>Compromisso de venda: <b>{group.rules.quotaSize}</b></span><span>Acerto até <b>{dueAt ? localDate(dueAt) : 'data a definir'}</b></span></div>
     <dl className="grid grid-cols-1 divide-y divide-[var(--line)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">{[['Alunos', all.length], ['Com acerto pendente', all.length - completed], ['Acerto concluído ou isento', completed]].map(([label, count]) => <div key={label} className="flex items-center gap-3 px-3 py-3"><dt className="order-2 text-sm text-[var(--muted)]">{label}</dt><dd className="order-1 font-display text-3xl font-black tabular-nums">{count}</dd></div>)}</dl>
     <Feedback message={notice} />
-    <div className="flex flex-wrap gap-3"><Search value={query} onChange={value => { setQuery(value); setPage(1); }} label="Buscar ingressos" placeholder="Buscar por nome, CPF ou nº do ingresso" />
-      <label className="min-w-0 flex-1 basis-44 sm:max-w-60"><span className="sr-only">Situação dos ingressos</span><select className={inputStyle} value={situation} onChange={event => { setSituation(event.target.value); setPage(1); }}><option value="">Todas as situações</option>{situations.map(label => <option key={label}>{label}</option>)}</select></label>
-      <label className="min-w-0 flex-1 basis-40 sm:max-w-52"><span className="sr-only">Situação do termo</span><select className={inputStyle} value={termFilter} onChange={event => { setTermFilter(event.target.value); setPage(1); }}><option value="">Todos os termos</option><option value="assinado">Assinado</option><option value="pendente">Não assinado</option></select></label>
-      <label className="min-w-0 flex-1 basis-40 sm:max-w-56"><span className="sr-only">Assinatura da entrega</span><select className={inputStyle} value={deliveryFilter} onChange={event => { setDeliveryFilter(event.target.value); setPage(1); }}><option value="">Todas as entregas</option><option value="assinada">Entrega assinada</option><option value="pendente">Entrega não assinada</option><option value="sem">Sem entrega</option></select></label>
-      <label className="min-w-0 flex-1 basis-44 sm:hidden"><span className="sr-only">Ordenar por</span><select className={inputStyle} value={`${sort.key}:${sort.desc ? 'desc' : 'asc'}`} onChange={event => { const [key, order] = event.target.value.split(':'); setSort({ key: key as SortKey, desc: order === 'desc' }); setPage(1); }}>
-        {columns.flatMap(([key, label]) => [<option key={`${key}:asc`} value={`${key}:asc`}>Ordenar: {label} ↑</option>, <option key={`${key}:desc`} value={`${key}:desc`}>Ordenar: {label} ↓</option>])}</select></label>
-    </div>
+    <FilterBar>
+      <Search value={query} onChange={value => { setQuery(value); setPage(1); }} label="Buscar ingressos" placeholder="Buscar por nome, CPF ou nº do ingresso" />
+      <FilterSelect label="Situação dos ingressos" value={situation} onChange={value => { setSituation(value); setPage(1); }}><option value="">Todas as situações</option>{situations.map(label => <option key={label}>{label}</option>)}</FilterSelect>
+      <FilterSelect label="Situação do termo" value={termFilter} onChange={value => { setTermFilter(value); setPage(1); }}><option value="">Todos os termos</option><option value="assinado">Assinado</option><option value="pendente">Não assinado</option></FilterSelect>
+      <FilterSelect label="Assinatura da entrega" value={deliveryFilter} onChange={value => { setDeliveryFilter(value); setPage(1); }}><option value="">Todas as entregas</option><option value="assinada">Entrega assinada</option><option value="pendente">Entrega não assinada</option><option value="sem">Sem entrega</option></FilterSelect>
+      <SortSelect columns={columns} sort={sort} onChange={value => { setSort(value); setPage(1); }} />
+    </FilterBar>
     {rows.length ? <><div className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-0"><table aria-label="Ingressos por aluno" className="cg-mobile-table w-full min-w-[62rem] text-sm">
-      <thead className="text-left text-xs font-bold text-[var(--muted)]"><tr className="border-y border-[var(--line)] bg-[var(--soft)]">{columns.map(([key, label], index) => <th key={key} scope="col" aria-sort={sort.key === key ? (sort.desc ? 'descending' : 'ascending') : 'none'} className={index ? 'px-1' : 'pl-3'}>
-        <button type="button" onClick={() => sortBy(key)} title={`Ordenar por ${label}`} className={`inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 py-2 hover:bg-[var(--line)]/40 hover:text-[var(--ink)] ${sort.key === key ? 'text-[var(--ink)]' : ''}`}>{label}<FontAwesomeIcon icon={sort.key !== key ? faSort : sort.desc ? faSortDown : faSortUp} className={sort.key === key ? '' : 'opacity-40'} aria-hidden="true" /></button></th>)}<th className="pr-5 text-right"><span className="sr-only">Editar</span></th></tr></thead>
+      <thead className={theadClass}><tr className={theadRow}>{columns.map(([key, label], index) => <Th key={key} label={label} sortKey={key} sort={sort} onSort={sortBy} first={index === 0} />)}<th scope="col" className="pr-5"><span className="sr-only">Ações</span></th></tr></thead>
       <tbody className="divide-y divide-[var(--line)]">{visible.map(row => {
         const total = row.tickets.length || row.summary.expected;
         const [label, tone] = row.situation;

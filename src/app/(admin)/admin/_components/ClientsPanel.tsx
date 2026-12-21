@@ -19,6 +19,7 @@ import { SendMessageLink } from './messages/SendMessageLink';
 import { card, chip, Empty, formatPhone, maskCpf, Search, SendButtons, small, tones } from './CourseKit';
 import { faBagShopping, faClipboardList, faComments, faEye } from '@fortawesome/free-solid-svg-icons';
 import { RowMenu } from './RowMenu';
+import { FilterBar, FilterSelect, sortRows, SortSelect, Th, theadClass, theadRow, useSort } from './DataTable';
 
 export { ClientDialog } from './ClientForm';
 export const accessLabel = (account: Account) => account.username ?? (internalEmail(account.profile.email) ? '' : account.profile.email);
@@ -40,9 +41,13 @@ const blankFilters: Filters = { query: '', student: '', access: '', status: '', 
 const indicatorFilters: Record<Indicator, Partial<Filters>> = { TODOS: {}, ATIVOS: { status: 'ATIVO' }, ALUNOS: { student: 'SIM' }, ACESSO: { access: 'ATIVO' }, SEM_ACESSO: { access: 'SEM_ACESSO' }, INCOMPLETOS: { status: 'INCOMPLETO' }, ARQUIVADOS: { status: 'ARQUIVADO' } };
 type Tab = 'dados' | 'cursos' | 'compras' | 'acesso' | 'comunicacoes' | 'historico';
 
+const sortColumns = [['cliente', 'Cliente'], ['contato', 'Contato'], ['aluno', 'Aluno'], ['acesso', 'Acesso'], ['situacao', 'Situação'], ['cadastro', 'Cadastro']] as const;
+type SortKey = typeof sortColumns[number][0];
+
 export function ClientsPanel({ data }: { data: LocalData }) {
   const [filters, setFilters] = useState<Filters>(blankFilters);
   const [page, setPage] = useState(0);
+  const { sort, sortBy, choose } = useSort<SortKey>('cliente', false, () => setPage(0));
   const [editing, setEditing] = useState<{ id: string; context?: 'regularizacao' } | null>(null);
   const [viewing, setViewing] = useState<{ id: string; tab: Tab } | null>(null);
   const [archiving, setArchiving] = useState<string | null>(null);
@@ -57,7 +62,7 @@ export function ClientsPanel({ data }: { data: LocalData }) {
     return { TODOS: all.length, ATIVOS: live.filter(item => clientStatus(item) === 'ATIVO').length, ALUNOS: live.filter(item => studentOfClient(data, item.id)).length, ACESSO: live.filter(item => accessStatus(item) === 'ATIVO').length,
       SEM_ACESSO: live.filter(item => accessStatus(item) === 'SEM_ACESSO').length, INCOMPLETOS: live.filter(item => clientStatus(item) === 'INCOMPLETO').length, ARQUIVADOS: all.length - live.length } satisfies Record<Indicator, number>;
   }, [data]);
-  const clients = useMemo(() => data.accounts.filter(item => {
+  const filtered = useMemo(() => data.accounts.filter(item => {
     const status = clientStatus(item);
     if (filters.status ? status !== filters.status : status === 'ARQUIVADO') return false;
     if (filters.access && accessStatus(item) !== filters.access) return false;
@@ -66,7 +71,9 @@ export function ClientsPanel({ data }: { data: LocalData }) {
     const created = item.createdAt?.slice(0, 10);
     if ((filters.from || filters.to) && (!created || (filters.from && created < filters.from) || (filters.to && created > filters.to))) return false;
     return accountMatches(filters.query, item);
-  }).sort((a, b) => (a.profile.name || '').localeCompare(b.profile.name || '', 'pt-BR')), [data, filters]);
+  }), [data, filters]);
+  const clients = sortRows(filtered, sort, (item, key) => ({ cliente: item.profile.name || null, contato: item.profile.phone ? formatPhone(item.profile.phone) : null, aluno: studentOfClient(data, item.id) ? 0 : 1,
+    acesso: accessStatusLabels[accessStatus(item)], situacao: clientStatusLabels[clientStatus(item)], cadastro: item.createdAt ? Date.parse(item.createdAt) : null })[key], (a, b) => (a.profile.name || '').localeCompare(b.profile.name || '', 'pt-BR'));
   const pages = Math.max(1, Math.ceil(clients.length / pageSize));
   const current = Math.min(page, pages - 1);
   const visible = clients.slice(current * pageSize, current * pageSize + pageSize);
@@ -86,32 +93,38 @@ export function ClientsPanel({ data }: { data: LocalData }) {
     <section aria-label="Indicadores de clientes" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">{indicators.map(([key, label]) => <button key={key} type="button" aria-pressed={active(key)} onClick={() => pick(key)} className={`${card} grid min-h-11 gap-0.5 p-3 text-left hover:border-gaucho-green ${active(key) ? 'border-gaucho-green ring-2 ring-gaucho-green/30' : ''}`}>
       <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">{label}</span><b className="font-display text-2xl">{counts[key]}</b></button>)}</section>
     <section className={`${card} grid gap-3 p-3 sm:p-4`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <Search value={filters.query} onChange={query => update({ query })} label="Buscar cliente" placeholder="Nome, CPF, WhatsApp ou e-mail" />
-        {can.create && <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setImporting(true); }}><FontAwesomeIcon icon={faFileCsv} className="mr-2" aria-hidden="true" />Importar</button>}
-        <SendMessageLink data={data} subject="CLIENTE" category="CLIENTES" ids={clients.map(item => `c:${item.id}`)} className={`${secondary} whitespace-nowrap max-sm:flex-1 gap-2`} />
-        {can.export && <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} disabled={action.busy || !clients.length} onClick={exportCsv}><FontAwesomeIcon icon={faFileExport} className="mr-2" aria-hidden="true" />Exportar</button>}
-        <button type="button" aria-pressed={report} className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => setReport(value => !value)}><FontAwesomeIcon icon={faTriangleExclamation} className="mr-2" aria-hidden="true" />Regularização</button>
-        {can.create && <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setEditing({ id: '' }); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar cliente</button>}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-sm text-[var(--muted)]">{clients.length} cliente(s)</span>
+        <div className="flex flex-wrap gap-2 max-sm:w-full">
+          {can.create && <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setImporting(true); }}><FontAwesomeIcon icon={faFileCsv} className="mr-2" aria-hidden="true" />Importar</button>}
+          <SendMessageLink data={data} subject="CLIENTE" category="CLIENTES" ids={clients.map(item => `c:${item.id}`)} className={`${secondary} whitespace-nowrap max-sm:flex-1 gap-2`} />
+          {can.export && <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} disabled={action.busy || !clients.length} onClick={exportCsv}><FontAwesomeIcon icon={faFileExport} className="mr-2" aria-hidden="true" />Exportar</button>}
+          <button type="button" aria-pressed={report} className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => setReport(value => !value)}><FontAwesomeIcon icon={faTriangleExclamation} className="mr-2" aria-hidden="true" />Regularização</button>
+          {can.create && <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setEditing({ id: '' }); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar cliente</button>}
+        </div>
       </div>
-      <details className="rounded-xl border border-[var(--line)] p-3" open={Object.entries(filters).some(([key, value]) => key !== 'query' && value)}>
-        <summary className="cursor-pointer text-sm font-bold">Filtros</summary>
-        <div className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <Select label="Perfil de aluno" value={filters.student} onChange={value => update({ student: value as Filters['student'] })} options={[['', 'Todos'], ['SIM', 'É aluno'], ['NAO', 'Não é aluno']]} />
-          <Select label="Acesso" value={filters.access} onChange={value => update({ access: value as Filters['access'] })} options={[['', 'Todos'], ...Object.entries(accessStatusLabels)]} />
-          <Select label="Situação" value={filters.status} onChange={value => update({ status: value as Filters['status'] })} options={[['', 'Ativos e incompletos'], ...Object.entries(clientStatusLabels)]} />
-          <Select label="Origem" value={filters.origin} onChange={value => update({ origin: value as Filters['origin'] })} options={[['', 'Todas'], ...Object.entries(originLabels)]} />
+      <FilterBar>
+        <Search value={filters.query} onChange={query => update({ query })} label="Buscar cliente" placeholder="Nome, CPF, WhatsApp ou e-mail" />
+        <FilterSelect label="Perfil de aluno" value={filters.student} onChange={value => update({ student: value as Filters['student'] })}><option value="">Alunos e não alunos</option><option value="SIM">É aluno</option><option value="NAO">Não é aluno</option></FilterSelect>
+        <FilterSelect label="Acesso" value={filters.access} onChange={value => update({ access: value as Filters['access'] })}><option value="">Todos os acessos</option>{Object.entries(accessStatusLabels).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</FilterSelect>
+        <FilterSelect label="Situação" value={filters.status} onChange={value => update({ status: value as Filters['status'] })}><option value="">Ativos e incompletos</option>{Object.entries(clientStatusLabels).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</FilterSelect>
+        <FilterSelect label="Origem" value={filters.origin} onChange={value => update({ origin: value as Filters['origin'] })}><option value="">Todas as origens</option>{Object.entries(originLabels).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</FilterSelect>
+        <SortSelect columns={sortColumns} sort={sort} onChange={choose} />
+      </FilterBar>
+      <details className="text-sm" open={Boolean(filters.from || filters.to)}>
+        <summary className="cursor-pointer font-bold">Período do cadastro</summary>
+        <div className="mt-3 grid max-w-xl gap-3 sm:grid-cols-2">
           <Field label="Cadastro de" type="date" value={filters.from} onChange={event => update({ from: event.target.value })} />
           <Field label="até" type="date" value={filters.to} onChange={event => update({ to: event.target.value })} />
         </div>
-        <button type="button" className="mt-3 text-xs font-bold underline" onClick={() => { setFilters({ ...blankFilters, query: filters.query }); setPage(0); }}>Limpar filtros</button>
       </details>
+      {Object.entries(filters).some(([key, value]) => key !== 'query' && value) && <button type="button" className="w-fit text-xs font-bold underline" onClick={() => { setFilters({ ...blankFilters, query: filters.query }); setPage(0); }}>Limpar filtros</button>}
     </section>
     {(notice || action.error || action.message) && <Feedback message={notice || action.message} error={action.error} />}
     {importing && <BulkImportDialog data={data} kind="clientes" onClose={() => setImporting(false)} onDone={message => { setImporting(false); setNotice(message); }} />}
     {report ? <RegularizationReport data={data} canEdit={can.edit} onEdit={id => setEditing({ id, context: 'regularizacao' })} /> : clients.length ? <section className={`${card} p-3 sm:p-0`}>
       <table aria-label="Clientes" className="cg-mobile-table w-full text-sm">
-        <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Cliente</th><th className="px-3">Contato</th><th className="px-3">Aluno</th><th className="px-3">Acesso</th><th className="px-3">Situação</th><th className="px-3">Cadastro</th><th className="pr-5 text-right">Ações</th></tr></thead>
+        <thead className={theadClass}><tr className={theadRow}>{sortColumns.map(([key, label], index) => <Th key={key} label={label} sortKey={key} sort={sort} onSort={sortBy} first={index === 0} />)}<th scope="col" className="pr-5"><span className="sr-only">Ações</span></th></tr></thead>
         <tbody className="divide-y divide-[var(--line)]">{visible.map(client => { const profile = client.profile; const student = studentOfClient(data, client.id); const status = accessStatus(client); return <tr key={client.id} className="align-middle">
           <td data-label="Cliente" className="py-3 pl-5"><button type="button" className="text-left font-bold leading-tight hover:underline" onClick={() => setViewing({ id: client.id, tab: 'dados' })}>{profile.name || 'Sem nome'}</button><span className="block text-xs text-[var(--muted)]">CPF {profile.cpf ? maskCpf(profile.cpf) : 'pendente'}</span></td>
           <td data-label="Contato" className="px-3 text-xs">{profile.phone ? formatPhone(profile.phone) : 'Sem WhatsApp'}<span className="block max-w-[14rem] truncate text-[var(--muted)]" title={profile.email}>{internalEmail(profile.email) ? 'Sem e-mail' : profile.email}</span></td>
@@ -154,9 +167,6 @@ function download(name: string, text: string) {
 }
 const inviteText = (sent: InviteOutcome) => sent.delivered ? `Convite enviado para ${sent.email} (vale até ${moment(sent.expiresAt)}).` : `O convite foi gerado, mas o e-mail não saiu (${sent.error ?? 'falha no envio'}). Tente reenviar${sent.link ? ` ou envie este link à pessoa: ${sent.link}` : ''}.`;
 
-function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: Array<[string, string]> }) {
-  return <label className="grid min-w-0 gap-1.5 text-sm font-semibold">{label}<select className={inputStyle} value={value} onChange={event => onChange(event.target.value)}>{options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select></label>;
-}
 
 // Menu de ações por linha: lista de botões num <details> (teclado e leitor de tela sem biblioteca).
 

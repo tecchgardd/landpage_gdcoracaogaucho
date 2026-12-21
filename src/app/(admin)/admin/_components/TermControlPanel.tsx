@@ -18,7 +18,8 @@ import type { Enrollment, LocalData, PhysicalTerm, TermRequestChannel } from '@/
 import { currentAcceptance, grantsOf } from '@/app/_shared/services/local/workflow';
 import { AdminDialog } from './AdminDialog';
 import { SendMessageLink } from './messages/SendMessageLink';
-import { card, chip, docHref, Empty, firstName, maskCpf, PrintLink, small, Stat, tones } from './CourseKit';
+import { card, chip, docHref, Empty, firstName, maskCpf, PrintLink, Search, small, Stat, tones } from './CourseKit';
+import { FilterBar, FilterSelect, sortRows, SortSelect, Th, theadClass, theadRow, useSort } from './DataTable';
 
 // Controle dos termos de compromisso: indicadores, filtros, envio em lote do link de aceite (com resumo antes do
 // disparo) e a ficha de cada aluno com todas as ações. Ninguém da equipe aceita pelo aluno: a equipe envia, coleta
@@ -28,13 +29,18 @@ const quotaTone: Record<QuotaSituation, keyof typeof tones> = { ENTREGUE: 'ok', 
 const dateTime = (value?: string) => value ? new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' }) : '—';
 const download = (text: string, name: string) => { const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' })); const link = Object.assign(document.createElement('a'), { href: url, download: name }); link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
 
+const sortColumns = [['aluno', 'Aluno'], ['turma', 'Turma'], ['termo', 'Termo'], ['solicitacao', 'Última solicitação'], ['ingressos', 'Ingressos']] as const;
+type SortKey = typeof sortColumns[number][0];
+
 export function TermDashboard({ data, onCollect }: { data: LocalData; onCollect: (enrollment: Enrollment) => void }) {
   const [filters, setFilters] = useState<TermFilters>({});
   const [selected, setSelected] = useState<string[]>([]);
   const [batch, setBatch] = useState<TermRequestChannel>();
   const [managing, setManaging] = useState<string>();
-  const rows = useMemo(() => termRows(data, filters), [data, filters]);
-  const view = termIndicators(rows);
+  const { sort, sortBy, choose } = useSort<SortKey>('aluno');
+  const filtered = useMemo(() => termRows(data, filters), [data, filters]);
+  const rows = sortRows(filtered, sort, (row, key) => ({ aluno: row.enrollment.participant.name, turma: row.group, termo: termStateLabels[row.state], solicitacao: row.request ? Date.parse(row.request.createdAt) : null, ingressos: quotaLabels[row.quota] })[key], (a, b) => a.enrollment.participant.name.localeCompare(b.enrollment.participant.name, 'pt-BR'));
+  const view = termIndicators(filtered);
   const groups = [...new Map(data.groups.map(group => [group.id, group])).values()].sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
   const cities = [...new Set(data.groups.map(group => group.city).filter(Boolean))].sort();
   const teachers = [...new Set(data.groups.map(group => group.details?.teacher ?? '').filter(Boolean))].sort();
@@ -49,8 +55,6 @@ export function TermDashboard({ data, onCollect }: { data: LocalData; onCollect:
       rows: chosen.map(row => [row.enrollment.participant.name, maskCpf(row.enrollment.participant.cpf ?? ''), row.group, row.city, localDate(row.enrollment.joinedAt), termStateLabels[row.state], row.method ? methodLabels[row.method as keyof typeof methodLabels] : '',
         row.request ? `${channelLabels[row.request.channel]} · ${requestStatusLabels[row.requestState!]} · ${dateTime(row.request.createdAt)}` : '', row.formalizedAt ? localDate(row.formalizedAt) : '', row.protocol ?? '', quotaLabels[row.quota]]) }), `termos-${new Date().toISOString().slice(0, 10)}.csv`);
   };
-  const select = (name: string, label: string, value: string | number | undefined, options: Array<[string, string]>, onChange: (value: string) => void) =>
-    <label className="grid min-w-0 gap-1 text-xs font-semibold">{label}<select name={name} className={inputStyle} value={value ?? ''} onChange={event => onChange(event.target.value)}><option value="">Todos</option>{options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select></label>;
   const managed = data.enrollments.find(item => item.id === managing);
   return <section className={`${card} grid gap-4 p-4 sm:p-6`} aria-labelledby="controle-termos">
     <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="controle-termos" className="font-display text-lg font-black">Controle dos termos</h2><button type="button" className={small} onClick={exportCsv}><FontAwesomeIcon icon={faFileCsv} aria-hidden="true" />Exportar {selected.length ? `${selected.length} selecionado(s)` : 'relatório'}</button></div>
@@ -59,16 +63,22 @@ export function TermDashboard({ data, onCollect }: { data: LocalData; onCollect:
       <Stat label="Assinados manualmente" value={view.signed} tone="ok" /><Stat label="Aceitos eletronicamente" value={view.accepted} tone="ok" /><Stat label="Físicos aguardando validação" value={view.physicalPending} tone={view.physicalPending ? 'warn' : undefined} />
       <Stat label="Físicos validados" value={view.physicalValidated} tone="ok" /><Stat label="Recusados" value={view.refused} tone={view.refused ? 'bad' : undefined} />
     </dl>
-    <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 lg:grid-cols-5">
-      <label className="grid min-w-0 gap-1 text-xs font-semibold min-[360px]:col-span-2">Aluno ou CPF<input type="search" className={inputStyle} value={filters.query ?? ''} onChange={event => set({ query: event.target.value })} placeholder="Nome ou CPF" /></label>
-      {select('turma', 'Turma', filters.groupId, groups.map(group => [String(group.id), `${group.title} · ${group.city}`]), value => set({ groupId: Number(value) || undefined }))}
-      {select('unidade', 'Unidade', filters.city, cities.map(city => [city, city]), value => set({ city: value || undefined }))}
-      {select('professor', 'Professor', filters.teacher, teachers.map(name => [name, name]), value => set({ teacher: value || undefined }))}
-      {select('status', 'Status do termo', filters.state, Object.entries(termStateLabels), value => set({ state: value as TermState }))}
-      {select('modalidade', 'Modalidade', filters.method, Object.entries(methodLabels), value => set({ method: value || undefined }))}
-      {select('cota', 'Situação dos ingressos', filters.quota, Object.entries(quotaLabels), value => set({ quota: value as QuotaSituation }))}
-      <DateField label="Inscritos de" value={filters.from ?? ''} max={filters.to} onChange={from => set({ from: from || undefined })} />
-      <DateField label="até" value={filters.to ?? ''} min={filters.from} onChange={to => set({ to: to || undefined })} />
+    <div className="grid gap-3">
+      <FilterBar>
+        <Search value={filters.query ?? ''} onChange={value => set({ query: value })} label="Buscar aluno" placeholder="Nome ou CPF do aluno" />
+        <FilterSelect label="Turma" value={filters.groupId ?? ''} onChange={value => set({ groupId: Number(value) || undefined })}><option value="">Todas as turmas</option>{groups.map(group => <option key={group.id} value={group.id}>{group.title} · {group.city}</option>)}</FilterSelect>
+        <FilterSelect label="Unidade" value={filters.city ?? ''} onChange={value => set({ city: value || undefined })}><option value="">Todas as unidades</option>{cities.map(city => <option key={city} value={city}>{city}</option>)}</FilterSelect>
+        <FilterSelect label="Professor" value={filters.teacher ?? ''} onChange={value => set({ teacher: value || undefined })}><option value="">Todos os professores</option>{teachers.map(name => <option key={name} value={name}>{name}</option>)}</FilterSelect>
+        <FilterSelect label="Status do termo" value={filters.state ?? ''} onChange={value => set({ state: (value || undefined) as TermState })}><option value="">Todos os status</option>{Object.entries(termStateLabels).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</FilterSelect>
+        <FilterSelect label="Modalidade" value={filters.method ?? ''} onChange={value => set({ method: value || undefined })}><option value="">Todas as modalidades</option>{Object.entries(methodLabels).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</FilterSelect>
+        <FilterSelect label="Situação dos ingressos" value={filters.quota ?? ''} onChange={value => set({ quota: (value || undefined) as QuotaSituation })}><option value="">Todos os ingressos</option>{Object.entries(quotaLabels).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</FilterSelect>
+        <SortSelect columns={sortColumns} sort={sort} onChange={choose} />
+      </FilterBar>
+      <details className="text-sm" open={Boolean(filters.from || filters.to)}><summary className="cursor-pointer font-bold">Período da inscrição</summary>
+        <div className="mt-3 grid max-w-xl gap-3 sm:grid-cols-2">
+          <DateField label="Inscritos de" value={filters.from ?? ''} max={filters.to} onChange={from => set({ from: from || undefined })} />
+          <DateField label="até" value={filters.to ?? ''} min={filters.from} onChange={to => set({ to: to || undefined })} />
+        </div></details>
     </div>
     <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--surface-2,#f6f1e7)] p-2" role="group" aria-label="Ações em lote">
       <span className="px-1 text-sm font-bold">{selected.length} selecionado(s)</span>
@@ -80,12 +90,12 @@ export function TermDashboard({ data, onCollect }: { data: LocalData; onCollect:
       {selected.length > 0 && <button type="button" className={small} onClick={() => setSelected([])}>Limpar seleção</button>}
     </div>
     {rows.length ? <div className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-0"><table aria-label="Termos por aluno" className="cg-mobile-table w-full min-w-[56rem] text-sm">
-      <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]">
-        <th className="w-10 py-3 pl-3"><input type="checkbox" aria-label="Selecionar todos os pendentes" checked={all} onChange={() => setSelected(all ? [] : pickable.map(row => row.enrollment.id))} className="h-5 w-5" /></th>
-        <th className="py-3">Aluno</th><th className="px-3">Turma</th><th className="px-3">Termo</th><th className="px-3">Última solicitação</th><th className="px-3">Ingressos</th><th className="pr-3 text-right">Ações</th></tr></thead>
+      <thead className={theadClass}><tr className={theadRow}>
+        <th scope="col" className="w-10 py-3 pl-3"><input type="checkbox" aria-label="Selecionar todos os pendentes" checked={all} onChange={() => setSelected(all ? [] : pickable.map(row => row.enrollment.id))} className="h-5 w-5" /></th>
+        {sortColumns.map(([key, label]) => <Th key={key} label={label} sortKey={key} sort={sort} onSort={sortBy} />)}<th scope="col" className="pr-3"><span className="sr-only">Ações</span></th></tr></thead>
       <tbody className="divide-y divide-[var(--line)]">{rows.map(row => <tr key={row.enrollment.id} className="align-middle">
         <td data-label="Selecionar" className="py-3 pl-3"><input type="checkbox" aria-label={`Selecionar ${row.enrollment.participant.name}`} disabled={formalized(row.state)} checked={selected.includes(row.enrollment.id)} onChange={() => toggle(row.enrollment.id)} className="h-5 w-5" /></td>
-        <td data-label="Aluno" className="py-3"><b>{row.enrollment.participant.name}</b><span className="block text-xs text-[var(--muted)]">CPF {maskCpf(row.enrollment.participant.cpf ?? '')} · inscrito em {localDate(row.enrollment.joinedAt)}</span></td>
+        <td data-label="Aluno" className="px-3 py-3"><b>{row.enrollment.participant.name}</b><span className="block text-xs text-[var(--muted)]">CPF {maskCpf(row.enrollment.participant.cpf ?? '')} · inscrito em {localDate(row.enrollment.joinedAt)}</span></td>
         <td data-label="Turma" className="px-3 text-xs">{row.group}<span className="block text-[var(--muted)]">{row.city}</span></td>
         <td data-label="Termo" className="px-3"><span className={`${chip} ${tones[stateTone[row.state]]}`}>{termStateLabels[row.state]}</span>{row.formalizedAt && <span className="mt-1 block text-xs text-[var(--muted)]">{methodLabels[row.method as keyof typeof methodLabels]} · {localDate(row.formalizedAt)}</span>}</td>
         <td data-label="Última solicitação" className="px-3 text-xs">{row.request ? <>{channelLabels[row.request.channel]} · <b>{requestStatusLabels[row.requestState!]}</b><span className="block text-[var(--muted)]">{dateTime(row.request.createdAt)}</span></> : '—'}</td>

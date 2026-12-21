@@ -31,6 +31,8 @@ import { grantsOf } from '@/app/_shared/services/local/workflow';
 import { SendMessageLink } from './messages/SendMessageLink';
 import { card, chip, docHref, Empty, formatPhone, maskCpf, orderCode, plain, PrintLink, Search, SendButtons, small, Stat, tones } from './CourseKit';
 import { RowMenu } from './RowMenu';
+import { accessStatus, accessStatusLabels } from '@/app/_shared/services/local/clients';
+import { FilterBar, FilterSelect, sortRows, SortSelect, Th, theadClass, theadRow, useSort } from './DataTable';
 
 const tone: Record<Situation, string> = { INSCRITO: 'bg-gaucho-cream text-gaucho-leather ring-1 ring-gaucho-leather/25', ATIVO: 'bg-gaucho-green text-white', ACOMPANHAMENTO: 'bg-gaucho-red/10 text-gaucho-red ring-1 ring-gaucho-red/25', DESISTENTE: 'bg-gaucho-ink/10 text-gaucho-ink/70', TRANSFERIDO: 'bg-gaucho-leather/15 text-gaucho-leather', FORMADO: 'bg-gaucho-gold text-gaucho-ink' };
 const digits = (value: string) => value.replace(/\D/g, '');
@@ -44,6 +46,9 @@ const ticketMatch: Record<TicketFilter, (item: DealSummary) => boolean> = {
 
 export function Badge({ situation }: { situation: Situation }) { return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${tone[situation]}`}>{situationLabels[situation]}</span>; }
 
+const sortColumns = [['aluno', 'Aluno'], ['contato', 'Contato'], ['turmas', 'Turmas'], ['ingressos', 'Ingressos'], ['par', 'Par e padrinhos'], ['plataforma', 'Plataforma']] as const;
+type SortKey = typeof sortColumns[number][0];
+
 export function StudentsPanel({ data, initialStatus = '' }: { data: LocalData; initialStatus?: '' | 'bloqueados' | 'pendentes' }) {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
@@ -55,25 +60,39 @@ export function StudentsPanel({ data, initialStatus = '' }: { data: LocalData; i
   const [ticketFilter, setTicketFilter] = useState<TicketFilter | ''>('');
   const [deal, setDeal] = useState<string | null>(null);
   const manage = grantsOf(data).includes('alunos');
+  const { sort, sortBy, choose } = useSort<SortKey>('aluno');
   const enrollmentsOf = (student: Student) => data.enrollments.filter(item => item.studentId === student.id);
   const situation = useMemo(() => new Map(data.enrollments.filter(item => item.status === 'ATIVA').map(item => [item.id, restrictionsOf(data, item)])), [data]);
   const restricted = (student: Student) => enrollmentsOf(student).filter(item => { const info = situation.get(item.id); return info && (status === 'bloqueados' ? info.blocked : !info.regular); });
   const deals = useMemo(() => new Map(data.enrollments.filter(item => item.status === 'ATIVA').map(item => [item.id, dealSummary(data, item)])), [data]);
   const dealsOf = (student: Student) => enrollmentsOf(student).flatMap(item => deals.get(item.id) ?? []).filter(item => item.delivery !== 'SEM_COTA');
-  const students = (data.students ?? []).filter(item => studentMatches(query, item) && (!status || restricted(item).length > 0) && (!ticketFilter || dealsOf(item).some(ticketMatch[ticketFilter])))
-    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  const students = sortRows((data.students ?? []).filter(item => studentMatches(query, item) && (!status || restricted(item).length > 0) && (!ticketFilter || dealsOf(item).some(ticketMatch[ticketFilter]))), sort, (item, key) => {
+    if (key === 'aluno') return item.name;
+    if (key === 'contato') return item.phone ? formatPhone(item.phone) : null;
+    if (key === 'turmas') return enrollmentsOf(item).map(entry => data.groups.find(group => group.id === entry.groupId)?.title ?? '').filter(Boolean).join(', ') || null;
+    if (key === 'ingressos') { const list = dealsOf(item); return list.length ? list.reduce((sum, entry) => sum + entry.received, 0) : null; }
+    if (key === 'par') return item.partner || null;
+    const account = accountOf(item); return account ? accessStatusLabels[accessStatus(account)] : 'Não liberada';
+  }, (a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   const targets = students.filter(item => selected.includes(item.id)).flatMap(item => enrollmentsOf(item).filter(entry => situation.get(entry.id) && !situation.get(entry.id)!.regular));
   const pick = (value: typeof status) => { setStatus(value); setSelected([]); };
   const accountOf = (student: Student) => student.accountId ? data.accounts.find(item => item.id === student.accountId) : undefined;
   return <div className="grid gap-4">
-    <section className={`${card} flex flex-wrap items-center gap-3 p-3 sm:p-4`}>
-      <Search value={query} onChange={setQuery} label="Buscar aluno" placeholder="Nome, CPF, telefone ou e-mail" />
-      <label className="min-w-0 basis-52 max-sm:flex-1"><span className="sr-only">Situação</span><select className={inputStyle} value={status} onChange={event => pick(event.target.value as typeof status)}><option value="">Todos os alunos</option><option value="bloqueados">Alunos bloqueados</option><option value="pendentes">Com pendência (inclui bloqueados)</option></select></label>
-      <label className="min-w-0 basis-52 max-sm:flex-1"><span className="sr-only">Ingressos</span><select className={inputStyle} value={ticketFilter} onChange={event => setTicketFilter(event.target.value as TicketFilter | '')}><option value="">Todos os ingressos</option>{(Object.keys(ticketFilters) as TicketFilter[]).map(key => <option key={key} value={key}>{ticketFilters[key]}</option>)}</select></label>
-      <span className="text-sm text-[var(--muted)]"><FontAwesomeIcon icon={faUsers} className="mr-1.5" aria-hidden="true" />{status || ticketFilter || query.trim() ? `${students.length} de ` : ''}{(data.students ?? []).length} aluno(s)</span>
-      <SendMessageLink data={data} category={status ? 'OCORRENCIAS' : 'COMUNICADOS'} ids={(selected.length ? students.filter(item => selected.includes(item.id)) : students).flatMap(item => enrollmentsOf(item)).filter(entry => entry.status === 'ATIVA').map(entry => `i:${entry.id}`)} className={`${secondary} whitespace-nowrap max-sm:flex-1 gap-2`} />
-      {manage && <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setImporting(true); }}><FontAwesomeIcon icon={faFileCsv} className="mr-2" aria-hidden="true" />Importar CSV</button>}
-      {manage && <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setEditing(''); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar aluno</button>}
+    <section className={`${card} grid gap-3 p-3 sm:p-4`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-sm text-[var(--muted)]"><FontAwesomeIcon icon={faUsers} className="mr-1.5" aria-hidden="true" />{status || ticketFilter || query.trim() ? `${students.length} de ` : ''}{(data.students ?? []).length} aluno(s)</span>
+        <div className="flex flex-wrap gap-2 max-sm:w-full">
+          <SendMessageLink data={data} category={status ? 'OCORRENCIAS' : 'COMUNICADOS'} ids={(selected.length ? students.filter(item => selected.includes(item.id)) : students).flatMap(item => enrollmentsOf(item)).filter(entry => entry.status === 'ATIVA').map(entry => `i:${entry.id}`)} className={`${secondary} whitespace-nowrap max-sm:flex-1 gap-2`} />
+          {manage && <button type="button" className={`${secondary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setImporting(true); }}><FontAwesomeIcon icon={faFileCsv} className="mr-2" aria-hidden="true" />Importar CSV</button>}
+          {manage && <button type="button" className={`${primary} whitespace-nowrap max-sm:flex-1`} onClick={() => { setNotice(''); setEditing(''); }}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar aluno</button>}
+        </div>
+      </div>
+      <FilterBar>
+        <Search value={query} onChange={setQuery} label="Buscar aluno" placeholder="Nome, CPF, telefone ou e-mail" />
+        <FilterSelect label="Situação" value={status} onChange={value => pick(value as typeof status)}><option value="">Todos os alunos</option><option value="bloqueados">Alunos bloqueados</option><option value="pendentes">Com pendência (inclui bloqueados)</option></FilterSelect>
+        <FilterSelect label="Ingressos" value={ticketFilter} onChange={value => setTicketFilter(value as TicketFilter | '')}><option value="">Todos os ingressos</option>{(Object.keys(ticketFilters) as TicketFilter[]).map(key => <option key={key} value={key}>{ticketFilters[key]}</option>)}</FilterSelect>
+        <SortSelect columns={sortColumns} sort={sort} onChange={choose} />
+      </FilterBar>
     </section>
     {status && students.length > 0 && <section className={`${card} flex flex-wrap items-center gap-2 p-3 sm:p-4`}>
       <button type="button" className={small} onClick={() => setSelected(students.map(item => item.id))}>Selecionar todos ({students.length})</button>
@@ -85,7 +104,7 @@ export function StudentsPanel({ data, initialStatus = '' }: { data: LocalData; i
     {notice && <Feedback message={notice} />}
     {importing && <BulkImportDialog data={data} kind="alunos" onClose={() => setImporting(false)} onDone={message => { setImporting(false); setNotice(message); }} />}
     {students.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Alunos" className="cg-mobile-table w-full min-w-[66rem] text-sm">
-      <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]">{status && <th className="w-10 py-3 pl-5"><span className="sr-only">Selecionar</span></th>}<th className="py-3 pl-5">Aluno</th><th className="px-3">Contato</th><th className="px-3">Turmas</th><th className="px-3">Ingressos</th><th className="px-3">Par e padrinhos</th><th className="px-3">Plataforma</th><th className="pr-5 text-right">Ações</th></tr></thead>
+      <thead className={theadClass}><tr className={theadRow}>{status && <th scope="col" className="w-10 py-3 pl-5"><span className="sr-only">Selecionar</span></th>}{sortColumns.map(([key, label], index) => <Th key={key} label={label} sortKey={key} sort={sort} onSort={sortBy} first={index === 0} />)}<th scope="col" className="pr-5"><span className="sr-only">Ações</span></th></tr></thead>
       <tbody className="divide-y divide-[var(--line)]">{students.map(student => { const enrollments = enrollmentsOf(student); const account = accountOf(student); const latest = enrollments.at(-1); const flags = enrollments.map(item => situation.get(item.id)).filter(info => info && !info.regular); return <tr key={student.id} className="align-middle">
         {status && <td data-label="Selecionar" className="py-3 pl-5"><input type="checkbox" aria-label={`Selecionar ${student.name}`} className="size-5 accent-[#005b25]" checked={selected.includes(student.id)} onChange={event => setSelected(list => event.target.checked ? [...list, student.id] : list.filter(item => item !== student.id))} /></td>}
         <td data-label="Aluno" className="py-3 pl-5"><b className="block leading-tight">{student.name}</b>{flags.map((info, index) => <span key={index} className={`${chip} ${info!.blocked ? tones.bad : tones.warn} mr-1 mt-1`} title={info!.reasons.join(', ')}>{studentStatusLabels[info!.status]}</span>)}<span className="block text-xs text-[var(--muted)]">CPF {maskCpf(student.cpf)}{student.birthDate ? ` · nasc. ${student.birthDate.split('-').reverse().join('/')}` : ''}</span></td>

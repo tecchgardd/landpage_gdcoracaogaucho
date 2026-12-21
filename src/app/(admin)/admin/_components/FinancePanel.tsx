@@ -29,9 +29,13 @@ import { paymentLabel } from './StudentsPanel';
 import { RowMenu, rowMenuButton } from './RowMenu';
 import { dueLabel, quotaOverdue } from '@/app/_shared/services/local/deadlines';
 import { financeSegments, itemSegment, type FinanceFilter } from '@/app/_shared/services/local/financeReporting';
+import { FilterBar, FilterSelect, sortRows, SortSelect, Th, theadClass, theadRow, useSort } from './DataTable';
 
 const statusTone: Record<OrderStatus, keyof typeof tones> = { PAGO: 'ok', PENDENTE: 'warn', EXPIRADO: 'off', FALHOU: 'bad', CANCELADO: 'off', ESTORNADO: 'bad' };
 const buyerOf = (data: LocalData, order: LocalOrder) => { const account = data.accounts.find(item => item.id === order.accountId); const person = order.participants?.[0]; return { name: account?.profile.name ?? person?.name ?? 'Cliente', phone: account?.profile.phone || person?.phone || '', email: account?.profile.email || person?.email || '' }; };
+
+const orderSortColumns = [['pedido', 'Pedido'], ['cliente', 'Cliente'], ['itens', 'Itens'], ['pagamento', 'Pagamento'], ['situacao', 'Situação'], ['total', 'Total']] as const;
+type OrderSortKey = typeof orderSortColumns[number][0];
 
 export function receiptMessage(data: LocalData, order: LocalOrder) {
   const buyer = buyerOf(data, order);
@@ -44,27 +48,33 @@ export function FinancePanel({ data }: { data: LocalData }) {
   const [segment, setSegment] = useState<FinanceFilter['segment']>('');
   const [filter, setFilter] = useState<'PENDENTE' | 'PAGO' | 'todos'>('PENDENTE');
   const [settling, setSettling] = useState<number | null>(null);
+  const { sort, sortBy, choose } = useSort<OrderSortKey>('pedido', true);
   useEffect(() => { const id = Number(new URLSearchParams(window.location.search).get('pedido')); if (id) { setSettling(id); setFilter('todos'); } }, []);
   const [notice, setNotice] = useState('');
   const [linkError, setLinkError] = useState('');
   const term = plain(query);
   const matching = data.orders.filter(order => (!segment || order.items.some(item => itemSegment(item) === segment)) && (!term || plain(`${orderCode(order.id)} ${buyerOf(data, order).name} ${order.participants?.map(item => item.name).join(' ') ?? ''} ${order.items.map(item => item.name).join(' ')}`).includes(term)));
   const counts = { PENDENTE: matching.filter(item => orderStatus(item) === 'PENDENTE').length, PAGO: matching.filter(item => orderStatus(item) === 'PAGO').length, todos: matching.length };
-  const orders = matching.filter(order => filter === 'todos' || orderStatus(order) === filter)
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const orders = sortRows(matching.filter(order => filter === 'todos' || orderStatus(order) === filter), sort, (order, key) => {
+    const status = orderStatus(order);
+    return { pedido: Date.parse(order.createdAt), cliente: buyerOf(data, order).name, itens: order.items[0]?.name, pagamento: status === 'PENDENTE' ? 'A definir' : paymentLabel(order), situacao: orderLabel(order), total: order.total }[key];
+  }, (a, b) => b.id - a.id);
   const target = data.orders.find(item => item.id === settling);
   return <div className="grid gap-4">
-    <section className={`${card} flex flex-wrap items-center gap-3 p-3 sm:p-4`}>
-      <div role="tablist" aria-label="Situação" className="grid grid-cols-3 rounded-lg bg-[var(--soft)] p-1 text-sm font-bold max-sm:w-full">
+    <section className={`${card} grid gap-3 p-3 sm:p-4`}>
+      <div role="tablist" aria-label="Situação" className="grid w-fit grid-cols-3 rounded-lg bg-[var(--soft)] p-1 text-sm font-bold max-sm:w-full">
         {([['PENDENTE', 'A receber'], ['PAGO', 'Pagos'], ['todos', 'Todos']] as const).map(([key, label]) => <button key={key} role="tab" aria-selected={filter === key} onClick={() => setFilter(key)} className={`rounded-md px-3 py-2 ${filter === key ? 'bg-[var(--surface)] shadow-sm' : 'text-[var(--muted)]'}`}>{label} <span className="tabular-nums opacity-60">{counts[key]}</span></button>)}
       </div>
-      <Search value={query} onChange={setQuery} label="Buscar pedido" placeholder="Código, nome ou item" />
-      <label className="min-w-0 basis-52 max-sm:flex-1"><span className="sr-only">Atividade do pedido</span><select className={inputStyle} value={segment} onChange={event => setSegment(event.target.value as FinanceFilter['segment'])}><option value="">Todas as atividades</option>{Object.entries(financeSegments).filter(([key]) => key !== 'GERAL').map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+      <FilterBar>
+        <Search value={query} onChange={setQuery} label="Buscar pedido" placeholder="Código, nome ou item" />
+        <FilterSelect label="Atividade do pedido" value={segment ?? ''} onChange={value => setSegment(value as FinanceFilter['segment'])}><option value="">Todas as atividades</option>{Object.entries(financeSegments).filter(([key]) => key !== 'GERAL').map(([key, label]) => <option key={key} value={key}>{label}</option>)}</FilterSelect>
+        <SortSelect columns={orderSortColumns} sort={sort} onChange={choose} />
+      </FilterBar>
     </section>
     {notice && <Feedback message={notice} />}
     {linkError && <Feedback error={linkError} />}
     {orders.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Pedidos" className="cg-mobile-table w-full min-w-[60rem] text-sm">
-      <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Pedido</th><th className="px-3">Cliente</th><th className="px-3">Itens</th><th className="px-3">Pagamento</th><th className="px-3">Situação</th><th className="px-3 text-right">Total</th><th className="pr-5 text-right">Ações</th></tr></thead>
+      <thead className={theadClass}><tr className={theadRow}>{orderSortColumns.map(([key, label], index) => <Th key={key} label={label} sortKey={key} sort={sort} onSort={sortBy} first={index === 0} align={key === 'total' ? 'right' : 'left'} />)}<th scope="col" className="pr-5"><span className="sr-only">Ações</span></th></tr></thead>
       <tbody className="divide-y divide-[var(--line)]">{orders.map(order => { const status = orderStatus(order); const buyer = buyerOf(data, order); return <Fragment key={order.id}><tr className="align-middle">
         <td data-label="Pedido" className="py-3 pl-5"><b className="font-mono">{orderCode(order.id)}</b><span className="block text-xs text-[var(--muted)]">{localDate(order.createdAt)}</span></td>
         <td data-label="Cliente" className="px-3">{buyer.name}{order.participants && order.participants.length > 1 && <span className="block text-xs text-[var(--muted)]">+{order.participants.length - 1} participante(s)</span>}</td>

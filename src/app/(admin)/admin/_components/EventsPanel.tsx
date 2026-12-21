@@ -24,6 +24,7 @@ import { EventTablesPanel } from './EventTablesPanel';
 import { EventTicketsPanel } from './EventTicketsPanel';
 import { ImageField } from './ImageField';
 import { RowMenu } from './RowMenu';
+import { sortRows, SortSelect, Th, theadClass, theadRow, useSort } from './DataTable';
 
 const eventSelectionKey = 'cg-admin-evento-selecionado';
 const flyerTypes = ['image/jpeg', 'image/png', 'image/webp'];
@@ -162,9 +163,12 @@ function EventCardAdmin({ data, event, ...actions }: Actions & { data: LocalData
   </article>;
 }
 
-function EventTable({ data, events, ...actions }: Actions & { data: LocalData; events: LocalEvent[] }) {
-  return <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Eventos" className="cg-mobile-table w-full min-w-[56rem] text-sm">
-    <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Evento</th><th className="px-3">Data e horário</th><th className="px-3">Ingressos</th><th className="px-3">Mesas</th><th className="px-3">Situação</th><th className="pr-5 text-right">Ações</th></tr></thead>
+const eventColumns = [['evento', 'Evento'], ['data', 'Data e horário'], ['ingressos', 'Ingressos'], ['mesas', 'Mesas'], ['situacao', 'Situação']] as const;
+function EventTable({ data, events: list, ...actions }: Actions & { data: LocalData; events: LocalEvent[] }) {
+  const { sort, sortBy, choose } = useSort<typeof eventColumns[number][0]>('data');
+  const events = sortRows(list, sort, (event, key) => { const info = summary(data, event); return { evento: event.title, data: event.date ? Date.parse(event.date) : null, ingressos: event.capacity - info.available, mesas: info.tables ? info.reserved : null, situacao: statusLabels[event.status as Publication] }[key]; }, (a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+  return <section className={`${card} overflow-x-auto p-3 sm:p-0`}><div className="mb-3 flex sm:hidden"><SortSelect columns={eventColumns} sort={sort} onChange={choose} /></div><table aria-label="Eventos" className="cg-mobile-table w-full min-w-[56rem] text-sm">
+    <thead className={theadClass}><tr className={theadRow}>{eventColumns.map(([key, label], index) => <Th key={key} label={label} sortKey={key} sort={sort} onSort={sortBy} first={index === 0} />)}<th scope="col" className="pr-5"><span className="sr-only">Ações</span></th></tr></thead>
     <tbody className="divide-y divide-[var(--line)]">{events.map(event => { const info = summary(data, event); return <tr key={event.id} className="align-middle">
       <td data-label="Evento" className="py-3 pl-5"><div className="flex items-center gap-3"><EventFlyer event={event} className="h-14 w-11 rounded-md ring-1 ring-[var(--line)]" sizes="44px" /><div className="min-w-0"><b className="block leading-tight">{event.title}</b><span className="block text-xs text-[var(--muted)]">{typeLabels[event.type ?? 'BAILE']} · {event.place} · {event.city}</span></div></div></td>
       <td data-label="Data e horário" className="px-3"><b className="block font-semibold tabular-nums">{dayOf(event.date)}</b><span className="text-xs text-[var(--muted)]">{event.price > 0 ? brl(event.price) : 'Gratuito'}</span></td>
