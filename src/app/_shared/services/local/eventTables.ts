@@ -18,7 +18,9 @@ const brl = (value: number) => value.toLocaleString('pt-BR', { style: 'currency'
 const shapes = ['REDONDA', 'QUADRADA'] as const;
 const clampPercent = (value: unknown) => Math.round(Math.min(100, Math.max(0, Number(value))) * 100) / 100;
 export const tableState = (table: EventTable) => !table.reservation ? 'LIVRE' : table.reservation.status === 'PAGA' ? 'VENDIDA' : 'RESERVADA';
-export const tableStateLabels = { LIVRE: 'Livre', RESERVADA: 'Reservada (a pagar)', VENDIDA: 'Vendida' } as const;
+export const tableStateLabels = { LIVRE: 'Livre', RESERVADA: 'Aguardando pagamento', VENDIDA: 'Reservada (paga)' } as const;
+// Reserva a pagar no dia do evento (ou depois): pode ser retirada e a mesa vendida de novo, antes do baile ou na hora.
+export const tableOverdue = (table: EventTable, event: Pick<LocalEvent, 'date'>, today = financeDay()) => tableState(table) === 'RESERVADA' && Boolean(event.date) && financeDay(event.date) <= today;
 
 function findEvent(data: LocalData, eventId: number) {
   const event = data.events.find(item => item.id === eventId);
@@ -39,11 +41,20 @@ const price = (value: unknown) => {
   return amount;
 };
 
-// Mesas novas sem posição vão para a próxima vaga de uma grade simples (o operador arrasta depois).
+// Grade que ocupa a planta inteira para `total` mesas (mais colunas que linhas, como um salão), devolvendo as vagas
+// de `start` a `start + count - 1`. Serve para o lote novo e para a prévia do painel; o operador arrasta depois.
+export function gridSpots(start: number, count: number, total = start + count) {
+  const columns = Math.max(1, Math.ceil(Math.sqrt(total * 1.6))), rows = Math.max(1, Math.ceil(total / columns));
+  return Array.from({ length: Math.max(0, count) }, (_, index) => {
+    const spot = start + index;
+    return { x: clampPercent(5 + ((spot % columns) + 0.5) * 90 / columns), y: clampPercent(6 + (Math.floor(spot / columns) + 0.5) * 88 / rows) };
+  });
+}
+
+// Mesa avulsa sem posição: a próxima vaga da grade atual.
 function nextSpot(tables: EventTable[]) {
   const taken = tables.filter(item => item.x !== undefined).length;
-  const columns = 10;
-  return { x: clampPercent(6 + (taken % columns) * 9.6), y: clampPercent(8 + Math.floor(taken / columns) * 12) };
+  return gridSpots(taken, 1, Math.max(taken + 1, 10))[0];
 }
 
 function ledger(data: LocalData, actor: Role, event: LocalEvent, table: EventTable, kind: LedgerEntry['kind'], amount: number, method: LedgerMethod, who: string) {
@@ -94,7 +105,8 @@ export const createEventTables = command('mesas/gerar', (eventId: number, input:
   const numbers = Array.from({ length: count }, (_, index) => from + index);
   const taken = numbers.filter(number => tables.some(item => item.eventId === eventId && item.number === number));
   if (taken.length) throw new LocalError(`Já existem as mesas ${taken.slice(0, 10).join(', ')}${taken.length > 10 ? '…' : ''} neste evento.`, 409);
-  for (const number of numbers) tables.push({ id: uid(), eventId, number, seats, price: value, shape: input.shape ?? 'REDONDA', ...nextSpot(tables.filter(item => item.eventId === eventId)) });
+  const spots = gridSpots(tables.filter(item => item.eventId === eventId && item.x !== undefined).length, count);
+  numbers.forEach((number, index) => tables.push({ id: uid(), eventId, number, seats, price: value, shape: input.shape ?? 'QUADRADA', ...spots[index] }));
   audit(data, actor, 'Mesas cadastradas', `Evento ${eventId}`, { after: `${count} mesa(s), nº ${from} a ${from + count - 1} · ${seats} lugares${value !== undefined ? ` · ${brl(value)}` : ''}` });
   return count;
 }));
@@ -208,6 +220,20 @@ export const cancelEventTableReservation = command('mesas/cancelar-reserva', (ev
     before: `${reservation.status === 'PAGA' ? 'Vendida' : 'Reservada'} · ${reservation.name}${reservation.price ? ` · ${brl(reservation.price)}` : ''}`,
     after: paid ? (options?.refund ? 'Livre · valor devolvido' : 'Livre · valor mantido no caixa') : 'Livre', reason: reason || undefined
   });
+}));
+
+// Retira de uma vez as reservas sem pagamento quando o dia do evento chegou: as mesas voltam a ficar livres para vender.
+export const releaseOverdueTables = command('mesas/liberar-vencidas', (eventId: number) => updateLocal(data => {
+  const actor = requireStaff(data, 'catalogo');
+  const event = findEvent(data, eventId);
+  const overdue = (data.eventTables ?? []).filter(item => item.eventId === eventId && tableOverdue(item, event));
+  if (!overdue.length) throw new LocalError('Nenhuma reserva sem pagamento para retirar. Isso só vale a partir do dia do evento.', 409);
+  for (const table of overdue) {
+    const reservation = table.reservation!;
+    delete table.reservation;
+    audit(data, actor, 'Reserva de mesa cancelada', tableReference(table), { before: `Reservada · ${reservation.name}${reservation.price ? ` · ${brl(reservation.price)}` : ''}`, after: 'Livre', reason: 'Não pago até o dia do evento' });
+  }
+  return overdue.length;
 }));
 
 // Resumo do mapa para os cards: livres, reservadas, vendidas, lugares e valores.

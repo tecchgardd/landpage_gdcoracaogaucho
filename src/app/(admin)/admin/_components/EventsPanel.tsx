@@ -59,7 +59,7 @@ export function EventsPanel({ data, view }: { data: LocalData; view: 'cadastro' 
     </section> : <div className={`${card} grid justify-items-center gap-3 px-4 py-10 text-center`}><p className="text-sm text-[var(--muted)]">Cadastre um evento para gerenciar ingressos e mesas.</p><Link href={appHref('/admin/eventos')} className={primary}><FontAwesomeIcon icon={faPlus} className="mr-2" aria-hidden="true" />Cadastrar evento</Link></div>}
     {event && (view === 'ingressos'
       ? <EventTicketsPanel key={event.id} data={data} event={event} canValidate={grantsOf(data).includes('evento')} />
-      : <EventTablesPanel key={event.id} data={data} event={event} />)}
+      : <EventTablesPanel key={event.id} data={data} event={event} events={ordered} onEvent={setEvent} />)}
   </div>;
 }
 

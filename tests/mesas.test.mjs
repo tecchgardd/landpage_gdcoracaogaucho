@@ -106,3 +106,37 @@ test('planta: aceita a imagem do upload e retira a planta', async () => {
   await mesas.saveTableMap(eventId, null);
   assert.equal(readLocal().events.find(item => item.id === eventId).tableMap, undefined);
 });
+
+test('grade dos quadradinhos cobre a planta para qualquer quantidade, sem repetir posição', () => {
+  for (const total of [1, 10, 40, 120, 300]) {
+    const spots = mesas.gridSpots(0, total);
+    assert.equal(spots.length, total);
+    assert.ok(spots.every(item => item.x > 0 && item.x < 100 && item.y > 0 && item.y < 100), `${total} mesas dentro da planta`);
+    assert.equal(new Set(spots.map(item => `${item.x}:${item.y}`)).size, total);
+  }
+});
+
+test('reserva sem pagamento no dia do evento pode ser retirada e a mesa vendida de novo', async () => {
+  const eventId = await fresh();
+  await mesas.createEventTables(eventId, { from: 601, count: 3, seats: 8, price: 120 });
+  const [a, b, c] = tablesOf(eventId).filter(item => item.number >= 601);
+  await mesas.reserveEventTable(eventId, a.id, { name: 'Não pagou', guests: 4 });
+  await mesas.reserveEventTable(eventId, b.id, { name: 'Pagou', guests: 4, payment: 'PIX' });
+  const event = readLocal().events.find(item => item.id === eventId);
+  const table = tablesOf(eventId).find(item => item.id === a.id);
+  assert.equal(mesas.tableOverdue(table, event, '2000-01-01'), false, 'antes do dia do evento não vence');
+  assert.equal(mesas.tableOverdue(table, { date: '2026-01-10T23:00:00.000Z' }, '2026-01-10'), true, 'no dia do evento (Brasília) vence');
+  assert.equal(mesas.tableOverdue(tablesOf(eventId).find(item => item.id === b.id), { date: '2026-01-10T23:00:00.000Z' }, '2026-01-10'), false, 'paga não vence');
+  if (!mesas.tableOverdue(table, event)) await assert.rejects(mesas.releaseOverdueTables(eventId), /a partir do dia do evento/);
+  // Leva o evento para hoje e retira as reservas vencidas.
+  const state = JSON.parse(values.get('cg-fluxos-funcionais-v1'));
+  state.events.find(item => item.id === eventId).date = new Date().toISOString();
+  values.set('cg-fluxos-funcionais-v1', JSON.stringify(state));
+  assert.equal(await mesas.releaseOverdueTables(eventId), 1);
+  const after = tablesOf(eventId);
+  assert.equal(mesas.tableState(after.find(item => item.id === a.id)), 'LIVRE');
+  assert.equal(mesas.tableState(after.find(item => item.id === b.id)), 'VENDIDA', 'a paga continua');
+  await mesas.reserveEventTable(eventId, a.id, { name: 'Venda na hora', guests: 8, payment: 'DINHEIRO' });
+  assert.equal(mesas.tableState(tablesOf(eventId).find(item => item.id === a.id)), 'VENDIDA');
+  assert.equal(c.shape, 'QUADRADA', 'lote novo nasce quadrado');
+});
