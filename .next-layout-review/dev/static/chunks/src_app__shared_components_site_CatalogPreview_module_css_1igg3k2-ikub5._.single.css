@@ -1,0 +1,172 @@
+/* [project]/src/app/_shared/components/site/CatalogPreview.module.css [app-client] (css) */
+.CatalogPreview-module__mHmUXG__preview {
+  --gutter: clamp(1rem, 3.2vw, 2rem);
+  background: #fdfaf3;
+  flex-direction: column;
+  min-height: 0;
+  display: flex;
+}
+
+.CatalogPreview-module__mHmUXG__scroll {
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding: 1.25rem var(--gutter);
+  overflow-y: auto;
+}
+
+.CatalogPreview-module__mHmUXG__columns, .CatalogPreview-module__mHmUXG__single {
+  align-items: start;
+  gap: 1rem;
+  display: grid;
+}
+
+.CatalogPreview-module__mHmUXG__flyer {
+  -o-object-fit: contain;
+  object-fit: contain;
+  background: #12251b;
+  border-radius: .8rem;
+  width: 100%;
+  height: auto;
+  max-height: min(42dvh, 22rem);
+  display: block;
+}
+
+.CatalogPreview-module__mHmUXG__description {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: #36483d;
+  line-height: 1.55;
+}
+
+.CatalogPreview-module__mHmUXG__reading {
+  border-top: 1px solid #dddcd2;
+  margin-top: 1.2rem;
+  padding-top: 1rem;
+}
+
+.CatalogPreview-module__mHmUXG__reading h3 {
+  font: 750 1.18rem/1.25 var(--font-display), sans-serif;
+  margin-bottom: .35rem;
+}
+
+.CatalogPreview-module__mHmUXG__reading p {
+  max-width: 72ch;
+}
+
+.CatalogPreview-module__mHmUXG__facts {
+  min-width: 0;
+}
+
+.CatalogPreview-module__mHmUXG__fact {
+  border-bottom: 1px solid #dddcd2;
+  padding: .65rem 0 .65rem 2rem;
+  position: relative;
+}
+
+.CatalogPreview-module__mHmUXG__fact:first-child {
+  padding-top: 0;
+}
+
+.CatalogPreview-module__mHmUXG__fact:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+
+.CatalogPreview-module__mHmUXG__fact dt, .CatalogPreview-module__mHmUXG__price span {
+  color: #48594c;
+  font-size: .85rem;
+  line-height: 1.35;
+}
+
+.CatalogPreview-module__mHmUXG__factIcon {
+  color: #005b25;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: .15rem;
+  position: absolute;
+  left: 0;
+}
+
+.CatalogPreview-module__mHmUXG__fact dd {
+  overflow-wrap: anywhere;
+  margin-top: .12rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.CatalogPreview-module__mHmUXG__booking {
+  padding: .9rem var(--gutter) max(.9rem, env(safe-area-inset-bottom));
+  background: #f4ecdc;
+  border-top: 1px solid #ded5c4;
+  flex-wrap: wrap;
+  flex: none;
+  justify-content: space-between;
+  align-items: center;
+  gap: .65rem 1rem;
+  display: flex;
+}
+
+.CatalogPreview-module__mHmUXG__price {
+  gap: .1rem;
+  display: grid;
+}
+
+.CatalogPreview-module__mHmUXG__price strong {
+  font: 800 clamp(1.3rem, 2.6vw, 1.75rem)/1.1 var(--font-display), sans-serif;
+  letter-spacing: -.035em;
+  color: #123523;
+}
+
+.CatalogPreview-module__mHmUXG__action {
+  color: #fff;
+  background: #005b25;
+  border-radius: .65rem;
+  justify-content: center;
+  align-items: center;
+  gap: .8rem;
+  min-height: 46px;
+  padding: .7rem 1.15rem;
+  font-size: .95rem;
+  font-weight: 700;
+  line-height: 1.2;
+  display: inline-flex;
+}
+
+.CatalogPreview-module__mHmUXG__action:hover {
+  background: #113d24;
+}
+
+.CatalogPreview-module__mHmUXG__action:focus-visible {
+  outline-offset: 3px;
+  outline: 2px solid #005b25;
+}
+
+@media (min-width: 720px) {
+  .CatalogPreview-module__mHmUXG__columns {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 2rem;
+  }
+
+  .CatalogPreview-module__mHmUXG__scroll {
+    padding-block: 1.5rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .CatalogPreview-module__mHmUXG__booking > a {
+    flex-grow: 1;
+  }
+}
+
+@media (max-height: 430px) {
+  .CatalogPreview-module__mHmUXG__preview {
+    overflow: auto;
+  }
+
+  .CatalogPreview-module__mHmUXG__scroll {
+    flex: none;
+    overflow: visible;
+  }
+}
+
+/*# sourceMappingURL=src_app__shared_components_site_CatalogPreview_module_css_1igg3k2-ikub5._.single.css.map*/
