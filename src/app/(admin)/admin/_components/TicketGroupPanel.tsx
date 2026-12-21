@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faFileCsv, faPen, faSliders } from '@fortawesome/free-solid-svg-icons';
+import { faFileCsv, faPen, faSliders, faSort, faSortDown, faSortUp } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, inputStyle, localDate, primary, secondary } from '@/app/_shared/components/local/LocalUi';
 import { dealSummary, settlementDeadline } from '@/app/_shared/services/local/courseRules';
 import { currentAcceptance } from '@/app/_shared/services/local/workflow';
@@ -14,6 +14,11 @@ import { TicketEditorDialog, ticketSituation } from './TicketEditorDialog';
 import { TicketDealDialog } from './TicketDealPanel';
 import { TicketExportDialog } from './TicketExportDialog';
 
+const situations = ['Aguardando entrega', 'Não recebidos', 'Aguardando acerto', 'Acerto parcial', 'Acerto em análise', 'Prazo vencido', 'Acertado'];
+const columns = [['nome', 'Nome'], ['cpf', 'CPF'], ['termo', 'Termo'], ['numeros', 'Nº dos ingressos'], ['situacao', 'Situação'], ['acertados', 'Acertados']] as const;
+type SortKey = typeof columns[number][0];
+const firstNumber = (tickets: LocalData['tickets']) => Math.min(...tickets.map(item => item.number ?? Infinity));
+
 export function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: Group; groups: Group[]; onPick: (id: number) => void }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [editingDeal, setEditingDeal] = useState(false);
@@ -22,6 +27,7 @@ export function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; g
   const [situation, setSituation] = useState('');
   const [termFilter, setTermFilter] = useState('');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'nome', desc: false });
   const [notice, setNotice] = useState('');
   const students = data.enrollments.filter(item => item.groupId === group.id && item.status === 'ATIVA').sort((a, b) => a.participant.name.localeCompare(b.participant.name, 'pt-BR'));
   const all = students.map(enrollment => {
@@ -29,7 +35,13 @@ export function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; g
     const summary = dealSummary(data, enrollment);
     return { enrollment, tickets, summary, paid: tickets.filter(item => item.finance === 'PAGO').length, signed: Boolean(currentAcceptance(data, enrollment)), situation: ticketSituation(summary, tickets) };
   });
-  const rows = all.filter(row => (!situation || row.situation[0] === situation) && (!termFilter || (termFilter === 'assinado' ? row.signed : !row.signed)) && (enrollmentMatches(query, row.enrollment) || row.tickets.some(ticket => ticketMatches(query, data, ticket))));
+  const sortValue = (row: typeof all[number]): string | number => ({ nome: row.enrollment.participant.name, cpf: row.enrollment.participant.cpf ?? '', termo: row.signed ? 1 : 0, numeros: firstNumber(row.tickets),
+    situacao: situations.indexOf(row.situation[0]), acertados: row.paid / Math.max(1, row.tickets.length || row.summary.expected) })[sort.key];
+  const compare = (a: typeof all[number], b: typeof all[number]) => { const x = sortValue(a), y = sortValue(b); return typeof x === 'string' || typeof y === 'string' ? String(x).localeCompare(String(y), 'pt-BR') : x === y ? 0 : x < y ? -1 : 1; };
+  // Sem nº de ingresso fica sempre no fim; empate desempata pelo nome.
+  const rows = all.filter(row => (!situation || row.situation[0] === situation) && (!termFilter || (termFilter === 'assinado' ? row.signed : !row.signed)) && (enrollmentMatches(query, row.enrollment) || row.tickets.some(ticket => ticketMatches(query, data, ticket))))
+    .sort((a, b) => (sort.key === 'numeros' && (firstNumber(a.tickets) === Infinity) !== (firstNumber(b.tickets) === Infinity) ? (firstNumber(a.tickets) === Infinity ? 1 : -1) : (sort.desc ? -1 : 1) * compare(a, b)) || a.enrollment.participant.name.localeCompare(b.enrollment.participant.name, 'pt-BR'));
+  const sortBy = (key: SortKey) => { setSort(current => ({ key, desc: current.key === key && !current.desc })); setPage(1); };
   const event = data.events.find(item => item.id === group.rules.eventId);
   const dueAt = settlementDeadline(data, group);
   const completed = all.filter(row => row.tickets.length > 0 && row.paid === row.tickets.length).length;
@@ -47,11 +59,14 @@ export function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; g
     <dl className="grid grid-cols-1 divide-y divide-[var(--line)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">{[['Alunos', all.length], ['Com acerto pendente', all.length - completed], ['Com acerto concluído', completed]].map(([label, count]) => <div key={label} className="flex items-center gap-3 px-3 py-3"><dt className="order-2 text-sm text-[var(--muted)]">{label}</dt><dd className="order-1 font-display text-3xl font-black tabular-nums">{count}</dd></div>)}</dl>
     <Feedback message={notice} />
     <div className="flex flex-wrap gap-3"><Search value={query} onChange={value => { setQuery(value); setPage(1); }} label="Buscar ingressos" placeholder="Buscar por nome, CPF ou nº do ingresso" />
-      <label className="min-w-0 flex-1 basis-44 sm:max-w-60"><span className="sr-only">Situação dos ingressos</span><select className={inputStyle} value={situation} onChange={event => { setSituation(event.target.value); setPage(1); }}><option value="">Todas as situações</option>{['Aguardando entrega', 'Não recebidos', 'Aguardando acerto', 'Acerto parcial', 'Acerto em análise', 'Prazo vencido', 'Acertado'].map(label => <option key={label}>{label}</option>)}</select></label>
+      <label className="min-w-0 flex-1 basis-44 sm:max-w-60"><span className="sr-only">Situação dos ingressos</span><select className={inputStyle} value={situation} onChange={event => { setSituation(event.target.value); setPage(1); }}><option value="">Todas as situações</option>{situations.map(label => <option key={label}>{label}</option>)}</select></label>
       <label className="min-w-0 flex-1 basis-40 sm:max-w-52"><span className="sr-only">Situação do termo</span><select className={inputStyle} value={termFilter} onChange={event => { setTermFilter(event.target.value); setPage(1); }}><option value="">Todos os termos</option><option value="assinado">Assinado</option><option value="pendente">Não assinado</option></select></label>
+      <label className="min-w-0 flex-1 basis-44 sm:hidden"><span className="sr-only">Ordenar por</span><select className={inputStyle} value={`${sort.key}:${sort.desc ? 'desc' : 'asc'}`} onChange={event => { const [key, order] = event.target.value.split(':'); setSort({ key: key as SortKey, desc: order === 'desc' }); setPage(1); }}>
+        {columns.flatMap(([key, label]) => [<option key={`${key}:asc`} value={`${key}:asc`}>Ordenar: {label} ↑</option>, <option key={`${key}:desc`} value={`${key}:desc`}>Ordenar: {label} ↓</option>])}</select></label>
     </div>
     {rows.length ? <><div className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-0"><table aria-label="Ingressos por aluno" className="cg-mobile-table w-full min-w-[56rem] text-sm">
-      <thead className="text-left text-xs font-bold text-[var(--muted)]"><tr className="border-y border-[var(--line)] bg-[var(--soft)]"><th className="py-3 pl-5">Nome</th><th className="px-3">CPF</th><th className="px-3">Termo</th><th className="px-3">Nº dos ingressos</th><th className="px-3">Situação</th><th className="px-3">Acertados</th><th className="pr-5 text-right"><span className="sr-only">Editar</span></th></tr></thead>
+      <thead className="text-left text-xs font-bold text-[var(--muted)]"><tr className="border-y border-[var(--line)] bg-[var(--soft)]">{columns.map(([key, label], index) => <th key={key} scope="col" aria-sort={sort.key === key ? (sort.desc ? 'descending' : 'ascending') : 'none'} className={index ? 'px-1' : 'pl-3'}>
+        <button type="button" onClick={() => sortBy(key)} title={`Ordenar por ${label}`} className={`inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 py-2 hover:bg-[var(--line)]/40 hover:text-[var(--ink)] ${sort.key === key ? 'text-[var(--ink)]' : ''}`}>{label}<FontAwesomeIcon icon={sort.key !== key ? faSort : sort.desc ? faSortDown : faSortUp} className={sort.key === key ? '' : 'opacity-40'} aria-hidden="true" /></button></th>)}<th className="pr-5 text-right"><span className="sr-only">Editar</span></th></tr></thead>
       <tbody className="divide-y divide-[var(--line)]">{visible.map(row => {
         const total = row.tickets.length || row.summary.expected;
         const [label, tone] = row.situation;
