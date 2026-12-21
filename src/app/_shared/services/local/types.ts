@@ -94,6 +94,9 @@ export type OrderStatus = 'PENDENTE' | 'PAGO' | 'FALHOU' | 'EXPIRADO' | 'CANCELA
 // Pagamento avulso registrado pela equipe (sem link de pagamento): o valor é recebido na hora.
 export const staffPayments = ['PIX', 'DEBITO', 'CREDITO', 'DINHEIRO', 'TRANSFERENCIA', 'CORTESIA'] as const;
 export type StaffPayment = typeof staffPayments[number];
+// Pagamento recebido fora da plataforma, na baixa dos ingressos e na venda das mesas.
+export const externalPayments = ['PIX', 'DINHEIRO', 'DEBITO', 'CREDITO', 'TRANSFERENCIA'] as const;
+export type ExternalPayment = typeof externalPayments[number];
 export const staffPaymentLabels: Record<StaffPayment, string> = { PIX: 'Pix', DEBITO: 'Cartão de débito', CREDITO: 'Cartão de crédito', DINHEIRO: 'Dinheiro', TRANSFERENCIA: 'Transferência', CORTESIA: 'Cortesia' };
 export type LocalOrder = {
   refundedAt?: string;
@@ -243,6 +246,8 @@ export type Ticket = {
   access: 'DISPONIVEL' | 'UTILIZADO' | 'INVALIDO'; usedAt?: string;
   // kind: COTA (entregue ao aluno), EXTRA (pedido a mais), CORTESIA (benefício). Ausente = venda do site.
   kind?: 'COTA' | 'EXTRA' | 'CORTESIA'; paidAt?: string;
+  // Como a baixa foi paga (Pix, Dinheiro, Cartão de débito... ou Asaas · Pix), quando informado.
+  paidWith?: string;
   // number: sequência do evento (001, 002...), igual para cotas e avulsos; o QR leva `code`, nunca o número.
   // Ingressos emitidos antes da numeração não têm number nem issuedAt.
   number?: number; issuedAt?: string;
@@ -258,7 +263,9 @@ export type TicketReceipt = { id: string; at: string; by: Role; signer: string; 
 export type TableReservation = {
   id: string; name: string; guests: number; enrollmentId?: string; phone?: string; cpf?: string; note?: string;
   status?: 'RESERVADA' | 'PAGA'; price?: number; at?: string; by?: string;
-  payment?: { method: LedgerMethod; at: string; by: string; ledgerId: string };
+  payment?: { method: LedgerMethod; at: string; by: string; ledgerId: string; detail?: string };
+  // Link de pagamento da reserva (Asaas): a venda é confirmada pelo webhook (referência mesa-<id da reserva>).
+  gateway?: OrderGateway;
 };
 // x/y: centro da mesa no mapa, em % da planta (0–100); price: valor da mesa (só o lugar, sem ingressos).
 export type EventTable = { id: string; eventId: number; number: number; seats: number; reservation?: TableReservation; x?: number; y?: number; shape?: 'REDONDA' | 'QUADRADA'; price?: number };
@@ -266,6 +273,8 @@ export type QuotaRequest = {
   id: string; enrollmentId: string; codes: string[]; total: number; createdAt: string; expiresAt: string;
   status: 'NOVA' | 'EM_ANALISE' | 'LINK_ENVIADO' | 'PAGA' | 'REJEITADA' | 'EXPIRADA';
   evidence?: string; paidAt?: string; operator?: Role;
+  // Link de pagamento gerado pela equipe (Asaas): a baixa vem pelo webhook (referência ingressos-<id>).
+  gateway?: OrderGateway; createdBy?: string;
 };
 export type Notice = {
   key: string; enrollmentId?: string; orderId?: number; accountId?: string; title: string; text: string; at: string;

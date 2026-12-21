@@ -82,7 +82,7 @@ function UserRow({ user, profile, self, manageable, onEdit, onPassword }: { user
   const initials = user.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
   return <li className={userColumns + ' grid min-w-0 gap-3 px-4 py-4 sm:px-6'}>
     <div className="flex min-w-0 items-center gap-3">
-      <span aria-hidden="true" className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[image:var(--grad)] font-display font-black text-white">{user.photo ? <Image src={user.photo} alt="" fill sizes="40px" className="object-cover" unoptimized /> : initials}</span>
+      <span aria-hidden="true" className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[image:var(--grad)] font-display font-black text-white">{user.photo ? <Image src={user.photo} alt="" fill sizes="80px" className="object-cover object-[50%_22%]" unoptimized /> : initials}</span>
       <div className="min-w-0"><p className="break-words font-bold">{user.name}{self && <span className="ml-2 text-xs text-[var(--muted)]">(você)</span>}</p><p className="break-all text-sm text-[var(--muted)]">{user.email}</p>{user.username && <p className="break-all text-xs text-[var(--muted)]">@{user.username}</p>}</div>
     </div>
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><span className="min-w-0 break-words text-sm font-semibold">{profile ?? 'Perfil excluído'}</span>

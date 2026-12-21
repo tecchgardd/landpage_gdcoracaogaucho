@@ -11,7 +11,8 @@ export function EmbeddedDialogs({ children, onBusyChange }: { children: ReactNod
   return <EmbeddedDialogContext.Provider value={onBusyChange}>{children}</EmbeddedDialogContext.Provider>;
 }
 
-export function AdminDialog({ title, subtitle, onClose, busy = false, wide = false, children, footer }: { title: string; subtitle?: string; onClose: () => void; busy?: boolean; wide?: boolean; children: ReactNode; footer?: ReactNode }) {
+// side: painel preso à direita na altura toda (no celular continua folha inferior).
+export function AdminDialog({ title, subtitle, onClose, busy = false, wide = false, side = false, children, footer }: { title: string; subtitle?: string; onClose: () => void; busy?: boolean; wide?: boolean; side?: boolean; children: ReactNode; footer?: ReactNode }) {
   const embedded = useContext(EmbeddedDialogContext);
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -36,7 +37,7 @@ export function AdminDialog({ title, subtitle, onClose, busy = false, wide = fal
     {children}
     {footer && <footer className="flex flex-wrap justify-end gap-2 border-t border-[var(--line)] pt-4">{footer}</footer>}
   </section>;
-  return <dialog ref={dialog} aria-labelledby={titleId} className={`cg-adm-dialog ${wide ? 'cg-adm-dialog--wide' : ''}`}
+  return <dialog ref={dialog} aria-labelledby={titleId} className={`cg-adm-dialog ${wide ? 'cg-adm-dialog--wide' : ''} ${side ? 'cg-adm-dialog--side' : ''}`}
     onCancel={event => { if (event.target !== event.currentTarget) return; event.preventDefault(); if (!busy) onClose(); }}
     onClick={event => { if (busy || event.target !== event.currentTarget) return; const box = event.currentTarget.getBoundingClientRect(); if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) onClose(); }}>
     <header className="flex shrink-0 items-start gap-3 border-b border-[var(--line)] px-4 py-4 sm:px-6">

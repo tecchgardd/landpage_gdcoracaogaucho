@@ -1279,21 +1279,41 @@ paths:
   /api/painel/asaas/link:
     post:
       tags: [Painel e banco (Next.js)]
-      summary: Gera (ou reaproveita) o link de pagamento do Asaas de um pedido pendente
+      summary: Gera (ou reaproveita) o link de pagamento do Asaas de um pedido, de ingressos do aluno ou de uma mesa
       description: >
-        Modo servidor. Mesma origem, sessão da equipe com Financeiro ou Alunos e acesso a Inscrições ou Financeiro.
-        Vale para pedido sem conta no site (inscrição aberta pela equipe): quem paga é a conta do pedido ou o primeiro
-        participante, com CPF válido. A fatura (billingType UNDEFINED, Pix ou cartão) vence no fim da reserva e volta
-        para /pagamento-recebido. Reaproveita a cobrança pendente de mesmo valor. A baixa vem só pelo webhook.
+        Modo servidor. Mesma origem e sessão da equipe. Três formas de corpo:
+        (1) { orderId }: pedido pendente (inscrição aberta pela equipe), com Financeiro ou Alunos; quem paga é a conta do
+        pedido ou o primeiro participante, com CPF válido; vence no fim da reserva.
+        (2) { kind: ingressos, enrollmentId, codes }: ingressos em aberto do aluno (mesmo acesso de cotas/baixa-manual);
+        os escolhidos ficam reservados numa solicitação LINK_ENVIADO por 7 dias, externalReference ingressos-<id>.
+        (3) { kind: mesa, eventId, tableId, reservationId }: reserva de mesa a pagar (mesmo acesso de mesas/pagar),
+        exige o CPF na reserva, externalReference mesa-<id>.
+        A fatura (billingType UNDEFINED, Pix ou cartão) volta para /pagamento-recebido. Reaproveita a cobrança pendente
+        de mesmo valor. A baixa vem só pelo webhook (/api/webhooks/asaas): confere cobrança e valor; cobrança apagada
+        devolve os ingressos para em aberto.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [orderId]
-              properties:
-                orderId: { type: integer }
+              oneOf:
+                - type: object
+                  required: [orderId]
+                  properties:
+                    orderId: { type: integer }
+                - type: object
+                  required: [kind, enrollmentId, codes]
+                  properties:
+                    kind: { type: string, enum: [ingressos] }
+                    enrollmentId: { type: string }
+                    codes: { type: array, items: { type: string }, minItems: 1 }
+                - type: object
+                  required: [kind, eventId, tableId, reservationId]
+                  properties:
+                    kind: { type: string, enum: [mesa] }
+                    eventId: { type: integer }
+                    tableId: { type: string }
+                    reservationId: { type: string }
       responses:
         "200": { description: "data.invoiceUrl: link público da fatura do Asaas" }
         "400": { description: Pedido inválido }

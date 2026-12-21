@@ -3,7 +3,7 @@ import { audit } from './audit';
 import { moneyTotal } from './catalog';
 import { LocalError, serverDataMode } from './mode';
 import { updateLocal } from './storage';
-import { ledgerMethods, type EventTable, type LedgerEntry, type LedgerMethod, type LocalData, type LocalEvent, type Role, type TableReservation } from './types';
+import { externalPayments, ledgerMethods, staffPaymentLabels, type EventTable, type ExternalPayment, type LedgerEntry, type LedgerMethod, type LocalData, type LocalEvent, type Role, type TableReservation } from './types';
 import { grantsOf, requireStaff } from './workflow';
 import { command } from './command';
 import { storedMediaUrl } from '../media/policy';
@@ -55,6 +55,15 @@ export function gridSpots(start: number, count: number, total = start + count) {
 function nextSpot(tables: EventTable[]) {
   const taken = tables.filter(item => item.x !== undefined).length;
   return gridSpots(taken, 1, Math.max(taken + 1, 10))[0];
+}
+
+// Forma do pagamento da mesa: as do Financeiro (Pix, cartão, dinheiro...) ou débito/crédito, lançados como Cartão
+// com o detalhe guardado na venda.
+export type TablePayment = LedgerMethod | ExternalPayment;
+function tableMethod(value: unknown): { method: LedgerMethod; detail?: string } {
+  if (value === 'DEBITO' || value === 'CREDITO') return { method: 'CARTAO', detail: staffPaymentLabels[value] };
+  if (ledgerMethods.includes(value as LedgerMethod) || externalPayments.includes(value as ExternalPayment)) return { method: value as LedgerMethod };
+  throw new LocalError('Escolha a forma de pagamento.');
 }
 
 function ledger(data: LocalData, actor: Role, event: LocalEvent, table: EventTable, kind: LedgerEntry['kind'], amount: number, method: LedgerMethod, who: string) {
@@ -166,7 +175,7 @@ export const saveTableMap = command('mesas/planta', (eventId: number, image: str
   audit(data, actor, 'Planta das mesas atualizada', String(eventId), { after: image ? 'Planta enviada' : 'Sem planta' });
 }));
 
-export type ReservationInput = Omit<TableReservation, 'id' | 'status' | 'price' | 'at' | 'by' | 'payment'> & { payment?: LedgerMethod };
+export type ReservationInput = Omit<TableReservation, 'id' | 'status' | 'price' | 'at' | 'by' | 'payment' | 'gateway'> & { payment?: TablePayment };
 // Reserva (a pagar) ou venda paga na hora (payment, exige a permissão Financeiro). O valor é o da mesa naquele momento.
 export const reserveEventTable = command('mesas/reservar', (eventId: number, tableId: string, input: ReservationInput) => updateLocal(data => {
   const actor = requireStaff(data, 'catalogo');
@@ -190,12 +199,13 @@ export const reserveEventTable = command('mesas/reservar', (eventId: number, tab
   const phone = onlyDigits(text(input.phone)), cpf = onlyDigits(text(input.cpf));
   if (phone && (phone.length < 10 || phone.length > 13)) throw new LocalError('Confira o telefone do responsável.');
   if (cpf && !isValidCpf(cpf)) throw new LocalError('Confira o CPF do responsável.');
-  if (input.payment !== undefined) { requireStaff(data, 'financeiro'); if (!ledgerMethods.includes(input.payment)) throw new LocalError('Escolha a forma de pagamento.'); }
+  if (input.payment !== undefined) requireStaff(data, 'financeiro');
+  const paid = input.payment !== undefined ? tableMethod(input.payment) : undefined;
   const at = nowIso(), by = data.staff?.name || String(actor), value = table.price ?? 0;
   const reservation: TableReservation = { id: uid(), name: name.slice(0, 120), guests: input.guests, enrollmentId: input.enrollmentId || undefined, phone: phone || undefined, cpf: cpf || undefined, note: text(input.note).slice(0, 300) || undefined, status: 'RESERVADA', price: value, at, by };
-  if (input.payment !== undefined) {
+  if (paid) {
     reservation.status = 'PAGA';
-    reservation.payment = { method: input.payment, at, by, ledgerId: value > 0 ? ledger(data, actor, event, table, 'ENTRADA', value, input.payment, reservation.name) : '' };
+    reservation.payment = { method: paid.method, at, by, ledgerId: value > 0 ? ledger(data, actor, event, table, 'ENTRADA', value, paid.method, reservation.name) : '', ...(paid.detail ? { detail: paid.detail } : {}) };
   }
   table.reservation = reservation;
   audit(data, actor, reservation.status === 'PAGA' ? 'Mesa vendida' : 'Mesa reservada', tableReference(table), { before: 'Livre', after: `${reservation.status === 'PAGA' ? 'Vendida' : 'Reservada'} · ${reservation.name} · ${brl(value)}` });
@@ -203,18 +213,18 @@ export const reserveEventTable = command('mesas/reservar', (eventId: number, tab
 }));
 
 // Pagamento de uma reserva a pagar: vira venda e lança a entrada no Financeiro.
-export const payEventTable = command('mesas/pagar', (eventId: number, tableId: string, reservationId: string, method: LedgerMethod) => updateLocal(data => {
+export const payEventTable = command('mesas/pagar', (eventId: number, tableId: string, reservationId: string, payment: TablePayment) => updateLocal(data => {
   const actor = requireStaff(data, 'financeiro');
   const event = findEvent(data, eventId);
   const table = findTable(data, eventId, tableId);
   const reservation = table.reservation;
   if (!reservation || reservation.id !== reservationId) throw new LocalError('A reserva mudou. Confira a situação atual da mesa.', 409);
   if (reservation.status === 'PAGA') throw new LocalError('Esta mesa já está paga.', 409);
-  if (!ledgerMethods.includes(method)) throw new LocalError('Escolha a forma de pagamento.');
+  const { method, detail } = tableMethod(payment);
   const at = nowIso(), by = data.staff?.name || String(actor), value = reservation.price ?? table.price ?? 0;
   reservation.status = 'PAGA';
   reservation.price = value;
-  reservation.payment = { method, at, by, ledgerId: value > 0 ? ledger(data, actor, event, table, 'ENTRADA', value, method, reservation.name) : '' };
+  reservation.payment = { method, at, by, ledgerId: value > 0 ? ledger(data, actor, event, table, 'ENTRADA', value, method, reservation.name) : '', ...(detail ? { detail } : {}) };
   audit(data, actor, 'Mesa vendida', tableReference(table), { before: 'Reservada', after: `Paga · ${reservation.name} · ${brl(value)}` });
 }));
 
@@ -268,6 +278,55 @@ export function tableSummary(tables: EventTable[]) {
     pending: moneyTotal(reserved.reduce((sum, item) => sum + (item.reservation?.price ?? item.price ?? 0), 0)),
     available: moneyTotal(tables.filter(item => !item.reservation).reduce((sum, item) => sum + (item.price ?? 0), 0))
   };
+}
+
+// Link de pagamento da reserva (Asaas), gerado pela equipe com Financeiro. O responsável precisa de nome e CPF válido.
+// A fatura vence no dia do evento (no mínimo amanhã; 7 dias sem data). O webhook confirma a venda.
+export const tableChargeReference = (reservationId: string) => `mesa-${reservationId}`;
+function reservedTable(data: LocalData, eventId: number, tableId: string, reservationId: string) {
+  const table = findTable(data, eventId, tableId);
+  const reservation = table.reservation;
+  if (!reservation || reservation.id !== reservationId) throw new LocalError('A reserva mudou. Confira a situação atual da mesa.', 409);
+  if (reservation.status === 'PAGA') throw new LocalError('Esta mesa já está paga.', 409);
+  return { table, reservation };
+}
+export function tableChargeRequest(data: LocalData, eventId: number, tableId: string, reservationId: string) {
+  requireStaff(data, 'financeiro');
+  const event = findEvent(data, eventId);
+  const { table, reservation } = reservedTable(data, eventId, tableId, reservationId);
+  const value = reservation.price ?? table.price ?? 0;
+  if (value <= 0) throw new LocalError('Esta mesa não tem valor a pagar.', 409);
+  const cpf = onlyDigits(reservation.cpf ?? '');
+  if (!isValidCpf(cpf)) throw new LocalError('Informe o CPF do responsável pela mesa para gerar o link.', 422);
+  const due = Math.max(Date.now() + 86_400_000, event.date && Number.isFinite(Date.parse(event.date)) ? Date.parse(event.date) : Date.now() + 7 * 86_400_000);
+  return {
+    reference: tableChargeReference(reservation.id), total: value, reuse: reservation.gateway,
+    description: `Mesa ${table.number} · ${event.title} · ${reservation.name}`.slice(0, 200),
+    dueDate: new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date(due)),
+    customer: { name: reservation.name, cpf, phone: reservation.phone || undefined, reference: `mesa-${reservation.id}` }
+  };
+}
+export function attachTableCharge(data: LocalData, eventId: number, tableId: string, reservationId: string, charge: { id: string; invoiceUrl: string; status?: string }) {
+  const actor = requireStaff(data, 'financeiro');
+  const { table, reservation } = reservedTable(data, eventId, tableId, reservationId);
+  const previous = reservation.gateway;
+  if (previous?.paymentId === charge.id) { previous.invoiceUrl = charge.invoiceUrl; previous.status = charge.status ?? previous.status; return previous.invoiceUrl; }
+  reservation.gateway = { provider: 'ASAAS', paymentId: charge.id, billingType: 'UNDEFINED', invoiceUrl: charge.invoiceUrl, createdAt: nowIso(), status: charge.status, events: previous?.events, previous: previous ? [...(previous.previous ?? []), previous.paymentId].slice(-10) : undefined };
+  audit(data, actor, 'Link de pagamento da mesa gerado', tableReference(table), { after: `${reservation.name} · ${brl(reservation.price ?? table.price ?? 0)}` });
+  return charge.invoiceUrl;
+}
+export const findTableReservation = (data: LocalData, reservationId: string) => (data.eventTables ?? []).find(item => item.reservation?.id === reservationId);
+// Pagamento confirmado pelo webhook: a reserva vira venda e entra no Financeiro (Pix ou cartão, conforme o Asaas).
+export function confirmTableCharge(data: LocalData, table: EventTable, billing: string, card: boolean) {
+  const reservation = table.reservation;
+  if (!reservation || reservation.status === 'PAGA') return false;
+  const event = findEvent(data, table.eventId);
+  const at = nowIso(), value = reservation.price ?? table.price ?? 0, method: LedgerMethod = card ? 'CARTAO' : 'PIX';
+  reservation.status = 'PAGA';
+  reservation.price = value;
+  reservation.payment = { method, at, by: 'Asaas', ledgerId: value > 0 ? ledger(data, 'sistema' as Role, event, table, 'ENTRADA', value, method, reservation.name) : '', detail: `Asaas · ${billing}` };
+  audit(data, 'sistema', 'Mesa paga pelo Asaas', tableReference(table), { before: 'Reservada', after: `Paga · ${reservation.name} · ${brl(value)}` });
+  return true;
 }
 
 export const canSellTables = (data: LocalData) => grantsOf(data).includes('financeiro');

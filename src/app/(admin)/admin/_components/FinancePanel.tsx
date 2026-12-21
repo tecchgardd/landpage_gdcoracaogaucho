@@ -122,7 +122,7 @@ export function QuotaPanel({ data }: { data: LocalData }) {
     {pendingBenefits.length > 0 && <section role="alert" className={`${card} flex flex-wrap items-center justify-between gap-3 border-gaucho-gold bg-gaucho-gold/15 p-4`}><p className="flex items-start gap-2 text-sm font-bold"><FontAwesomeIcon icon={faAward} className="mt-0.5 text-gaucho-ink" aria-hidden="true" />{pendingBenefits.length === 1 ? '1 aluno bateu a meta de vendas e tem benefício para liberar.' : `${pendingBenefits.length} alunos bateram a meta de vendas e têm benefício para liberar.`}</p><button type="button" className={primary} onClick={() => setBenefitOpen(true)}>Ver benefícios</button></section>}
     <OverdueQuotas data={data} />
     {group ? <QuotaGroup key={group.id} data={data} group={group} groups={groups} onPick={setPicked} /> : <Empty>Nenhuma turma em andamento.</Empty>}
-    {requests.length > 0 && <Panel title="Pedidos de baixa feitos pelos alunos">{requests.map(item => <RequestLine key={item.id} request={item} data={data} />)}</Panel>}
+    {requests.length > 0 && <Panel title="Pedidos de baixa e links de pagamento">{requests.map(item => <RequestLine key={item.id} request={item} data={data} />)}</Panel>}
     {benefitOpen && pendingBenefits.length > 0 && <BenefitDialog data={data} benefits={pendingBenefits} onClose={() => setBenefitOpen(false)} />}
   </div>;
 }
@@ -159,7 +159,8 @@ function RequestLine({ request, data }: { request: QuotaRequest; data: LocalData
   const action = useLocalAction();
   const owner = data.enrollments.find(item => item.id === request.enrollmentId);
   return <div className="grid gap-3 rounded-xl border border-[var(--line)] p-4">
-    <p className="text-sm"><b>{owner?.participant.name ?? 'Matrícula'}</b> · {request.codes.length} ingresso(s) · {brl(request.total)} · {request.status.replace('_', ' ').toLowerCase()} · {localDate(request.createdAt)}</p>
+    <p className="text-sm"><b>{owner?.participant.name ?? 'Matrícula'}</b> · {request.codes.length} ingresso(s) · {brl(request.total)} · {request.gateway ? 'link do Asaas aguardando pagamento' : request.status.replace('_', ' ').toLowerCase()} · {localDate(request.createdAt)}{request.createdBy ? ` · gerado por ${request.createdBy}` : ''}</p>
+    {request.gateway?.invoiceUrl && <a href={request.gateway.invoiceUrl} target="_blank" rel="noreferrer" className="break-all text-xs font-semibold text-[var(--accent)] underline">{request.gateway.invoiceUrl}</a>}
     <form className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end" onSubmit={event => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);

@@ -112,7 +112,7 @@ function Soon({ entry }: { entry: Extract<NavEntry, { soon: string }> }) {
 }
 
 export function Avatar({ label, photo, size = 'size-9' }: { label: string; photo?: string; size?: string }) {
-  return <span aria-hidden="true" className={`relative flex ${size} shrink-0 items-center justify-center overflow-hidden rounded-full bg-[image:var(--grad)] font-display text-sm font-black text-white`}>{photo ? <Image src={photo} alt="" fill sizes="48px" className="object-cover" unoptimized /> : label.charAt(0)}</span>;
+  return <span aria-hidden="true" className={`relative flex ${size} shrink-0 items-center justify-center overflow-hidden rounded-full bg-[image:var(--grad)] font-display text-sm font-black text-white`}>{photo ? <Image src={photo} alt="" fill sizes="96px" className="object-cover object-[50%_22%]" unoptimized /> : label.charAt(0)}</span>;
 }
 
 function Account({ roleLabel, theme, onTheme, onSignOut, busy, me, onProfile, open, setOpen }: Omit<Common, 'entries' | 'active'> & { open: boolean; setOpen: (value: string | null) => void }) {

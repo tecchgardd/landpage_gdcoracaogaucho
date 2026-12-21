@@ -3,7 +3,7 @@ import { audit } from './audit';
 import { eventAvailability, moneyTotal } from './catalog';
 import { LocalError } from './mode';
 import { updateLocal } from './storage';
-import { staffRoles, type AccessProfile, type Audit, type Capability, type Enrollment, type Graduation, type Group, type LocalData, type Notice, type QuotaRequest, type Role, type Ticket } from './types';
+import { externalPayments, staffPaymentLabels, staffRoles, type AccessProfile, type ExternalPayment, type Audit, type Capability, type Enrollment, type Graduation, type Group, type LocalData, type Notice, type QuotaRequest, type Role, type Ticket } from './types';
 import { command } from './command';
 import { renderMessage } from './messages';
 import { noticeStillDue } from './deadlines';
@@ -323,21 +323,87 @@ function emitSettled(data: LocalData, enrollmentId: string, ref: string, owedBef
   if (owedBefore > 0 && owedOf(data, enrollmentId) === 0) emitDomainEvent(data, 'compromisso.concluido', { enrollmentId }, { anchor: 'compromisso' });
 }
 
-export const settleQuotaManually = command('cotas/baixa-manual', (id: string, codes: string[], evidence: string) => updateLocal(data => {
+// Baixa de pagamento recebido fora da plataforma: a forma (Pix, dinheiro, cartão de débito ou crédito, transferência)
+// e, opcional, a referência do comprovante. Sem a forma (chamadas antigas), a referência é obrigatória.
+export const settleQuotaManually = command('cotas/baixa-manual', (id: string, codes: string[], evidence: string, payment?: ExternalPayment) => updateLocal(data => {
   const actor = requireStaff(data, 'financeiro');
-  if (!evidence.trim()) throw new LocalError('Informe a forma de pagamento e a referência do comprovante.');
+  if (payment !== undefined && !externalPayments.includes(payment)) throw new LocalError('Escolha a forma de pagamento.');
+  const reference = String(evidence ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (!payment && !reference) throw new LocalError('Informe a forma de pagamento e a referência do comprovante.');
+  const reason = [payment ? staffPaymentLabels[payment] : '', reference].filter(Boolean).join(' · ');
   expireQuotaRequests(data);
   const tickets = quotaSelection(data, id, codes);
   const owed = owedOf(data, id);
   for (const ticket of tickets) {
     ticket.finance = 'PAGO';
     ticket.paidAt = nowIso();
-    audit(data, actor, 'Baixa manual', ticket.code, { before: 'ABERTO', after: 'PAGO', reason: evidence.trim() });
+    if (payment) ticket.paidWith = staffPaymentLabels[payment];
+    audit(data, actor, 'Baixa manual', ticket.code, { before: 'ABERTO', after: 'PAGO', reason });
   }
   emitSettled(data, id, `manual-${tickets.map(ticket => ticket.code).sort().join('-').slice(0, 60)}`, owed);
   detectBenefits(data);
   return tickets.length;
 }));
+
+// Link de pagamento dos ingressos (Asaas), gerado pela equipe. preparar: confere os ingressos em aberto e devolve a
+// cobrança (sem gravar); anexar: cria a solicitação LINK_ENVIADO, reserva os ingressos e guarda a fatura. O webhook
+// confirma (confirmQuotaCharge) ou devolve (cancelQuotaCharge). O link vale 7 dias; depois os ingressos voltam a ficar
+// em aberto, e um pagamento atrasado ainda é aceito se eles continuarem sem baixa.
+const quotaLinkDays = 7;
+export const quotaChargeReference = (requestId: string) => `ingressos-${requestId}`;
+export function quotaChargeRequest(data: LocalData, enrollmentId: string, codes: string[], requestId: string) {
+  requireStaff(data, 'financeiro');
+  const enrollment = data.enrollments.find(item => item.id === enrollmentId);
+  if (!enrollment || enrollment.status !== 'ATIVA') throw new LocalError('Inscrição não encontrada ou cancelada.', 404);
+  const tickets = quotaSelection(data, enrollmentId, codes);
+  const total = moneyTotal(tickets.reduce((sum, ticket) => sum + ticket.price, 0));
+  if (total <= 0) throw new LocalError('Os ingressos escolhidos não têm valor a pagar.', 409);
+  const person = enrollment.participant, cpf = String(person.cpf ?? '').replace(/\D/g, '');
+  if (!person.name || cpf.length !== 11) throw new LocalError('O aluno precisa de nome e CPF válido para gerar o link.', 422);
+  return {
+    reference: quotaChargeReference(requestId), total, reuse: undefined,
+    description: `Ingressos de ${person.name} · ${tickets.length} ingresso(s)`,
+    dueDate: new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date(Date.now() + quotaLinkDays * 86_400_000)),
+    customer: { name: person.name, cpf, email: person.email && !person.email.endsWith('.invalid') ? person.email : undefined, phone: String(person.phone ?? '').replace(/\D/g, '') || undefined, reference: `inscricao-${enrollment.id}` }
+  };
+}
+export function attachQuotaCharge(data: LocalData, enrollmentId: string, codes: string[], requestId: string, charge: { id: string; invoiceUrl: string; status?: string }) {
+  const actor = requireStaff(data, 'financeiro');
+  expireQuotaRequests(data);
+  const tickets = quotaSelection(data, enrollmentId, codes);
+  const at = nowIso();
+  const request: QuotaRequest = {
+    id: requestId, enrollmentId, codes: tickets.map(ticket => ticket.code), total: moneyTotal(tickets.reduce((sum, ticket) => sum + ticket.price, 0)),
+    createdAt: at, expiresAt: new Date(Date.now() + quotaLinkDays * 86_400_000).toISOString(), status: 'LINK_ENVIADO', operator: actor, createdBy: data.staff?.name ?? actor,
+    gateway: { provider: 'ASAAS', paymentId: charge.id, billingType: 'UNDEFINED', invoiceUrl: charge.invoiceUrl, createdAt: at, status: charge.status }
+  };
+  for (const ticket of tickets) ticket.finance = 'RESERVADO';
+  data.quotaRequests.push(request);
+  audit(data, actor, 'Link de pagamento dos ingressos gerado', request.id, { after: `${tickets.length} ingresso(s) · R$ ${request.total.toFixed(2).replace('.', ',')}` });
+  return charge.invoiceUrl;
+}
+export function confirmQuotaCharge(data: LocalData, request: QuotaRequest, billing: string) {
+  if (request.status === 'PAGA') return 0;
+  const tickets = data.tickets.filter(item => item.enrollmentId === request.enrollmentId && request.codes.includes(item.code) && (item.finance === 'RESERVADO' || item.finance === 'ABERTO'));
+  const owed = owedOf(data, request.enrollmentId);
+  const before = request.status;
+  request.status = 'PAGA';
+  request.paidAt = nowIso();
+  request.evidence = `Asaas · ${billing}`;
+  for (const ticket of tickets) { ticket.finance = 'PAGO'; ticket.paidAt = request.paidAt; ticket.paidWith = request.evidence; }
+  enqueue(data, { key: `cota-paga:${request.id}`, enrollmentId: request.enrollmentId, ...renderMessage(data, 'baixa-confirmada', { quantidade: tickets.length }) });
+  audit(data, 'sistema', 'Solicitação de baixa atualizada', request.id, { before, after: 'PAGA', reason: `${request.evidence}${tickets.length < request.codes.length ? ` · ${request.codes.length - tickets.length} ingresso(s) já tinham mudado: confira` : ''}` });
+  emitSettled(data, request.enrollmentId, `baixa-${request.id}`, owed);
+  detectBenefits(data);
+  return tickets.length;
+}
+export function cancelQuotaCharge(data: LocalData, request: QuotaRequest) {
+  if (request.status !== 'LINK_ENVIADO') return false;
+  request.status = 'REJEITADA';
+  for (const ticket of data.tickets.filter(item => request.codes.includes(item.code) && item.finance === 'RESERVADO')) ticket.finance = 'ABERTO';
+  audit(data, 'sistema', 'Solicitação de baixa atualizada', request.id, { before: 'LINK_ENVIADO', after: 'REJEITADA', reason: 'Cobrança cancelada no Asaas' });
+  return true;
+}
 
 export const checkIn = command('ingressos/check-in', (eventId: number, code: string) => updateLocal(data => {
   const actor = requireStaff(data, 'evento');

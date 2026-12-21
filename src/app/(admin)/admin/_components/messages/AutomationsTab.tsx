@@ -8,62 +8,79 @@ import { addAcademicPresets, automationNotices, builtinAutomations, builtinStatu
 import { canMessage, categoryLabels, commChannelLabels, commEvents, conditionText, reasonsByCategory, renderFor, settingsOf } from '@/app/_shared/services/local/messaging';
 import { messageCatalog, type MessageKey } from '@/app/_shared/services/local/messages';
 import { commCategories, type Automation, type CommCategory, type CommSubject, type CommTiming, type LocalData } from '@/app/_shared/services/local/types';
+import { AdminDialog } from '../AdminDialog';
 import { chip, Empty, plain, Search, small, tones } from '../CourseKit';
 import { MessageTemplatesPanel } from '../MessageTemplatesPanel';
 import { SettingsCard } from '../SettingsCard';
 import { ChannelPicker, ConditionsEditor, DocumentPicker, label, personOf, select, StateChips, VariableChips } from './CommKit';
 import { TestSend } from './TestSend';
 
-type Item = { kind: 'padrao' | 'criada' | 'modelo'; id: string; name: string; category: CommCategory; channels: string[]; status: string; obsolete?: string };
+type Item = { kind: 'padrao' | 'criada' | 'modelo'; id: string; name: string; category: CommCategory; channels: string[]; status: string; summary: string; last?: string; obsolete?: string };
 const statusLabels: Record<string, string> = { ATIVA: 'Ativa', PAUSADA: 'Pausada', RASCUNHO: 'Rascunho', ARQUIVADA: 'Arquivada', MODELO: 'Mensagem pronta' };
 const statusTone = (status: string) => status === 'ATIVA' ? tones.ok : status === 'PAUSADA' ? tones.warn : tones.off;
 const blank = (): AutomationInput => ({ name: '', category: 'COMUNICADOS', reason: '', description: '', event: 'inscricao.confirmada', conditions: { mode: 'E', items: [] }, channels: ['WHATSAPP'], timing: { mode: 'IMEDIATO' }, title: '', text: '', documents: [], groupIds: [] });
+const lastRun = (data: LocalData, id: string) => automationNotices(data, id).filter(item => item.status !== 'AGENDADA').map(item => item.whatsapp?.sentAt ?? item.at).sort().at(-1);
+const channelShort = (channel: string) => commChannelLabels[channel as keyof typeof commChannelLabels].split(' (')[0];
 
-// Gestão de mensagens › Mensagens automáticas: lista por categoria à esquerda, editor à direita (o mesmo layout dos modelos).
+// Gestão de mensagens › Mensagens automáticas: tabela de todas as automações (liga/desliga na linha) e editor num painel lateral.
 export function AutomationsTab({ data }: { data: LocalData }) {
   const [query, setQuery] = useState(''), [category, setCategory] = useState(''), [status, setStatus] = useState('');
-  const [selected, setSelected] = useState<string>(`padrao:${builtinAutomations[0].id}`);
-  const [browsing, setBrowsing] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
   const action = useLocalAction();
   const items = useMemo<Item[]>(() => [
-    ...builtinAutomations.map(item => ({ kind: 'padrao' as const, id: item.id, name: item.label, category: item.category, channels: item.channels, status: item.obsolete ? 'PAUSADA' : builtinStatus(data, item.id), obsolete: item.obsolete })),
-    ...(data.automations ?? []).map(item => ({ kind: 'criada' as const, id: item.id, name: item.name, category: item.category, channels: item.channels, status: item.status })),
-    ...teamTemplateKeys.map(key => ({ kind: 'modelo' as const, id: key, name: messageCatalog[key].label, category: 'ATENDIMENTO' as const, channels: ['WHATSAPP', 'EMAIL'], status: 'MODELO' }))
+    ...builtinAutomations.map(item => ({ kind: 'padrao' as const, id: item.id, name: item.label, category: item.category, channels: item.channels, status: item.obsolete ? 'PAUSADA' : builtinStatus(data, item.id), summary: item.when, last: lastRun(data, item.id), obsolete: item.obsolete })),
+    ...(data.automations ?? []).map(item => ({ kind: 'criada' as const, id: item.id, name: item.name, category: item.category, channels: item.channels, status: item.status, summary: item.description || timingText(item.timing ?? { mode: 'IMEDIATO' }, item.event), last: lastRun(data, item.id) })),
+    ...teamTemplateKeys.map(key => ({ kind: 'modelo' as const, id: key, name: messageCatalog[key].label, category: 'ATENDIMENTO' as const, channels: ['WHATSAPP', 'EMAIL'], status: 'MODELO', summary: 'Usada pelos botões de WhatsApp e e-mail da equipe' }))
   ], [data]);
   const shown = items.filter(item => (!query || plain(item.name).includes(plain(query))) && (!category || item.category === category) && (!status || item.status === status) && (status === 'ARQUIVADA' || item.status !== 'ARQUIVADA'));
-  const [kind, id] = selected.split(/:(.*)/);
-  const create = canMessage(data, 'automacao-criar');
-  const current = items.find(item => `${item.kind}:${item.id}` === selected);
-  const compact = `${select} !min-h-10 !py-2 !text-sm`;
-  return <div className="grid items-start gap-5 xl:grid-cols-[320px_minmax(0,1fr)]">
-    <nav aria-label="Automações" className="grid min-w-0 gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 xl:sticky xl:top-6">
-      <div className="flex items-center justify-between gap-2"><h2 className="font-display text-lg font-bold">Automações</h2><span className="text-xs tabular-nums text-[var(--muted)]">{shown.length} de {items.length}</span></div>
-      <button type="button" aria-expanded={browsing} className="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-[var(--line)] px-3 py-2 text-left text-sm xl:hidden" onClick={() => setBrowsing(!browsing)}><span className="min-w-0"><span className="block text-xs text-[var(--muted)]">{kind === 'nova' ? 'Criando' : 'Aberta agora'}</span><b className="block truncate">{kind === 'nova' ? 'Nova automação' : current?.name ?? 'Escolha uma automação'}</b></span><span className="shrink-0 font-bold text-gaucho-green">{browsing ? 'Fechar' : 'Trocar'}</span></button>
-      <div className={`${browsing ? 'grid' : 'hidden'} gap-3 xl:grid`}>
-      <Search value={query} onChange={setQuery} label="Buscar automação" placeholder="Buscar pelo nome" />
-      <div className="grid grid-cols-2 gap-2">
+  const create = canMessage(data, 'automacao-criar'), pause = canMessage(data, 'automacao-pausar');
+  const active = items.filter(item => item.status === 'ATIVA').length;
+  const [kind, id] = (open ?? '').split(/:(.*)/);
+  const current = items.find(item => `${item.kind}:${item.id}` === open);
+  const toggle = (item: Item) => { const on = item.status === 'ATIVA'; void action.run(() => item.kind === 'padrao' ? setBuiltinStatus(item.id, on ? 'PAUSADA' : 'ATIVA') : setAutomationStatus(item.id, on ? 'PAUSADA' : 'ATIVA'), `${item.name}: ${on ? 'pausada. Os envios agendados ficam esperando (e expiram depois de 48 h).' : 'ativada. Só eventos a partir de agora geram envios.'}`); };
+  const compact = `${select} !min-h-11 !py-2 !text-sm`;
+  return <div className="grid gap-4">
+    <div className="grid gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><h2 className="font-display text-lg font-black">Automações</h2><p className="text-sm text-[var(--muted)]">{active} ativa(s) de {items.filter(item => item.kind !== 'modelo').length} automações · clique numa linha para ver e editar</p></div>
+        {create && <div className="flex flex-wrap gap-2">
+          <button type="button" className={secondary + ' min-h-11 gap-2 whitespace-nowrap text-sm'} disabled={action.busy} title="Adiciona os 14 modelos do calendário de 10 aulas como rascunho, para revisar e ativar por turma." onClick={() => void action.run(addAcademicPresets, 'Modelos do calendário acadêmico adicionados como rascunho. Revise cada um antes de ativar.')}><FontAwesomeIcon icon={faCalendarPlus} aria-hidden="true" />Calendário de aulas</button>
+          <button type="button" className={primary + ' min-h-11 gap-2 whitespace-nowrap text-sm'} onClick={() => setOpen('nova:')}><FontAwesomeIcon icon={faPlus} aria-hidden="true" />Nova automação</button>
+        </div>}
+      </div>
+      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_12rem]">
+        <Search value={query} onChange={setQuery} label="Buscar automação" placeholder="Buscar pelo nome" />
         <label className="grid min-w-0 gap-1 text-xs font-semibold text-[var(--muted)]">Categoria<select className={compact} value={category} onChange={event => setCategory(event.target.value)}><option value="">Todas</option>{commCategories.map(item => <option key={item} value={item}>{categoryLabels[item]}</option>)}</select></label>
         <label className="grid min-w-0 gap-1 text-xs font-semibold text-[var(--muted)]">Situação<select className={compact} value={status} onChange={event => setStatus(event.target.value)}><option value="">Todas</option>{Object.entries(statusLabels).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select></label>
       </div>
-      {create && <div className="grid grid-cols-2 gap-2">
-        <button type="button" aria-label="Nova automação" className={primary + ' min-h-11 gap-2 whitespace-nowrap !px-3 text-sm'} onClick={() => { setSelected('nova:'); setBrowsing(false); }}><FontAwesomeIcon icon={faPlus} aria-hidden="true" />Nova</button>
-        <button type="button" className={secondary + ' min-h-11 gap-2 whitespace-nowrap !px-3 text-sm'} disabled={action.busy} title="Adiciona os 14 modelos do calendário de 10 aulas como rascunho, para revisar e ativar por turma." onClick={() => void action.run(addAcademicPresets, 'Modelos do calendário acadêmico adicionados como rascunho. Revise cada um antes de ativar.')}><FontAwesomeIcon icon={faCalendarPlus} aria-hidden="true" />Calendário</button>
-      </div>}
       <Feedback {...action} />
-      <div className="cg-admin-scroll grid max-h-[60vh] content-start gap-3 overflow-y-auto border-t border-[var(--line)] pt-3 pr-1 xl:max-h-[calc(100vh-19rem)] xl:min-h-72">
-        {commCategories.map(group => { const list = shown.filter(item => item.category === group); return list.length > 0 && <div key={group} className="grid gap-1">
-          <p className="px-2 pt-1 text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">{categoryLabels[group]}</p>
-          {list.map(item => { const key = `${item.kind}:${item.id}`; return <button key={key} type="button" aria-current={key === selected ? 'true' : undefined} onClick={() => { setSelected(key); setBrowsing(false); }} className={`grid gap-1 rounded-lg border-l-4 px-3 py-2 text-left text-sm ${key === selected ? 'border-gaucho-green bg-gaucho-green/10 font-bold text-gaucho-green' : 'border-transparent hover:bg-[var(--soft)]'}`}>
-            <span>{item.name}</span>
-            <span className="flex flex-wrap gap-1 font-normal"><span className={`${chip} ${statusTone(item.status)}`}>{item.obsolete ? 'Desativada' : statusLabels[item.status]}</span>{item.channels.map(channel => <span key={channel} className={`${chip} ${tones.off}`}>{commChannelLabels[channel as keyof typeof commChannelLabels].split(' (')[0]}</span>)}</span>
-          </button>; })}
-        </div>; })}
-        {!shown.length && <Empty>Nenhuma automação com estes filtros.</Empty>}
-      </div>
-      </div>
-    </nav>
-    {kind === 'padrao' ? <BuiltinEditor key={id} data={data} id={id} /> : kind === 'modelo' ? <TemplateOnly key={id} data={data} id={id as MessageKey} />
-      : <CustomEditor key={id || 'nova'} data={data} automation={(data.automations ?? []).find(item => item.id === id)} onSaved={value => setSelected(`criada:${value}`)} />}
+    </div>
+    <div className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
+      <table className="w-full text-left text-sm">
+        <thead className="border-b border-[var(--line)] bg-[var(--soft)] text-[11px] uppercase tracking-wider text-[var(--muted)]"><tr>
+          <th scope="col" className="w-[60%] px-4 py-3 font-bold md:w-[45%]">Automação</th><th scope="col" className="hidden px-3 py-3 font-bold md:table-cell">Canais</th><th scope="col" className="hidden px-3 py-3 font-bold sm:table-cell">Situação</th><th scope="col" className="hidden px-3 py-3 font-bold lg:table-cell">Última execução</th><th scope="col" className="px-4 py-3 text-right font-bold">Ativa</th>
+        </tr></thead>
+        {commCategories.map(group => { const list = shown.filter(item => item.category === group); return list.length > 0 && <tbody key={group} className="divide-y divide-[var(--line)] border-b border-[var(--line)] last:border-b-0">
+          <tr><th scope="rowgroup" colSpan={5} className="bg-[var(--soft)]/60 px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">{categoryLabels[group]} · {list.length}</th></tr>
+          {list.map(item => { const key = `${item.kind}:${item.id}`; const switchable = pause && !item.obsolete && (item.status === 'ATIVA' || item.status === 'PAUSADA'); return <tr key={key} className={`cursor-pointer hover:bg-[var(--soft)] ${key === open ? 'bg-gaucho-green/5' : ''}`} onClick={() => setOpen(key)}>
+            <td className="max-w-0 px-4 py-3"><button type="button" className="block max-w-full truncate text-left font-bold hover:underline" onClick={event => { event.stopPropagation(); setOpen(key); }}>{item.name}</button>
+              <span className="block truncate text-xs text-[var(--muted)]">{item.obsolete ?? item.summary}</span>
+              <span className="mt-1 flex flex-wrap gap-1 sm:hidden"><span className={`${chip} ${statusTone(item.status)}`}>{item.obsolete ? 'Desativada' : statusLabels[item.status]}</span></span></td>
+            <td className="hidden px-3 py-3 md:table-cell"><span className="flex flex-wrap gap-1">{item.channels.map(channel => <span key={channel} className={`${chip} ${tones.off}`}>{channelShort(channel)}</span>)}</span></td>
+            <td className="hidden whitespace-nowrap px-3 py-3 sm:table-cell"><span className={`${chip} ${statusTone(item.status)}`}>{item.obsolete ? 'Desativada' : statusLabels[item.status]}</span></td>
+            <td className="hidden whitespace-nowrap px-3 py-3 tabular-nums text-[var(--muted)] lg:table-cell">{item.kind === 'modelo' ? 'Envio manual' : item.last ? localDate(item.last) : '—'}</td>
+            <td className="px-4 py-3 text-right" onClick={event => event.stopPropagation()}>{switchable
+              ? <button type="button" role="switch" aria-checked={item.status === 'ATIVA'} aria-label={`${item.status === 'ATIVA' ? 'Pausar' : 'Ativar'} ${item.name}`} disabled={action.busy} onClick={() => toggle(item)} className="inline-flex min-h-11 min-w-11 items-center justify-end rounded-full bg-transparent p-0 disabled:opacity-60"><span aria-hidden="true" className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${item.status === 'ATIVA' ? 'bg-gaucho-green' : 'bg-[var(--line)]'}`}><span className={`inline-block size-5 rounded-full bg-white shadow transition-transform ${item.status === 'ATIVA' ? 'translate-x-6' : 'translate-x-1'}`} /></span></button>
+              : <span className="text-xs text-[var(--muted)]">{item.status === 'RASCUNHO' ? 'Revise e ative' : '—'}</span>}</td>
+          </tr>; })}
+        </tbody>; })}
+      </table>
+      {!shown.length && <div className="p-4"><Empty>Nenhuma automação com estes filtros.</Empty></div>}
+    </div>
+    {open && <AdminDialog side title={kind === 'nova' ? 'Nova automação' : current?.name ?? 'Automação'} subtitle={kind === 'nova' ? 'Começa como rascunho: nada é enviado até você ativar.' : current ? `${categoryLabels[current.category]} · ${kind === 'padrao' ? 'automação padrão da plataforma' : kind === 'modelo' ? 'mensagem pronta da equipe' : 'criada pela equipe'}` : undefined} onClose={() => setOpen(null)}>
+      {kind === 'padrao' ? <BuiltinEditor key={id} data={data} id={id} /> : kind === 'modelo' ? <TemplateOnly key={id} data={data} id={id as MessageKey} />
+        : <CustomEditor key={id || 'nova'} data={data} automation={(data.automations ?? []).find(item => item.id === id)} onSaved={value => setOpen(`criada:${value}`)} />}
+    </AdminDialog>}
   </div>;
 }
 
@@ -78,12 +95,11 @@ function BuiltinEditor({ data, id }: { data: LocalData; id: string }) {
   const builtin = builtinAutomations.find(item => item.id === id)!;
   const action = useLocalAction();
   const state = builtinStatus(data, id);
-  const runs = automationNotices(data, id);
-  const last = runs.map(item => item.whatsapp?.sentAt ?? item.at).filter(at => Date.parse(at) <= Date.now()).sort().at(-1);
+  const last = lastRun(data, id);
   const next = nextRun(data, id);
   const pause = canMessage(data, 'automacao-pausar') && !builtin.obsolete;
   return <div className="grid gap-4">
-    <SettingsCard title={builtin.label} subtitle="Automação padrão da plataforma: o evento e as regras ficam no sistema; o texto abaixo é editável." bodyClassName="grid gap-3"
+    <SettingsCard title="Como funciona" subtitle="O evento e as regras ficam no sistema; o texto abaixo é editável." bodyClassName="grid gap-3"
       actions={<div className="flex flex-wrap items-center gap-2"><span className={`${chip} ${statusTone(builtin.obsolete ? 'PAUSADA' : state)}`}>{builtin.obsolete ? 'Desativada' : statusLabels[state]}</span>
         {pause && <button type="button" className={`${small} min-h-11 ${state === 'ATIVA' ? '' : 'border-gaucho-green text-gaucho-green'}`} disabled={action.busy} onClick={() => void action.run(() => setBuiltinStatus(id, state === 'ATIVA' ? 'PAUSADA' : 'ATIVA'), state === 'ATIVA' ? 'Automação pausada. Os envios agendados ficam esperando (e expiram depois de 48 h).' : 'Automação ativada.')}>
           <FontAwesomeIcon icon={state === 'ATIVA' ? faPause : faPlay} aria-hidden="true" />{state === 'ATIVA' ? 'Pausar' : 'Reativar'}</button>}</div>}>
@@ -141,7 +157,7 @@ function CustomEditor({ data, automation, onSaved }: { data: LocalData; automati
   const save = () => action.run(async () => { const id = await saveAutomation({ ...form, id: automation?.id }, { applyPending }); if (typeof id === 'string') onSaved(id); return id; },
     automation ? (applyPending ? 'Automação salva. Os envios agendados usam o novo texto.' : 'Automação salva. O novo texto vale para os próximos envios.') : 'Automação criada como rascunho. Revise e ative quando estiver pronta.');
   const settings = settingsOf(data);
-  return <SettingsCard title={automation ? automation.name : 'Nova automação'} subtitle={automation ? `Versão ${automation.version} · criada por ${automation.createdBy} em ${localDate(automation.createdAt)}` : 'Começa como rascunho: nada é enviado até você ativar.'} bodyClassName="grid gap-4"
+  return <SettingsCard title="Configuração" subtitle={automation ? `Versão ${automation.version} · criada por ${automation.createdBy} em ${localDate(automation.createdAt)}` : 'Começa como rascunho: nada é enviado até você ativar.'} bodyClassName="grid gap-4"
     actions={automation && <span className={`${chip} ${statusTone(automation.status)}`}>{statusLabels[automation.status]}</span>}
     footer={<>
       {create && !archived && <button type="button" className={primary + ' min-h-11 gap-2'} disabled={action.busy} onClick={() => void save()}><FontAwesomeIcon icon={faFloppyDisk} aria-hidden="true" />Salvar</button>}

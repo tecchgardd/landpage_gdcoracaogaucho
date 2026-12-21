@@ -34,7 +34,7 @@ export function ticketSituation(summary: DealSummary, tickets: Ticket[]): [strin
 function SettledList({ summary }: { summary: DealSummary }) {
   const paid = summary.tickets.filter(item => item.finance === 'PAGO'), review = summary.tickets.filter(item => item.finance === 'RESERVADO');
   return <section className="mt-5 grid gap-2 border-t border-[var(--line)] pt-4 text-sm"><h3 className="font-display font-bold">Baixas registradas ({paid.length})</h3>
-    {review.length > 0 && <p className="rounded-lg bg-amber-50 p-3 text-amber-900">{review.length} ingresso(s) em análise por pedido do aluno ({review.map(item => item.label).join(', ')}). Confirme em “Pedidos de baixa feitos pelos alunos”, abaixo da lista de Ingressos.</p>}
+    {review.length > 0 && <p className="rounded-lg bg-amber-50 p-3 text-amber-900">{review.length} ingresso(s) em análise ({review.map(item => item.label).join(', ')}). Pedido do aluno ou link de pagamento: acompanhe em “Pedidos de baixa e links de pagamento”, abaixo da lista de Ingressos.</p>}
     {paid.length ? <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">{paid.map(item => <li key={item.code} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2"><b className="tabular-nums">{item.label}</b><span className="tabular-nums">{brl(item.price)}</span><span className="ml-auto text-xs text-[var(--muted)]">{item.paidAt ? localDate(item.paidAt) : 'Sem data'}{item.paidRef ? ` · ${item.paidRef}` : ''}</span></li>)}</ul> : <p className="text-[var(--muted)]">Nenhuma baixa registrada ainda.</p>}
   </section>;
 }

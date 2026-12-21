@@ -1,4 +1,4 @@
-import { asaasReference, type chargeRequest } from '../local/gateway';
+import type { ChargePrepared } from '../local/gateway';
 import { LocalError } from '../local/mode';
 import { asaasCharge, asaasCustomer, createAsaasCharge, type AsaasConfig } from './asaasClient';
 import { absoluteUrl } from '../../utils/hosts';
@@ -11,7 +11,7 @@ const received = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'];
 // outro valor, uma nova. A antiga continua
 // reconhecida pelo webhook (gateway.previous). Paga e ainda sem o aviso: não cria outra.
 // returnPath: volta do Asaas. Site: /checkout/sucesso (acompanha o pedido); link da equipe: /pagamento-recebido.
-export async function obtainCharge(config: AsaasConfig, prepared: ReturnType<typeof chargeRequest>, returnPath = `/checkout/sucesso?orderId=${prepared.orderId}`) {
+export async function obtainCharge(config: AsaasConfig, prepared: ChargePrepared, returnPath = `/checkout/sucesso?orderId=${prepared.orderId}`) {
   const reuse = prepared.reuse;
   if (reuse && Date.now() - Date.parse(reuse.createdAt) < 60_000) return { id: reuse.paymentId, invoiceUrl: reuse.invoiceUrl, status: reuse.status ?? 'PENDING' };
   if (reuse) {
@@ -20,5 +20,5 @@ export async function obtainCharge(config: AsaasConfig, prepared: ReturnType<typ
     if (current && reusable.includes(current.status) && Math.abs(((current as { value?: number }).value ?? prepared.total) - prepared.total) < 0.01) return { id: current.id, invoiceUrl: current.invoiceUrl, status: current.status };
   }
   const customer = await asaasCustomer(config, prepared.customer);
-  return createAsaasCharge(config, { customer, value: prepared.total, dueDate: prepared.dueDate, description: prepared.description, reference: asaasReference(prepared.orderId), successUrl: absoluteUrl(returnPath, siteUrl) });
+  return createAsaasCharge(config, { customer, value: prepared.total, dueDate: prepared.dueDate, description: prepared.description, reference: prepared.reference, successUrl: absoluteUrl(returnPath, siteUrl) });
 }

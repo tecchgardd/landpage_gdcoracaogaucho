@@ -6,11 +6,13 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { canSellTables, cancelEventTableReservation, createEventTables, gridSpots, payEventTable, placeEventTables, releaseOverdueTables, removeEventTable, reserveEventTable, saveEventTable, saveTableMap, tableOverdue, updateEventTables, tableState, tableStateLabels, tableSummary } from '@/app/_shared/services/local/eventTables';
 import { methodLabels } from '@/app/_shared/services/local/finance';
-import { ledgerMethods, type Enrollment, type EventTable, type LedgerMethod, type LocalData, type LocalEvent } from '@/app/_shared/services/local/types';
+import { externalPayments, ledgerMethods, staffPaymentLabels, type Enrollment, type EventTable, type LedgerMethod, type LocalData, type LocalEvent } from '@/app/_shared/services/local/types';
 import { AdminDialog } from './AdminDialog';
 import { ImageField } from './ImageField';
 import { printEventDocument } from './printEventDocument';
 import { useWideAdminLayout } from './useWideAdminLayout';
+import { ChargeLinkResult, PaymentChoice, requestChargeLink, type PaymentChoiceValue } from './PaymentChoice';
+import { useAsaasConfigured } from './PaymentLinkButton';
 
 const people = (count: number) => `${count} ${count === 1 ? 'pessoa' : 'pessoas'}`;
 const seats = (count: number) => `${count} ${count === 1 ? 'lugar' : 'lugares'}`;
@@ -259,7 +261,7 @@ function TableForm({ eventId, table, onSaved }: { eventId: number; table?: Event
 function TableDetails({ data, event, table, enrollments, onRemoved }: { data: LocalData; event: LocalEvent; table: EventTable; enrollments: Enrollment[]; onRemoved: () => void }) {
   const action = useLocalAction();
   const [canceling, setCanceling] = useState(false);
-  const [method, setMethod] = useState<LedgerMethod>('PIX');
+  const [method, setMethod] = useState<PaymentChoiceValue | ''>('');
   const reservation = table.reservation;
   const state = tableState(table);
   const finance = canSellTables(data);
@@ -274,11 +276,14 @@ function TableDetails({ data, event, table, enrollments, onRemoved }: { data: Lo
     {reservation ? <div className="grid gap-3 border-t border-[var(--line)] pt-4 text-sm">
       <div><p className="break-words font-bold">{reservation.name}</p>
         <p className={muted}>{people(reservation.guests)}{reservation.enrollmentId && ' · Matrícula vinculada'}{reservation.phone ? ` · ${reservation.phone}` : ''}{reservation.at ? ` · ${reservation.status === 'PAGA' ? 'vendida' : 'reservada'} em ${localDate(reservation.at)}${reservation.by ? ` por ${reservation.by}` : ''}` : ''}</p>
-        {reservation.price !== undefined && <p className={muted}>{brl(reservation.price)}{reservation.payment ? ` · pago (${methodLabels[reservation.payment.method]}) em ${localDate(reservation.payment.at)} · lançado no Financeiro` : ' · a pagar'}</p>}
+        {reservation.price !== undefined && <p className={muted}>{brl(reservation.price)}{reservation.payment ? ` · pago (${reservation.payment.detail ?? methodLabels[reservation.payment.method]}) em ${localDate(reservation.payment.at)} · lançado no Financeiro` : ' · a pagar'}</p>}
         {reservation.note && <p className={muted}>{reservation.note}</p>}</div>
-      {state === 'RESERVADA' && (finance ? <div className="flex flex-wrap items-end gap-2">
-        <label className="grid gap-1 font-semibold">Forma de pagamento<select className={inputStyle} value={method} onChange={change => setMethod(change.target.value as LedgerMethod)}>{ledgerMethods.map(key => <option key={key} value={key}>{methodLabels[key]}</option>)}</select></label>
-        <button type="button" className={primary} disabled={action.busy} onClick={() => void action.run(() => payEventTable(event.id, table.id, reservation.id, method), 'Pagamento registrado. A mesa está vendida.')}>Registrar pagamento</button>
+      {state === 'RESERVADA' && reservation.gateway?.invoiceUrl && <ChargeLinkResult url={reservation.gateway.invoiceUrl} phone={reservation.phone} title="Pagamento da mesa" text={`Olá, ${reservation.name.split(' ')[0]}! Segue o link para pagar a mesa ${table.number} do ${event.title} (${brl(reservation.price ?? table.price ?? 0)}). Dá para pagar por Pix ou cartão.`} target={reservation.enrollmentId ? { enrollmentId: reservation.enrollmentId } : {}} />}
+      {state === 'RESERVADA' && (finance ? <div className="grid gap-3">
+        <PaymentChoice name={`pagamento-mesa-${table.id}`} value={method} onChange={setMethod} legend={reservation.gateway ? 'Recebeu de outra forma? Registre o pagamento' : 'Forma de pagamento'} />
+        <button type="button" className={`${primary} w-fit`} disabled={action.busy || !method} onClick={() => void (method === 'LINK'
+          ? action.run(() => requestChargeLink({ kind: 'mesa', eventId: event.id, tableId: table.id, reservationId: reservation.id }), 'Link de pagamento gerado. A venda é confirmada quando o Asaas avisar o pagamento.')
+          : method && action.run(() => payEventTable(event.id, table.id, reservation.id, method), 'Pagamento registrado. A mesa está vendida.'))}>{method === 'LINK' ? (reservation.gateway ? 'Atualizar link' : 'Gerar link') : 'Registrar pagamento'}</button>
       </div> : <p className={muted}>O pagamento é registrado por quem tem a permissão Financeiro.</p>)}
       {canceling ? <CancelSale data={data} event={event} table={table} onClose={() => setCanceling(false)} />
         : <div className="flex flex-wrap gap-2">
@@ -321,15 +326,21 @@ function CancelSale({ data, event, table, onClose }: { data: LocalData; event: L
 
 function SaleForm({ data, eventId, table, enrollments }: { data: LocalData; eventId: number; table: EventTable; enrollments: Enrollment[] }) {
   const [enrollmentId, setEnrollmentId] = useState('');
-  const [payment, setPayment] = useState<'' | LedgerMethod>('');
+  const [payment, setPayment] = useState<'' | PaymentChoiceValue>('');
   const action = useLocalAction();
   const finance = canSellTables(data);
+  const asaas = useAsaasConfigured();
   return <form className="grid gap-3 border-t border-[var(--line)] pt-4" onSubmit={e => {
     e.preventDefault();
     const values = new FormData(e.currentTarget);
-    void action.run(() => reserveEventTable(eventId, table.id, {
-      enrollmentId: enrollmentId || undefined, name: String(values.get('name') ?? ''), guests: Number(values.get('guests')), phone: String(values.get('phone') ?? ''), cpf: String(values.get('cpf') ?? ''), note: String(values.get('note') ?? ''), payment: payment || undefined
-    }), payment ? 'Mesa vendida e lançada no Financeiro.' : 'Mesa reservada. Registre o pagamento quando receber.');
+    // Link: reserva a pagar e gera a cobrança no Asaas (o link aparece no detalhe da mesa).
+    void action.run(async () => {
+      const id = await reserveEventTable(eventId, table.id, {
+        enrollmentId: enrollmentId || undefined, name: String(values.get('name') ?? ''), guests: Number(values.get('guests')), phone: String(values.get('phone') ?? ''), cpf: String(values.get('cpf') ?? ''), note: String(values.get('note') ?? ''), payment: payment && payment !== 'LINK' ? payment : undefined
+      });
+      if (payment === 'LINK' && typeof id === 'string') await requestChargeLink({ kind: 'mesa', eventId, tableId: table.id, reservationId: id });
+      return id;
+    }, payment === 'LINK' ? 'Mesa reservada e link de pagamento gerado.' : payment ? 'Mesa vendida e lançada no Financeiro.' : 'Mesa reservada. Registre o pagamento quando receber.');
   }}>
     <h3 className="font-display text-lg font-bold"><FontAwesomeIcon icon={faChair} className="mr-2 text-[var(--accent)]" aria-hidden="true" />Vender ou reservar{table.price !== undefined ? ` · ${brl(table.price)}` : ''}</h3>
     {enrollments.length > 0 && <label className="grid min-w-0 gap-1.5 text-sm font-semibold">Aluno do curso (opcional)
@@ -341,15 +352,15 @@ function SaleForm({ data, eventId, table, enrollments }: { data: LocalData; even
     {!enrollmentId && <Field label="Responsável pela mesa" name="name" maxLength={120} required />}
     <div className="grid gap-3 sm:grid-cols-2">
       <Field label="WhatsApp (opcional)" name="phone" inputMode="tel" maxLength={20} />
-      <Field label="CPF (opcional)" name="cpf" inputMode="numeric" maxLength={14} />
+      <Field label={payment === 'LINK' ? 'CPF (para o link)' : 'CPF (opcional)'} name="cpf" inputMode="numeric" maxLength={14} required={payment === 'LINK'} />
       <Field label="Quantidade de pessoas" name="guests" type="number" min={1} max={table.seats} defaultValue={table.seats} required />
       <label className="grid gap-1.5 text-sm font-semibold">Pagamento<select className={inputStyle} value={payment} onChange={e => setPayment(e.target.value as typeof payment)}>
-        <option value="">A pagar (só reservar)</option>{finance && ledgerMethods.map(key => <option key={key} value={key}>Pago agora · {methodLabels[key]}</option>)}</select>
+        <option value="">A pagar (só reservar)</option>{finance && asaas && <option value="LINK">A pagar · gerar link de pagamento</option>}{finance && externalPayments.map(key => <option key={key} value={key}>Pago agora · {staffPaymentLabels[key]}</option>)}</select>
         {!finance && <span className="text-xs font-normal text-[var(--muted)]">Venda paga exige a permissão Financeiro.</span>}</label>
     </div>
     <Field label="Observação (opcional)" name="note" maxLength={300} />
     <p className={muted}>A mesa reserva só o lugar: os ingressos de entrada são vendidos à parte.</p>
-    <button className={`${primary} w-fit`} disabled={action.busy}>{payment ? 'Confirmar venda' : 'Confirmar reserva'}</button>
+    <button className={`${primary} w-fit`} disabled={action.busy}>{payment === 'LINK' ? 'Reservar e gerar link' : payment ? 'Confirmar venda' : 'Confirmar reserva'}</button>
     <Feedback error={action.error} message={action.message} />
   </form>;
 }

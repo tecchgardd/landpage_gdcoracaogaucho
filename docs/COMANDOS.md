@@ -40,7 +40,7 @@ Total: **159** comandos em 33 domínios · público 4 · conta 11 · equipe 124 
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `avisos/processar` | `(—)` | equipe | automacoes | automacoes | — | [workflow.ts:398](../src/app/_shared/services/local/workflow.ts#L398) `processNotices` |
+| `avisos/processar` | `(—)` | equipe | automacoes | automacoes | — | [workflow.ts:464](../src/app/_shared/services/local/workflow.ts#L464) `processNotices` |
 
 ## campanhas
 
@@ -111,7 +111,7 @@ Total: **159** comandos em 33 domínios · público 4 · conta 11 · equipe 124 
 | `cotas/adicionar` | `(enrollmentId, quantity, reason)` | equipe | financeiro | solicitacoes-baixa | Ingressos a mais pedidos pelo aluno (na aula ou pelo WhatsApp). | [course.ts:142](../src/app/_shared/services/local/course.ts#L142) `addExtraTickets` |
 | `cotas/assinar-recebimento` | `(enrollmentId, codes, signature, signer = '')` | equipe | financeiro | solicitacoes-baixa | Recibo da entrega: o aluno (ou quem retira por ele) assina no quadro os ingressos que recebeu agora. Vale para ingressos ainda válidos e sem recibo; a assinatura fica na inscrição, como prova da entrega. | [course.ts:218](../src/app/_shared/services/local/course.ts#L218) `signTicketReceipt` |
 | `cotas/atualizar-solicitacao` | `(id, status, evidence = '')` | equipe | financeiro | solicitacoes-baixa | — | [workflow.ts:289](../src/app/_shared/services/local/workflow.ts#L289) `updateQuotaRequest` |
-| `cotas/baixa-manual` | `(id, codes, evidence)` | equipe | financeiro | solicitacoes-baixa | — | [workflow.ts:326](../src/app/_shared/services/local/workflow.ts#L326) `settleQuotaManually` |
+| `cotas/baixa-manual` | `(id, codes, evidence, payment?)` | equipe | financeiro | solicitacoes-baixa | Baixa de pagamento recebido fora da plataforma: a forma (Pix, dinheiro, cartão de débito ou crédito, transferência) e, opcional, a referência do comprovante. Sem a forma (chamadas antigas), a referência é obrigatória. | [workflow.ts:328](../src/app/_shared/services/local/workflow.ts#L328) `settleQuotaManually` |
 | `cotas/beneficio` | `(id, decision, note = '')` | equipe | financeiro | solicitacoes-baixa | Benefício por vendas: cortesia vira um ingresso pago de valor zero; mesa fica registrada para a reserva no baile. | [course.ts:316](../src/app/_shared/services/local/course.ts#L316) `decideBenefit` |
 | `cotas/cancelar-entrega` | `(enrollmentId, outcome, reason = '')` | equipe | financeiro | solicitacoes-baixa | Desfaz a entrega da cota (erro ou teste): fecha todos os ingressos ainda válidos do aluno e volta a cota para "não entregue". A entrega automática não refaz sozinha; só uma nova entrega da equipe (Entregar cotas, papel ou gerar da turma). | [course.ts:240](../src/app/_shared/services/local/course.ts#L240) `cancelQuotaDelivery` |
 | `cotas/devolver` | `(enrollmentId, codes, outcome, reason = '')` | equipe | financeiro | solicitacoes-baixa | Devolução ou cancelamento de ingressos da cota (em aberto ou pagos; pago exige motivo e entra como estorno no financeiro). Usado na portaria e baixa em análise não saem. O ingresso sai do saldo do aluno e libera a vaga do baile; o número não é reaproveitado. | [course.ts:177](../src/app/_shared/services/local/course.ts#L177) `closeQuotaTickets` |
@@ -167,15 +167,15 @@ Total: **159** comandos em 33 domínios · público 4 · conta 11 · equipe 124 
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `formatura/dados` | `(id, values)` | conta (cliente logado) | — | — | — | [workflow.ts:357](../src/app/_shared/services/local/workflow.ts#L357) `saveGraduation` |
-| `formatura/emitir` | `(id)` | equipe | formatura | formaturas | — | [workflow.ts:364](../src/app/_shared/services/local/workflow.ts#L364) `issueCertificate` |
+| `formatura/dados` | `(id, values)` | conta (cliente logado) | — | — | — | [workflow.ts:423](../src/app/_shared/services/local/workflow.ts#L423) `saveGraduation` |
+| `formatura/emitir` | `(id)` | equipe | formatura | formaturas | — | [workflow.ts:430](../src/app/_shared/services/local/workflow.ts#L430) `issueCertificate` |
 | `formatura/emitir-turma` | `(groupId)` | equipe | formatura | formaturas | Formatura da turma: um certificado por aluno e um por casal de padrinhos. Quem não cumpre as presenças mínimas fica de fora. | [course.ts:369](../src/app/_shared/services/local/course.ts#L369) `issueGroupCertificates` |
 
 ## ingressos
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `ingressos/check-in` | `(eventId, code)` | equipe | evento | check-in, eventos/ingressos | — | [workflow.ts:342](../src/app/_shared/services/local/workflow.ts#L342) `checkIn` |
+| `ingressos/check-in` | `(eventId, code)` | equipe | evento | check-in, eventos/ingressos | — | [workflow.ts:408](../src/app/_shared/services/local/workflow.ts#L408) `checkIn` |
 | `ingressos/desvincular` | `(enrollmentIds, justification)` | equipe | financeiro | solicitacoes-baixa | Desvincula só os escolhidos que continuam elegíveis (nenhum pago, em análise, utilizado ou com recibo). Os códigos e números ficam registrados como cancelados; a inscrição volta a aguardar a entrega com assinatura. | [courseRules.ts:219](../src/app/_shared/services/local/courseRules.ts#L219) `unlinkTickets` |
 | `ingressos/entregar` | `(enrollmentId, input)` | equipe | alunos | alunos, check-in, solicitacoes-baixa | — | [courseRules.ts:103](../src/app/_shared/services/local/courseRules.ts#L103) `deliverTickets` |
 | `ingressos/numerar-antigos` | `(eventId)` | equipe | financeiro | check-in, eventos/ingressos | Numera os ingressos emitidos antes da numeração (menores números livres, na ordem de emissão), sem trocar o código. | [course.ts:308](../src/app/_shared/services/local/course.ts#L308) `numberOldTickets` |
@@ -190,7 +190,7 @@ Total: **159** comandos em 33 domínios · público 4 · conta 11 · equipe 124 
 | `inscricoes/cancelar` | `(target, input)` | equipe | — | inscricoes, alunos | — | [enrollmentCancel.ts:78](../src/app/_shared/services/local/enrollmentCancel.ts#L78) `cancelEnrollment` |
 | `inscricoes/compromisso` | `(id, value, reason)` | equipe | alunos | alunos | Acordo individual: muda só este aluno, nunca o padrão da turma nem o par. O motivo é interno. | [adminPeople.ts:76](../src/app/_shared/services/local/adminPeople.ts#L76) `adjustCommitment` |
 | `inscricoes/contato` | `(enrollmentId, channel, reason, note = '')` | equipe | — | alunos, solicitacoes-baixa | Contato feito com o aluno (faltas, ingressos sem baixa, outros). | [course.ts:339](../src/app/_shared/services/local/course.ts#L339) `registerContact` |
-| `inscricoes/convite-vinculo` | `(id)` | equipe | alunos | alunos | — | [workflow.ts:377](../src/app/_shared/services/local/workflow.ts#L377) `issueClaim` |
+| `inscricoes/convite-vinculo` | `(id)` | equipe | alunos | alunos | — | [workflow.ts:443](../src/app/_shared/services/local/workflow.ts#L443) `issueClaim` |
 | `inscricoes/cortesia` | `(ids, input)` | equipe | financeiro | inscricoes, alunos, solicitacoes-baixa | Benefício individual ou do casal escolhido explicitamente; não altera dinheiro recebido nem ingressos emitidos. | [commerce.ts:305](../src/app/_shared/services/local/commerce.ts#L305) `grantEnrollmentCourtesy` |
 | `inscricoes/cortesia-retirar` | `(id, reason)` | equipe | financeiro | inscricoes, alunos, solicitacoes-baixa | Retira a cortesia (registro errado ou regra que deixou de valer): o compromisso volta ao valor de antes da cortesia. | [commerce.ts:285](../src/app/_shared/services/local/commerce.ts#L285) `revokeEnrollmentCourtesy` |
 | `inscricoes/editar` | `(orderId, cpf, changes)` | equipe | alunos, financeiro | inscricoes, alunos | — | [commerce.ts:321](../src/app/_shared/services/local/commerce.ts#L321) `editEnrollment` |
@@ -198,7 +198,7 @@ Total: **159** comandos em 33 domínios · público 4 · conta 11 · equipe 124 
 | `inscricoes/liberar-fora-do-prazo` | `(groupId, password)` | equipe | alunos | inscricoes | Inscrição fora do prazo: a equipe confirma a própria senha e recebe uma liberação de uso único, válida por 15 minutos. | [staffSession.ts:105](../src/app/_shared/services/local/staffSession.ts#L105) `releaseLateSignup` |
 | `inscricoes/reservar` | `(groupId, entries, expectedPrice, requestKey)` | conta (cliente logado) | — | — | — | [commerce.ts:128](../src/app/_shared/services/local/commerce.ts#L128) `createEnrollmentOrder` |
 | `inscricoes/situacao` | `(id, situation, reason)` | equipe | alunos | alunos | — | [adminPeople.ts:56](../src/app/_shared/services/local/adminPeople.ts#L56) `setSituation` |
-| `inscricoes/vincular` | `(token)` | conta (cliente logado) | — | — | — | [workflow.ts:386](../src/app/_shared/services/local/workflow.ts#L386) `claimEnrollment` |
+| `inscricoes/vincular` | `(token)` | conta (cliente logado) | — | — | — | [workflow.ts:452](../src/app/_shared/services/local/workflow.ts#L452) `claimEnrollment` |
 
 ## loja
 
@@ -233,23 +233,23 @@ Total: **159** comandos em 33 domínios · público 4 · conta 11 · equipe 124 
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `mesas/cancelar-reserva` | `(eventId, tableId, reservationId, options?)` | equipe | catalogo, financeiro | eventos/mesas | Cancelar a reserva ou a venda: a mesa volta a ficar livre. Venda paga: refund=true lança a saída (devolução do valor, exige Financeiro); sem devolução, o valor fica no caixa e o cancelamento é registrado com o motivo. | [eventTables.ts:223](../src/app/_shared/services/local/eventTables.ts#L223) `cancelEventTableReservation` |
-| `mesas/editar-todas` | `(eventId, input)` | equipe | catalogo | eventos/mesas | Editar todas as mesas do evento de uma vez (lugares, valor e/ou formato). O valor novo não muda reserva ou venda feita; os lugares precisam comportar as pessoas de cada reserva atual. | [eventTables.ts:116](../src/app/_shared/services/local/eventTables.ts#L116) `updateEventTables` |
-| `mesas/excluir` | `(eventId, tableId)` | equipe | catalogo | eventos/mesas | — | [eventTables.ts:150](../src/app/_shared/services/local/eventTables.ts#L150) `removeEventTable` |
-| `mesas/gerar` | `(eventId, input)` | equipe | catalogo | eventos/mesas | Várias mesas de uma vez (ex.: 1 a 40, 8 lugares, R$ 150), numeradas em sequência e dispostas em grade no mapa. | [eventTables.ts:96](../src/app/_shared/services/local/eventTables.ts#L96) `createEventTables` |
-| `mesas/liberar-vencidas` | `(eventId)` | equipe | catalogo | eventos/mesas | Retira de uma vez as reservas sem pagamento quando o dia do evento chegou: as mesas voltam a ficar livres para vender. | [eventTables.ts:248](../src/app/_shared/services/local/eventTables.ts#L248) `releaseOverdueTables` |
-| `mesas/pagar` | `(eventId, tableId, reservationId, method)` | equipe | financeiro | eventos/mesas | Pagamento de uma reserva a pagar: vira venda e lança a entrada no Financeiro. | [eventTables.ts:206](../src/app/_shared/services/local/eventTables.ts#L206) `payEventTable` |
-| `mesas/planta` | `(eventId, image)` | equipe | catalogo | eventos/mesas | Planta do salão (imagem enviada pelo upload do painel) ou nenhuma (o mapa fica num fundo liso). | [eventTables.ts:159](../src/app/_shared/services/local/eventTables.ts#L159) `saveTableMap` |
-| `mesas/posicionar` | `(eventId, positions)` | equipe | catalogo | eventos/mesas | Posições depois de arrastar no mapa (várias de uma vez); não mexe em reserva nem valor. | [eventTables.ts:137](../src/app/_shared/services/local/eventTables.ts#L137) `placeEventTables` |
-| `mesas/reservar` | `(eventId, tableId, input)` | equipe | catalogo, financeiro | eventos/mesas | Reserva (a pagar) ou venda paga na hora (payment, exige a permissão Financeiro). O valor é o da mesa naquele momento. | [eventTables.ts:171](../src/app/_shared/services/local/eventTables.ts#L171) `reserveEventTable` |
-| `mesas/salvar` | `(eventId, input)` | equipe | catalogo | eventos/mesas | — | [eventTables.ts:68](../src/app/_shared/services/local/eventTables.ts#L68) `saveEventTable` |
+| `mesas/cancelar-reserva` | `(eventId, tableId, reservationId, options?)` | equipe | catalogo, financeiro | eventos/mesas | Cancelar a reserva ou a venda: a mesa volta a ficar livre. Venda paga: refund=true lança a saída (devolução do valor, exige Financeiro); sem devolução, o valor fica no caixa e o cancelamento é registrado com o motivo. | [eventTables.ts:233](../src/app/_shared/services/local/eventTables.ts#L233) `cancelEventTableReservation` |
+| `mesas/editar-todas` | `(eventId, input)` | equipe | catalogo | eventos/mesas | Editar todas as mesas do evento de uma vez (lugares, valor e/ou formato). O valor novo não muda reserva ou venda feita; os lugares precisam comportar as pessoas de cada reserva atual. | [eventTables.ts:125](../src/app/_shared/services/local/eventTables.ts#L125) `updateEventTables` |
+| `mesas/excluir` | `(eventId, tableId)` | equipe | catalogo | eventos/mesas | — | [eventTables.ts:159](../src/app/_shared/services/local/eventTables.ts#L159) `removeEventTable` |
+| `mesas/gerar` | `(eventId, input)` | equipe | catalogo | eventos/mesas | Várias mesas de uma vez (ex.: 1 a 40, 8 lugares, R$ 150), numeradas em sequência e dispostas em grade no mapa. | [eventTables.ts:105](../src/app/_shared/services/local/eventTables.ts#L105) `createEventTables` |
+| `mesas/liberar-vencidas` | `(eventId)` | equipe | catalogo | eventos/mesas | Retira de uma vez as reservas sem pagamento quando o dia do evento chegou: as mesas voltam a ficar livres para vender. | [eventTables.ts:258](../src/app/_shared/services/local/eventTables.ts#L258) `releaseOverdueTables` |
+| `mesas/pagar` | `(eventId, tableId, reservationId, payment)` | equipe | financeiro | eventos/mesas | Pagamento de uma reserva a pagar: vira venda e lança a entrada no Financeiro. | [eventTables.ts:216](../src/app/_shared/services/local/eventTables.ts#L216) `payEventTable` |
+| `mesas/planta` | `(eventId, image)` | equipe | catalogo | eventos/mesas | Planta do salão (imagem enviada pelo upload do painel) ou nenhuma (o mapa fica num fundo liso). | [eventTables.ts:168](../src/app/_shared/services/local/eventTables.ts#L168) `saveTableMap` |
+| `mesas/posicionar` | `(eventId, positions)` | equipe | catalogo | eventos/mesas | Posições depois de arrastar no mapa (várias de uma vez); não mexe em reserva nem valor. | [eventTables.ts:146](../src/app/_shared/services/local/eventTables.ts#L146) `placeEventTables` |
+| `mesas/reservar` | `(eventId, tableId, input)` | equipe | catalogo, financeiro | eventos/mesas | Reserva (a pagar) ou venda paga na hora (payment, exige a permissão Financeiro). O valor é o da mesa naquele momento. | [eventTables.ts:180](../src/app/_shared/services/local/eventTables.ts#L180) `reserveEventTable` |
+| `mesas/salvar` | `(eventId, input)` | equipe | catalogo | eventos/mesas | — | [eventTables.ts:77](../src/app/_shared/services/local/eventTables.ts#L77) `saveEventTable` |
 
 ## ocorrencias
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `ocorrencias/abrir` | `(id, reason)` | equipe | — | alunos, termos | — | [workflow.ts:406](../src/app/_shared/services/local/workflow.ts#L406) `fileIncident` |
-| `ocorrencias/resolver` | `(id, decision, resolution)` | equipe | — | alunos, termos | — | [workflow.ts:415](../src/app/_shared/services/local/workflow.ts#L415) `resolveIncident` |
+| `ocorrencias/abrir` | `(id, reason)` | equipe | — | alunos, termos | — | [workflow.ts:472](../src/app/_shared/services/local/workflow.ts#L472) `fileIncident` |
+| `ocorrencias/resolver` | `(id, decision, resolution)` | equipe | — | alunos, termos | — | [workflow.ts:481](../src/app/_shared/services/local/workflow.ts#L481) `resolveIncident` |
 
 ## pagamentos
 

@@ -95,3 +95,13 @@ Código em `local/courseRules.ts` (serviço de domínio central), `local/pendenc
 - As ações do modal usam os mesmos comandos e validações do módulo de ingressos:
   - entrega com assinatura (`ingressos/entregar`);
   - gerenciar ingressos e assinar recebimento (`QuotaTicketsDialog`, comandos `cotas/*`).
+
+## RN04.10 — Forma de pagamento da baixa e link de pagamento
+
+- A baixa dos ingressos em aberto pede a forma de pagamento: Pix, dinheiro, cartão de débito, cartão de crédito ou transferência. A referência do comprovante passa a ser opcional. A forma fica no ingresso (`paidWith`), na auditoria ("Baixa manual") e no relatório financeiro.
+- Com o Asaas configurado, a equipe com Financeiro pode gerar um link de pagamento para os ingressos escolhidos:
+  - os ingressos ficam reservados (em análise) numa solicitação de 7 dias, sem dar baixa;
+  - a baixa entra só quando o webhook do Asaas confirma a cobrança com o valor certo;
+  - se a cobrança for apagada no Asaas, os ingressos voltam a ficar em aberto;
+  - o link aparece em "Pedidos de baixa e links de pagamento", com envio por WhatsApp ou e-mail.
+- Nas mesas vale a mesma escolha. Na venda, as opções são: só reservar, reservar e gerar o link (exige o CPF) ou já pago com a forma recebida. No caixa, débito e crédito entram como Cartão, com o detalhe guardado na venda.

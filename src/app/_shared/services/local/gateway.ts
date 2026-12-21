@@ -6,7 +6,9 @@ import { orderStatus } from './catalog';
 import { applyHolders, confirmOrderPaid, ownOrder, refundOrder } from './commerce';
 import { LocalError } from './mode';
 import type { LocalData, LocalOrder } from './types';
-import { grantsOf, reconcileQuotas, requireStaff } from './workflow';
+import { cancelQuotaCharge, confirmQuotaCharge, grantsOf, reconcileQuotas, requireStaff } from './workflow';
+import { confirmTableCharge, findTableReservation } from './eventTables';
+import type { OrderGateway } from './types';
 
 // Pagamento online pelo Asaas (modo servidor). Uma cobrança por pedido, com billingType UNDEFINED: o cliente escolhe
 // Pix ou cartão na fatura do Asaas. O pedido só vira PAGO pelo aviso do webhook, nunca pela volta do navegador.
@@ -30,7 +32,7 @@ function chargeOf(data: LocalData, order: LocalOrder, customer: NonNullable<Retu
   if (orderStatus(order) !== 'PENDENTE') throw new LocalError('Este pedido não está aguardando pagamento.', 409);
   if (order.total <= 0) throw new LocalError('Este pedido não tem valor a pagar.', 409);
   return {
-    orderId: order.id, total: order.total, reuse: order.gateway?.provider === 'ASAAS' ? order.gateway : undefined,
+    orderId: order.id, reference: asaasReference(order.id), total: order.total, reuse: order.gateway?.provider === 'ASAAS' ? order.gateway : undefined,
     description: `Pedido CG-${String(order.id).padStart(4, '0')} · ${order.items.map(item => `${item.quantity}× ${item.name}`).join(', ')}`,
     dueDate: brDay(Math.max(Date.now() + 86_400_000, Date.parse(order.expiresAt))),
     customer
@@ -78,8 +80,63 @@ export type AsaasEvent = { id?: unknown; event?: unknown; payment?: { id?: unkno
 export type AsaasOutcome = 'ignorado' | 'repetido' | 'pago' | 'estornado' | 'cancelado' | 'registrado';
 const billingLabels: Record<string, string> = { PIX: 'Pix', CREDIT_CARD: 'Cartão de crédito', DEBIT_CARD: 'Cartão de débito', BOLETO: 'Boleto' };
 
+// Cobrança preparada para o Asaas: pedido, ingressos do aluno (ingressos-<solicitação>) ou mesa (mesa-<reserva>).
+export type ChargePrepared = { orderId?: number; reference: string; total: number; reuse?: OrderGateway; description: string; dueDate: string; customer: { name: string; cpf: string; email?: string; phone?: string; reference: string } };
+
+// Aviso repetido ou de outra cobrança: mesma regra dos pedidos (id do evento e cobranças anteriores).
+function gatewayCheck(gateway: OrderGateway | undefined, event: AsaasEvent, paymentId: string): 'ok' | 'ignorado' | 'repetido' {
+  if (!gateway || !paymentId || (gateway.paymentId !== paymentId && !gateway.previous?.includes(paymentId))) return 'ignorado';
+  const eventId = typeof event.id === 'string' ? event.id : '';
+  if (eventId && gateway.events?.includes(eventId)) return 'repetido';
+  if (eventId) gateway.events = [...(gateway.events ?? []), eventId].slice(-30);
+  if (paymentId === gateway.paymentId && typeof event.payment?.status === 'string') gateway.status = event.payment.status;
+  return 'ok';
+}
+function otherCharge(data: LocalData, event: AsaasEvent, kind: string, paymentId: string, reference: string): AsaasOutcome | null {
+  const billing = typeof event.payment?.billingType === 'string' ? event.payment.billingType : '';
+  const label = billingLabels[billing] ?? 'Asaas';
+  const value = typeof event.payment?.value === 'number' ? event.payment.value : NaN;
+  const paid = kind === 'PAYMENT_CONFIRMED' || kind === 'PAYMENT_RECEIVED';
+  const quota = /^ingressos-(.+)$/.exec(reference)?.[1];
+  if (quota) {
+    const request = data.quotaRequests.find(item => item.id === quota);
+    const check = gatewayCheck(request?.gateway, event, paymentId);
+    if (check !== 'ok' || !request) return check === 'ok' ? 'ignorado' : check;
+    if (paid) {
+      if (request.status === 'PAGA') return 'repetido';
+      if (!(value + 0.009 >= request.total)) { audit(data, 'sistema', 'Aviso do Asaas registrado', request.id, { after: 'Valor divergente', reason: `Recebido R$ ${Number.isFinite(value) ? value.toFixed(2) : '?'}; ingressos R$ ${request.total.toFixed(2)}. Confira no Asaas.` }); return 'registrado'; }
+      confirmQuotaCharge(data, request, label);
+      return 'pago';
+    }
+    if (kind === 'PAYMENT_DELETED' && paymentId === request.gateway?.paymentId) return cancelQuotaCharge(data, request) ? 'cancelado' : 'repetido';
+    audit(data, 'sistema', 'Aviso do Asaas registrado', request.id, { after: kind, reason: kind.includes('REFUND') || kind.includes('CHARGEBACK') ? 'Estorno ou contestação dos ingressos: acerte a baixa no painel.' : undefined });
+    return 'registrado';
+  }
+  const tableReservation = /^mesa-(.+)$/.exec(reference)?.[1];
+  if (tableReservation) {
+    const table = findTableReservation(data, tableReservation);
+    if (!table) { if (paid) audit(data, 'sistema', 'Aviso do Asaas registrado', reference, { after: 'Mesa sem a reserva', reason: 'Pagamento de mesa cuja reserva foi retirada ou cancelada: confira no Asaas e no mapa.' }); return paid ? 'registrado' : 'ignorado'; }
+    const check = gatewayCheck(table.reservation?.gateway, event, paymentId);
+    if (check !== 'ok') return check;
+    if (paid) {
+      const price = table.reservation?.price ?? table.price ?? 0;
+      if (!(value + 0.009 >= price)) { audit(data, 'sistema', 'Aviso do Asaas registrado', reference, { after: 'Valor divergente', reason: `Recebido R$ ${Number.isFinite(value) ? value.toFixed(2) : '?'}; mesa R$ ${price.toFixed(2)}. Confira no Asaas.` }); return 'registrado'; }
+      return confirmTableCharge(data, table, label, billing === 'CREDIT_CARD' || billing === 'DEBIT_CARD') ? 'pago' : 'repetido';
+    }
+    if (kind === 'PAYMENT_DELETED' && table.reservation && table.reservation.status !== 'PAGA') { delete table.reservation.gateway; return 'cancelado'; }
+    audit(data, 'sistema', 'Aviso do Asaas registrado', reference, { after: kind, reason: kind.includes('REFUND') || kind.includes('CHARGEBACK') ? 'Estorno ou contestação da mesa: cancele a venda no mapa se for o caso.' : undefined });
+    return 'registrado';
+  }
+  return null;
+}
+
 export function applyAsaasEvent(data: LocalData, event: AsaasEvent): AsaasOutcome {
   const payment = event.payment;
+  const reference = typeof payment?.externalReference === 'string' ? payment.externalReference : '';
+  if (!reference.startsWith('pedido-')) {
+    const outcome = otherCharge(data, event, typeof event.event === 'string' ? event.event : '', typeof payment?.id === 'string' ? payment.id : '', reference);
+    if (outcome) return outcome;
+  }
   const kind = typeof event.event === 'string' ? event.event : '';
   const paymentId = typeof payment?.id === 'string' ? payment.id : '';
   const order = data.orders.find(item => item.id === orderIdOf(payment?.externalReference));
