@@ -23,6 +23,7 @@ import { card, small } from './CourseKit';
 import { EventTablesPanel } from './EventTablesPanel';
 import { EventTicketsPanel } from './EventTicketsPanel';
 import { ImageField } from './ImageField';
+import { RowMenu } from './RowMenu';
 
 const eventSelectionKey = 'cg-admin-evento-selecionado';
 const flyerTypes = ['image/jpeg', 'image/png', 'image/webp'];
@@ -133,11 +134,11 @@ function StatusSelect({ event, busy, onStatus }: { event: LocalEvent; busy: bool
 }
 
 function RowActions({ event, onEdit }: { event: LocalEvent; onEdit: Actions['onEdit'] }) {
-  return <div className="flex gap-2">
-    <button type="button" className={small} onClick={() => onEdit(event.id)}><FontAwesomeIcon icon={faPen} aria-hidden="true" />Editar</button>
-    <Link href={appHref('/admin/eventos/ingressos')} onClick={() => rememberEvent(event.id)} className={small} aria-label={`Ingressos de ${event.title}`} title="Ingressos"><FontAwesomeIcon icon={faTicket} aria-hidden="true" /></Link>
-    <Link href={appHref('/admin/eventos/mesas')} onClick={() => rememberEvent(event.id)} className={small} aria-label={`Mesas de ${event.title}`} title="Mesas e reservas"><FontAwesomeIcon icon={faChair} aria-hidden="true" /></Link>
-  </div>;
+  return <RowMenu label={`Ações de ${event.title}`} title={event.title} items={[
+    { label: 'Editar evento', icon: faPen, strong: true, onSelect: () => onEdit(event.id) },
+    { label: 'Ingressos', icon: faTicket, href: appHref('/admin/eventos/ingressos'), onSelect: () => rememberEvent(event.id) },
+    { label: 'Mesas e reservas', icon: faChair, href: appHref('/admin/eventos/mesas'), onSelect: () => rememberEvent(event.id) }
+  ]} />;
 }
 
 function EventCardAdmin({ data, event, ...actions }: Actions & { data: LocalData; event: LocalEvent }) {
@@ -170,7 +171,7 @@ function EventTable({ data, events, ...actions }: Actions & { data: LocalData; e
       <td data-label="Ingressos" className="w-36 px-3"><span className="mb-1 block text-xs font-bold tabular-nums">{event.capacity - info.available}/{event.capacity} · {info.available} livres</span><Bar part={event.capacity - info.available} whole={event.capacity} /></td>
       <td data-label="Mesas" className="px-3 tabular-nums">{info.tables ? <><b>{info.reserved}/{info.tables}</b><span className="block text-xs text-[var(--muted)]">reservadas</span></> : <span className="text-xs text-[var(--muted)]">Sem mesas</span>}</td>
       <td data-label="Situação" className="w-48 px-3 max-sm:col-span-2"><StatusSelect event={event} busy={actions.busy} onStatus={actions.onStatus} /></td>
-      <td data-label="Ações" className="pr-5"><div className="flex sm:justify-end"><RowActions event={event} onEdit={actions.onEdit} /></div></td>
+      <td data-label="Ações" className="pr-3 text-right"><RowActions event={event} onEdit={actions.onEdit} /></td>
     </tr>; })}</tbody>
   </table></section>;
 }

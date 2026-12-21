@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCheck, faFileCsv, faGift, faPen, faSliders, faSort, faSortDown, faSortUp } from '@fortawesome/free-solid-svg-icons';
+import { faBan, faCheck, faFileCsv, faGift, faSignature, faPen, faSliders, faSort, faSortDown, faSortUp } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, inputStyle, localDate, primary, secondary } from '@/app/_shared/components/local/LocalUi';
 import { dealSummary, settlementDeadline } from '@/app/_shared/services/local/courseRules';
 import { currentAcceptance, grantsOf } from '@/app/_shared/services/local/workflow';
@@ -14,6 +14,7 @@ import { TicketEditorDialog, ticketSituation, type TicketSection } from './Ticke
 import { TicketDealDialog } from './TicketDealPanel';
 import { TicketExportDialog } from './TicketExportDialog';
 import { CourtesyChip } from './CourtesyDialog';
+import { RowMenu } from './RowMenu';
 
 const situations = ['Aguardando entrega', 'Não recebidos', 'Aguardando acerto', 'Acerto parcial', 'Acerto em análise', 'Prazo vencido', 'Isento (cortesia)', 'Acertado'];
 const columns = [['nome', 'Nome'], ['cpf', 'CPF'], ['termo', 'Termo'], ['entrega', 'Entrega'], ['numeros', 'Nº dos ingressos'], ['situacao', 'Situação'], ['acertados', 'Acertados']] as const;
@@ -87,7 +88,13 @@ export function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; g
           <td data-label="Nº dos ingressos" className="px-3 tabular-nums">{numbers.length ? numberRanges(numbers) : '—'}</td>
           <td data-label="Situação" className="px-3"><span className={`${chip} ${tones[tone]}`}>{label}</span></td>
           <td data-label="Acertados" className="px-3"><span className="grid w-20 gap-1.5"><b className="tabular-nums">{row.paid}/{total}</b><span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-[var(--line)]"><span className="block h-full rounded-full bg-gaucho-green" style={{ width: `${total ? Math.min(100, row.paid / total * 100) : 0}%` }} /></span>{(row.open > 0 || row.review > 0 || row.courtesy > 0) && <span className="whitespace-nowrap text-xs text-[var(--muted)]">{[row.open ? `${row.open} sem baixa` : '', row.review ? `${row.review} em análise` : '', row.courtesy ? `${row.courtesy} cortesia` : ''].filter(Boolean).join(' · ')}</span>}</span></td>
-          <td data-label="Ações" className="pr-5 text-right"><span className="inline-flex flex-wrap justify-end gap-2">{finance && row.open > 0 && <button type="button" className={`${small} min-h-11`} aria-label={`Dar baixa nos ingressos de ${row.enrollment.participant.name}`} aria-haspopup="dialog" onClick={() => setEditing({ id: row.enrollment.id, section: 'acerto' })}><FontAwesomeIcon icon={faCheck} aria-hidden="true" />Dar baixa</button>}{finance && <button type="button" className={`${small} min-h-11`} aria-label={`Lançar cortesia de ingressos para ${row.enrollment.participant.name}`} aria-haspopup="dialog" onClick={() => setEditing({ id: row.enrollment.id, section: 'cortesia' })}><FontAwesomeIcon icon={faGift} aria-hidden="true" />Cortesia</button>}<button type="button" className={`${small} min-h-11 border-gaucho-green text-gaucho-green`} aria-label={`Editar ingressos de ${row.enrollment.participant.name}`} aria-haspopup="dialog" onClick={() => setEditing({ id: row.enrollment.id })}><FontAwesomeIcon icon={faPen} aria-hidden="true" />Editar</button></span></td>
+          <td data-label="Ações" className="pr-3 text-right"><RowMenu label={`Ações de ${row.enrollment.participant.name}`} title={row.enrollment.participant.name} items={[
+            { label: 'Editar ingressos', icon: faPen, strong: true, onSelect: () => setEditing({ id: row.enrollment.id }) },
+            finance && row.open > 0 && { label: `Dar baixa (${row.open} em aberto)`, icon: faCheck, onSelect: () => setEditing({ id: row.enrollment.id, section: 'acerto' }) },
+            finance && { label: 'Cortesia', icon: faGift, onSelect: () => setEditing({ id: row.enrollment.id, section: 'cortesia' }) },
+            { label: 'Assinatura', icon: faSignature, onSelect: () => setEditing({ id: row.enrollment.id, section: 'assinatura' }) },
+            { label: 'Cancelar ingressos', icon: faBan, danger: true, onSelect: () => setEditing({ id: row.enrollment.id, section: 'cancelar' }) }
+          ]} /></td>
         </tr>;
       })}</tbody>
     </table></div><div className="flex flex-wrap items-center justify-between gap-3 text-sm"><p role="status" className="text-[var(--muted)]">Mostrando {(currentPage - 1) * 20 + 1}–{Math.min(currentPage * 20, rows.length)} de {rows.length} alunos</p><nav aria-label="Páginas de ingressos" className="flex items-center gap-3"><button type="button" className={small} disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Anterior</button><span>{currentPage} de {pages}</span><button type="button" className={small} disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>Próxima</button></nav></div></> : <Empty>{all.length ? 'Nenhum aluno com essa busca ou situação.' : 'Nenhum aluno inscrito nesta turma.'}</Empty>}

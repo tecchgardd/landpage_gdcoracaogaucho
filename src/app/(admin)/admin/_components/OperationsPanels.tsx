@@ -21,6 +21,7 @@ import { SettingsCard } from './SettingsCard';
 import { DueChip, TermSendDialog } from './DeliveryDialogs';
 import { dueLabel, termOverdue } from '@/app/_shared/services/local/deadlines';
 import { card, chip, docHref, Empty, firstName, PrintLink, SendButtons, small, Stat, tones } from './CourseKit';
+import { RowMenu } from './RowMenu';
 
 const dateOnly = (value: string) => new Date(value).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 const groupsOf = (data: LocalData) => data.groups.filter(isCurrent).sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
@@ -135,7 +136,9 @@ export function IncidentPanel({ data, view }: { data: LocalData; view?: 'faltas'
         <td data-label="Turma" className="px-3">{group?.title}</td>
         <td data-label="Faltas" className="px-3 text-center"><span className={`${chip} ${tones.bad}`}>{count} de {limit}+</span></td>
         <td data-label="Último contato" className="px-3 text-xs">{last ? <>{localDate(last.at)} · {last.channel.toLowerCase()}<span className="block text-[var(--muted)]">{last.reason}</span></> : <span className="text-[var(--muted)]">Nenhum</span>}</td>
-        <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2"><SendButtons compact phone={item.participant.phone} email={item.participant.email} {...renderMessage(data, 'faltas-contato', { nome: firstName(item.participant.name), turma: group?.title })} target={{ enrollmentId: item.id }} /><button type="button" className={small} onClick={() => setContact({ enrollment: item, reason: `Faltas: ${count}` })}><FontAwesomeIcon icon={faCommentDots} aria-hidden="true" /><span className="max-sm:sr-only">Registrar contato</span></button></div></td>
+        <td data-label="Ações" className="pr-3 text-right"><RowMenu label={`Ações de ${item.participant.name}`} title={item.participant.name} items={[
+          { label: 'Registrar contato', icon: faCommentDots, strong: true, onSelect: () => setContact({ enrollment: item, reason: `Faltas: ${count}` }) }
+        ]}><SendButtons row phone={item.participant.phone} email={item.participant.email} {...renderMessage(data, 'faltas-contato', { nome: firstName(item.participant.name), turma: group?.title })} target={{ enrollmentId: item.id }} /></RowMenu></td>
       </tr>; })}</tbody>
     </table></section> : <Empty>Nenhum aluno atingiu o limite de faltas da turma (padrão: 3).</Empty>)}
     {tab === 'ingressos' && (unpaid.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Ingressos sem baixa" className="cg-mobile-table w-full min-w-[52rem] text-sm">
@@ -145,7 +148,10 @@ export function IncidentPanel({ data, view }: { data: LocalData; view?: 'faltas'
         <td data-label="Turma" className="px-3">{group?.title}</td>
         <td data-label="Sem baixa" className="px-3 text-center"><span className={`${chip} ${tones.warn}`}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />{open.length}</span></td>
         <td data-label="Valor" className="px-3 text-right font-bold tabular-nums">{brl(value)}</td>
-        <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2"><SendButtons compact phone={item.participant.phone} email={item.participant.email} {...renderMessage(data, 'ingressos-sem-baixa', { nome: firstName(item.participant.name), quantidade: open.length, valor: brl(value) })} target={{ enrollmentId: item.id }} /><Link href={appHref('/admin/solicitacoes-baixa')} className={small}><FontAwesomeIcon icon={faTicket} aria-hidden="true" /><span className="max-sm:sr-only">Ingressos</span></Link><button type="button" className={small} onClick={() => setContact({ enrollment: item, reason: `Ingressos sem baixa: ${open.length}` })}><FontAwesomeIcon icon={faCommentDots} aria-hidden="true" /><span className="max-sm:sr-only">Registrar contato</span></button></div></td>
+        <td data-label="Ações" className="pr-3 text-right"><RowMenu label={`Ações de ${item.participant.name}`} title={item.participant.name} items={[
+          { label: 'Registrar contato', icon: faCommentDots, strong: true, onSelect: () => setContact({ enrollment: item, reason: `Ingressos sem baixa: ${open.length}` }) },
+          { label: 'Ir para Ingressos', icon: faTicket, href: appHref('/admin/solicitacoes-baixa') }
+        ]}><SendButtons row phone={item.participant.phone} email={item.participant.email} {...renderMessage(data, 'ingressos-sem-baixa', { nome: firstName(item.participant.name), quantidade: open.length, valor: brl(value) })} target={{ enrollmentId: item.id }} /></RowMenu></td>
       </tr>)}</tbody>
     </table></section> : <Empty>Todos os ingressos entregues estão com baixa.</Empty>)}
     {tab === 'registros' && <Records data={data} />}

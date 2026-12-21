@@ -6,7 +6,7 @@ import Link from 'next/link';
 import QRCode from 'qrcode';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCheck, faFileCsv, faIdCard, faPen, faPlus, faPrint, faSignature, faUserPlus, faUsers } from '@fortawesome/free-solid-svg-icons';
+import { faCheck, faFileCsv, faIdCard, faPen, faPlus, faPrint, faSignature, faUserPlus, faUsers, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { addNote, adjustCommitment, commitmentOf, setSituation, situationLabels, situationOf } from '@/app/_shared/services/local/adminPeople';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
@@ -30,6 +30,7 @@ import { restrictionsOf, studentStatusLabels } from '@/app/_shared/services/loca
 import { grantsOf } from '@/app/_shared/services/local/workflow';
 import { SendMessageLink } from './messages/SendMessageLink';
 import { card, chip, docHref, Empty, formatPhone, maskCpf, orderCode, plain, PrintLink, Search, SendButtons, small, Stat, tones } from './CourseKit';
+import { RowMenu } from './RowMenu';
 
 const tone: Record<Situation, string> = { INSCRITO: 'bg-gaucho-cream text-gaucho-leather ring-1 ring-gaucho-leather/25', ATIVO: 'bg-gaucho-green text-white', ACOMPANHAMENTO: 'bg-gaucho-red/10 text-gaucho-red ring-1 ring-gaucho-red/25', DESISTENTE: 'bg-gaucho-ink/10 text-gaucho-ink/70', TRANSFERIDO: 'bg-gaucho-leather/15 text-gaucho-leather', FORMADO: 'bg-gaucho-gold text-gaucho-ink' };
 const digits = (value: string) => value.replace(/\D/g, '');
@@ -93,12 +94,11 @@ export function StudentsPanel({ data, initialStatus = '' }: { data: LocalData; i
         <td data-label="Ingressos" className="px-3">{dealsOf(student).length ? <span className="grid gap-2">{dealsOf(student).map(item => <span key={item.enrollment.id} className="grid gap-0.5">{dealsOf(student).length > 1 && <span className="text-xs font-semibold">{item.group?.title}</span>}<DealCell summary={item} onOpen={() => setDeal(item.enrollment.id)} /></span>)}</span> : <span className="text-xs text-[var(--muted)]">—</span>}</td>
         <td data-label="Par e padrinhos" className="px-3 text-xs">{student.partner || <span className="text-[var(--muted)]">Sem par</span>}<span className="block text-[var(--muted)]">{[student.sponsorOne, student.sponsorTwo].filter(Boolean).join(' e ') || 'Sem padrinhos'}</span></td>
         <td data-label="Plataforma" className="px-3">{account ? <AccessChip account={account} /> : <span className={`${chip} ${tones.off}`}>Não liberada</span>}{!student.clientId && <span className="mt-1 block text-xs font-bold text-amber-700">Sem cliente vinculado</span>}</td>
-        <td data-label="Ações" className="pr-5"><div className="flex flex-wrap justify-end gap-2 sm:flex-nowrap">
-          {manage && <button type="button" className={small} onClick={() => { setNotice(''); setEditing(student.id); }}><FontAwesomeIcon icon={faPen} aria-hidden="true" /><span className="max-sm:sr-only">Editar</span></button>}
-          {latest && <Link href={appHref(`/admin/alunos/${latest.id}`)} className={small}><FontAwesomeIcon icon={faIdCard} aria-hidden="true" /><span className="max-sm:sr-only">Ficha</span></Link>}
-          {!manage && flags.length > 0 && latest && <Link href={appHref(`/admin/alunos/${(enrollments.find(item => situation.get(item.id) && !situation.get(item.id)!.regular) ?? latest).id}`)} className={`${small} border-gaucho-red text-gaucho-red`}>Resolver</Link>}
-          <SendButtons compact phone={student.phone} email={student.email} {...renderMessage(data, 'saudacao', { nome: student.name.split(' ')[0] })} target={latest ? { enrollmentId: latest.id } : { clientId: student.clientId }} />
-        </div></td>
+        <td data-label="Ações" className="pr-3 text-right"><RowMenu label={`Ações de ${student.name}`} title={student.name} items={[
+          latest && { label: 'Ficha do aluno', icon: faIdCard, strong: true, href: appHref(`/admin/alunos/${latest.id}`) },
+          manage && { label: 'Editar cadastro', icon: faPen, onSelect: () => { setNotice(''); setEditing(student.id); } },
+          !manage && flags.length > 0 && latest && { label: 'Resolver pendência', icon: faTriangleExclamation, danger: true, href: appHref(`/admin/alunos/${(enrollments.find(item => situation.get(item.id) && !situation.get(item.id)!.regular) ?? latest).id}`) }
+        ]}><SendButtons row phone={student.phone} email={student.email} {...renderMessage(data, 'saudacao', { nome: student.name.split(' ')[0] })} target={latest ? { enrollmentId: latest.id } : { clientId: student.clientId }} /></RowMenu></td>
       </tr>; })}</tbody>
     </table></section> : <Empty>{query.trim() ? 'Nenhum aluno encontrado nessa busca.' : 'Nenhum aluno cadastrado ainda. Cadastre aqui ou inscreva pelo site: a inscrição cria o cadastro do aluno.'}</Empty>}
     {deal && data.enrollments.some(item => item.id === deal) && <DealDialog data={data} enrollment={data.enrollments.find(item => item.id === deal)!} onClose={() => setDeal(null)} />}

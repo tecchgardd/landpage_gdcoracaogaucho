@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faAward, faTriangleExclamation, faChair, faCheck, faGift, faReceipt, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faAward, faTriangleExclamation, faChair, faCheck, faGift, faReceipt, faXmark , faPrint } from '@fortawesome/free-solid-svg-icons';
 import { brl, Feedback, Field, inputStyle, localDate, Panel, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { isCurrent } from '@/app/_shared/services/local/adminPeople';
 import { orderStatus } from '@/app/_shared/services/local/catalog';
@@ -24,8 +24,9 @@ import { staffPaymentLabels, type Benefit, type LocalData, type LocalOrder, type
 import { AdminDialog } from './AdminDialog';
 import { QuotaGroup } from './TicketGroupPanel';
 import { PaymentLinkButton } from './PaymentLinkButton';
-import { ActionsRow, ActionsToggle, card, chip, docHref, Empty, firstName, orderCode, plain, PrintLink, Search, SendButtons, small, tones } from './CourseKit';
+import { card, chip, docHref, Empty, firstName, orderCode, plain, PrintLink, Search, SendButtons, small, tones } from './CourseKit';
 import { paymentLabel } from './StudentsPanel';
+import { RowMenu, rowMenuButton } from './RowMenu';
 import { dueLabel, quotaOverdue } from '@/app/_shared/services/local/deadlines';
 import { financeSegments, itemSegment, type FinanceFilter } from '@/app/_shared/services/local/financeReporting';
 
@@ -43,7 +44,6 @@ export function FinancePanel({ data }: { data: LocalData }) {
   const [segment, setSegment] = useState<FinanceFilter['segment']>('');
   const [filter, setFilter] = useState<'PENDENTE' | 'PAGO' | 'todos'>('PENDENTE');
   const [settling, setSettling] = useState<number | null>(null);
-  const [expanded, setExpanded] = useState<number | null>(null);
   useEffect(() => { const id = Number(new URLSearchParams(window.location.search).get('pedido')); if (id) { setSettling(id); setFilter('todos'); } }, []);
   const [notice, setNotice] = useState('');
   const [linkError, setLinkError] = useState('');
@@ -65,20 +65,23 @@ export function FinancePanel({ data }: { data: LocalData }) {
     {linkError && <Feedback error={linkError} />}
     {orders.length ? <section className={`${card} overflow-x-auto p-3 sm:p-0`}><table aria-label="Pedidos" className="cg-mobile-table w-full min-w-[60rem] text-sm">
       <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Pedido</th><th className="px-3">Cliente</th><th className="px-3">Itens</th><th className="px-3">Pagamento</th><th className="px-3">Situação</th><th className="px-3 text-right">Total</th><th className="pr-5 text-right">Ações</th></tr></thead>
-      <tbody className="divide-y divide-[var(--line)]">{orders.map(order => { const status = orderStatus(order); const buyer = buyerOf(data, order); const open = expanded === order.id; const actionsId = `acoes-pedido-${order.id}`; return <Fragment key={order.id}><tr className={`align-middle ${open ? 'bg-[var(--soft)]' : ''}`}>
+      <tbody className="divide-y divide-[var(--line)]">{orders.map(order => { const status = orderStatus(order); const buyer = buyerOf(data, order); return <Fragment key={order.id}><tr className="align-middle">
         <td data-label="Pedido" className="py-3 pl-5"><b className="font-mono">{orderCode(order.id)}</b><span className="block text-xs text-[var(--muted)]">{localDate(order.createdAt)}</span></td>
         <td data-label="Cliente" className="px-3">{buyer.name}{order.participants && order.participants.length > 1 && <span className="block text-xs text-[var(--muted)]">+{order.participants.length - 1} participante(s)</span>}</td>
         <td data-label="Itens" className="px-3 text-xs">{order.items.map(item => <span key={item.key ?? item.name} className="block">{item.quantity} × {item.name}</span>)}</td>
         <td data-label="Pagamento" className="px-3 text-xs font-semibold">{status === 'PENDENTE' ? (order.method ? `${order.method === 'PIX' ? 'Pix' : 'Cartão'} escolhido no site` : 'A definir') : paymentLabel(order)}</td>
         <td data-label="Situação" className="px-3"><span className={`${chip} ${tones[statusTone[status]]}`}>{orderLabel(order)}</span></td>
         <td data-label="Total" className="px-3 text-right font-bold tabular-nums">{brl(order.total)}</td>
-        <td data-label="Ações" className="pr-5 text-right"><ActionsToggle open={open} onToggle={() => setExpanded(open ? null : order.id)} controls={actionsId} label={`Ações do pedido ${orderCode(order.id)}`} /></td>
+        <td data-label="Ações" className="pr-3 text-right"><RowMenu label={`Ações do pedido ${orderCode(order.id)}`} title={`Pedido ${orderCode(order.id)} · ${buyer.name}`}
+          note={status === 'PENDENTE' || status === 'PAGO' ? undefined : 'Pedido sem pagamento em aberto: sem ações disponíveis.'}
+          items={[
+            (status === 'PENDENTE' || status === 'PAGO') && { label: status === 'PENDENTE' ? 'Dar baixa' : 'Estorno', icon: status === 'PENDENTE' ? faCheck : faReceipt, strong: status === 'PENDENTE', onSelect: () => { setNotice(''); setSettling(order.id); } },
+            status === 'PAGO' && { label: 'Recibo', icon: faPrint, href: docHref('recibo', { id: order.id }), newTab: true }
+          ]}>
+          {status === 'PENDENTE' && order.total > 0 && <PaymentLinkButton className={rowMenuButton} order={order} onError={setLinkError} />}
+          {status === 'PAGO' && <SendButtons row phone={buyer.phone} email={orderMessageEmail(data, order)} {...receiptMessage(data, order)} target={{ orderId: order.id }} />}
+        </RowMenu></td>
       </tr>
-      {open && <ActionsRow id={actionsId} colSpan={7} note={status === 'PENDENTE' || status === 'PAGO' ? undefined : 'Pedido sem pagamento em aberto: sem ações disponíveis.'}>
-        {status === 'PENDENTE' && order.total > 0 && <PaymentLinkButton className={small} order={order} onError={setLinkError} />}
-        {(status === 'PENDENTE' || status === 'PAGO') && <button type="button" className={status === 'PENDENTE' ? `${small} border-gaucho-green text-gaucho-green` : small} onClick={() => { setNotice(''); setSettling(order.id); }}><FontAwesomeIcon icon={status === 'PENDENTE' ? faCheck : faReceipt} aria-hidden="true" />{status === 'PENDENTE' ? 'Dar baixa' : 'Estorno'}</button>}
-        {status === 'PAGO' && <><PrintLink row href={docHref('recibo', { id: order.id })} label="Recibo" /><SendButtons row phone={buyer.phone} email={orderMessageEmail(data, order)} {...receiptMessage(data, order)} target={{ orderId: order.id }} /></>}
-      </ActionsRow>}
       </Fragment>; })}</tbody>
     </table></section> : <Empty>{term ? 'Nenhum pedido nessa busca.' : filter === 'PENDENTE' ? 'Nenhum pagamento aguardando baixa.' : 'Nenhum pedido ainda.'}</Empty>}
     {target && <SettleDialog data={data} order={target} onClose={() => setSettling(null)} onDone={message => { setSettling(null); setNotice(message); }} />}

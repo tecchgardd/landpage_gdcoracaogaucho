@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBoxArchive, faCheck, faClockRotateLeft, faEllipsisVertical, faEnvelope, faFileCsv, faFileExport, faKey, faPen, faPlus, faRotateLeft, faTriangleExclamation, faUserGraduate, faUserSlash } from '@fortawesome/free-solid-svg-icons';
+import { faBoxArchive, faCheck, faClockRotateLeft, faEnvelope, faFileCsv, faFileExport, faKey, faPen, faPlus, faRotateLeft, faTriangleExclamation, faUserGraduate, faUserSlash } from '@fortawesome/free-solid-svg-icons';
 import { brl, Feedback, Field, inputStyle, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { sendClientInvite, type InviteOutcome } from '@/app/_shared/services/account/clientInviteClient';
 import { accessStatus, accessStatusLabels, archiveCheck, archiveClient, canClient, clientStatus, clientStatusLabels, internalEmail, makeClientStudent, originLabels, originOf, pendingFields, pendingLabels, reactivateClient, registerClientExport, regularizationReport, setClientAccess, studentOfClient, type AccessStatus, type ClientStatus } from '@/app/_shared/services/local/clients';
@@ -17,6 +17,8 @@ import { BulkImportDialog } from './BulkImportDialog';
 import { ClientDialog } from './ClientForm';
 import { SendMessageLink } from './messages/SendMessageLink';
 import { card, chip, Empty, formatPhone, maskCpf, Search, SendButtons, small, tones } from './CourseKit';
+import { faBagShopping, faClipboardList, faComments, faEye } from '@fortawesome/free-solid-svg-icons';
+import { RowMenu } from './RowMenu';
 
 export { ClientDialog } from './ClientForm';
 export const accessLabel = (account: Account) => account.username ?? (internalEmail(account.profile.email) ? '' : account.profile.email);
@@ -117,18 +119,18 @@ export function ClientsPanel({ data }: { data: LocalData }) {
           <td data-label="Acesso" className="px-3"><AccessChip account={client} />{client.access?.invite?.status === 'FALHOU' && status === 'CONVITE_PENDENTE' && <span className="mt-1 block text-[11px] font-bold text-red-700">Envio falhou</span>}</td>
           <td data-label="Situação" className="px-3"><StatusChip account={client} /></td>
           <td data-label="Cadastro" className="px-3 text-xs">{day(client.createdAt)}<span className="block text-[var(--muted)]">{originLabels[originOf(client)]}</span></td>
-          <td data-label="Ações" className="pr-5"><div className="flex justify-end"><ActionsMenu label={`Ações de ${profile.name}`} items={[
-            ['Visualizar cliente', () => setViewing({ id: client.id, tab: 'dados' })],
-            ...(can.edit && !client.archived ? [[client.provisional || pendingFields(profile).length ? 'Regularizar cadastro' : 'Editar cadastro', () => { setNotice(''); setEditing({ id: client.id, context: client.provisional ? 'regularizacao' : undefined }); }] as const] : []),
-            ...(can.student && !student && !client.archived ? [['Cadastrar como aluno', () => toStudent(client.id)] as const] : []),
-            ...(can.access ? [['Gerenciar acesso', () => setViewing({ id: client.id, tab: 'acesso' })] as const] : []),
-            ...(can.access && (status === 'CONVITE_PENDENTE' || status === 'CONVITE_EXPIRADO') ? [['Reenviar convite', () => resend(client.id)] as const] : []),
-            ['Consultar inscrições', () => setViewing({ id: client.id, tab: 'cursos' })],
-            ['Consultar compras', () => setViewing({ id: client.id, tab: 'compras' })],
-            ['Enviar mensagem', () => setViewing({ id: client.id, tab: 'comunicacoes' })],
-            ...(can.archive && !client.archived ? [['Arquivar', () => setArchiving(client.id)] as const] : []),
-            ...(can.reactivate && client.archived ? [['Reativar', () => reactivate(client.id)] as const] : [])
-          ]} /></div></td>
+          <td data-label="Ações" className="pr-3 text-right"><RowMenu label={`Ações de ${profile.name}`} title={profile.name || 'Cliente'} items={[
+            { label: 'Visualizar cliente', icon: faEye, strong: true, onSelect: () => setViewing({ id: client.id, tab: 'dados' }) },
+            can.edit && !client.archived && { label: client.provisional || pendingFields(profile).length ? 'Regularizar cadastro' : 'Editar cadastro', icon: faPen, onSelect: () => { setNotice(''); setEditing({ id: client.id, context: client.provisional ? 'regularizacao' : undefined }); } },
+            can.student && !student && !client.archived && { label: 'Cadastrar como aluno', icon: faUserGraduate, onSelect: () => toStudent(client.id) },
+            can.access && { label: 'Gerenciar acesso', icon: faKey, onSelect: () => setViewing({ id: client.id, tab: 'acesso' }) },
+            can.access && (status === 'CONVITE_PENDENTE' || status === 'CONVITE_EXPIRADO') && { label: 'Reenviar convite', icon: faEnvelope, onSelect: () => resend(client.id) },
+            { label: 'Consultar inscrições', icon: faClipboardList, onSelect: () => setViewing({ id: client.id, tab: 'cursos' }) },
+            { label: 'Consultar compras', icon: faBagShopping, onSelect: () => setViewing({ id: client.id, tab: 'compras' }) },
+            { label: 'Enviar mensagem', icon: faComments, onSelect: () => setViewing({ id: client.id, tab: 'comunicacoes' }) },
+            can.archive && !client.archived && { label: 'Arquivar', icon: faBoxArchive, danger: true, onSelect: () => setArchiving(client.id) },
+            can.reactivate && client.archived && { label: 'Reativar', icon: faRotateLeft, onSelect: () => reactivate(client.id) }
+          ]} /></td>
         </tr>; })}</tbody>
       </table>
       {pages > 1 && <nav aria-label="Páginas" className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] p-3 text-sm">
@@ -157,14 +159,6 @@ function Select({ label, value, onChange, options }: { label: string; value: str
 }
 
 // Menu de ações por linha: lista de botões num <details> (teclado e leitor de tela sem biblioteca).
-function ActionsMenu({ label, items }: { label: string; items: ReadonlyArray<readonly [string, () => void]> }) {
-  return <details className="group relative">
-    <summary aria-label={label} className={`${small} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}><FontAwesomeIcon icon={faEllipsisVertical} aria-hidden="true" /><span className="max-sm:sr-only">Ações</span></summary>
-    <ul className="absolute right-0 z-20 mt-1 grid min-w-52 gap-0.5 rounded-xl border max-sm:fixed max-sm:inset-x-4 max-sm:bottom-[calc(6rem+env(safe-area-inset-bottom))] max-sm:z-50 max-sm:mt-0 max-sm:p-2 max-sm:shadow-[var(--shadow)] border-[var(--line)] bg-[var(--surface)] p-1 shadow-[var(--shadow-sm)]">
-      {items.map(([text, run]) => <li key={text}><button type="button" className="min-h-11 w-full rounded-lg px-3 text-left text-sm hover:bg-[var(--soft)]" onClick={event => { (event.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open'); run(); }}>{text}</button></li>)}
-    </ul>
-  </details>;
-}
 
 function RegularizationReport({ data, canEdit, onEdit }: { data: LocalData; canEdit: boolean; onEdit: (id: string) => void }) {
   const rows = regularizationReport(data);

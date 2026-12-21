@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
-import { faChevronDown, faEnvelope, faLockOpen, faMagnifyingGlass, faPrint } from '@fortawesome/free-solid-svg-icons';
+import { faEnvelope, faLockOpen, faMagnifyingGlass, faPrint } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, Field, inputStyle, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { deadlineLabel, signupLesson } from '@/app/_shared/services/local/catalog';
 import { logMessage, type MessageTarget, type SendChannel } from '@/app/_shared/services/local/course';
@@ -102,14 +102,3 @@ export function ReleaseDialog({ group, onClose, onReleased }: { group: Group; on
   </AdminDialog>;
 }
 
-// Ações recolhidas da linha: "Ações" abre uma faixa logo abaixo, com os botões lado a lado (cada um abre a tela de antes).
-export function ActionsToggle({ open, onToggle, controls, label }: { open: boolean; onToggle: () => void; controls: string; label: string }) {
-  return <button type="button" className={`${small} min-h-11 gap-2 ${open ? 'border-gaucho-green text-[var(--accent)]' : ''}`} aria-label={label} aria-expanded={open} aria-controls={open ? controls : undefined} onClick={onToggle}>Ações<FontAwesomeIcon icon={faChevronDown} aria-hidden="true" className={`text-[10px] transition-transform ${open ? 'rotate-180' : ''}`} /></button>;
-}
-
-export function ActionsRow({ id, colSpan, note, children }: { id: string; colSpan: number; note?: string; children: ReactNode }) {
-  return <tr id={id} className="cg-actions-row !border-t-0 bg-[var(--soft)]"><td colSpan={colSpan} className="px-5 pb-4 pt-1">
-    <div className="flex flex-wrap items-center gap-2">{children}</div>
-    {note && <p className="mt-2 text-xs text-[var(--muted)]">{note}</p>}
-  </td></tr>;
-}
