@@ -127,7 +127,9 @@ test('resumo da cota separa cortesias e cancelados, considera compromisso indivi
   assert.equal(summary.paid.length, 2);
   assert.equal(summary.pending.length, 1);
   assert.equal(summary.balance, 40);
-  assert.equal(summary.remaining, 1);
+  assert.equal(summary.settled, 1, 'como no combinado do painel, só o ingresso entregue (COTA) acerta o compromisso');
+  assert.equal(summary.remaining, 2);
+  assert.equal(quotaSummary(data, { ...enrollment, courtesy: { tickets: true } }, group).remaining, 0, 'ingressos isentos por cortesia não deixam saldo de compromisso');
 });
 
 test('eventos locais preservam os bailes antigos e publicam o tipo cadastrado', async () => {

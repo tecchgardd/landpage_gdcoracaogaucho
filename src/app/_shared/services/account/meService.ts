@@ -6,7 +6,8 @@ import type { TicketValues } from '@/app/_shared/services/documents/templates';
 // Cota do aluno numa turma (modo servidor): só aparece quando a equipe habilita os ingressos no painel do aluno.
 export type QuotaTicket = { id: string; numero?: string; kind: string; price: number; finance: string; status: string; statusLabel: string; holder?: string; qrcode?: string; documento?: TicketValues };
 export type QuotaView = { enrollmentId: string; turma: string; aluno: string; issued: boolean; evento: { nome?: string; local?: string; cidade?: string; data?: string };
-  commitment: number; delivered: number; paid: number; pending: number; remaining: number; balance: number; tickets: QuotaTicket[] };
+  commitment: number; delivered: number; paid: number; pending: number; remaining: number; balance: number; tickets: QuotaTicket[];
+  exempt?: boolean; links?: Array<{ id: string; url: string; total: number; count: number; expiresAt: string }> };
 export type Profile = {
   userId: string; name: string; email: string; phone: string; cpf: string;
   birthDate: string; gender: string; cep: string; address: string; number: string;

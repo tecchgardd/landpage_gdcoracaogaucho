@@ -590,8 +590,26 @@ paths:
                             tamanho do cupom térmico (72 mm de largura).
                   quotas:
                     type: array
-                    description: Cotas de ingressos das turmas do aluno; cada item de `tickets` também traz `numero` e, quando pago e válido, `documento`.
-                    items: { type: object, additionalProperties: true }
+                    description: |
+                      Cotas de ingressos das turmas do aluno; cada item de `tickets` também traz `numero` e, quando pago e válido, `documento`.
+                      `remaining` segue o combinado do painel: só os ingressos entregues (COTA) pagos acertam o compromisso.
+                    items:
+                      type: object
+                      additionalProperties: true
+                      properties:
+                        remaining: { type: integer, description: 'Pagamentos que faltam para o compromisso mínimo (0 quando isento)' }
+                        exempt: { type: boolean, description: Ingressos isentos pela cortesia da inscrição }
+                        links:
+                          type: array
+                          description: Links de pagamento do Asaas gerados pela equipe e ainda válidos
+                          items:
+                            type: object
+                            properties:
+                              id: { type: string }
+                              url: { type: string, format: uri }
+                              total: { type: number }
+                              count: { type: integer }
+                              expiresAt: { type: string, format: date-time }
 
   /api/me/enrollments:
     get:

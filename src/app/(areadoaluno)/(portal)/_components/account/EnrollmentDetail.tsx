@@ -4,7 +4,8 @@ import { serverDataMode } from '@/app/_shared/services/local/mode';
 import Link from 'next/link';
 import { useState } from 'react';
 import { brl, Feedback, Field, localDate, Panel, primary, secondary, useLocalAction, useLocalData } from '@/app/_shared/components/local/LocalUi';
-import { attendanceCount, currentAcceptance, mayGraduate, requestExpiry, requestQuota, saveGraduation } from '@/app/_shared/services/local/workflow';
+import { attendanceCount, mayGraduate, requestExpiry, requestQuota, saveGraduation } from '@/app/_shared/services/local/workflow';
+import { deliveryLesson, termGate, usesTickets } from '@/app/_shared/services/local/courseRules';
 import type { Enrollment, Graduation, Group, LocalData, Ticket } from '@/app/_shared/services/local/types';
 import { TicketQrCode } from './TicketQrCode';
 import { TermSigning } from './TermSigning';
@@ -83,19 +84,21 @@ function QuotaView({ group, enrollment, data }: { group: Group; enrollment: Enro
   const requests = data.quotaRequests.filter(item => item.enrollmentId === enrollment.id);
   const expired = new Set(requests.filter(requestExpiry).flatMap(item => item.codes));
   const open = (ticket: Ticket) => ticket.finance === 'ABERTO' || (ticket.finance === 'RESERVADO' && expired.has(ticket.code));
-  const { tickets, paid, pending, commitment, remaining, balance } = quotaSummary(data, enrollment, group);
+  const { tickets, paid, pending, commitment, remaining, balance, exempt, links } = quotaSummary(data, enrollment, group);
   const tables = (data.eventTables ?? []).filter(table => table.eventId === group.rules.eventId && table.reservation?.enrollmentId === enrollment.id);
   const eligible = tickets.filter(ticket => open(ticket) && selected.includes(ticket.code));
-  if (!enrollment.quotaIssued) return <Panel title="Ingressos aguardando liberação">
-    <p>{group.rules.quotaSize ? `A partir do encerramento da aula ${group.rules.quotaLesson}, conforme as regras desta turma e a disponibilidade de ingressos.` : 'Esta turma ainda não tem ingressos configurados.'}</p>
-    {group.rules.requireTerm && !currentAcceptance(data, enrollment) && <div className="space-y-3 rounded-lg bg-gaucho-gold/20 p-3"><p className="font-semibold">O seu Termo de Compromisso ainda não foi assinado.</p>
+  if (!enrollment.quotaIssued) return <Panel title="Ingressos aguardando a entrega">
+    <p>{usesTickets(data, group) ? `A equipe entrega os ingressos na aula ${enrollment.conditions?.deliveryLesson ?? deliveryLesson(group)}, com a assinatura do recibo de recebimento.` : 'Esta turma ainda não tem ingressos configurados.'}</p>
+    {termGate(data, group, enrollment, 'delivery') === null && <div className="space-y-3 rounded-lg bg-gaucho-gold/20 p-3"><p className="font-semibold">A entrega dos ingressos depende do Termo de Compromisso, que ainda não foi assinado.</p>
       <Link className={primary} href={`/minha-conta/inscricoes/${enrollment.id}/termo`}>Assinar Termo de Compromisso</Link></div>}
   </Panel>;
   return <>
     <Panel title="Ingressos atribuídos">
       <p className="text-sm"><b>{group.title}</b> · {data.events.find(event => event.id === group.rules.eventId)?.title ?? 'Evento a definir'}</p>
       {enrollment.quotaPlan && pending.length > 0 && <p className={`rounded-lg p-3 text-sm font-semibold ${Date.parse(enrollment.quotaPlan.dueAt) < Date.now() ? 'bg-red-50 text-red-800' : 'bg-gaucho-gold/20'}`}>Prazo para o pagamento dos ingressos: {dueLabel(enrollment.quotaPlan)}{Date.parse(enrollment.quotaPlan.dueAt) < Date.now() ? ' · prazo encerrado, fale com a equipe' : ''}</p>}
-      <p className="text-sm">Compromisso de venda: <b>{commitment} ingresso(s)</b> · Faltam <b>{remaining}</b> pagamento(s) para cumprir. Cortesias não contam como venda.</p>
+      {exempt ? <p className="text-sm font-bold text-gaucho-green">Ingressos isentos (cortesia): sem compromisso de venda.</p>
+        : <p className="text-sm">Compromisso de venda: <b>{commitment} ingresso(s)</b> · {remaining ? <>Faltam <b>{remaining}</b> pagamento(s) para cumprir.</> : 'Compromisso cumprido.'} Contam os ingressos entregues; adicionais e cortesias ficam de fora.</p>}
+      {links.map(link => <div key={link.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-gaucho-gold/20 p-3 text-sm"><span>Link de pagamento de <b>{link.count} ingresso(s)</b> · {brl(link.total)} · válido até {localDate(link.expiresAt)}</span><a href={link.url} target="_blank" rel="noopener noreferrer" className={primary}>Pagar agora</a></div>)}
       <dl className="grid grid-cols-2 gap-3 rounded-lg bg-gaucho-paper/60 p-4 text-sm sm:grid-cols-4">
         {[[tickets.filter(ticket => ticket.finance !== 'CANCELADO').length, 'Atribuídos'], [paid.length, 'Pagos'], [pending.length, 'Pendentes'], [brl(balance), 'Saldo em aberto']].map(([value, label]) =>
           <div key={label}><dt>{label}</dt><dd className="text-lg font-bold">{value}</dd></div>)}
@@ -116,7 +119,8 @@ function QuotaView({ group, enrollment, data }: { group: Group; enrollment: Enro
       <Feedback {...action} />
       <p className="text-sm text-gaucho-ink/70">A solicitação reserva os ingressos para análise. A baixa e o QR Code são liberados após a confirmação do financeiro.</p>
     </Panel>
-    <Panel title="Mesas da turma"><p className="text-sm">Limite: {group.details?.tableLimit ?? 2} mesa(s) por aluno. Reservas são confirmadas pela equipe.</p>{tables.length ? <ul className="grid gap-2 text-sm">{tables.map(table => <li key={table.id}>Mesa <b>{table.number}</b> · {table.reservation?.guests} pessoa(s) · Reserva confirmada</li>)}</ul> : <p className="text-sm text-gaucho-ink/70">Nenhuma mesa reservada para esta inscrição.</p>}</Panel>
+    {tables.length > 0 && <Panel title="Suas mesas no baile"><ul className="grid gap-2 text-sm">{tables.map(table => <li key={table.id}>Mesa <b>{table.number}</b> · {table.reservation?.guests} pessoa(s) · {table.reservation?.status === 'PAGA' ? 'Paga' : 'Reservada, aguardando pagamento'}
+      {table.reservation?.status !== 'PAGA' && table.reservation?.gateway?.invoiceUrl && <a href={table.reservation.gateway.invoiceUrl} target="_blank" rel="noopener noreferrer" className="ml-2 font-bold text-gaucho-green underline">Pagar a mesa</a>}</li>)}</ul></Panel>}
     {requests.length > 0 && <Panel title="Solicitações de baixa"><ul className="grid gap-3">{requests.map(item => <li key={item.id} className="flex flex-wrap justify-between gap-2 border-b pb-2 text-sm">
       <span>{localDate(item.createdAt)} · {item.codes.length} ingresso(s)</span><b>{requestExpiry(item) ? 'Expirada' : quotaStatus[item.status]} · {brl(item.total)}</b>
     </li>)}</ul></Panel>}
