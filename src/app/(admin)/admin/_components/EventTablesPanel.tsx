@@ -49,28 +49,42 @@ export function EventTablesPanel({ data, event, events, onEvent }: { data: Local
   };
   const savePositions = () => void action.run(async () => { await placeEventTables(event.id, Object.entries(drafts).map(([id, spot]) => ({ id, ...spot }))); setDrafts({}); }, 'Posições salvas.');
 
+  const newSale = <button type="button" className={`${primary} min-h-11 gap-2`} onClick={() => setCreating(true)}><FontAwesomeIcon icon={faCirclePlus} aria-hidden="true" />Nova venda</button>;
+  const dialog = creating && <NewSaleDialog data={data} event={event} events={events} onEvent={onEvent} onClose={() => setCreating(false)} />;
+
+  if (!tables.length) return <div className="grid gap-4">
+    <section className="grid justify-items-center gap-4 rounded-xl border border-dashed border-[var(--line)] bg-white px-4 py-14 text-center">
+      <span className="grid size-14 place-items-center rounded-full bg-[var(--soft)] text-2xl text-[var(--accent)]"><FontAwesomeIcon icon={faChair} aria-hidden="true" /></span>
+      <div className="grid max-w-md gap-1"><h2 className="font-display text-xl font-bold">Nenhuma mesa neste evento</h2>
+        <p className="text-sm text-[var(--muted)]">Em “Nova venda”, envie a planta do salão (PNG ou JPG) e diga quantas mesas são. Os quadradinhos aparecem por cima da planta, prontos para vender.</p></div>
+      <div className="flex flex-wrap justify-center gap-2">{newSale}<button type="button" className={`${secondary} min-h-11 gap-2`} onClick={() => select('nova')}><FontAwesomeIcon icon={faPlus} aria-hidden="true" />Cadastrar uma mesa</button></div>
+      {selected === 'nova' && <div className="w-full max-w-lg text-left"><TableForm eventId={event.id} onSaved={id => select(id)} /></div>}
+    </section>
+    {dialog}
+  </div>;
+
   return <div className="grid gap-4">
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
       <Stat label="Mesas" value={summary.total} /><Stat label="Livres" value={summary.free} tone="ok" /><Stat label="Aguardando pagamento" value={summary.reserved} tone={summary.reserved ? 'warn' : undefined} />
       <Stat label="Reservadas (pagas)" value={summary.sold} /><Stat label="Recebido" value={brl(summary.received)} /><Stat label="A receber" value={brl(summary.pending)} tone={summary.pending ? 'warn' : undefined} />
     </dl>
-    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+    {overdue.length > 0 && <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl border border-orange-300 bg-orange-50 p-3 text-sm"><span className="mr-auto"><b>{overdue.length} mesa(s) sem pagamento</b> no dia do evento. Retire a reserva para vender de novo, antes do baile ou na hora.</span>
+      <button type="button" className={secondary} disabled={action.busy} onClick={() => void action.run(async () => { const count = await releaseOverdueTables(event.id); select(''); return count; }, 'Reservas retiradas. As mesas estão livres para vender.')}>Liberar todas para venda</button></div>}
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
       <Panel title="Mapa das mesas">
         <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label="Modo do mapa" className="inline-flex rounded-lg border border-[var(--line)] p-0.5">
             {(['vender', 'organizar'] as const).map(key => <button key={key} type="button" aria-pressed={mode === key} onClick={() => setMode(key)} className={`min-h-10 rounded-md px-3 text-sm font-bold ${mode === key ? 'bg-gaucho-green text-white' : ''}`}>{key === 'vender' ? 'Vender' : <><FontAwesomeIcon icon={faArrowsUpDownLeftRight} className="mr-1.5" aria-hidden="true" />Organizar mapa</>}</button>)}
           </div>
-          <button type="button" className={`${secondary} min-h-10 gap-2`} onClick={() => select('nova')}><FontAwesomeIcon icon={faPlus} aria-hidden="true" />Nova mesa</button>
-          <button type="button" className={`${primary} min-h-10 gap-2 sm:ml-auto`} onClick={() => setCreating(true)}><FontAwesomeIcon icon={faCirclePlus} aria-hidden="true" />Nova venda</button>
+          <div className="flex flex-wrap gap-2 sm:ml-auto"><button type="button" className={`${secondary} min-h-11 gap-2`} onClick={() => select('nova')}><FontAwesomeIcon icon={faPlus} aria-hidden="true" />Nova mesa</button>{newSale}</div>
         </div>
-        {overdue.length > 0 && <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl border border-orange-300 bg-orange-50 p-3 text-sm"><span className="mr-auto"><b>{overdue.length} mesa(s) sem pagamento</b> no dia do evento. Retire a reserva para vender de novo, antes do baile ou na hora.</span>
-          <button type="button" className={secondary} disabled={action.busy} onClick={() => void action.run(async () => { const count = await releaseOverdueTables(event.id); select(''); return count; }, 'Reservas retiradas. As mesas estão livres para vender.')}>Liberar todas para venda</button></div>}
+        <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs" aria-label="Legenda">{(['LIVRE', 'RESERVADA', 'VENDIDA'] as const).map(key => <li key={key} className="flex items-center gap-1.5"><span className={`size-3.5 rounded border-2 ${stateStyle[key]}`} />{tableStateLabels[key]}</li>)}
+          <li className="flex items-center gap-1.5"><span className="grid size-3.5 place-items-center rounded-full bg-gaucho-red text-[9px] font-bold text-white">!</span>Sem pagamento no dia do evento</li></ul>
         {mode === 'organizar' && <p className={muted}>Arraste as mesas até o lugar delas na planta (no teclado: Tab até a mesa e setas; Shift move mais rápido). Depois, salve as posições.</p>}
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <div ref={map} className={`relative min-w-[640px] select-none overflow-hidden rounded-xl border border-[var(--line)] ${event.tableMap ? '' : 'aspect-[16/10] bg-[var(--soft)] bg-[radial-gradient(circle,rgba(0,0,0,.08)_1px,transparent_1px)] [background-size:24px_24px]'}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {event.tableMap && <img src={event.tableMap} alt={`Planta do salão de ${event.title}`} className="block w-full" draggable={false} />}
-            {!tables.length && <p className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-[var(--muted)]">Comece em “Nova venda”: envie a planta do salão e diga quantas mesas são. Os quadradinhos aparecem aqui por cima da planta.</p>}
             {tables.map(item => { const spot = spotOf(item), state = tableState(item), late = overdue.includes(item); return <button key={item.id} type="button"
               aria-pressed={item.id === selected} aria-label={`Mesa ${item.number}, ${seats(item.seats)}, ${tableStateLabels[state]}${late ? ', sem pagamento no dia do evento' : ''}${item.price ? `, ${brl(item.price)}` : ''}`} title={`Mesa ${item.number} · ${tableStateLabels[state]}${item.reservation ? ` · ${item.reservation.name}` : ''}`}
               style={{ left: `${spot.x}%`, top: `${spot.y}%`, touchAction: mode === 'organizar' ? 'none' : undefined }}
@@ -84,19 +98,31 @@ export function EventTablesPanel({ data, event, events, onEvent }: { data: Local
             </button>; })}
           </div>
         </div>
-        <ul className="flex flex-wrap gap-3 text-xs" aria-label="Legenda">{(['LIVRE', 'RESERVADA', 'VENDIDA'] as const).map(key => <li key={key} className="flex items-center gap-1.5"><span className={`size-3.5 rounded border-2 ${stateStyle[key]}`} />{tableStateLabels[key]}</li>)}
-          <li className="flex items-center gap-1.5"><span className="grid size-3.5 place-items-center rounded-full bg-gaucho-red text-[9px] font-bold text-white">!</span>Sem pagamento no dia do evento</li></ul>
         {changed > 0 && <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-3 text-sm"><span className="mr-auto font-semibold">{changed} mesa(s) com posição nova, ainda não salva.</span>
           <button type="button" className={secondary} disabled={action.busy} onClick={() => setDrafts({})}>Descartar</button><button type="button" className={primary} disabled={action.busy} onClick={savePositions}>Salvar posições</button></div>}
         <Feedback error={action.error} message={action.message} />
       </Panel>
       {table ? <TableDetails key={table.id} data={data} event={event} table={table} enrollments={enrollments} onRemoved={() => select('')} />
         : selected === 'nova' ? <Panel title="Nova mesa"><TableForm eventId={event.id} onSaved={id => select(id)} /></Panel>
-        : <Panel title="Mesa"><p className="text-sm text-[var(--muted)]">Toque num quadradinho do mapa para reservar, vender ou editar a mesa.</p>
-          {summary.available > 0 && <p className={muted}>{summary.free} mesa(s) livre(s), {brl(summary.available)} ainda à venda.</p>}</Panel>}
+        : <ReservationList tables={tables} event={event} available={summary.free ? `${summary.free} mesa(s) livre(s)${summary.available ? `, ${brl(summary.available)} ainda à venda` : ''}.` : 'Todas as mesas estão reservadas.'} onPick={select} />}
     </div>
-    {creating && <NewSaleDialog data={data} event={event} events={events} onEvent={onEvent} onClose={() => setCreating(false)} />}
+    {dialog}
   </div>;
+}
+
+// Sem mesa escolhida, o painel lateral lista as reservas: primeiro as que aguardam pagamento (vencidas no topo), depois as pagas.
+function ReservationList({ tables, event, available, onPick }: { tables: EventTable[]; event: LocalEvent; available: string; onPick: (id: string) => void }) {
+  const reserved = tables.filter(item => item.reservation).sort((a, b) => Number(tableOverdue(b, event)) - Number(tableOverdue(a, event)) || Number(tableState(b) === 'RESERVADA') - Number(tableState(a) === 'RESERVADA') || a.number - b.number);
+  return <Panel title="Reservas">
+    <p className="text-sm text-[var(--muted)]">Toque num quadradinho do mapa para vender, reservar ou editar a mesa. {available}</p>
+    {reserved.length ? <ul className="-mx-2 grid max-h-[32rem] gap-1 overflow-y-auto">{reserved.map(item => { const state = tableState(item), late = tableOverdue(item, event); return <li key={item.id}>
+      <button type="button" onClick={() => onPick(item.id)} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-[var(--soft)]">
+        <span className={`grid size-9 shrink-0 place-items-center rounded-md border-2 text-xs font-black ${stateStyle[state]}`}>{item.number}</span>
+        <span className="min-w-0 flex-1"><b className="block truncate text-sm">{item.reservation!.name}</b><span className={`block text-xs ${late ? 'font-semibold text-gaucho-red' : stateText[state]}`}>{late ? 'Sem pagamento no dia do evento' : tableStateLabels[state]} · {people(item.reservation!.guests)}</span></span>
+        {item.reservation!.price !== undefined && <span className="text-sm tabular-nums">{brl(item.reservation!.price)}</span>}
+      </button></li>; })}</ul>
+      : <p className="rounded-lg bg-[var(--soft)] p-3 text-sm text-[var(--muted)]">Nenhuma reserva ainda.</p>}
+  </Panel>;
 }
 
 // Nova venda de mesas: evento, planta do salão (PNG ou JPG) e quantas mesas. Os quadradinhos são gerados em grade por
