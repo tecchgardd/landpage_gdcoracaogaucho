@@ -15,8 +15,12 @@ import { TicketDealDialog } from './TicketDealPanel';
 import { TicketExportDialog } from './TicketExportDialog';
 
 const situations = ['Aguardando entrega', 'Não recebidos', 'Aguardando acerto', 'Acerto parcial', 'Acerto em análise', 'Prazo vencido', 'Acertado'];
-const columns = [['nome', 'Nome'], ['cpf', 'CPF'], ['termo', 'Termo'], ['numeros', 'Nº dos ingressos'], ['situacao', 'Situação'], ['acertados', 'Acertados']] as const;
+const columns = [['nome', 'Nome'], ['cpf', 'CPF'], ['termo', 'Termo'], ['entrega', 'Entrega'], ['numeros', 'Nº dos ingressos'], ['situacao', 'Situação'], ['acertados', 'Acertados']] as const;
 type SortKey = typeof columns[number][0];
+// Assinatura do recebimento dos ingressos (recibo da entrega), separada do termo: sem ingressos, assinada, parcial ou pendente.
+const deliveryOf = (summary: { linked: number; received: number }) => !summary.linked ? { key: 'sem', label: 'Sem entrega', tone: 'off' as const, rank: 0 }
+  : summary.received >= summary.linked ? { key: 'assinada', label: 'Assinada', tone: 'ok' as const, rank: 3 }
+  : summary.received ? { key: 'parcial', label: `Parcial ${summary.received}/${summary.linked}`, tone: 'warn' as const, rank: 2 } : { key: 'pendente', label: 'Não assinada', tone: 'warn' as const, rank: 1 };
 const firstNumber = (tickets: LocalData['tickets']) => Math.min(...tickets.map(item => item.number ?? Infinity));
 
 export function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: Group; groups: Group[]; onPick: (id: number) => void }) {
@@ -26,6 +30,7 @@ export function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; g
   const [query, setQuery] = useState('');
   const [situation, setSituation] = useState('');
   const [termFilter, setTermFilter] = useState('');
+  const [deliveryFilter, setDeliveryFilter] = useState('');
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'nome', desc: false });
   const [notice, setNotice] = useState('');
@@ -33,13 +38,13 @@ export function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; g
   const all = students.map(enrollment => {
     const tickets = data.tickets.filter(item => item.enrollmentId === enrollment.id && item.kind !== 'CORTESIA' && item.finance !== 'CANCELADO');
     const summary = dealSummary(data, enrollment);
-    return { enrollment, tickets, summary, paid: tickets.filter(item => item.finance === 'PAGO').length, signed: Boolean(currentAcceptance(data, enrollment)), situation: ticketSituation(summary, tickets) };
+    return { enrollment, tickets, summary, paid: tickets.filter(item => item.finance === 'PAGO').length, signed: Boolean(currentAcceptance(data, enrollment)), delivery: deliveryOf(summary), situation: ticketSituation(summary, tickets) };
   });
-  const sortValue = (row: typeof all[number]): string | number => ({ nome: row.enrollment.participant.name, cpf: row.enrollment.participant.cpf ?? '', termo: row.signed ? 1 : 0, numeros: firstNumber(row.tickets),
+  const sortValue = (row: typeof all[number]): string | number => ({ nome: row.enrollment.participant.name, cpf: row.enrollment.participant.cpf ?? '', termo: row.signed ? 1 : 0, entrega: row.delivery.rank, numeros: firstNumber(row.tickets),
     situacao: situations.indexOf(row.situation[0]), acertados: row.paid / Math.max(1, row.tickets.length || row.summary.expected) })[sort.key];
   const compare = (a: typeof all[number], b: typeof all[number]) => { const x = sortValue(a), y = sortValue(b); return typeof x === 'string' || typeof y === 'string' ? String(x).localeCompare(String(y), 'pt-BR') : x === y ? 0 : x < y ? -1 : 1; };
   // Sem nº de ingresso fica sempre no fim; empate desempata pelo nome.
-  const rows = all.filter(row => (!situation || row.situation[0] === situation) && (!termFilter || (termFilter === 'assinado' ? row.signed : !row.signed)) && (enrollmentMatches(query, row.enrollment) || row.tickets.some(ticket => ticketMatches(query, data, ticket))))
+  const rows = all.filter(row => (!situation || row.situation[0] === situation) && (!termFilter || (termFilter === 'assinado' ? row.signed : !row.signed)) && (!deliveryFilter || row.delivery.key === deliveryFilter || (deliveryFilter === 'pendente' && row.delivery.key === 'parcial')) && (enrollmentMatches(query, row.enrollment) || row.tickets.some(ticket => ticketMatches(query, data, ticket))))
     .sort((a, b) => (sort.key === 'numeros' && (firstNumber(a.tickets) === Infinity) !== (firstNumber(b.tickets) === Infinity) ? (firstNumber(a.tickets) === Infinity ? 1 : -1) : (sort.desc ? -1 : 1) * compare(a, b)) || a.enrollment.participant.name.localeCompare(b.enrollment.participant.name, 'pt-BR'));
   const sortBy = (key: SortKey) => { setSort(current => ({ key, desc: current.key === key && !current.desc })); setPage(1); };
   const event = data.events.find(item => item.id === group.rules.eventId);
@@ -61,10 +66,11 @@ export function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; g
     <div className="flex flex-wrap gap-3"><Search value={query} onChange={value => { setQuery(value); setPage(1); }} label="Buscar ingressos" placeholder="Buscar por nome, CPF ou nº do ingresso" />
       <label className="min-w-0 flex-1 basis-44 sm:max-w-60"><span className="sr-only">Situação dos ingressos</span><select className={inputStyle} value={situation} onChange={event => { setSituation(event.target.value); setPage(1); }}><option value="">Todas as situações</option>{situations.map(label => <option key={label}>{label}</option>)}</select></label>
       <label className="min-w-0 flex-1 basis-40 sm:max-w-52"><span className="sr-only">Situação do termo</span><select className={inputStyle} value={termFilter} onChange={event => { setTermFilter(event.target.value); setPage(1); }}><option value="">Todos os termos</option><option value="assinado">Assinado</option><option value="pendente">Não assinado</option></select></label>
+      <label className="min-w-0 flex-1 basis-40 sm:max-w-56"><span className="sr-only">Assinatura da entrega</span><select className={inputStyle} value={deliveryFilter} onChange={event => { setDeliveryFilter(event.target.value); setPage(1); }}><option value="">Todas as entregas</option><option value="assinada">Entrega assinada</option><option value="pendente">Entrega não assinada</option><option value="sem">Sem entrega</option></select></label>
       <label className="min-w-0 flex-1 basis-44 sm:hidden"><span className="sr-only">Ordenar por</span><select className={inputStyle} value={`${sort.key}:${sort.desc ? 'desc' : 'asc'}`} onChange={event => { const [key, order] = event.target.value.split(':'); setSort({ key: key as SortKey, desc: order === 'desc' }); setPage(1); }}>
         {columns.flatMap(([key, label]) => [<option key={`${key}:asc`} value={`${key}:asc`}>Ordenar: {label} ↑</option>, <option key={`${key}:desc`} value={`${key}:desc`}>Ordenar: {label} ↓</option>])}</select></label>
     </div>
-    {rows.length ? <><div className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-0"><table aria-label="Ingressos por aluno" className="cg-mobile-table w-full min-w-[56rem] text-sm">
+    {rows.length ? <><div className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-0"><table aria-label="Ingressos por aluno" className="cg-mobile-table w-full min-w-[62rem] text-sm">
       <thead className="text-left text-xs font-bold text-[var(--muted)]"><tr className="border-y border-[var(--line)] bg-[var(--soft)]">{columns.map(([key, label], index) => <th key={key} scope="col" aria-sort={sort.key === key ? (sort.desc ? 'descending' : 'ascending') : 'none'} className={index ? 'px-1' : 'pl-3'}>
         <button type="button" onClick={() => sortBy(key)} title={`Ordenar por ${label}`} className={`inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 py-2 hover:bg-[var(--line)]/40 hover:text-[var(--ink)] ${sort.key === key ? 'text-[var(--ink)]' : ''}`}>{label}<FontAwesomeIcon icon={sort.key !== key ? faSort : sort.desc ? faSortDown : faSortUp} className={sort.key === key ? '' : 'opacity-40'} aria-hidden="true" /></button></th>)}<th className="pr-5 text-right"><span className="sr-only">Editar</span></th></tr></thead>
       <tbody className="divide-y divide-[var(--line)]">{visible.map(row => {
@@ -75,6 +81,7 @@ export function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; g
           <td data-label="Nome" className="py-4 pl-5 font-bold">{row.enrollment.participant.name}</td>
           <td data-label="CPF" className="whitespace-nowrap px-3 tabular-nums text-[var(--muted)]">{maskCpf(row.enrollment.participant.cpf)}</td>
           <td data-label="Termo" className="px-3"><span className={`${chip} ${tones[row.signed ? 'ok' : 'warn']}`}>{row.signed ? 'Assinado' : 'Não assinado'}</span></td>
+          <td data-label="Entrega" className="px-3"><span className={`${chip} ${tones[row.delivery.tone]}`} title="Assinatura do recebimento dos ingressos">{row.delivery.label}</span></td>
           <td data-label="Nº dos ingressos" className="px-3 tabular-nums">{numbers.length ? numberRanges(numbers) : '—'}</td>
           <td data-label="Situação" className="px-3"><span className={`${chip} ${tones[tone]}`}>{label}</span></td>
           <td data-label="Acertados" className="px-3"><span className="grid w-20 gap-1.5"><b className="tabular-nums">{row.paid}/{total}</b><span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-[var(--line)]"><span className="block h-full rounded-full bg-gaucho-green" style={{ width: `${total ? Math.min(100, row.paid / total * 100) : 0}%` }} /></span></span></td>
