@@ -140,3 +140,15 @@ test('reserva sem pagamento no dia do evento pode ser retirada e a mesa vendida 
   assert.equal(mesas.tableState(tablesOf(eventId).find(item => item.id === a.id)), 'VENDIDA');
   assert.equal(c.shape, 'QUADRADA', 'lote novo nasce quadrado');
 });
+
+test('editar todas as mesas: lugares, valor e formato de uma vez, sem mudar a venda feita', async () => {
+  const eventId = await fresh();
+  await mesas.createEventTables(eventId, { from: 701, count: 3, seats: 8, price: 100 });
+  const [a] = tablesOf(eventId).filter(item => item.number >= 701);
+  await mesas.reserveEventTable(eventId, a.id, { name: 'Família', guests: 6, payment: 'PIX' });
+  await assert.rejects(mesas.updateEventTables(eventId, { seats: 4 }), /701 têm reserva com mais de 4 pessoas/);
+  assert.equal(await mesas.updateEventTables(eventId, { seats: 10, price: '180', shape: 'REDONDA' }), tablesOf(eventId).length);
+  const after = tablesOf(eventId).filter(item => item.number >= 701);
+  assert.ok(after.every(item => item.seats === 10 && item.price === 180 && item.shape === 'REDONDA'));
+  assert.equal(after[0].reservation.price, 100, 'a venda mantém o valor combinado');
+});

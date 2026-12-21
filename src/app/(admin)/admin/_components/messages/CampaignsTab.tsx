@@ -9,7 +9,7 @@ import { canMessage, categoryLabels, commChannelLabels, conditionText, reasonsBy
 import { messageCatalog, templateOf, type MessageKey } from '@/app/_shared/services/local/messages';
 import { commCategories, type Campaign, type CampaignAudience, type CommCategory, type CommSubject, type LocalData } from '@/app/_shared/services/local/types';
 import { AdminDialog } from '../AdminDialog';
-import { chip, Empty, plain, Search, small, Stat, tones } from '../CourseKit';
+import { chip, plain, Search, small, Stat, tones } from '../CourseKit';
 import { ChannelPicker, ConditionsEditor, DocumentPicker, label, personOf, select, StateChips, VariableChips } from './CommKit';
 import { TestSend } from './TestSend';
 
@@ -28,9 +28,11 @@ export function CampaignsTab({ data, prefill, onPrefillUsed }: { data: LocalData
   const create = canMessage(data, 'campanha-criar');
   const close = () => { setEditing(null); onPrefillUsed?.(); };
   return <div className="grid gap-4">
-    <div className="flex flex-wrap items-end gap-3">
-      <div className="min-w-0 flex-1"><Search value={query} onChange={setQuery} label="Buscar disparo" placeholder="Buscar pelo nome" /></div>
+    <div className="grid gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:flex sm:flex-wrap sm:items-end">
+      <div className="grid min-w-0 gap-1.5 sm:flex-1 sm:basis-64"><span className="text-xs font-semibold text-[var(--muted)]">Buscar disparo</span><Search value={query} onChange={setQuery} label="Buscar disparo" placeholder="Nome do disparo" /></div>
+      <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-[var(--muted)]">Situação
       <select aria-label="Situação" className={`${select} !w-auto`} value={status} onChange={event => setStatus(event.target.value)}><option value="">Em uso (sem arquivados)</option>{Object.entries(campaignStatusLabels).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select>
+      </label>
       {create && <button type="button" className={primary + ' min-h-11 gap-2'} onClick={() => setEditing({})}><FontAwesomeIcon icon={faPlus} aria-hidden="true" />Novo disparo</button>}
     </div>
     {list.length ? <ul className="grid gap-3">{list.map(campaign => { const stats = campaignStats(data, campaign.id); return <li key={campaign.id} className="grid gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
@@ -46,7 +48,7 @@ export function CampaignsTab({ data, prefill, onPrefillUsed }: { data: LocalData
         {['RASCUNHO', 'PAUSADA', 'AGENDADA'].includes(campaign.status) && create && <button type="button" className={small} onClick={() => setEditing({ campaign })}>{campaign.status === 'RASCUNHO' ? 'Continuar' : 'Editar'}</button>}
         <CampaignActions data={data} campaign={campaign} onDuplicated={() => undefined} />
       </div>
-    </li>; })}</ul> : <Empty>Nenhum disparo. Use “Novo disparo” ou o botão “Enviar mensagem” nas telas de Alunos, Turmas, Termos, Ingressos, Inscrições e Clientes.</Empty>}
+    </li>; })}</ul> : <section className="grid justify-items-center gap-4 rounded-xl border border-dashed border-[var(--line)] bg-[var(--surface)] px-5 py-14 text-center"><span className="grid size-14 place-items-center rounded-full bg-[var(--soft)] text-xl text-[var(--accent)]"><FontAwesomeIcon icon={faPaperPlane} aria-hidden="true" /></span><div className="max-w-md"><h2 className="font-display text-xl font-bold">{query || status ? 'Nenhum disparo encontrado' : 'Prepare seu primeiro disparo'}</h2><p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">{query || status ? 'Ajuste a busca ou a situação para encontrar outros disparos.' : 'Escolha quem vai receber, escreva a mensagem e revise tudo antes de confirmar o envio.'}</p></div>{create && !query && !status && <button type="button" className={`${primary} min-h-11 gap-2`} onClick={() => setEditing({})}><FontAwesomeIcon icon={faPlus} aria-hidden="true" />Novo disparo</button>}</section>}
     {editing && <CampaignForm data={data} campaign={editing.campaign} prefill={editing.prefill} onClose={close} />}
     {detail && <CampaignDetail data={data} id={detail} onClose={() => setDetail(null)} />}
   </div>;

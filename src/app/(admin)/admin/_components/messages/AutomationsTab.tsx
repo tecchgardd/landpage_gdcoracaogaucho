@@ -23,6 +23,7 @@ const blank = (): AutomationInput => ({ name: '', category: 'COMUNICADOS', reaso
 export function AutomationsTab({ data }: { data: LocalData }) {
   const [query, setQuery] = useState(''), [category, setCategory] = useState(''), [status, setStatus] = useState('');
   const [selected, setSelected] = useState<string>(`padrao:${builtinAutomations[0].id}`);
+  const [browsing, setBrowsing] = useState(false);
   const action = useLocalAction();
   const items = useMemo<Item[]>(() => [
     ...builtinAutomations.map(item => ({ kind: 'padrao' as const, id: item.id, name: item.label, category: item.category, channels: item.channels, status: item.obsolete ? 'PAUSADA' : builtinStatus(data, item.id), obsolete: item.obsolete })),
@@ -32,27 +33,31 @@ export function AutomationsTab({ data }: { data: LocalData }) {
   const shown = items.filter(item => (!query || plain(item.name).includes(plain(query))) && (!category || item.category === category) && (!status || item.status === status) && (status === 'ARQUIVADA' || item.status !== 'ARQUIVADA'));
   const [kind, id] = selected.split(/:(.*)/);
   const create = canMessage(data, 'automacao-criar');
-  return <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-    <nav aria-label="Automações" className="grid gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3 xl:sticky xl:top-6">
+  return <div className="grid items-start gap-5 xl:grid-cols-[320px_minmax(0,1fr)]">
+    <nav aria-label="Automações" className="grid min-w-0 gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 xl:sticky xl:top-6">
+      <div className="flex items-center justify-between gap-2"><h2 className="font-display text-lg font-bold">Automações</h2><span className="text-xs tabular-nums text-[var(--muted)]">{shown.length} de {items.length}</span></div>
+      <button type="button" aria-expanded={browsing} className={`${secondary} min-h-11 xl:hidden`} onClick={() => setBrowsing(!browsing)}>{browsing ? 'Fechar lista' : 'Escolher automação'}</button>
+      <div className={`${browsing ? 'grid' : 'hidden'} gap-3 xl:grid`}>
       <Search value={query} onChange={setQuery} label="Buscar automação" placeholder="Buscar pelo nome" />
-      <div className="grid grid-cols-2 gap-2">
-        <select aria-label="Categoria" className={select} value={category} onChange={event => setCategory(event.target.value)}><option value="">Todas as categorias</option>{commCategories.map(item => <option key={item} value={item}>{categoryLabels[item]}</option>)}</select>
-        <select aria-label="Situação" className={select} value={status} onChange={event => setStatus(event.target.value)}><option value="">Todas as situações</option>{Object.entries(statusLabels).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select>
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
+        <label className="grid gap-1 text-xs font-semibold text-[var(--muted)]">Categoria<select className={select} value={category} onChange={event => setCategory(event.target.value)}><option value="">Todas as categorias</option>{commCategories.map(item => <option key={item} value={item}>{categoryLabels[item]}</option>)}</select></label>
+        <label className="grid gap-1 text-xs font-semibold text-[var(--muted)]">Situação<select className={select} value={status} onChange={event => setStatus(event.target.value)}><option value="">Todas as situações</option>{Object.entries(statusLabels).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select></label>
       </div>
       {create && <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
-        <button type="button" className={primary + ' min-h-11 gap-2'} onClick={() => setSelected('nova:')}><FontAwesomeIcon icon={faPlus} aria-hidden="true" />Nova automação</button>
+        <button type="button" className={primary + ' min-h-11 gap-2'} onClick={() => { setSelected('nova:'); setBrowsing(false); }}><FontAwesomeIcon icon={faPlus} aria-hidden="true" />Nova automação</button>
         <button type="button" className={secondary + ' min-h-11 gap-2'} disabled={action.busy} title="Adiciona os 14 modelos do calendário de 10 aulas como rascunho, para revisar e ativar por turma." onClick={() => void action.run(addAcademicPresets, 'Modelos do calendário acadêmico adicionados como rascunho. Revise cada um antes de ativar.')}><FontAwesomeIcon icon={faCalendarPlus} aria-hidden="true" />Calendário acadêmico</button>
       </div>}
       <Feedback {...action} />
-      <div className="grid max-h-[70vh] gap-3 overflow-y-auto pr-1">
+      <div className="cg-admin-scroll grid max-h-80 gap-3 overflow-y-auto border-t border-[var(--line)] pt-3 pr-1 xl:max-h-[55vh]">
         {commCategories.map(group => { const list = shown.filter(item => item.category === group); return list.length > 0 && <div key={group} className="grid gap-1">
           <p className="px-2 pt-1 text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">{categoryLabels[group]}</p>
-          {list.map(item => { const key = `${item.kind}:${item.id}`; return <button key={key} type="button" aria-current={key === selected ? 'true' : undefined} onClick={() => setSelected(key)} className={`grid gap-1 rounded-lg px-3 py-2 text-left text-sm ${key === selected ? 'bg-gaucho-green/10 font-bold text-gaucho-green' : 'hover:bg-[var(--soft)]'}`}>
+          {list.map(item => { const key = `${item.kind}:${item.id}`; return <button key={key} type="button" aria-current={key === selected ? 'true' : undefined} onClick={() => { setSelected(key); setBrowsing(false); }} className={`grid gap-1 rounded-lg px-3 py-2 text-left text-sm ${key === selected ? 'bg-gaucho-green/10 font-bold text-gaucho-green' : 'hover:bg-[var(--soft)]'}`}>
             <span>{item.name}</span>
             <span className="flex flex-wrap gap-1 font-normal"><span className={`${chip} ${statusTone(item.status)}`}>{item.obsolete ? 'Desativada' : statusLabels[item.status]}</span>{item.channels.map(channel => <span key={channel} className={`${chip} ${tones.off}`}>{commChannelLabels[channel as keyof typeof commChannelLabels].split(' (')[0]}</span>)}</span>
           </button>; })}
         </div>; })}
         {!shown.length && <Empty>Nenhuma automação com estes filtros.</Empty>}
+      </div>
       </div>
     </nav>
     {kind === 'padrao' ? <BuiltinEditor key={id} data={data} id={id} /> : kind === 'modelo' ? <TemplateOnly key={id} data={data} id={id as MessageKey} />

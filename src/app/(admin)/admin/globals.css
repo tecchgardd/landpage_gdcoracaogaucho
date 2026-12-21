@@ -27,6 +27,14 @@
   bottom: calc(1rem + env(safe-area-inset-bottom));
   height: 4.5rem;
 }
+.cg-adm :where(button, summary, a[role="tab"]) { touch-action: manipulation; }
+.cg-adm :where(input, select, textarea) { scroll-margin-block: 5rem 8rem; }
+.cg-table-metrics dd { font-size: clamp(1.125rem, 1.7vw, 1.5rem); overflow-wrap: anywhere; }
+.cg-comm-metrics dt { text-transform: none; letter-spacing: normal; }
+.cg-comm-metrics dd { overflow-wrap: anywhere; }
+@media (hover: hover) and (pointer: fine) {
+  .cg-table-pin:hover { scale: 1.08; }
+}
 .cg-admin-sheet {
   width: calc(100% - 2rem);
   margin-inline: 1rem;
@@ -40,6 +48,10 @@
 }
 
 @media (width < 720px) {
+  .cg-adm:has(:is(input, textarea, select):focus) .cg-admin-tabbar { visibility: hidden; pointer-events: none; }
+  .cg-table-metrics > div { padding: .625rem .75rem; }
+  .cg-table-metrics dt { min-height: 2rem; font-size: .75rem; line-height: 1.25; }
+  .cg-table-metrics dd { margin-top: .125rem; font-size: clamp(1.125rem, 5.5vw, 1.5rem); }
   .cg-admin-workspace { padding-top: max(1rem, env(safe-area-inset-top)); }
   .cg-admin-content {
     padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
@@ -47,8 +59,8 @@
   }
   .cg-adm :where(.grid, .flex) > :where(div, section, article, aside, form, fieldset, label) { min-width: 0; }
   .cg-adm :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { min-width: 0; max-width: 100%; font-size: 1rem; }
-  .cg-adm :where(button, a[role="tab"], [role="tab"], summary) { min-height: 2.75rem; }
-  .cg-adm :where(button[aria-label]):not(.cg-chart button) { min-width: 2.75rem; }
+  .cg-adm :where(button, a[role="tab"], [role="tab"], summary) { min-height: 3rem; }
+  .cg-adm :where(button[aria-label]):not(.cg-chart button) { min-width: 3rem; }
   .cg-adm :where(h1, h2, h3, p, label) { overflow-wrap: anywhere; }
   .cg-admin-content h1 { font-size: clamp(1.625rem, 6.5vw, 2rem); line-height: 1.15; }
   .cg-admin-content :is(.overflow-x-auto, .overflow-auto) { overscroll-behavior-x: contain; }
@@ -158,13 +170,14 @@
 .cg-adm[data-theme="dark"] .hover\:bg-gaucho-paper\/60:hover { background-color: var(--soft); }
 
 /* Modal do painel (AdminDialog). O ::backdrop não herda variáveis: a cor é fixa. */
-.cg-adm-dialog { position: fixed; inset: 0; width: min(calc(100% - 2rem), 46rem); max-width: none; max-height: min(92dvh, calc(100dvh - 2rem)); margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.cg-adm-dialog { position: fixed; inset: 0; width: min(calc(100% - 2rem), 46rem); max-width: none; max-height: min(92dvh, calc(var(--cg-dialog-viewport-height, 100dvh) - 2rem)); margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
 .cg-adm-dialog--wide { width: min(calc(100% - 2rem), 58rem); }
 .cg-adm-dialog[open] { display: flex; flex-direction: column; }
 .cg-adm-dialog::backdrop { background: rgb(6 17 11 / 68%); }
 html:has(.cg-adm-dialog[open]) { overflow: hidden; }
 @media (width < 720px) {
-  .cg-adm-dialog, .cg-adm-dialog--wide { inset: auto 0 0; width: 100%; margin: 0; max-height: calc(100dvh - 1rem - env(safe-area-inset-top)); border-radius: 1.25rem 1.25rem 0 0; }
+  .cg-adm-dialog, .cg-adm-dialog--wide { inset: auto 0 max(0px, calc(100dvh - var(--cg-dialog-viewport-height, 100dvh) - var(--cg-dialog-viewport-top, 0px))); width: 100%; margin: 0; max-height: calc(var(--cg-dialog-viewport-height, 100dvh) - 1rem - env(safe-area-inset-top)); border-radius: 1.25rem 1.25rem 0 0; }
+  .cg-adm-dialog-footer > button { flex: 1 1 8rem; min-width: 0; min-height: 3rem; white-space: normal; overflow-wrap: anywhere; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .cg-adm-dialog[open] { animation: cg-adm-dialog-in 180ms cubic-bezier(.23, 1, .32, 1); }

@@ -111,6 +111,28 @@ export const createEventTables = command('mesas/gerar', (eventId: number, input:
   return count;
 }));
 
+// Editar todas as mesas do evento de uma vez (lugares, valor e/ou formato). O valor novo não muda reserva ou venda feita;
+// os lugares precisam comportar as pessoas de cada reserva atual.
+export const updateEventTables = command('mesas/editar-todas', (eventId: number, input: { seats?: number; price?: number | string; shape?: EventTable['shape'] }) => updateLocal(data => {
+  const actor = requireStaff(data, 'catalogo');
+  findEvent(data, eventId);
+  const tables = (data.eventTables ?? []).filter(item => item.eventId === eventId);
+  if (!tables.length) throw new LocalError('Este evento ainda não tem mesas.', 404);
+  const seats = input.seats === undefined ? undefined : Number(input.seats);
+  if (seats !== undefined && (!Number.isSafeInteger(seats) || seats < 1 || seats > 100)) throw new LocalError('Informe os lugares por mesa.');
+  if (input.shape !== undefined && !shapes.includes(input.shape)) throw new LocalError('Escolha o formato da mesa.');
+  const value = input.price === undefined ? undefined : price(input.price);
+  const crowded = seats === undefined ? [] : tables.filter(item => (item.reservation?.guests ?? 0) > seats);
+  if (crowded.length) throw new LocalError(`As mesas ${crowded.slice(0, 10).map(item => item.number).join(', ')} têm reserva com mais de ${seats} pessoas.`, 409);
+  for (const table of tables) {
+    if (seats !== undefined) table.seats = seats;
+    if (input.price !== undefined) table.price = value;
+    if (input.shape !== undefined) table.shape = input.shape;
+  }
+  audit(data, actor, 'Mesas atualizadas', `Evento ${eventId}`, { after: [`${tables.length} mesa(s)`, seats !== undefined && `${seats} lugares`, input.price !== undefined && (value !== undefined ? brl(value) : 'sem valor'), input.shape && (input.shape === 'REDONDA' ? 'redondas' : 'quadradas')].filter(Boolean).join(' · ') });
+  return tables.length;
+}));
+
 // Posições depois de arrastar no mapa (várias de uma vez); não mexe em reserva nem valor.
 export const placeEventTables = command('mesas/posicionar', (eventId: number, positions: Array<{ id: string; x: number; y: number }>) => updateLocal(data => {
   requireStaff(data, 'catalogo');

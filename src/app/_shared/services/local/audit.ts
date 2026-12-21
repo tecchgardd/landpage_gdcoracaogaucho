@@ -133,6 +133,7 @@ const categoriesByAction = {
   'Mesa reservada': 'mesas',
   'Reserva de mesa cancelada': 'mesas',
   'Mesas cadastradas': 'mesas',
+  'Mesas atualizadas': 'mesas',
   'Mesa excluída': 'mesas',
   'Planta das mesas atualizada': 'mesas',
   'Mesa vendida': 'mesas',

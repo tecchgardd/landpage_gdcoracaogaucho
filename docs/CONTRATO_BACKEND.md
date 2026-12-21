@@ -244,6 +244,10 @@ Configuração, comportamento dos modos de dados e roteiro de homologação em [
 - [ ] `trust proxy` + validação de `x-bff-key`; `trustedOrigins` com o domínio do site
 - [ ] Desligar a Vercel Authentication do deploy de produção do backend (hoje responde 302 para tudo)
 
+## Mesas do evento no painel
+
+No modo `server`, `POST /api/painel/comandos/mesas/editar-todas` recebe `{ args: [eventId, { seats?, price?, shape? }] }`, exige sessão da equipe, permissão `catalogo` e acesso à página Eventos › Mesas. Altera somente os campos enviados em todas as mesas do evento e retorna a quantidade atualizada. `seats` é inteiro de 1 a 100, `price` aceita número ou texto numérico não negativo (texto vazio retira o preço), e `shape` aceita `QUADRADA` ou `REDONDA`. Dados inválidos retornam `400`, evento ou mesas inexistentes `404` e lugares insuficientes para uma reserva existente `409`, sem aplicar alterações parciais. Reservas e vendas mantêm os valores combinados; a operação fica registrada na auditoria. O modo `local` continua sendo apenas demonstração.
+
 ## Infraestrutura Coolify
 
 GET /api/health é público e responde 200 com `{"ok":true}` sem cache. Mede apenas a resposta do processo.

@@ -6,7 +6,7 @@ Cada regra de negócio de `src/app/_shared/services/local/*.ts` é registrada co
 
 **Nível de acesso** (fixo, conferido antes da regra em `server/access.ts`): `público` (sem login), `conta` (cliente logado; a regra confere se o registro é dele), `equipe` (sessão do painel; a regra confere a permissão) e `bloqueado` (só existe no modo local; no servidor tem rota própria). **Permissão** é a capacidade exigida por `requireStaff`; **Telas** são as páginas do painel que precisam estar liberadas para perfis com menus escolhidos.
 
-Total: **156** comandos em 33 domínios · público 4 · conta 11 · equipe 121 · bloqueado 20.
+Total: **157** comandos em 33 domínios · público 4 · conta 11 · equipe 122 · bloqueado 20.
 
 ## Índice
 
@@ -231,14 +231,15 @@ Total: **156** comandos em 33 domínios · público 4 · conta 11 · equipe 121 
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `mesas/cancelar-reserva` | `(eventId, tableId, reservationId, options?)` | equipe | catalogo, financeiro | eventos/mesas | Cancelar a reserva ou a venda: a mesa volta a ficar livre. Venda paga: refund=true lança a saída (devolução do valor, exige Financeiro); sem devolução, o valor fica no caixa e o cancelamento é registrado com o motivo. | [eventTables.ts:201](../src/app/_shared/services/local/eventTables.ts#L201) `cancelEventTableReservation` |
-| `mesas/excluir` | `(eventId, tableId)` | equipe | catalogo | eventos/mesas | — | [eventTables.ts:128](../src/app/_shared/services/local/eventTables.ts#L128) `removeEventTable` |
+| `mesas/cancelar-reserva` | `(eventId, tableId, reservationId, options?)` | equipe | catalogo, financeiro | eventos/mesas | Cancelar a reserva ou a venda: a mesa volta a ficar livre. Venda paga: refund=true lança a saída (devolução do valor, exige Financeiro); sem devolução, o valor fica no caixa e o cancelamento é registrado com o motivo. | [eventTables.ts:223](../src/app/_shared/services/local/eventTables.ts#L223) `cancelEventTableReservation` |
+| `mesas/editar-todas` | `(eventId, input)` | equipe | catalogo | eventos/mesas | Editar todas as mesas do evento de uma vez (lugares, valor e/ou formato). O valor novo não muda reserva ou venda feita; os lugares precisam comportar as pessoas de cada reserva atual. | [eventTables.ts:116](../src/app/_shared/services/local/eventTables.ts#L116) `updateEventTables` |
+| `mesas/excluir` | `(eventId, tableId)` | equipe | catalogo | eventos/mesas | — | [eventTables.ts:150](../src/app/_shared/services/local/eventTables.ts#L150) `removeEventTable` |
 | `mesas/gerar` | `(eventId, input)` | equipe | catalogo | eventos/mesas | Várias mesas de uma vez (ex.: 1 a 40, 8 lugares, R$ 150), numeradas em sequência e dispostas em grade no mapa. | [eventTables.ts:96](../src/app/_shared/services/local/eventTables.ts#L96) `createEventTables` |
-| `mesas/liberar-vencidas` | `(eventId)` | equipe | catalogo | eventos/mesas | Retira de uma vez as reservas sem pagamento quando o dia do evento chegou: as mesas voltam a ficar livres para vender. | [eventTables.ts:226](../src/app/_shared/services/local/eventTables.ts#L226) `releaseOverdueTables` |
-| `mesas/pagar` | `(eventId, tableId, reservationId, method)` | equipe | financeiro | eventos/mesas | Pagamento de uma reserva a pagar: vira venda e lança a entrada no Financeiro. | [eventTables.ts:184](../src/app/_shared/services/local/eventTables.ts#L184) `payEventTable` |
-| `mesas/planta` | `(eventId, image)` | equipe | catalogo | eventos/mesas | Planta do salão (imagem enviada pelo upload do painel) ou nenhuma (o mapa fica num fundo liso). | [eventTables.ts:137](../src/app/_shared/services/local/eventTables.ts#L137) `saveTableMap` |
-| `mesas/posicionar` | `(eventId, positions)` | equipe | catalogo | eventos/mesas | Posições depois de arrastar no mapa (várias de uma vez); não mexe em reserva nem valor. | [eventTables.ts:115](../src/app/_shared/services/local/eventTables.ts#L115) `placeEventTables` |
-| `mesas/reservar` | `(eventId, tableId, input)` | equipe | catalogo, financeiro | eventos/mesas | Reserva (a pagar) ou venda paga na hora (payment, exige a permissão Financeiro). O valor é o da mesa naquele momento. | [eventTables.ts:149](../src/app/_shared/services/local/eventTables.ts#L149) `reserveEventTable` |
+| `mesas/liberar-vencidas` | `(eventId)` | equipe | catalogo | eventos/mesas | Retira de uma vez as reservas sem pagamento quando o dia do evento chegou: as mesas voltam a ficar livres para vender. | [eventTables.ts:248](../src/app/_shared/services/local/eventTables.ts#L248) `releaseOverdueTables` |
+| `mesas/pagar` | `(eventId, tableId, reservationId, method)` | equipe | financeiro | eventos/mesas | Pagamento de uma reserva a pagar: vira venda e lança a entrada no Financeiro. | [eventTables.ts:206](../src/app/_shared/services/local/eventTables.ts#L206) `payEventTable` |
+| `mesas/planta` | `(eventId, image)` | equipe | catalogo | eventos/mesas | Planta do salão (imagem enviada pelo upload do painel) ou nenhuma (o mapa fica num fundo liso). | [eventTables.ts:159](../src/app/_shared/services/local/eventTables.ts#L159) `saveTableMap` |
+| `mesas/posicionar` | `(eventId, positions)` | equipe | catalogo | eventos/mesas | Posições depois de arrastar no mapa (várias de uma vez); não mexe em reserva nem valor. | [eventTables.ts:137](../src/app/_shared/services/local/eventTables.ts#L137) `placeEventTables` |
+| `mesas/reservar` | `(eventId, tableId, input)` | equipe | catalogo, financeiro | eventos/mesas | Reserva (a pagar) ou venda paga na hora (payment, exige a permissão Financeiro). O valor é o da mesa naquele momento. | [eventTables.ts:171](../src/app/_shared/services/local/eventTables.ts#L171) `reserveEventTable` |
 | `mesas/salvar` | `(eventId, input)` | equipe | catalogo | eventos/mesas | — | [eventTables.ts:68](../src/app/_shared/services/local/eventTables.ts#L68) `saveEventTable` |
 
 ## ocorrencias
