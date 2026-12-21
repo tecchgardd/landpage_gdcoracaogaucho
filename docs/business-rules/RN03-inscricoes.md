@@ -40,7 +40,23 @@ Motivos: Indicação, Promoção, Autorização administrativa, Benefício, Outr
 
 Indicação não é par nem padrinho: fica só na cortesia do pedido.
 
-A cortesia não tira o compromisso de ingressos. Fica registrada na auditoria como "Cortesia autorizada".
+A cortesia da inscrição, sozinha, não tira o compromisso de ingressos. Fica registrada na auditoria como "Cortesia autorizada". Com Financeiro, "Isentar também a venda de ingressos" zera o compromisso já na inscrição (regra descrita na observação, pelo menos 10 caracteres).
+
+### Cortesia do aluno já inscrito (RN03.08)
+
+Quando o aluno ou o casal indica outro casal, a regra varia: pode isentar a inscrição, a venda dos ingressos ou os dois. O botão **Cortesia** (ações da inscrição em Inscrições e seção "Cortesia" do editor de ingressos) chama `inscricoes/cortesia` (permissão Financeiro) com:
+
+- o que fica isento (inscrição, venda de ingressos ou ambos);
+- o motivo e, na indicação, **quem foi indicado** (obrigatório);
+- a observação com a regra combinada (10 a 500 caracteres);
+- o par, opcional: o mesmo registro vale para as duas inscrições da turma.
+
+O registro fica em `Enrollment.courtesy` (histórico em `courtesyHistory`), sem migration, e entra na ficha (anotação), na auditoria ("Cortesia do aluno autorizada") e no selo "Cortesia" das tabelas. Um novo registro soma ao anterior.
+
+- **Inscrição isenta** é só o registro: o valor já pago não volta sozinho (estorno no Financeiro).
+- **Venda de ingressos isenta:** o compromisso vai a zero (o valor anterior fica em `originalCommitment`). Não há cobrança, lembrete de prazo, alerta de atraso nem pendência restritiva de pagamento em atraso; os ingressos entregues continuam com o aluno e podem ser vendidos e baixados normalmente.
+
+`inscricoes/cortesia-retirar` (Financeiro, motivo obrigatório) retira a cortesia e devolve o compromisso anterior. Testes em `tests/inscricao-cortesia.test.mjs`.
 
 A importação por planilha não traz motivo: vira "Autorização administrativa" com a anotação "Cortesia registrada sem motivo detalhado". Pagamentos antigos **não** são convertidos em cortesia.
 

@@ -27,7 +27,7 @@ export const dueLabel = (plan: Pick<DeadlinePlan, 'dueAt'>) => new Date(plan.due
 const whenLabel = (days: number) => days === 0 ? 'hoje' : days === 1 ? 'amanhã' : `em ${days} dias`;
 
 export const openQuotaTickets = (data: LocalData, enrollment: Enrollment) => data.tickets.filter(item => item.enrollmentId === enrollment.id && item.finance === 'ABERTO' && item.kind !== 'CORTESIA');
-export const quotaOverdue = (data: LocalData, enrollment: Enrollment) => Boolean(enrollment.status === 'ATIVA' && enrollment.quotaPlan && Date.parse(enrollment.quotaPlan.dueAt) < Date.now() && openQuotaTickets(data, enrollment).length);
+export const quotaOverdue = (data: LocalData, enrollment: Enrollment) => Boolean(enrollment.status === 'ATIVA' && !enrollment.courtesy?.tickets && enrollment.quotaPlan && Date.parse(enrollment.quotaPlan.dueAt) < Date.now() && openQuotaTickets(data, enrollment).length);
 export const termOverdue = (data: LocalData, enrollment: Enrollment) => Boolean(enrollment.status === 'ATIVA' && enrollment.termPlan && Date.parse(enrollment.termPlan.dueAt) < Date.now() && !currentAcceptance(data, enrollment));
 
 // Aviso de prazo só vale enquanto a pendência existe (ingressos sem baixa ou termo sem aceite).

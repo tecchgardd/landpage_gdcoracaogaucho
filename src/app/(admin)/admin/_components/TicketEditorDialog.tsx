@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBan, faCheck, faClipboardList, faSignature, faTicket, faUser } from '@fortawesome/free-solid-svg-icons';
-import { Feedback, localDate, secondary } from '@/app/_shared/components/local/LocalUi';
+import { faBan, faCheck, faClipboardList, faGift, faSignature, faTicket, faUser } from '@fortawesome/free-solid-svg-icons';
+import { brl, Feedback, localDate, secondary } from '@/app/_shared/components/local/LocalUi';
 import { dealSummary, type DealSummary } from '@/app/_shared/services/local/courseRules';
 import { currentAcceptance, grantsOf } from '@/app/_shared/services/local/workflow';
 import { numberRanges } from '@/app/_shared/services/local/tickets';
@@ -17,25 +17,37 @@ import { ExtraDialog, QuotaSettleDialog } from './TicketQuotaForms';
 import { DealDetails } from './TicketDealView';
 import { InPersonTermDialog } from './InPersonTermDialog';
 import { ClientDialog } from './ClientForm';
+import { CourtesyChip, CourtesyDialog } from './CourtesyDialog';
 
 export function ticketSituation(summary: DealSummary, tickets: Ticket[]): [string, keyof typeof tones] {
   const live = tickets.filter(item => item.finance !== 'CANCELADO' && item.kind !== 'CORTESIA');
   if (!live.length) return [summary.delivery === 'NAO_RECEBIDOS' ? 'Não recebidos' : 'Aguardando entrega', 'off'];
   if (live.every(item => item.finance === 'PAGO')) return ['Acertado', 'ok'];
+  if (summary.enrollment.courtesy?.tickets) return ['Isento (cortesia)', 'ok'];
   if (summary.overdue) return ['Prazo vencido', 'bad'];
   if (live.some(item => item.finance === 'RESERVADO')) return ['Acerto em análise', 'warn'];
   if (live.some(item => item.finance === 'PAGO')) return ['Acerto parcial', 'warn'];
   return ['Aguardando acerto', 'warn'];
 }
 
+// Baixas já registradas e as que aguardam análise (pedido do aluno), para a equipe conferir o que foi acertado.
+function SettledList({ summary }: { summary: DealSummary }) {
+  const paid = summary.tickets.filter(item => item.finance === 'PAGO'), review = summary.tickets.filter(item => item.finance === 'RESERVADO');
+  return <section className="mt-5 grid gap-2 border-t border-[var(--line)] pt-4 text-sm"><h3 className="font-display font-bold">Baixas registradas ({paid.length})</h3>
+    {review.length > 0 && <p className="rounded-lg bg-amber-50 p-3 text-amber-900">{review.length} ingresso(s) em análise por pedido do aluno ({review.map(item => item.label).join(', ')}). Confirme em “Pedidos de baixa feitos pelos alunos”, abaixo da lista de Ingressos.</p>}
+    {paid.length ? <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">{paid.map(item => <li key={item.code} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2"><b className="tabular-nums">{item.label}</b><span className="tabular-nums">{brl(item.price)}</span><span className="ml-auto text-xs text-[var(--muted)]">{item.paidAt ? localDate(item.paidAt) : 'Sem data'}{item.paidRef ? ` · ${item.paidRef}` : ''}</span></li>)}</ul> : <p className="text-[var(--muted)]">Nenhuma baixa registrada ainda.</p>}
+  </section>;
+}
+
 const sections = [
-  ['entrega', 'Entrega de ingressos', faTicket], ['acerto', 'Acerto', faCheck], ['assinatura', 'Assinatura', faSignature],
+  ['entrega', 'Entrega de ingressos', faTicket], ['acerto', 'Acerto e baixas', faCheck], ['cortesia', 'Cortesia', faGift], ['assinatura', 'Assinatura', faSignature],
   ['inscricao', 'Inscrição', faClipboardList], ['aluno', 'Dados do aluno', faUser], ['cancelar', 'Cancelar ingressos', faBan],
 ] as const;
-type Section = typeof sections[number][0];
+export type TicketSection = typeof sections[number][0];
+type Section = TicketSection;
 
-export function TicketEditorDialog({ data, enrollment, group, onClose }: { data: LocalData; enrollment: Enrollment; group: Group; onClose: () => void }) {
-  const [section, setSection] = useState<Section>('entrega');
+export function TicketEditorDialog({ data, enrollment, group, initial = 'entrega', onClose }: { data: LocalData; enrollment: Enrollment; group: Group; initial?: Section; onClose: () => void }) {
+  const [section, setSection] = useState<Section>(initial);
   const [method, setMethod] = useState<'manual' | 'site'>('manual');
   const [signature, setSignature] = useState<'recibo' | 'termo'>('recibo');
   const [viewTickets, setViewTickets] = useState(false);
@@ -59,7 +71,7 @@ export function TicketEditorDialog({ data, enrollment, group, onClose }: { data:
   return <AdminDialog wide title="Editar ingressos do aluno" subtitle={`${person.name} · ${group.title}`} busy={busy} onClose={onClose}>
     <div className="mb-5 flex flex-wrap items-center gap-3 border-b border-[var(--line)] pb-4 text-sm">
       <span className={`${chip} ${tones[signed ? 'ok' : 'warn']}`}>{signed ? 'Termo assinado' : 'Termo não assinado'}</span>
-      <span className="tabular-nums">{numbers.length ? `Nº ${numberRanges(numbers)} · ` : ''}{live.length} ingresso(s) atribuído(s)</span><span className={`${chip} ${tones[tone]}`}>{status}</span><b className="tabular-nums">{paid}/{live.length || summary.expected} acertados</b>
+      <span className="tabular-nums">{numbers.length ? `Nº ${numberRanges(numbers)} · ` : ''}{live.length} ingresso(s) atribuído(s)</span><span className={`${chip} ${tones[tone]}`}>{status}</span><b className="tabular-nums">{paid}/{live.length || summary.expected} acertados</b><CourtesyChip courtesy={enrollment.courtesy} />
     </div>
     <div className="grid min-w-0 gap-5 sm:grid-cols-[12rem_minmax(0,1fr)]">
       <nav aria-label="Edição dos ingressos" className="flex gap-1 overflow-x-auto pb-2 sm:flex-col sm:overflow-visible sm:border-r sm:border-[var(--line)] sm:pr-4">
@@ -76,13 +88,14 @@ export function TicketEditorDialog({ data, enrollment, group, onClose }: { data:
             </> : <TicketDeliveryDialog key={method} data={data} enrollment={enrollment} group={group} method={method} onClose={onClose} onDone={message => { done(message); setSection('inscricao'); }} />}
             <p className="rounded-lg bg-[var(--soft)] p-3 text-xs text-[var(--muted)]">Gerar ou vincular ingressos não confirma o recebimento. A primeira entrega exige a assinatura do recibo.</p>
           </div>}
-          {section === 'acerto' && <><p className="mb-4 text-sm text-[var(--muted)]">Compromisso de venda: {summary.commitment}. Acertados: {paid} de {live.length} atribuídos. O compromisso mínimo e o total entregue são acompanhados separadamente.</p><QuotaSettleDialog data={data} enrollment={enrollment} onClose={onClose} /></>}
+          {section === 'acerto' && <><p className="mb-4 text-sm text-[var(--muted)]">Compromisso de venda: {summary.commitment}. Acertados: {paid} de {live.length} atribuídos. O compromisso mínimo e o total entregue são acompanhados separadamente.</p><QuotaSettleDialog data={data} enrollment={enrollment} onClose={onClose} /><SettledList summary={summary} /></>}
           {section === 'assinatura' && <div className="grid gap-4">
             <div className="flex flex-wrap gap-2">{([['recibo', 'Recibo de entrega'], ['termo', 'Termo de compromisso']] as const).map(([key, label]) => <button key={key} type="button" disabled={busy} aria-pressed={signature === key} className={signature === key ? `${small} border-gaucho-green text-gaucho-green` : small} onClick={() => setSignature(key)}>{label}</button>)}</div>
             {signature === 'recibo' ? enrollment.quotaIssued ? <QuotaTicketsDialog key="recibo" data={data} enrollment={enrollment} receipt mode="receipt" onClose={onClose} onDone={done} /> : <p className="text-sm">A assinatura do recibo será coletada na primeira entrega, em Entrega de ingressos.</p> : signed ? <p className="rounded-lg bg-gaucho-green/10 p-4 text-sm">O termo de compromisso já está assinado.</p> : canSignTerm ? <InPersonTermDialog data={data} enrollment={enrollment} onClose={onClose} /> : <p className="text-sm">Seu perfil precisa da permissão Termos ou Frequência para coletar a assinatura do termo.</p>}
           </div>}
           {section === 'inscricao' && <div className="grid gap-4"><h3 className="font-display text-xl font-black">Informações da inscrição</h3><dl className="grid gap-2 text-sm"><div><dt className="text-[var(--muted)]">Inscrição</dt><dd className="font-semibold">{enrollment.qr} · {enrollment.status === 'ATIVA' ? 'Ativa' : 'Cancelada'}</dd></div><div><dt className="text-[var(--muted)]">Inscrito em</dt><dd>{localDate(enrollment.joinedAt)}</dd></div></dl><DealDetails data={data} enrollment={enrollment} hideActions /></div>}
           {section === 'aluno' && (editClient && client ? <ClientDialog data={data} client={client} onClose={() => setEditClient(false)} onSaved={message => { setEditClient(false); done(message); }} /> : <section className="grid gap-4"><h3 className="font-display text-xl font-black">Dados do aluno</h3><dl className="grid gap-4 text-sm sm:grid-cols-2">{([['Nome', person.name], ['CPF', maskCpf(person.cpf)], ['WhatsApp', formatPhone(person.phone)], ['E-mail', person.email || 'Não informado'], ['Endereço', [person.address, person.number, person.neighborhood].filter(Boolean).join(', ') || 'Não informado'], ['Cidade', [person.city, person.state].filter(Boolean).join('/') || 'Não informada']] as const).map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-[var(--muted)]">{label}</dt><dd className="break-words font-semibold">{value}</dd></div>)}</dl>{client && grantsOf(data).includes('clientes') && <button type="button" className={`${secondary} w-fit`} onClick={() => setEditClient(true)}>Editar dados do aluno</button>}</section>)}
+          {section === 'cortesia' && <CourtesyDialog embedded data={data} enrollment={enrollment} onClose={() => setSection('entrega')} onDone={done} />}
           {section === 'cancelar' && <QuotaTicketsDialog key="cancelar" data={data} enrollment={enrollment} mode="cancel" onClose={onClose} onDone={done} />}
         </EmbeddedDialogs>
         <p className="mt-5 border-t border-[var(--line)] pt-3 text-xs text-[var(--muted)]">As alterações são salvas em cada seção e registradas no histórico.</p>

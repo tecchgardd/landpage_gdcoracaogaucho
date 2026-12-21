@@ -48,7 +48,8 @@ function liveDerived(data: LocalData, enrollment: Enrollment, openTickets?: numb
   if (order && order.total > 0 && order.status !== 'PAGO') found.push({ type: 'PAGAMENTO_INSCRICAO_PENDENTE', level: 'RESTRITIVA', description: 'O pagamento da inscrição não está confirmado.', since: order.createdAt });
   const unpaid = openTickets ?? data.tickets.filter(item => item.enrollmentId === enrollment.id && item.finance === 'ABERTO' && item.kind !== 'CORTESIA').length;
   if (unpaid && enrollment.quotaPlan) {
-    if (Date.parse(enrollment.quotaPlan.dueAt) < Date.now()) found.push({ type: 'PAGAMENTO_EM_ATRASO', level: 'RESTRITIVA', description: `${unpaid} ingresso(s) sem baixa desde ${day(enrollment.quotaPlan.dueAt)}.`, since: enrollment.quotaPlan.dueAt });
+    // Cortesia na venda dos ingressos: sem compromisso, os ingressos sem baixa não viram atraso (só informativo).
+    if (Date.parse(enrollment.quotaPlan.dueAt) < Date.now() && !enrollment.courtesy?.tickets) found.push({ type: 'PAGAMENTO_EM_ATRASO', level: 'RESTRITIVA', description: `${unpaid} ingresso(s) sem baixa desde ${day(enrollment.quotaPlan.dueAt)}.`, since: enrollment.quotaPlan.dueAt });
     else found.push({ type: 'INGRESSOS_PENDENTES', level: 'INFORMATIVA', description: `${unpaid} ingresso(s) sem baixa; prazo até ${day(enrollment.quotaPlan.dueAt)}.`, since: enrollment.quotaPlan.at });
   }
   const pending = deliveryPending(data, enrollment);

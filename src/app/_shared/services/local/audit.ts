@@ -204,6 +204,8 @@ const categoriesByAction = {
   'Regularização financeira solicitada': 'pendencias',
   'Crachá gerado': 'ingressos',
   'Cortesia autorizada': 'pagamentos',
+  'Cortesia do aluno autorizada': 'pagamentos',
+  'Cortesia do aluno retirada': 'pagamentos',
   'Autorização excepcional concedida': 'pendencias',
   'Autorização excepcional revogada': 'pendencias',
   'Ingressos desvinculados na auditoria': 'ingressos',

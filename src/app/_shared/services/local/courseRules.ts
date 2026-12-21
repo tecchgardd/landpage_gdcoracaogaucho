@@ -279,7 +279,7 @@ export type SettlementState = 'SEM_COMPROMISSO' | 'NAO_INICIADO' | 'PENDENTE' | 
 export const settlementLabels: Record<SettlementState, string> = {
   SEM_COMPROMISSO: 'Sem compromisso', NAO_INICIADO: 'Aguardando a entrega', PENDENTE: 'Acerto pendente', PARCIAL: 'Acerto parcial', VENCIDO: 'Prazo vencido', CONCLUIDO: 'Compromisso concluído'
 };
-export type DealTicket = { code: string; label: string; price: number; finance: Ticket['finance']; access: Ticket['access']; received: boolean; paidAt?: string; usedAt?: string; paper: boolean; closed?: string };
+export type DealTicket = { code: string; label: string; price: number; finance: Ticket['finance']; access: Ticket['access']; received: boolean; paidAt?: string; paidRef?: string; usedAt?: string; paper: boolean; closed?: string };
 export type DealSummary = {
   enrollment: Enrollment; group?: Group; event?: LocalData['events'][number]; conditions?: EnrollmentConditions;
   delivery: DeliveryState; settlement: SettlementState;
@@ -312,6 +312,13 @@ export function dealSummary(data: LocalData, enrollment: Enrollment): DealSummar
     : termGate(data, group, enrollment, 'delivery') === null ? 'BLOQUEADA' : 'LIBERADA';
   const settlement: SettlementState = !commitment ? 'SEM_COMPROMISSO' : settled >= commitment ? 'CONCLUIDO' : !active.length ? 'NAO_INICIADO' : overdue ? 'VENCIDO' : settled ? 'PARCIAL' : 'PENDENTE';
   const first = receipts[0];
+  // A baixa é auditada no código do ingresso (manual) ou na solicitação do aluno: entra no histórico e na linha do ingresso.
+  const codes = new Set(data.tickets.filter(item => item.enrollmentId === enrollment.id).map(item => item.code));
+  const requests = (data.quotaRequests ?? []).filter(item => item.enrollmentId === enrollment.id);
+  const requestIds = new Set(requests.map(item => item.id));
+  const settledBy = new Map<string, string>();
+  for (const item of data.audit) if (item.action === 'Baixa manual' && codes.has(item.target)) settledBy.set(item.target, [item.by ?? item.actor, item.reason].filter(Boolean).join(' · '));
+  for (const request of requests) if (request.status === 'PAGA') for (const code of request.codes) settledBy.set(code, ['Pedido do aluno', request.evidence].filter(Boolean).join(' · '));
   return {
     enrollment, group, event, conditions, delivery, settlement,
     expected: conditions?.delivery ?? group?.details?.initialTickets ?? 0, linked: active.length, received, commitment, settled, pendingCommitment,
@@ -320,8 +327,8 @@ export function dealSummary(data: LocalData, enrollment: Enrollment): DealSummar
     openValue: open.reduce((sum, item) => sum + item.price, 0), percent: commitment ? Math.min(100, Math.round(settled / commitment * 100)) : 100,
     deliveredAt: first?.at, deliveredBy: first ? data.audit.find(item => item.target === enrollment.id && item.action === 'Recebimento de ingressos assinado' && Math.abs(Date.parse(item.at) - Date.parse(first.at)) < 60_000)?.by ?? first.by : undefined,
     signer: first?.signer, signature: first?.signature, lesson: enrollment.quotaLesson?.number, dueAt, overdue,
-    tickets: all.map(item => ({ code: item.code, label: ticketLabel(item), price: item.price, finance: item.finance, access: item.access, received: receipted.has(item.code), paidAt: item.paidAt, usedAt: item.usedAt, paper: item.origin === 'PAPEL', closed: item.closed ? `${item.closed.as === 'DEVOLVIDO' ? 'Devolvido' : 'Cancelado'}${item.closed.reason ? `: ${item.closed.reason}` : ''}` : undefined }))
+    tickets: all.map(item => ({ code: item.code, label: ticketLabel(item), price: item.price, finance: item.finance, access: item.access, received: receipted.has(item.code), paidAt: item.paidAt, paidRef: settledBy.get(item.code), usedAt: item.usedAt, paper: item.origin === 'PAPEL', closed: item.closed ? `${item.closed.as === 'DEVOLVIDO' ? 'Devolvido' : 'Cancelado'}${item.closed.reason ? `: ${item.closed.reason}` : ''}` : undefined }))
       .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR', { numeric: true })),
-    history: data.audit.filter(item => (item.target === enrollment.id || item.target.startsWith(`${enrollment.id}/`)) && historyActions.test(item.action)).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 50)
+    history: data.audit.filter(item => (item.target === enrollment.id || item.target.startsWith(`${enrollment.id}/`) || codes.has(item.target) || requestIds.has(item.target)) && historyActions.test(item.action)).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 50)
   };
 }

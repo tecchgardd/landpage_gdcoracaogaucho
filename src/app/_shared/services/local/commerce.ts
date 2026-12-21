@@ -8,7 +8,7 @@ import { findPublicProduct } from './store';
 import { LocalError, serverDataMode } from './mode';
 import { poster, trialCourse } from './seed';
 import { updateLocal } from './storage';
-import { courtesyReasons, staffPaymentLabels, staffPayments, type Audit, type Courtesy, type CourtesyReason, type Enrollment, type LocalData, type LocalEvent, type LocalOrder, type Participant, type StaffPayment } from './types';
+import { courtesyReasons, staffPaymentLabels, staffPayments, type Audit, type Courtesy, type CourtesyReason, type Enrollment, type EnrollmentCourtesy, type LocalData, type LocalEvent, type LocalOrder, type Participant, type StaffPayment } from './types';
 import type { TicketHolder } from '../store/types';
 import { enqueue, findGroup, reconcileQuotas, requireStaff, scheduleReminders } from './workflow';
 import { command } from './command';
@@ -16,7 +16,7 @@ import { renderMessage } from './messages';
 import { queueEnrollmentReserved, queueEnrollmentWelcome, queueOrderTickets, queueStoreOrder } from './welcome';
 import { queueEnrollmentConfirmed, queueEnrollmentReceived } from './emails';
 import { emitTickets } from './tickets';
-import { requireStudentFree } from './pendencies';
+import { canSeeGroup, requireStudentFree } from './pendencies';
 import { prepareEnrollment } from './courseRules';
 import { emitDomainEvent } from './domainEvents';
 
@@ -164,7 +164,7 @@ export const enrollByStaff = command('inscricoes/cadastrar-equipe', (groupId: nu
 
 // Cortesia (RN03.07): motivo obrigatório; na indicação, quem indicou (aluno cadastrado ou só o nome, para vincular
 // depois). Indicação não é par de dança nem padrinho. A cortesia vale para a inscrição, não para o compromisso de ingressos.
-export type CourtesyInput = { reason: CourtesyReason; note?: string; referrerStudentId?: string; referrerName?: string };
+export type CourtesyInput = { reason: CourtesyReason; note?: string; referrerStudentId?: string; referrerName?: string; exemptTickets?: boolean };
 export const courtesyReasonLabels: Record<CourtesyReason, string> = { INDICACAO: 'Indicação', PROMOCAO: 'Promoção', ADMINISTRATIVA: 'Autorização administrativa', BENEFICIO: 'Benefício', OUTRO: 'Outro' };
 function courtesyOf(data: LocalData, input: CourtesyInput | undefined, original: number, by: string, cpf: string): Courtesy {
   const reason = input?.reason;
@@ -240,11 +240,79 @@ export function enrollByStaffIn(data: LocalData, actor: Audit['actor'], groupId:
   if (method === 'PIX') order.method = 'PIX';
   if (method === 'DEBITO' || method === 'CREDITO') order.method = 'CARTAO';
   fulfillPaidOrder(data, order, actor);
+  if (courtesyInput?.exemptTickets === true) {
+    const finance = requireStaff(data, 'financeiro');
+    const note = text(courtesyInput.note ?? '');
+    if (note.length < 10) throw new LocalError('Descreva a regra da cortesia dos ingressos (pelo menos 10 caracteres).');
+    const enrollment = data.enrollments.find(entry => entry.orderId === order.id)!;
+    applyEnrollmentCourtesy(data, finance, [enrollment], { registration: payment === 'CORTESIA', tickets: true, reason: courtesyInput.reason, note });
+  }
   if (courtesy) audit(data, actor, 'Cortesia autorizada', String(order.id), { after: `${courtesyReasonLabels[courtesy.reason]} · valor original R$ ${courtesy.originalValue}`, reason: [courtesy.referrer ? `indicado por ${courtesy.referrer.name}${courtesy.referrer.pending ? ' (a vincular)' : ''}` : '', courtesy.note ?? ''].filter(Boolean).join(' · ') || undefined });
   audit(data, actor, 'Aluno cadastrado pela equipe', String(order.id), { after: `${person.name} · ${group.title}`, reason: `${staffPaymentLabels[method]} · ${value}${late ? ' · fora do prazo' : ''}` });
   reconcileQuotas(data);
   return { orderId: order.id, enrollmentId: data.enrollments.filter(entry => entry.orderId === order.id).at(-1)!.id as string | null };
 }
+
+// Cortesia do aluno já inscrito (ex.: o aluno ou o casal indicou outro casal): isenta a inscrição, o compromisso de venda
+// dos ingressos ou os dois, conforme a regra combinada, que fica escrita na observação. Soma com a cortesia anterior.
+// Inscrição isenta é só o registro: o valor já pago não volta sozinho (estorno no Financeiro). Ingressos isentos: o
+// compromisso mínimo vai a zero (sem cobrança nem bloqueio por prazo); os ingressos entregues seguem podendo ser vendidos.
+type StaffRole = ReturnType<typeof requireStaff>;
+export type EnrollmentCourtesyInput = { registration: boolean; tickets: boolean; reason: CourtesyReason; note: string; referred?: string };
+function applyEnrollmentCourtesy(data: LocalData, actor: StaffRole, enrollments: Enrollment[], input: EnrollmentCourtesyInput) {
+  const note = text(input?.note ?? '');
+  if (!input || (!input.registration && !input.tickets) || typeof input.registration !== 'boolean' || typeof input.tickets !== 'boolean') throw new LocalError('Escolha a isenção da inscrição, dos ingressos ou de ambos.');
+  if (!courtesyReasons.includes(input.reason)) throw new LocalError('Escolha o motivo da cortesia.');
+  if (note.length < 10 || note.length > 500) throw new LocalError('Descreva a regra da cortesia em 10 a 500 caracteres.');
+  const referred = text(input.referred ?? '').slice(0, 160);
+  for (const enrollment of enrollments) {
+    const before = enrollment.commitment ?? enrollment.conditions?.commitment ?? findGroup(data, enrollment.groupId).rules.quotaSize;
+    const record: EnrollmentCourtesy = { registration: Boolean(enrollment.courtesy?.registration || input.registration), tickets: Boolean(enrollment.courtesy?.tickets || input.tickets), reason: input.reason, note, at: nowIso(), by: data.staff?.name ?? actor, originalCommitment: enrollment.courtesy?.originalCommitment ?? before, beneficiaries: enrollments.map(item => item.id), ...(referred ? { referred } : {}) };
+    enrollment.courtesy = record;
+    (enrollment.courtesyHistory ??= []).push({ ...record });
+    if (input.tickets && before !== 0) {
+      enrollment.commitment = 0;
+      (enrollment.commitmentHistory ??= []).push({ at: record.at, actor, before, after: 0, reason: `Cortesia: ${note}` });
+    }
+    (enrollment.notes ??= []).push({ id: uid(), at: record.at, actor, text: `Cortesia: ${courtesyScope(record)}${referred ? ` · indicou ${referred}` : ''}. ${note}` });
+    audit(data, actor, 'Cortesia do aluno autorizada', enrollment.id, { after: courtesyScope(record), reason: [referred ? `indicou ${referred}` : '', note].filter(Boolean).join(' · ') });
+  }
+  return enrollments.length;
+}
+export const courtesyScope = (courtesy: Pick<EnrollmentCourtesy, 'registration' | 'tickets'>) => courtesy.registration && courtesy.tickets ? 'inscrição e venda de ingressos' : courtesy.registration ? 'inscrição' : 'venda de ingressos';
+
+// Retira a cortesia (registro errado ou regra que deixou de valer): o compromisso volta ao valor de antes da cortesia.
+export const revokeEnrollmentCourtesy = command('inscricoes/cortesia-retirar', (id: string, reason: string) => updateLocal(data => {
+  const actor = requireStaff(data, 'financeiro');
+  const enrollment = data.enrollments.find(item => item.id === id);
+  if (!enrollment?.courtesy) throw new LocalError('Esta inscrição não tem cortesia.', 404);
+  if (!canSeeGroup(data, enrollment.groupId)) throw new LocalError('Esta turma não está sob a sua responsabilidade.', 403);
+  const why = text(reason ?? '');
+  if (why.length < 5) throw new LocalError('Informe o motivo para retirar a cortesia.');
+  const courtesy = enrollment.courtesy, at = nowIso();
+  if (courtesy.tickets && (enrollment.commitment ?? 0) === 0 && courtesy.originalCommitment > 0) {
+    enrollment.commitment = courtesy.originalCommitment;
+    (enrollment.commitmentHistory ??= []).push({ at, actor, before: 0, after: courtesy.originalCommitment, reason: `Cortesia retirada: ${why}` });
+  }
+  (enrollment.courtesyHistory ??= []).push({ ...courtesy, revokedAt: at, revokedBy: data.staff?.name ?? actor, revokeReason: why });
+  delete enrollment.courtesy;
+  (enrollment.notes ??= []).push({ id: uid(), at, actor, text: `Cortesia retirada (${courtesyScope(courtesy)}). ${why}` });
+  audit(data, actor, 'Cortesia do aluno retirada', enrollment.id, { before: courtesyScope(courtesy), reason: why });
+  return 1;
+}));
+
+// Benefício individual ou do casal escolhido explicitamente; não altera dinheiro recebido nem ingressos emitidos.
+export const grantEnrollmentCourtesy = command('inscricoes/cortesia', (ids: string[], input: EnrollmentCourtesyInput) => updateLocal(data => {
+  const actor = requireStaff(data, 'financeiro');
+  if (!Array.isArray(ids) || !ids.length || ids.length > 2 || ids.some(id => typeof id !== 'string') || new Set(ids).size !== ids.length) throw new LocalError('Selecione um aluno ou um casal da mesma turma.');
+  const enrollments = ids.map(id => data.enrollments.find(item => item.id === id && item.status === 'ATIVA'));
+  if (enrollments.some(item => !item)) throw new LocalError('Inscrição não encontrada ou cancelada.', 404);
+  const selected = enrollments as Enrollment[];
+  if (new Set(selected.map(item => item.groupId)).size !== 1) throw new LocalError('Os beneficiários precisam estar na mesma turma.');
+  if (!canSeeGroup(data, selected[0].groupId)) throw new LocalError('Esta turma não está sob a sua responsabilidade.', 403);
+  if (input?.reason === 'INDICACAO' && text(input.referred ?? '').length < 3) throw new LocalError('Informe quem foi indicado (o aluno ou o casal).');
+  return applyEnrollmentCourtesy(data, actor, selected, input);
+}));
 
 // Correções da inscrição pela equipe. Turma: antes de presença, ingressos e formatura (depois disso, situação
 // "Transferido" e nova inscrição). Valor: só reserva sem cobrança no Asaas. Forma: só a registrada pela equipe, fora

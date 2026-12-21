@@ -6,7 +6,7 @@ Cada regra de negócio de `src/app/_shared/services/local/*.ts` é registrada co
 
 **Nível de acesso** (fixo, conferido antes da regra em `server/access.ts`): `público` (sem login), `conta` (cliente logado; a regra confere se o registro é dele), `equipe` (sessão do painel; a regra confere a permissão) e `bloqueado` (só existe no modo local; no servidor tem rota própria). **Permissão** é a capacidade exigida por `requireStaff`; **Telas** são as páginas do painel que precisam estar liberadas para perfis com menus escolhidos.
 
-Total: **157** comandos em 33 domínios · público 4 · conta 11 · equipe 122 · bloqueado 20.
+Total: **159** comandos em 33 domínios · público 4 · conta 11 · equipe 124 · bloqueado 20.
 
 ## Índice
 
@@ -125,7 +125,7 @@ Total: **157** comandos em 33 domínios · público 4 · conta 11 · equipe 122 
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `crachas/emitir` | `(enrollmentIds)` | equipe | — | crachas | — | [pendencies.ts:274](../src/app/_shared/services/local/pendencies.ts#L274) `issueBadges` |
+| `crachas/emitir` | `(enrollmentIds)` | equipe | — | crachas | — | [pendencies.ts:275](../src/app/_shared/services/local/pendencies.ts#L275) `issueBadges` |
 
 ## empresa
 
@@ -191,7 +191,9 @@ Total: **157** comandos em 33 domínios · público 4 · conta 11 · equipe 122 
 | `inscricoes/compromisso` | `(id, value, reason)` | equipe | alunos | alunos | Acordo individual: muda só este aluno, nunca o padrão da turma nem o par. O motivo é interno. | [adminPeople.ts:76](../src/app/_shared/services/local/adminPeople.ts#L76) `adjustCommitment` |
 | `inscricoes/contato` | `(enrollmentId, channel, reason, note = '')` | equipe | — | alunos, solicitacoes-baixa | Contato feito com o aluno (faltas, ingressos sem baixa, outros). | [course.ts:339](../src/app/_shared/services/local/course.ts#L339) `registerContact` |
 | `inscricoes/convite-vinculo` | `(id)` | equipe | alunos | alunos | — | [workflow.ts:377](../src/app/_shared/services/local/workflow.ts#L377) `issueClaim` |
-| `inscricoes/editar` | `(orderId, cpf, changes)` | equipe | alunos, financeiro | inscricoes, alunos | — | [commerce.ts:253](../src/app/_shared/services/local/commerce.ts#L253) `editEnrollment` |
+| `inscricoes/cortesia` | `(ids, input)` | equipe | financeiro | inscricoes, alunos, solicitacoes-baixa | Benefício individual ou do casal escolhido explicitamente; não altera dinheiro recebido nem ingressos emitidos. | [commerce.ts:305](../src/app/_shared/services/local/commerce.ts#L305) `grantEnrollmentCourtesy` |
+| `inscricoes/cortesia-retirar` | `(id, reason)` | equipe | financeiro | inscricoes, alunos, solicitacoes-baixa | Retira a cortesia (registro errado ou regra que deixou de valer): o compromisso volta ao valor de antes da cortesia. | [commerce.ts:285](../src/app/_shared/services/local/commerce.ts#L285) `revokeEnrollmentCourtesy` |
+| `inscricoes/editar` | `(orderId, cpf, changes)` | equipe | alunos, financeiro | inscricoes, alunos | — | [commerce.ts:321](../src/app/_shared/services/local/commerce.ts#L321) `editEnrollment` |
 | `inscricoes/importar` | `(rows, options = {})` | equipe | alunos | inscricoes | — | [bulkImport.ts:222](../src/app/_shared/services/local/bulkImport.ts#L222) `importEnrollments` |
 | `inscricoes/liberar-fora-do-prazo` | `(groupId, password)` | equipe | alunos | inscricoes | Inscrição fora do prazo: a equipe confirma a própria senha e recebe uma liberação de uso único, válida por 15 minutos. | [staffSession.ts:105](../src/app/_shared/services/local/staffSession.ts#L105) `releaseLateSignup` |
 | `inscricoes/reservar` | `(groupId, entries, expectedPrice, requestKey)` | conta (cliente logado) | — | — | — | [commerce.ts:128](../src/app/_shared/services/local/commerce.ts#L128) `createEnrollmentOrder` |
@@ -253,10 +255,10 @@ Total: **157** comandos em 33 domínios · público 4 · conta 11 · equipe 122 
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `pagamentos/baixa` | `(id, target, reason, payment?)` | equipe | financeiro | financeiro | — | [commerce.ts:429](../src/app/_shared/services/local/commerce.ts#L429) `settleOrder` |
-| `pagamentos/escolher-forma` | `(id, method, holders, Array<TicketHolder \| string>>)` | conta (cliente logado) | — | — | — | [commerce.ts:337](../src/app/_shared/services/local/commerce.ts#L337) `selectPayment` |
-| `pagamentos/reabrir` | `(id)` | conta (cliente logado) | — | — | — | [commerce.ts:486](../src/app/_shared/services/local/commerce.ts#L486) `retryOrder` |
-| `pagamentos/simular` | `(id, method, holders, Array<TicketHolder \| string>>)` | conta (cliente logado) | — | — | — | [commerce.ts:377](../src/app/_shared/services/local/commerce.ts#L377) `simulatePayment` |
+| `pagamentos/baixa` | `(id, target, reason, payment?)` | equipe | financeiro | financeiro | — | [commerce.ts:497](../src/app/_shared/services/local/commerce.ts#L497) `settleOrder` |
+| `pagamentos/escolher-forma` | `(id, method, holders, Array<TicketHolder \| string>>)` | conta (cliente logado) | — | — | — | [commerce.ts:405](../src/app/_shared/services/local/commerce.ts#L405) `selectPayment` |
+| `pagamentos/reabrir` | `(id)` | conta (cliente logado) | — | — | — | [commerce.ts:554](../src/app/_shared/services/local/commerce.ts#L554) `retryOrder` |
+| `pagamentos/simular` | `(id, method, holders, Array<TicketHolder \| string>>)` | conta (cliente logado) | — | — | — | [commerce.ts:445](../src/app/_shared/services/local/commerce.ts#L445) `simulatePayment` |
 
 ## pedidos
 
@@ -268,12 +270,12 @@ Total: **157** comandos em 33 domínios · público 4 · conta 11 · equipe 122 
 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
-| `pendencias/abrir` | `(enrollmentId, input)` | equipe | — | alunos | — | [pendencies.ts:187](../src/app/_shared/services/local/pendencies.ts#L187) `openPendency` |
-| `pendencias/liberar` | `(enrollmentId, justification)` | equipe | — | alunos | — | [pendencies.ts:316](../src/app/_shared/services/local/pendencies.ts#L316) `releaseStudent` |
-| `pendencias/liberar-varios` | `(enrollmentIds, justification)` | equipe | — | alunos | Reativar vários de uma vez (lista de Alunos › Bloqueados › Selecionar todos). | [pendencies.ts:324](../src/app/_shared/services/local/pendencies.ts#L324) `releaseStudents` |
-| `pendencias/reativar` | `(enrollmentId, justification, confirmed)` | equipe | — | alunos | Reativação: justificativa obrigatória e confirmação de cada suspensão aberta. Termo, pagamentos e as demais pendências continuam como estão; se sobrar suspensão que a pessoa não pode resolver, nada muda. | [pendencies.ts:251](../src/app/_shared/services/local/pendencies.ts#L251) `reactivate` |
+| `pendencias/abrir` | `(enrollmentId, input)` | equipe | — | alunos | — | [pendencies.ts:188](../src/app/_shared/services/local/pendencies.ts#L188) `openPendency` |
+| `pendencias/liberar` | `(enrollmentId, justification)` | equipe | — | alunos | — | [pendencies.ts:317](../src/app/_shared/services/local/pendencies.ts#L317) `releaseStudent` |
+| `pendencias/liberar-varios` | `(enrollmentIds, justification)` | equipe | — | alunos | Reativar vários de uma vez (lista de Alunos › Bloqueados › Selecionar todos). | [pendencies.ts:325](../src/app/_shared/services/local/pendencies.ts#L325) `releaseStudents` |
+| `pendencias/reativar` | `(enrollmentId, justification, confirmed)` | equipe | — | alunos | Reativação: justificativa obrigatória e confirmação de cada suspensão aberta. Termo, pagamentos e as demais pendências continuam como estão; se sobrar suspensão que a pessoa não pode resolver, nada muda. | [pendencies.ts:252](../src/app/_shared/services/local/pendencies.ts#L252) `reactivate` |
 | `pendencias/reavaliar-faltas` | `(pendencyIds, justification)` | equipe | alunos | alunos | — | [courseRules.ts:251](../src/app/_shared/services/local/courseRules.ts#L251) `reviewAbsenceBlocks` |
-| `pendencias/regularizar` | `(enrollmentId, pendencyId, action, note, evidence = '')` | equipe | — | alunos | Uma ação sobre uma pendência. Nada aqui reativa a inscrição: a suspensão só sai em pendencias/reativar. | [pendencies.ts:209](../src/app/_shared/services/local/pendencies.ts#L209) `regularize` |
+| `pendencias/regularizar` | `(enrollmentId, pendencyId, action, note, evidence = '')` | equipe | — | alunos | Uma ação sobre uma pendência. Nada aqui reativa a inscrição: a suspensão só sai em pendencias/reativar. | [pendencies.ts:210](../src/app/_shared/services/local/pendencies.ts#L210) `regularize` |
 
 ## perfis
 

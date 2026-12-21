@@ -112,6 +112,8 @@ export type LocalOrder = {
 export const courtesyReasons = ['INDICACAO', 'PROMOCAO', 'ADMINISTRATIVA', 'BENEFICIO', 'OUTRO'] as const;
 export type CourtesyReason = typeof courtesyReasons[number];
 export type Courtesy = { reason: CourtesyReason; note?: string; originalValue: number; by: string; at: string; referrer?: { name: string; studentId?: string; clientId?: string; enrollmentId?: string; pending?: boolean } };
+// Cortesia do aluno inscrito: o que ficou isento, a regra (observação), quem foi indicado e, no histórico, a retirada.
+export type EnrollmentCourtesy = { registration: boolean; tickets: boolean; reason: CourtesyReason; note: string; at: string; by: string; originalCommitment: number; beneficiaries: string[]; referred?: string; revokedAt?: string; revokedBy?: string; revokeReason?: string };
 export type Attendance = { state: 'PRESENTE' | 'FALTA' | 'JUSTIFICADA'; at: string; actor: string; reason: string };
 export type Term = { version: number; text: string; at: string };
 // Assinatura eletrônica do termo: código de autenticação, hash do conteúdo lido e (no servidor) o hash do PDF
@@ -164,6 +166,8 @@ export type Enrollment = {
   situation?: Situation;
   notes?: Array<{ id: string; at: string; actor: Role; text: string }>;
   commitment?: number;
+  courtesy?: EnrollmentCourtesy;
+  courtesyHistory?: EnrollmentCourtesy[];
   commitmentHistory?: Array<{ at: string; actor: Role; before: number; after: number; reason: string }>;
   studentId?: string;
   // Inscrição feita depois do prazo, com liberação da equipe.

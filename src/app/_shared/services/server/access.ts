@@ -56,6 +56,9 @@ const commandSections: Record<string, readonly AdminSectionKey[]> = {
   'inscricoes/cadastrar-equipe': ['inscricoes'],
   'inscricoes/editar': ['inscricoes', 'alunos'],
   'inscricoes/cancelar': ['inscricoes', 'alunos'],
+  // Cortesia (indicação etc.): na inscrição, na ficha do aluno e no editor de ingressos; a regra exige Financeiro.
+  'inscricoes/cortesia': ['inscricoes', 'alunos', 'solicitacoes-baixa'],
+  'inscricoes/cortesia-retirar': ['inscricoes', 'alunos', 'solicitacoes-baixa'],
   'inscricoes/importar': ['inscricoes'],
   'inscricoes/contato': ['alunos', 'solicitacoes-baixa'],
   'inscricoes/liberar-fora-do-prazo': ['inscricoes'],

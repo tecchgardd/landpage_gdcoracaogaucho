@@ -13,6 +13,7 @@ import { AdminDialog } from './AdminDialog';
 import { chip, small, Stat, tones } from './CourseKit';
 import { QuotaTicketsDialog } from './QuotaTicketsDialog';
 import { TicketDeliveryDialog } from './TicketDeliveryDialog';
+import { CourtesyChip } from './CourtesyDialog';
 
 // Visualização única do combinado de ingressos (TASK 02.01), usada em Inscrições, Alunos, ficha do aluno e Ingressos.
 // Tudo vem de dealSummary; as ações chamam os mesmos comandos do módulo de ingressos.
@@ -55,7 +56,7 @@ export function DealDetails({ data, enrollment, onNotice, hideActions = false }:
     ['Prazo de acerto', summary.dueAt ? `${localDate(summary.dueAt)}${summary.overdue ? ' · vencido' : ''}` : 'Sem data (baile sem data)']
   ];
   return <div className="grid gap-4 text-sm">
-    <div className="flex flex-wrap gap-2"><DeliveryChip summary={summary} /><SettlementChip summary={summary} />{summary.used > 0 && <span className={`${chip} ${tones.off}`}>{summary.used} utilizado(s)</span>}</div>
+    <div className="flex flex-wrap gap-2"><DeliveryChip summary={summary} /><SettlementChip summary={summary} /><CourtesyChip courtesy={enrollment.courtesy} />{summary.used > 0 && <span className={`${chip} ${tones.off}`}>{summary.used} utilizado(s)</span>}</div>
     <Feedback message={notice} />
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       <Stat label="Previstos" value={summary.expected} /><Stat label="Recebidos" value={summary.received} tone={summary.delivery === 'ENTREGUE' ? 'ok' : undefined} />
@@ -82,6 +83,7 @@ export function DealDetails({ data, enrollment, onNotice, hideActions = false }:
         <span className={`${chip} ${tones[financeTone[item.finance]]}`} title={item.closed}>{financeLabels[item.finance]}</span>
         <span className={`${chip} ${tones.off}`}>{accessLabels[item.access]}</span>
         {money && <span className="tabular-nums">{brl(item.price)}</span>}
+        {item.finance === 'PAGO' && item.paidAt && <span className={`${muted} basis-full`}>Baixa em {localDate(item.paidAt)}{money && item.paidRef ? ` · ${item.paidRef}` : ''}</span>}
       </li>)}</ul> : <p className={muted}>Nenhum ingresso vinculado. O compromisso existe desde a confirmação; os ingressos só aparecem depois da entrega com assinatura.</p>}
     </section>
     <section className="grid gap-2"><h3 className="font-display font-bold">Movimentações</h3>

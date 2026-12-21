@@ -27,6 +27,7 @@ import { ClientDialog } from './ClientsPanel';
 import { DealCell, DealDialog, SettlementChip } from './TicketDealView';
 import { AccessInviteButton } from './AccessInviteButton';
 import { CancelEnrollmentDialog } from './CancelEnrollmentDialog';
+import { CourtesyChip, CourtesyDialog } from './CourtesyDialog';
 import { dealSummary } from '@/app/_shared/services/local/courseRules';
 
 type RowStatus = OrderStatus | 'INSCRICAO_CANCELADA';
@@ -67,6 +68,7 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
   const [canceling, setCanceling] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [deal, setDeal] = useState<string | null>(null);
+  const [courtesyFor, setCourtesyFor] = useState<string | null>(null);
   const all = rowsOf(data);
   const dealOf = deal ? data.enrollments.find(item => item.id === deal) : undefined;
   const term = query.trim();
@@ -111,7 +113,7 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
       <thead className="text-left text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]"><tr className="border-b border-[var(--line)]"><th className="py-3 pl-5">Aluno</th><th className="px-3">Turma</th><th className="px-3">Data</th><th className="px-3">Pagamento</th><th className="px-3">Situação</th><th className="px-3">Ingressos</th><th className="px-3">Compromisso</th><th className="px-3 text-right">Valor</th><th className="pr-5 text-right sm:sticky sm:right-0 sm:bg-[var(--surface)] sm:pl-3 sm:shadow-[-10px_0_12px_-12px_rgba(0,0,0,.35)]">Ações</th></tr></thead>
       <tbody className="divide-y divide-[var(--line)]">{rows.map(({ key, order, person, enrollment, group }) => { const status = rowStatus(order, enrollment); const summary = enrollment ? dealSummary(data, enrollment) : undefined; const open = expanded === key; const actionsId = `acoes-${key}`; return <Fragment key={key}><tr className={`align-middle ${open ? 'bg-[var(--soft)]' : ''}`}>
         <td data-label="Aluno" className="py-3 pl-5">{enrollment ? <Link href={appHref(`/admin/alunos/${enrollment.id}`)} className="font-bold text-[var(--accent)] hover:underline">{person.name}</Link> : <b>{person.name}</b>}
-          <span className="block text-xs text-[var(--muted)]">CPF {maskCpf(person.cpf)}{person.partner ? ` · par: ${person.partner}` : ''}</span>{enrollment?.lateSignup && <span className={`${chip} ${tones.warn} mt-1`}>Fora do prazo</span>}</td>
+          <span className="block text-xs text-[var(--muted)]">CPF {maskCpf(person.cpf)}{person.partner ? ` · par: ${person.partner}` : ''}</span>{enrollment?.lateSignup && <span className={`${chip} ${tones.warn} mt-1`}>Fora do prazo</span>}<CourtesyChip courtesy={enrollment?.courtesy} className="mt-1" /></td>
         <td data-label="Turma" className="min-w-40 px-3">{group?.title ?? '—'}{group?.city && !group.title.toLowerCase().includes(group.city.toLowerCase()) && <span className="block text-xs text-[var(--muted)]">{group.city}</span>}</td>
         <td data-label="Data" className="px-3 text-xs"><span className="whitespace-nowrap">{localDate(order.createdAt)}</span><span className="block max-w-44 truncate text-[var(--muted)]">{order.createdBy ? `Equipe · ${order.createdBy}` : order.accountId.startsWith('equipe:') ? 'Equipe' : 'Site'}</span></td>
         <td data-label="Pagamento" className="px-3 text-xs font-semibold">{status === 'PENDENTE' ? 'Link de pagamento' : paymentLabel(order)}</td>
@@ -122,7 +124,7 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
         <td data-label="Ações" className={`pr-5 text-right sm:sticky sm:right-0 sm:pl-3 sm:shadow-[-10px_0_12px_-12px_rgba(0,0,0,.35)] ${open ? 'sm:bg-[var(--soft)]' : 'sm:bg-[var(--surface)]'}`}><ActionsToggle open={open} onToggle={() => setExpanded(open ? null : key)} controls={actionsId} label={`Ações da inscrição de ${person.name}`} /></td>
       </tr>
       {open && <ActionsRow id={actionsId} colSpan={9} note={status === 'PAGO' || status === 'PENDENTE' ? undefined : status === 'INSCRICAO_CANCELADA' ? `Cancelada em ${localDate(enrollment?.canceled?.at ?? order.createdAt)}${enrollment?.canceled ? `: ${enrollment.canceled.reason}` : ''}. O aluno continua cadastrado.` : `Inscrição ${labels[status].toLowerCase()}: sem ações disponíveis.`}>
-        {enrollment && status === 'PAGO' && <><PrintLink href={docHref('ficha', { id: enrollment.id })} label="Imprimir ficha" row /><Link href={appHref(`/admin/alunos/${enrollment.id}`)} className={small}><FontAwesomeIcon icon={faUser} aria-hidden="true" />Ficha do aluno</Link>{summary?.delivery !== 'SEM_COTA' && <button type="button" className={small} onClick={() => setDeal(enrollment.id)}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />Visualizar combinado</button>}<SendButtons row phone={person.phone} email={person.email} {...enrollmentWelcome(data, enrollment)} target={{ enrollmentId: enrollment.id }} /><AccessInviteButton key={enrollment.id} data={data} enrollment={enrollment} phone={person.phone} /></>}
+        {enrollment && status === 'PAGO' && <><PrintLink href={docHref('ficha', { id: enrollment.id })} label="Imprimir ficha" row /><Link href={appHref(`/admin/alunos/${enrollment.id}`)} className={small}><FontAwesomeIcon icon={faUser} aria-hidden="true" />Ficha do aluno</Link>{summary?.delivery !== 'SEM_COTA' && <button type="button" className={small} onClick={() => setDeal(enrollment.id)}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />Visualizar combinado</button>}<SendButtons row phone={person.phone} email={person.email} {...enrollmentWelcome(data, enrollment)} target={{ enrollmentId: enrollment.id }} /><AccessInviteButton key={enrollment.id} data={data} enrollment={enrollment} phone={person.phone} /><button type="button" className={small} onClick={() => { setNotice(''); setCourtesyFor(enrollment.id); }}><FontAwesomeIcon icon={faGift} aria-hidden="true" />Cortesia</button></>}
         {status === 'PENDENTE' && <><PaymentLinkButton className={small} order={order} onError={setLinkError} /><SendButtons row phone={person.phone} email={orderMessageEmail(data, order)} {...paymentMessage(data, order)} target={{ orderId: order.id }} /><Link href={appHref(`/admin/financeiro?pedido=${order.id}`)} className={small}><FontAwesomeIcon icon={faReceipt} aria-hidden="true" />Dar baixa</Link></>}
         {(status === 'PAGO' || status === 'PENDENTE') && <button type="button" className={`${small} border-gaucho-green text-[var(--accent)]`} onClick={() => { setNotice(''); setEditing(key); }}><FontAwesomeIcon icon={faPenToSquare} aria-hidden="true" />Editar inscrição</button>}
         {(status === 'PAGO' || status === 'PENDENTE') && <button type="button" className={`${small} text-gaucho-red`} onClick={() => { setNotice(''); setCanceling(key); }}><FontAwesomeIcon icon={faUserXmark} aria-hidden="true" />Cancelar inscrição</button>}
@@ -131,6 +133,7 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
       </Fragment>; })}</tbody>
     </table></section> : <Empty>{term || groupId || filter !== 'todas' ? 'Nenhuma inscrição com esses filtros.' : 'Nenhuma inscrição ainda. Use “Nova inscrição” ou divulgue o link da turma.'}</Empty>}
     {dealOf && <DealDialog data={data} enrollment={dealOf} onClose={() => setDeal(null)} />}
+    {courtesyFor && data.enrollments.some(item => item.id === courtesyFor) && <CourtesyDialog data={data} enrollment={data.enrollments.find(item => item.id === courtesyFor)!} onClose={() => setCourtesyFor(null)} onDone={message => { setCourtesyFor(null); setNotice(message); }} />}
     {cancelRow && <CancelEnrollmentDialog data={data} enrollment={cancelRow.enrollment} order={cancelRow.order} name={cancelRow.person.name} onClose={() => setCanceling(null)} onDone={message => { setCanceling(null); setExpanded(null); setNotice(message); }} />}
     {editRow && <EditEnrollmentDialog data={data} row={editRow} onClose={() => setEditing(null)} onSaved={message => { setEditing(null); setNotice(message); }} />}
     {creating && <EnrollmentDialog data={data} onClose={() => setCreating(false)} onDone={value => { setCreating(false); setDone(value); }} />}
@@ -206,7 +209,7 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
   const [query, setQuery] = useState('');
   const [payment, setPayment] = useState<StaffEnrollmentPayment | ''>('');
   const [courtesy, setCourtesy] = useState<CourtesyInput>({ reason: 'INDICACAO' });
-  const courtesyReady = payment !== 'CORTESIA' || (courtesy.reason === 'INDICACAO' ? Boolean(courtesy.referrerStudentId || (courtesy.referrerName ?? '').trim().length >= 3) : !['OUTRO', 'ADMINISTRATIVA'].includes(courtesy.reason) || (courtesy.note ?? '').trim().length >= 5);
+  const courtesyReady = payment !== 'CORTESIA' || (courtesy.exemptTickets && (courtesy.note ?? '').trim().length < 10 ? false : courtesy.reason === 'INDICACAO' ? Boolean(courtesy.referrerStudentId || (courtesy.referrerName ?? '').trim().length >= 3) : !['OUTRO', 'ADMINISTRATIVA'].includes(courtesy.reason) || (courtesy.note ?? '').trim().length >= 5);
   const [release, setRelease] = useState<{ groupId: number; token: string } | null>(null);
   const [asking, setAsking] = useState(false);
   const [newStudent, setNewStudent] = useState<string | false>(false);
@@ -284,7 +287,8 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
             <p className="text-xs text-[var(--muted)]">Indicação não é par nem padrinho: é só o registro de quem trouxe o aluno.</p>
           </>}
           <label className="grid gap-1.5 font-semibold">Observação{['OUTRO', 'ADMINISTRATIVA'].includes(courtesy.reason) ? ' (obrigatória)' : ''}<input className={inputStyle} value={courtesy.note ?? ''} maxLength={300} onChange={event => setCourtesy(current => ({ ...current, note: event.target.value }))} /></label>
-          <p className="text-xs text-[var(--muted)]">O valor original da inscrição{group ? ` (${brl(group.price)})` : ''} e quem autorizou ficam registrados. A cortesia não tira o compromisso dos ingressos.</p>
+          <p className="text-xs text-[var(--muted)]">O valor original da inscrição{group ? ` (${brl(group.price)})` : ''} e quem autorizou ficam registrados.</p>
+          {grantsOf(data).includes('financeiro') && <label className="flex min-h-11 items-start gap-3 rounded-lg bg-[var(--soft)] p-3"><input type="checkbox" className="mt-0.5 size-4 accent-[#005b25]" checked={Boolean(courtesy.exemptTickets)} onChange={event => setCourtesy(current => ({ ...current, exemptTickets: event.target.checked }))} /><span><b className="block">Isentar também a venda de ingressos</b><span className="text-xs text-[var(--muted)]">O compromisso de venda vai a zero. Sem marcar, o aluno segue com o compromisso dos ingressos. Descreva a regra na observação (pelo menos 10 caracteres).</span></span></label>}
         </div>}
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-[var(--soft)] px-4 py-3"><span className="text-sm text-[var(--muted)]">{group ? <>Inscrição em <b className="text-[var(--ink)]">{group.title}</b>{payment ? ` · ${payment === 'LINK' ? 'link de pagamento' : staffPaymentLabels[payment]}` : ''}</> : 'Selecione a turma para ver o valor.'}</span><b className="font-display text-2xl tabular-nums">{brl(total)}</b></div>
       </fieldset>
