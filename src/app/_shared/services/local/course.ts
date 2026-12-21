@@ -153,6 +153,54 @@ export const addExtraTickets = command('cotas/adicionar', (enrollmentId: string,
   return quantity;
 }));
 
+// Cortesia de ingressos ao aluno (ex.: vendeu os 10, pegou mais e a coordenação dá alguns): ingressos novos grátis
+// (pela plataforma ou números do bloco em papel) ou ingressos dele ainda em aberto isentados. Ficam pagos com valor zero,
+// válidos na portaria, fora das vendas e do financeiro. Exige Financeiro e a justificativa.
+export type TicketCourtesyInput = { quantity?: number; numbers?: string; codes?: string[]; note: string };
+export const grantTicketCourtesy = command('cotas/cortesia', (enrollmentId: string, input: TicketCourtesyInput) => updateLocal(data => {
+  const actor = requireStaff(data, 'financeiro');
+  const enrollment = data.enrollments.find(item => item.id === enrollmentId && item.status === 'ATIVA');
+  if (!enrollment) throw new LocalError('Inscrição não encontrada ou cancelada.', 404);
+  const note = text(input?.note);
+  if (note.length < 5) throw new LocalError('Informe o motivo da cortesia (mínimo de 5 caracteres).');
+  const at = nowIso(), by = data.staff?.name ?? String(actor);
+  const codes = [...new Set(input.codes ?? [])];
+  if (codes.length) {
+    const list = codes.map(code => data.tickets.find(item => item.code === code && item.enrollmentId === enrollmentId));
+    if (list.some(item => !item || item.finance !== 'ABERTO' || item.kind !== 'EXTRA')) throw new LocalError('Escolha só ingressos adicionais do aluno em aberto (sem baixa nem pedido em análise). Para isentar o compromisso de venda, use a cortesia da inscrição.', 409);
+    for (const ticket of list as Ticket[]) Object.assign(ticket, { courtesy: { at, by, note, price: ticket.price, kind: 'EXTRA' }, kind: 'CORTESIA', price: 0, finance: 'PAGO', paidAt: at, paidWith: 'Cortesia' });
+    audit(data, actor, 'Ingressos de cortesia lançados', enrollmentId, { after: `${list.length} ingresso(s) em aberto isentado(s): ${(list as Ticket[]).map(ticketLabel).join(', ')}`, reason: note });
+    return list.length;
+  }
+  const group = findGroup(data, enrollment.groupId);
+  const event = data.events.find(item => item.id === group.rules.eventId);
+  if (!event) throw new LocalError('Escolha o baile dos ingressos no combinado de ingressos da turma.');
+  const draft = { enrollmentId, price: 0, finance: 'PAGO' as const, access: 'DISPONIVEL' as const, kind: 'CORTESIA' as const, paidAt: at, paidWith: 'Cortesia', courtesy: { at, by, note } };
+  let tickets: Ticket[];
+  if (text(input.numbers)) tickets = emitPaperTickets(data, event, parseTicketNumbers(String(input.numbers)), draft);
+  else {
+    const quantity = Number(input.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 30) throw new LocalError('Informe de 1 a 30 ingressos de cortesia.');
+    if (eventAvailability(data, event) < quantity) throw new LocalError('O baile não tem ingressos livres suficientes.', 409);
+    tickets = emitTickets(data, event, repeat(quantity, draft), { prefix: 'CORT' });
+  }
+  audit(data, actor, 'Ingressos de cortesia lançados', enrollmentId, { after: `${tickets.length} ingresso(s) novo(s): ${tickets.map(ticketLabel).join(', ')} · ${event.title}`, reason: note });
+  return tickets.length;
+}));
+
+// Desfaz a cortesia de ingressos que estavam em aberto: voltam ao valor anterior, em aberto, para baixa. Usado na portaria não volta.
+// Ingressos de cortesia novos saem por "Cancelar ingressos" (cotas/devolver).
+export const revokeTicketCourtesy = command('cotas/cortesia-desfazer', (enrollmentId: string, codes: string[], reason: string) => updateLocal(data => {
+  const actor = requireStaff(data, 'financeiro');
+  if (text(reason).length < 5) throw new LocalError('Informe o motivo (mínimo de 5 caracteres).');
+  const list = [...new Set(codes ?? [])].map(code => data.tickets.find(item => item.code === code && item.enrollmentId === enrollmentId));
+  if (!list.length || list.some(item => !item || item.kind !== 'CORTESIA' || item.courtesy?.price === undefined || item.finance !== 'PAGO')) throw new LocalError('Só a cortesia de ingressos isentados pode ser desfeita.', 409);
+  if (list.some(item => item!.access === 'UTILIZADO')) throw new LocalError('Ingresso já usado na portaria não volta para em aberto.', 409);
+  for (const ticket of list as Ticket[]) { ticket.price = ticket.courtesy!.price!; ticket.kind = ticket.courtesy!.kind ?? 'EXTRA'; ticket.finance = 'ABERTO'; delete ticket.paidAt; delete ticket.paidWith; delete ticket.courtesy; }
+  audit(data, actor, 'Cortesia de ingressos desfeita', enrollmentId, { after: (list as Ticket[]).map(ticketLabel).join(', '), reason: text(reason) });
+  return list.length;
+}));
+
 // Ingressos em papel entregues ao aluno (bloco impresso): entram na cota como os da plataforma, com os números do papel.
 // A primeira entrega é a cota; as seguintes, adicionais. O termo não é exigido para entregar.
 export const registerPaperQuota = command('cotas/registrar-papel', (enrollmentId: string, numbers: string, price?: number) => updateLocal(data => {

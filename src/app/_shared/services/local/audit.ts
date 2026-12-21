@@ -27,6 +27,8 @@ const categoriesByAction = {
   'Compromisso de ingressos ajustado': 'ingressos',
   'Ingressos emitidos': 'ingressos',
   'Ingressos adicionais entregues': 'ingressos',
+  'Ingressos de cortesia lançados': 'ingressos',
+  'Cortesia de ingressos desfeita': 'ingressos',
   'Ingressos em papel registrados': 'ingressos',
   'Ingressos devolvidos': 'ingressos',
   'Ingressos cancelados': 'ingressos',

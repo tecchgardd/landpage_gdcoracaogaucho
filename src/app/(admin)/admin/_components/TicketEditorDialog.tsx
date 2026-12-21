@@ -14,6 +14,7 @@ import { TicketDeliveryDialog } from './TicketDeliveryDialog';
 import { PaperTicketsDialog } from './PaperTicketsDialog';
 import { QuotaTicketsDialog } from './QuotaTicketsDialog';
 import { ExtraDialog, QuotaSettleDialog } from './TicketQuotaForms';
+import { TicketCourtesyForm } from './TicketCourtesyForm';
 import { DealDetails } from './TicketDealView';
 import { InPersonTermDialog } from './InPersonTermDialog';
 import { ClientDialog } from './ClientForm';
@@ -95,7 +96,7 @@ export function TicketEditorDialog({ data, enrollment, group, initial = 'entrega
           </div>}
           {section === 'inscricao' && <div className="grid gap-4"><h3 className="font-display text-xl font-black">Informações da inscrição</h3><dl className="grid gap-2 text-sm"><div><dt className="text-[var(--muted)]">Inscrição</dt><dd className="font-semibold">{enrollment.qr} · {enrollment.status === 'ATIVA' ? 'Ativa' : 'Cancelada'}</dd></div><div><dt className="text-[var(--muted)]">Inscrito em</dt><dd>{localDate(enrollment.joinedAt)}</dd></div></dl><DealDetails data={data} enrollment={enrollment} hideActions /></div>}
           {section === 'aluno' && (editClient && client ? <ClientDialog data={data} client={client} onClose={() => setEditClient(false)} onSaved={message => { setEditClient(false); done(message); }} /> : <section className="grid gap-4"><h3 className="font-display text-xl font-black">Dados do aluno</h3><dl className="grid gap-4 text-sm sm:grid-cols-2">{([['Nome', person.name], ['CPF', maskCpf(person.cpf)], ['WhatsApp', formatPhone(person.phone)], ['E-mail', person.email || 'Não informado'], ['Endereço', [person.address, person.number, person.neighborhood].filter(Boolean).join(', ') || 'Não informado'], ['Cidade', [person.city, person.state].filter(Boolean).join('/') || 'Não informada']] as const).map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-[var(--muted)]">{label}</dt><dd className="break-words font-semibold">{value}</dd></div>)}</dl>{client && grantsOf(data).includes('clientes') && <button type="button" className={`${secondary} w-fit`} onClick={() => setEditClient(true)}>Editar dados do aluno</button>}</section>)}
-          {section === 'cortesia' && <CourtesyDialog embedded data={data} enrollment={enrollment} onClose={() => setSection('entrega')} onDone={done} />}
+          {section === 'cortesia' && <div className="grid gap-6"><TicketCourtesyForm data={data} enrollment={enrollment} onDone={done} /><CourtesyDialog embedded data={data} enrollment={enrollment} onClose={() => setSection('entrega')} onDone={done} /></div>}
           {section === 'cancelar' && <QuotaTicketsDialog key="cancelar" data={data} enrollment={enrollment} mode="cancel" onClose={onClose} onDone={done} />}
         </EmbeddedDialogs>
         <p className="mt-5 border-t border-[var(--line)] pt-3 text-xs text-[var(--muted)]">As alterações são salvas em cada seção e registradas no histórico.</p>

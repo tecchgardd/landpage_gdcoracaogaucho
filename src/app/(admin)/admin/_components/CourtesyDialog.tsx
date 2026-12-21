@@ -36,7 +36,7 @@ export function CourtesyDialog({ data, enrollment, onClose, onDone, embedded = f
   const formId = `cortesia-${live.id}`;
   const names = [live.participant.name, mates.find(item => item.id === pair)?.participant.name].filter(Boolean).join(' e ');
   const submit = () => void action.run(() => grantEnrollmentCourtesy(pair ? [live.id, pair] : [live.id], form)).then(count => { if (count) onDone(`Cortesia registrada para ${names}.`); });
-  return <AdminDialog title="Cortesia" subtitle={`${live.participant.name} · inscrição e ingressos`} busy={action.busy} onClose={onClose}
+  return <AdminDialog title={embedded ? "Cortesia da inscrição (indicação)" : "Cortesia"} subtitle={`${live.participant.name} · isenta a inscrição, o compromisso de venda ou os dois`} busy={action.busy} onClose={onClose}
     footer={finance ? <><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>{embedded ? 'Voltar' : 'Cancelar'}</button><button form={formId} className={primary} disabled={action.busy || !ready}><FontAwesomeIcon icon={faGift} className="mr-2" aria-hidden="true" />Registrar cortesia</button></> : <button type="button" className={secondary} onClick={onClose}>Fechar</button>}>
     <div className="grid gap-4 text-sm">
       {current && <section className="grid gap-2 rounded-xl border border-gaucho-green/30 bg-gaucho-green/5 p-4">

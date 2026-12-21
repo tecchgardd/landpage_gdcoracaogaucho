@@ -105,3 +105,18 @@ Código em `local/courseRules.ts` (serviço de domínio central), `local/pendenc
   - se a cobrança for apagada no Asaas, os ingressos voltam a ficar em aberto;
   - o link aparece em "Pedidos de baixa e links de pagamento", com envio por WhatsApp ou e-mail.
 - Nas mesas vale a mesma escolha. Na venda, as opções são: só reservar, reservar e gerar o link (exige o CPF) ou já pago com a forma recebida. No caixa, débito e crédito entram como Cartão, com o detalhe guardado na venda.
+
+## RN04.11 — Ingressos de cortesia
+
+- Quando o aluno vende os ingressos do combinado e pega mais, a coordenação pode dar alguns de cortesia. O botão "Cortesia" fica na linha do aluno em Curso › Ingressos e exige a permissão Financeiro.
+- Há três formas de lançar:
+  - ingressos novos gerados pela plataforma, com QR;
+  - números do bloco em papel;
+  - isenção de ingressos adicionais que o aluno já tem em aberto.
+- O motivo é obrigatório (mínimo de 5 caracteres) e vai para a auditoria.
+- O ingresso de cortesia fica pago com valor zero e vale na portaria. Não conta como venda, nem no compromisso, nem no financeiro.
+- Os ingressos do compromisso não são isentados um a um. Para isentar o compromisso inteiro, use a cortesia da inscrição (RN03.08).
+- Para corrigir um lançamento:
+  - o adicional isentado volta para em aberto, com o valor anterior, por "Desfazer", com motivo;
+  - ingresso já usado na portaria não volta;
+  - a cortesia nova sai por "Cancelar ingressos".

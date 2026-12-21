@@ -248,6 +248,8 @@ export type Ticket = {
   kind?: 'COTA' | 'EXTRA' | 'CORTESIA'; paidAt?: string;
   // Como a baixa foi paga (Pix, Dinheiro, Cartão de débito... ou Asaas · Pix), quando informado.
   paidWith?: string;
+  // Cortesia lançada pela equipe (ingresso novo grátis ou ingresso em aberto isentado; price guarda o valor que tinha).
+  courtesy?: { at: string; by: string; note: string; price?: number; kind?: 'COTA' | 'EXTRA' };
   // number: sequência do evento (001, 002...), igual para cotas e avulsos; o QR leva `code`, nunca o número.
   // Ingressos emitidos antes da numeração não têm number nem issuedAt.
   number?: number; issuedAt?: string;
