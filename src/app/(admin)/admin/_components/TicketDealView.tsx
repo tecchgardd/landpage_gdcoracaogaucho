@@ -37,7 +37,7 @@ export function DealCell({ summary, onOpen }: { summary: DealSummary; onOpen?: (
     <span className={`${muted} tabular-nums`}>{summary.received} recebido(s) · {summary.settled}/{summary.commitment} acertado(s)</span></span>;
 }
 
-export function DealDetails({ data, enrollment, onNotice }: { data: LocalData; enrollment: Enrollment; onNotice?: (text: string) => void }) {
+export function DealDetails({ data, enrollment, onNotice, hideActions = false }: { data: LocalData; enrollment: Enrollment; onNotice?: (text: string) => void; hideActions?: boolean }) {
   const summary = dealSummary(data, enrollment);
   const grants = grantsOf(data);
   const money = grants.includes('financeiro') || grants.includes('alunos');
@@ -70,7 +70,7 @@ export function DealDetails({ data, enrollment, onNotice }: { data: LocalData; e
     </dl>}
     <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2">{facts.map(([label, value]) => <div key={label}><dt className="inline text-[var(--muted)]">{label}: </dt><dd className="inline font-semibold">{value}</dd></div>)}</dl>
     {summary.signature && <figure className="grid gap-1"><figcaption className={muted}>Assinatura do recebimento</figcaption><Image src={summary.signature} alt={`Assinatura de ${summary.signer}`} width={240} height={80} unoptimized className="h-20 w-auto max-w-full rounded-lg border border-[var(--line)] bg-white object-contain p-1" /></figure>}
-    {(canDeliver || (summary.linked > 0 && grants.includes('financeiro'))) && <div className="flex flex-wrap gap-2">
+    {!hideActions && (canDeliver || (summary.linked > 0 && grants.includes('financeiro'))) && <div className="flex flex-wrap gap-2">
       {canDeliver && <button type="button" className={`${small} border-gaucho-green text-gaucho-green`} onClick={() => { setNotice(''); setDialog('entregar'); }}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />Entregar com assinatura</button>}
       {summary.linked > 0 && grants.includes('financeiro') && <button type="button" className={small} onClick={() => { setNotice(''); setDialog('ingressos'); }}><FontAwesomeIcon icon={faListCheck} aria-hidden="true" />Gerenciar ingressos</button>}
       {summary.delivery === 'SEM_RECIBO' && grants.includes('financeiro') && <button type="button" className={small} onClick={() => { setNotice(''); setDialog('recibo'); }}><FontAwesomeIcon icon={faSignature} aria-hidden="true" />Assinar recebimento</button>}

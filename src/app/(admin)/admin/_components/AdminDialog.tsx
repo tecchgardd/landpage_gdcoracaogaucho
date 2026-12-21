@@ -1,23 +1,36 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faXmark } from '@fortawesome/free-solid-svg-icons';
 
 // Modal do painel: segue o tema (claro/escuro) e vira folha inferior no celular. Monte só quando for abrir.
 // O corpo usa flex-auto (base pelo conteúdo): com flex-1 (base 0) o Safari esmaga o conteúdo, porque o modal só tem altura máxima.
+const EmbeddedDialogContext = createContext<((busy: boolean) => void) | null>(null);
+export function EmbeddedDialogs({ children, onBusyChange }: { children: ReactNode; onBusyChange: (busy: boolean) => void }) {
+  return <EmbeddedDialogContext.Provider value={onBusyChange}>{children}</EmbeddedDialogContext.Provider>;
+}
+
 export function AdminDialog({ title, subtitle, onClose, busy = false, wide = false, children, footer }: { title: string; subtitle?: string; onClose: () => void; busy?: boolean; wide?: boolean; children: ReactNode; footer?: ReactNode }) {
+  const embedded = useContext(EmbeddedDialogContext);
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
+  useEffect(() => { if (embedded) { embedded(busy); return () => embedded(false); } }, [embedded, busy]);
   useEffect(() => {
+    if (embedded) return;
     const element = dialog.current;
     const previous = document.activeElement as HTMLElement | null;
     if (!element) return;
     if (!element.open) element.showModal();
     heading.current?.focus({ preventScroll: true });
     return () => { if (element.open) element.close(); previous?.focus?.({ preventScroll: true }); };
-  }, []);
+  }, [embedded]);
+  if (embedded) return <section aria-labelledby={titleId} className="grid min-w-0 gap-4">
+    <header><h3 id={titleId} className="font-display text-xl font-black">{title}</h3>{subtitle && <p className="mt-1 text-sm text-[var(--muted)]">{subtitle}</p>}</header>
+    {children}
+    {footer && <footer className="flex flex-wrap justify-end gap-2 border-t border-[var(--line)] pt-4">{footer}</footer>}
+  </section>;
   return <dialog ref={dialog} aria-labelledby={titleId} className={`cg-adm-dialog ${wide ? 'cg-adm-dialog--wide' : ''}`}
     onCancel={event => { if (event.target !== event.currentTarget) return; event.preventDefault(); if (!busy) onClose(); }}
     onClick={event => { if (busy || event.target !== event.currentTarget) return; const box = event.currentTarget.getBoundingClientRect(); if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) onClose(); }}>

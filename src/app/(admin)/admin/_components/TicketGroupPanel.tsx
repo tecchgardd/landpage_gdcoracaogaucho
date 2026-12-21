@@ -1,0 +1,75 @@
+'use client';
+
+import { useState } from 'react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faFileCsv, faPen, faSliders } from '@fortawesome/free-solid-svg-icons';
+import { Feedback, inputStyle, localDate, primary, secondary } from '@/app/_shared/components/local/LocalUi';
+import { dealSummary, settlementDeadline } from '@/app/_shared/services/local/courseRules';
+import { currentAcceptance } from '@/app/_shared/services/local/workflow';
+import { enrollmentMatches, ticketMatches } from '@/app/_shared/services/local/search';
+import { numberRanges } from '@/app/_shared/services/local/tickets';
+import type { Group, LocalData } from '@/app/_shared/services/local/types';
+import { card, chip, Empty, maskCpf, Search, small, tones } from './CourseKit';
+import { TicketEditorDialog, ticketSituation } from './TicketEditorDialog';
+import { TicketDealDialog } from './TicketDealPanel';
+import { TicketExportDialog } from './TicketExportDialog';
+
+export function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; group: Group; groups: Group[]; onPick: (id: number) => void }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [editingDeal, setEditingDeal] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [query, setQuery] = useState('');
+  const [situation, setSituation] = useState('');
+  const [termFilter, setTermFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [notice, setNotice] = useState('');
+  const students = data.enrollments.filter(item => item.groupId === group.id && item.status === 'ATIVA').sort((a, b) => a.participant.name.localeCompare(b.participant.name, 'pt-BR'));
+  const all = students.map(enrollment => {
+    const tickets = data.tickets.filter(item => item.enrollmentId === enrollment.id && item.kind !== 'CORTESIA' && item.finance !== 'CANCELADO');
+    const summary = dealSummary(data, enrollment);
+    return { enrollment, tickets, summary, paid: tickets.filter(item => item.finance === 'PAGO').length, signed: Boolean(currentAcceptance(data, enrollment)), situation: ticketSituation(summary, tickets) };
+  });
+  const rows = all.filter(row => (!situation || row.situation[0] === situation) && (!termFilter || (termFilter === 'assinado' ? row.signed : !row.signed)) && (enrollmentMatches(query, row.enrollment) || row.tickets.some(ticket => ticketMatches(query, data, ticket))));
+  const event = data.events.find(item => item.id === group.rules.eventId);
+  const dueAt = settlementDeadline(data, group);
+  const completed = all.filter(row => row.tickets.length > 0 && row.paid === row.tickets.length).length;
+  const pages = Math.max(1, Math.ceil(rows.length / 20));
+  const currentPage = Math.min(page, pages);
+  const visible = rows.slice((currentPage - 1) * 20, currentPage * 20);
+  const target = data.enrollments.find(item => item.id === editing);
+  return <section className={`${card} grid gap-5 p-4 sm:p-6`}>
+    <div className="flex flex-wrap items-end gap-3">
+      <label className="grid min-w-0 flex-1 basis-64 gap-1.5 text-sm font-semibold">Turma<select className={inputStyle} value={group.id} onChange={event => onPick(Number(event.target.value))}>{groups.map(item => <option key={item.id} value={item.id}>{item.title} · {item.city}</option>)}</select></label>
+      <button type="button" className={`${secondary} min-h-11 gap-2 max-sm:flex-1`} aria-haspopup="dialog" onClick={() => setEditingDeal(true)}><FontAwesomeIcon icon={faSliders} aria-hidden="true" />Regras da turma</button>
+      <button type="button" className={`${primary} min-h-11 gap-2 max-sm:flex-1`} aria-haspopup="dialog" onClick={() => setExporting(true)}><FontAwesomeIcon icon={faFileCsv} aria-hidden="true" />Exportar lista</button>
+    </div>
+    <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-xl border border-[var(--line)] bg-[var(--soft)] px-4 py-3 text-sm"><b>{event?.title ?? 'Baile não definido'}</b><span>{group.details?.initialTickets ?? 10} por aluno</span><span>Compromisso de venda: <b>{group.rules.quotaSize}</b></span><span>Acerto até <b>{dueAt ? localDate(dueAt) : 'data a definir'}</b></span></div>
+    <dl className="grid grid-cols-1 divide-y divide-[var(--line)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">{[['Alunos', all.length], ['Com acerto pendente', all.length - completed], ['Com acerto concluído', completed]].map(([label, count]) => <div key={label} className="flex items-center gap-3 px-3 py-3"><dt className="order-2 text-sm text-[var(--muted)]">{label}</dt><dd className="order-1 font-display text-3xl font-black tabular-nums">{count}</dd></div>)}</dl>
+    <Feedback message={notice} />
+    <div className="flex flex-wrap gap-3"><Search value={query} onChange={value => { setQuery(value); setPage(1); }} label="Buscar ingressos" placeholder="Buscar por nome, CPF ou nº do ingresso" />
+      <label className="min-w-0 flex-1 basis-44 sm:max-w-60"><span className="sr-only">Situação dos ingressos</span><select className={inputStyle} value={situation} onChange={event => { setSituation(event.target.value); setPage(1); }}><option value="">Todas as situações</option>{['Aguardando entrega', 'Não recebidos', 'Aguardando acerto', 'Acerto parcial', 'Acerto em análise', 'Prazo vencido', 'Acertado'].map(label => <option key={label}>{label}</option>)}</select></label>
+      <label className="min-w-0 flex-1 basis-40 sm:max-w-52"><span className="sr-only">Situação do termo</span><select className={inputStyle} value={termFilter} onChange={event => { setTermFilter(event.target.value); setPage(1); }}><option value="">Todos os termos</option><option value="assinado">Assinado</option><option value="pendente">Não assinado</option></select></label>
+    </div>
+    {rows.length ? <><div className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-0"><table aria-label="Ingressos por aluno" className="cg-mobile-table w-full min-w-[56rem] text-sm">
+      <thead className="text-left text-xs font-bold text-[var(--muted)]"><tr className="border-y border-[var(--line)] bg-[var(--soft)]"><th className="py-3 pl-5">Nome</th><th className="px-3">CPF</th><th className="px-3">Termo</th><th className="px-3">Nº dos ingressos</th><th className="px-3">Situação</th><th className="px-3">Acertados</th><th className="pr-5 text-right"><span className="sr-only">Editar</span></th></tr></thead>
+      <tbody className="divide-y divide-[var(--line)]">{visible.map(row => {
+        const total = row.tickets.length || row.summary.expected;
+        const [label, tone] = row.situation;
+        const numbers = row.tickets.flatMap(item => item.number ? [item.number] : []).sort((a, b) => a - b);
+        return <tr key={row.enrollment.id} className="align-middle">
+          <td data-label="Nome" className="py-4 pl-5 font-bold">{row.enrollment.participant.name}</td>
+          <td data-label="CPF" className="whitespace-nowrap px-3 tabular-nums text-[var(--muted)]">{maskCpf(row.enrollment.participant.cpf)}</td>
+          <td data-label="Termo" className="px-3"><span className={`${chip} ${tones[row.signed ? 'ok' : 'warn']}`}>{row.signed ? 'Assinado' : 'Não assinado'}</span></td>
+          <td data-label="Nº dos ingressos" className="px-3 tabular-nums">{numbers.length ? numberRanges(numbers) : '—'}</td>
+          <td data-label="Situação" className="px-3"><span className={`${chip} ${tones[tone]}`}>{label}</span></td>
+          <td data-label="Acertados" className="px-3"><span className="grid w-20 gap-1.5"><b className="tabular-nums">{row.paid}/{total}</b><span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-[var(--line)]"><span className="block h-full rounded-full bg-gaucho-green" style={{ width: `${total ? Math.min(100, row.paid / total * 100) : 0}%` }} /></span></span></td>
+          <td data-label="Ações" className="pr-5 text-right"><button type="button" className={`${small} min-h-11 border-gaucho-green text-gaucho-green`} aria-label={`Editar ingressos de ${row.enrollment.participant.name}`} aria-haspopup="dialog" onClick={() => setEditing(row.enrollment.id)}><FontAwesomeIcon icon={faPen} aria-hidden="true" />Editar</button></td>
+        </tr>;
+      })}</tbody>
+    </table></div><div className="flex flex-wrap items-center justify-between gap-3 text-sm"><p role="status" className="text-[var(--muted)]">Mostrando {(currentPage - 1) * 20 + 1}–{Math.min(currentPage * 20, rows.length)} de {rows.length} alunos</p><nav aria-label="Páginas de ingressos" className="flex items-center gap-3"><button type="button" className={small} disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Anterior</button><span>{currentPage} de {pages}</span><button type="button" className={small} disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>Próxima</button></nav></div></> : <Empty>{all.length ? 'Nenhum aluno com essa busca ou situação.' : 'Nenhum aluno inscrito nesta turma.'}</Empty>}
+    <p className="text-xs text-[var(--muted)]">Acertados = ingressos com baixa / ingressos atribuídos ao aluno. Antes da entrega, o total mostra a quantidade prevista. O compromisso mínimo de venda permanece separado.</p>
+    {target && <TicketEditorDialog key={target.id} data={data} enrollment={target} group={group} onClose={() => setEditing(null)} />}
+    {editingDeal && <TicketDealDialog data={data} group={group} onClose={() => setEditingDeal(false)} onSaved={message => { setNotice(message); setEditingDeal(false); }} />}
+    {exporting && <TicketExportDialog data={data} groupId={group.id} eventId={event?.id} onClose={() => setExporting(false)} />}
+  </section>;
+}

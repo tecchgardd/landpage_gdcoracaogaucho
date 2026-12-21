@@ -13,7 +13,7 @@ const muted = 'text-xs text-[var(--muted)]';
 
 // Entrega individual dos ingressos: aula (com presença), quantidade do combinado aceito, números do bloco em papel
 // (opcional) e a assinatura do recebimento. Sem assinatura nada é vinculado; o servidor recusa a segunda entrega.
-export function TicketDeliveryDialog({ data, enrollment, group, onClose, onDone }: { data: LocalData; enrollment: Enrollment; group: Group; onClose: () => void; onDone: (text: string) => void }) {
+export function TicketDeliveryDialog({ data, enrollment, group, onClose, onDone, method }: { data: LocalData; enrollment: Enrollment; group: Group; onClose: () => void; onDone: (text: string) => void; method?: 'manual' | 'site' }) {
   const action = useLocalAction();
   const conditions = enrollment.conditions ?? conditionsOf(data, group);
   const lessons = group.lessons.map((lesson, index) => ({ lesson, index })).filter(item => item.lesson.status !== 'AGENDADA');
@@ -24,6 +24,7 @@ export function TicketDeliveryDialog({ data, enrollment, group, onClose, onDone 
   const [paper, setPaper] = useState('');
   const [signer, setSigner] = useState(enrollment.participant.name);
   const [drawn, setDrawn] = useState(false);
+  const [collecting, setCollecting] = useState(!method);
   const pad = useRef<SignaturePadHandle>(null);
   const event = ticketEvent(data, group);
   const gate = termGate(data, group, enrollment, 'delivery');
@@ -32,7 +33,7 @@ export function TicketDeliveryDialog({ data, enrollment, group, onClose, onDone 
     onDone(`${result.count} ingressos entregues${result.numbers ? ` (nº ${result.numbers})` : ''}${result.dueAt ? `, acerto até ${new Date(result.dueAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}` : ''}.`);
   });
   return <AdminDialog title="Entregar ingressos" subtitle={`${enrollment.participant.name}${event ? ` · ${event.title}` : ''}`} busy={action.busy} onClose={onClose}
-    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button type="button" className={secondary} disabled={action.busy} onClick={() => pad.current?.clear()}>Limpar quadro</button><button type="button" className={primary} disabled={action.busy || !drawn || gate === null || !event} onClick={confirm}><FontAwesomeIcon icon={faCheck} className="mr-2" aria-hidden="true" />Confirmar entrega</button></>}>
+    footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button type="button" className={secondary} disabled={action.busy} onClick={() => pad.current?.clear()}>Limpar quadro</button><button type="button" className={primary} disabled={action.busy || !drawn || gate === null || !event || (method === 'manual' && !paper.trim())} onClick={confirm}><FontAwesomeIcon icon={faCheck} className="mr-2" aria-hidden="true" />Confirmar entrega</button></>}>
     <div className="grid gap-3 text-sm">
       {!event && <p className="rounded-lg bg-red-50 p-3 text-red-800">A turma não tem o baile dos ingressos. Configure em Cadastro de turmas › Combinado de ingressos.</p>}
       {gate === null && <p className="flex gap-2 rounded-lg bg-amber-50 p-3 text-amber-900"><FontAwesomeIcon icon={faTriangleExclamation} className="mt-0.5" aria-hidden="true" />O termo de compromisso está pendente. Colete a assinatura do termo ou registre uma autorização excepcional na ficha do aluno antes de entregar.</p>}
@@ -43,10 +44,11 @@ export function TicketDeliveryDialog({ data, enrollment, group, onClose, onDone 
         <label className="grid gap-1.5 font-semibold">Quantidade<input className={inputStyle} inputMode="numeric" value={quantity} onChange={item => setQuantity(item.target.value.replace(/\D/g, '').slice(0, 2))} /></label>
       </div>
       {lessonId && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-4 accent-[#005b25]" checked={present} onChange={item => setPresent(item.target.checked)} />Registrar a presença do aluno nesta aula</label>}
-      <label className="grid gap-1.5 font-semibold">Números do bloco em papel (opcional)<input className={inputStyle} value={paper} maxLength={200} placeholder="Ex.: 011-020" onChange={item => setPaper(item.target.value)} /><span className={`${muted} font-normal`}>Vazio: a plataforma numera os ingressos na sequência do baile.</span></label>
-      <label className="grid gap-1.5 font-semibold">Nome de quem recebe<input className={inputStyle} value={signer} maxLength={120} onChange={item => setSigner(item.target.value)} /></label>
-      <p className={muted}>Declaro que recebi os ingressos e me responsabilizo pela venda ou devolução até o prazo de acerto, conforme o termo de compromisso.</p>
-      <SignaturePad ref={pad} onChange={setDrawn} label="Quadro para a assinatura do recebimento dos ingressos" />
+      {method !== 'site' && <label className="grid gap-1.5 font-semibold">Números do bloco em papel{method === 'manual' ? ' (obrigatório)' : ' (opcional)'}<input className={inputStyle} value={paper} maxLength={200} placeholder="Ex.: 011-020" onChange={item => setPaper(item.target.value)} /><span className={`${muted} font-normal`}>{method === 'manual' ? 'Informe os números impressos no bloco, com a mesma quantidade da entrega.' : 'Vazio: a plataforma numera os ingressos na sequência do baile.'}</span></label>}
+      {method && <div className="grid gap-3 border-t border-[var(--line)] pt-4"><h4 className="font-display text-lg font-bold">Recibo de entrega</h4><p className={muted}>Colete a assinatura do aluno para confirmar o recebimento. Este recibo é separado do termo de compromisso.</p>{!collecting && <button type="button" className={`${secondary} w-fit`} onClick={() => setCollecting(true)}>Coletar assinatura</button>}</div>}
+      {collecting && <><label className="grid gap-1.5 font-semibold">Nome de quem recebe<input className={inputStyle} value={signer} maxLength={120} onChange={item => setSigner(item.target.value)} /></label>
+        <p className={muted}>Declaro que recebi os ingressos e me responsabilizo pela venda ou devolução até o prazo de acerto, conforme o termo de compromisso.</p>
+        <SignaturePad ref={pad} onChange={setDrawn} label="Quadro para a assinatura do recebimento dos ingressos" /></>}
       <Feedback error={action.error} />
     </div>
   </AdminDialog>;

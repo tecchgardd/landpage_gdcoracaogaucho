@@ -11,7 +11,7 @@ export const adminSections = [
   { key: 'alunos', title: 'Alunos', subtitle: 'Central dos alunos: situação, bloqueios, faltas, ingressos, ocorrências, reativação e a liberação da plataforma.', menu: 'curso', grants: ['alunos', 'frequencia'] },
   { key: 'crachas', title: 'Crachás', subtitle: 'Carteirinha de cada aluno da turma, com o nome e o QR da presença para a chamada.', menu: 'curso', grants: ['alunos', 'frequencia'] },
   { key: 'termos', title: 'Termos', subtitle: 'Gere o termo por aluno ou por turma e registre quem assinou.', menu: 'curso', grants: ['termos'] },
-  { key: 'solicitacoes-baixa', title: 'Ingressos', subtitle: 'Combinado de cada turma, entrega com assinatura, baixas, prazos e benefícios por vendas.', menu: 'curso', grants: ['financeiro'] },
+  { key: 'solicitacoes-baixa', title: 'Ingressos', subtitle: 'Entrega e acerto dos ingressos da turma.', menu: 'curso', grants: ['financeiro'] },
   { key: 'formaturas', title: 'Formaturas', subtitle: 'Certificados da turma inteira: um por aluno e um por casal de padrinhos.', menu: 'curso', grants: ['formatura'] },
   { key: 'check-in', title: 'Check-in', subtitle: 'Valide ingressos de eventos e registre a presença nas aulas.', grants: ['evento', 'frequencia'] },
   { key: 'eventos', title: 'Cadastro de eventos', subtitle: 'Cadastre bailes e eventos e configure a disponibilidade de ingressos.', menu: 'eventos', grants: ['catalogo'] },
