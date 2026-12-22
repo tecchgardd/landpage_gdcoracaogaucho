@@ -208,6 +208,8 @@ const categoriesByAction = {
   'Autorização administrativa solicitada': 'pendencias',
   'Regularização financeira solicitada': 'pendencias',
   'Crachá gerado': 'ingressos',
+  'Lembrete de crachá salvo': 'acompanhamento',
+  'Lembrete de crachá resolvido': 'acompanhamento',
   'Cortesia autorizada': 'pagamentos',
   'Cortesia do aluno autorizada': 'pagamentos',
   'Cortesia do aluno retirada': 'pagamentos',

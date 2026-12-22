@@ -15,9 +15,12 @@ const { enterDemo, normalizeParticipant, uid } = require('../src/app/_shared/ser
 const { createEnrollmentOrder, selectPayment, settleOrder } = require('../src/app/_shared/services/local/commerce.ts');
 const { readLocal, updateLocal } = require('../src/app/_shared/services/local/storage.ts');
 const { signInStaff, staffDemoEmails, staffDemoPassword } = require('../src/app/_shared/services/local/staffSession.ts');
-const { changeLesson, registerAttendance } = require('../src/app/_shared/services/local/workflow.ts');
+const { accessProfiles, changeLesson, registerAttendance } = require('../src/app/_shared/services/local/workflow.ts');
 const { absenceRun, issueBadges, openPendency, reactivate, regularize, releaseStudent, releaseStudents, restrictionsOf } = require('../src/app/_shared/services/local/pendencies.ts');
 const { situationOf } = require('../src/app/_shared/services/local/adminPeople.ts');
+const { saveBadgeReminder, resolveBadgeReminder } = require('../src/app/_shared/services/local/badgeReminders.ts');
+const { scopeState } = require('../src/app/_shared/services/server/db/scope.ts');
+const { guardCommand } = require('../src/app/_shared/services/server/access.ts');
 const { deliverTickets, grantException, legacyAbsenceBlocks, reviewAbsenceBlocks } = require('../src/app/_shared/services/local/courseRules.ts');
 if (original) require.extensions['.ts'] = original; else delete require.extensions['.ts'];
 
@@ -253,6 +256,91 @@ test('reativar vários de uma vez: todos os bloqueados selecionados voltam a fic
   await assert.rejects(releaseStudents([], 'Reativação em lote'), /Selecione/);
   assert.equal(await releaseStudents([id], 'Reativação em lote da turma'), 1);
   assert.equal(info(id).status, 'ATIVO');
+});
+
+test('lembrete de crachá é manual, persiste após imprimir e só a resolução remove o aviso', async () => {
+  const { id } = await student();
+  await setStaff('admin');
+  await updateLocal(data => { data.staff.name = 'Admin Teste'; });
+  const original = enrollmentOf(id);
+  const status = info(id).status;
+  const reminder = await saveBadgeReminder(id, { reason: 'CORRECAO', note: '  Corrigir o sobrenome  ' });
+  assert.equal(enrollmentOf(id).badgeReminder.note, 'Corrigir o sobrenome');
+  assert.ok(reminder.at);
+  assert.equal(reminder.by, readLocal().staff.name);
+  assert.equal(info(id).status, status, 'não cria restrição para o aluno');
+  assert.equal(enrollmentOf(id).qr, original.qr);
+  assert.deepEqual(enrollmentOf(id).participant, original.participant, 'não muda os dados do beneficiário');
+  assert.equal(enrollmentOf(id).accountId, original.accountId, 'não muda o comprador/vínculo');
+  await issueBadges([id]);
+  assert.deepEqual(enrollmentOf(id).badgeReminder, reminder, 'imprimir não resolve automaticamente');
+  const auditCount = readLocal().audit.length;
+  await saveBadgeReminder(id, { reason: 'CORRECAO', note: 'Corrigir o sobrenome' });
+  assert.equal(readLocal().audit.length, auditCount, 'reenvio idêntico não duplica o histórico');
+  await saveBadgeReminder(id, { reason: 'REIMPRESSAO' });
+  assert.equal(enrollmentOf(id).badgeReminder.reason, 'REIMPRESSAO');
+  assert.equal(enrollmentOf(id).badgeReminder.note, '');
+  await resolveBadgeReminder(id);
+  assert.equal(enrollmentOf(id).badgeReminder, undefined);
+  const resolved = readLocal().audit.find(item => item.action === 'Lembrete de crachá resolvido' && item.target === id);
+  assert.equal(JSON.parse(resolved.before).reason, 'REIMPRESSAO');
+  assert.equal(resolved.by, readLocal().staff.name);
+  const resolvedCount = readLocal().audit.length;
+  await resolveBadgeReminder(id);
+  assert.equal(readLocal().audit.length, resolvedCount);
+});
+
+test('lembrete de crachá valida motivo, tamanho, inscrição e turmas autorizadas', async () => {
+  const { id } = await student();
+  await setStaff('admin');
+  await assert.rejects(saveBadgeReminder(id, null), /Escolha correção/);
+  await assert.rejects(saveBadgeReminder(id, { reason: 'OUTRO' }), /Escolha correção/);
+  await assert.rejects(saveBadgeReminder(id, { reason: 'CORRECAO', note: 123 }), /texto/);
+  await assert.rejects(saveBadgeReminder(id, { reason: 'CORRECAO', note: 'a'.repeat(501) }), /500 caracteres/);
+  await assert.rejects(saveBadgeReminder('inexistente', { reason: 'CORRECAO' }), error => error.status === 404);
+  await assert.rejects(resolveBadgeReminder('inexistente'), error => error.status === 404);
+  await saveBadgeReminder(id, { reason: 'CORRECAO', note: 'a'.repeat(500) });
+  await updateLocal(data => {
+    data.staff.userId = 'admin-lembrete';
+    data.staffUsers = [{ id: 'admin-lembrete', active: true, profileId: 'admin', name: 'Admin Teste', groupIds: [999] }];
+  });
+  await assert.rejects(saveBadgeReminder(id, { reason: 'REIMPRESSAO' }), /responsabilidade/);
+  await assert.rejects(resolveBadgeReminder(id), /responsabilidade/);
+  assert.equal(enrollmentOf(id).badgeReminder.reason, 'CORRECAO');
+  await updateLocal(data => {
+    data.staffUsers.find(user => user.id === data.staff.userId).groupIds = [];
+    data.enrollments.find(item => item.id === id).status = 'CANCELADA';
+  });
+  await assert.rejects(saveBadgeReminder(id, { reason: 'CORRECAO' }), /inscrição ativa/);
+  await resolveBadgeReminder(id);
+});
+
+test('lembrete de crachá exige gestão de alunos e acesso ao menu; nota interna nunca sai para o cliente', async () => {
+  const { id } = await student();
+  await setStaff('admin');
+  await saveBadgeReminder(id, { reason: 'REIMPRESSAO', note: 'Nota interna da equipe' });
+  const staffData = readLocal();
+  guardCommand('crachas/salvar-lembrete', staffData);
+  assert.ok(scopeState(staffData).enrollments.find(item => item.id === id).badgeReminder);
+  const customerData = { ...staffData, staff: null, session: enrollmentOf(id).accountId };
+  assert.equal(scopeState(customerData).enrollments.find(item => item.id === id).badgeReminder, undefined);
+  assert.equal(scopeState({ ...customerData, session: null }).enrollments.find(item => item.id === id).badgeReminder, undefined);
+  assert.throws(() => guardCommand('crachas/salvar-lembrete', customerData), error => error.status === 403);
+  assert.throws(() => guardCommand('crachas/resolver-lembrete', { ...customerData, session: null }), error => error.status === 401);
+  const restricted = structuredClone(staffData);
+  restricted.accessProfiles = accessProfiles(restricted);
+  restricted.accessProfiles.find(profile => profile.id === 'admin').sections = ['alunos'];
+  assert.throws(() => guardCommand('crachas/salvar-lembrete', restricted), error => error.status === 403);
+  assert.throws(() => guardCommand('crachas/resolver-lembrete', restricted), error => error.status === 403);
+  for (const role of ['professor', 'financeiro']) {
+    await setStaff(role);
+    await assert.rejects(saveBadgeReminder(id, { reason: 'CORRECAO' }), /acesso a esta operação/);
+    await assert.rejects(resolveBadgeReminder(id), /acesso a esta operação/);
+  }
+  await updateLocal(data => { data.staff = null; });
+  await assert.rejects(saveBadgeReminder(id, { reason: 'CORRECAO' }), /acesso a esta operação/);
+  await assert.rejects(resolveBadgeReminder(id), /acesso a esta operação/);
+  assert.equal(enrollmentOf(id).badgeReminder.reason, 'REIMPRESSAO');
 });
 
 test('formado automático quando todas as aulas da turma são encerradas; a situação escolhida pela equipe prevalece', () => {

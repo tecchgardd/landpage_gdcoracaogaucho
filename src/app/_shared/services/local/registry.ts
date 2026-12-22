@@ -3,6 +3,7 @@ import './accounts';
 import './adminCatalog';
 import './adminPeople';
 import './automations';
+import './badgeReminders';
 import './bulkImport';
 import './campaigns';
 import './clients';

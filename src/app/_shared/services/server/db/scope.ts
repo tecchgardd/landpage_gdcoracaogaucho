@@ -45,7 +45,7 @@ export function scopeState(data: LocalData): LocalData {
       items: order.items.map(({ holders: _holders, ...item }) => item), participants: order.participants?.map(() => ({}) as never), holders: {}
     }),
     // Pendências do próprio aluno: tipo, nível e situação; descrição só das automáticas (as da equipe podem ter nota interna).
-    enrollments: data.enrollments.map(item => mine.has(item.id) ? { ...item, qr: restrictionsOf(data, item).regular ? item.qr : '', badges: undefined,
+    enrollments: data.enrollments.map(item => mine.has(item.id) ? { ...item, qr: restrictionsOf(data, item).regular ? item.qr : '', badges: undefined, badgeReminder: undefined,
       pendencies: item.pendencies?.map(({ id, type, level, status, openedAt, origin, description }) => ({ id, type, level, status, openedAt, origin, openedBy: '', history: [], description: origin === 'AUTOMATICA' ? description : '' })) } : {
       id: item.id, groupId: item.groupId, orderId: item.orderId, status: item.status, joinedAt: item.joinedAt, quotaIssued: item.quotaIssued,
       qr: '', participant: { name: '' } as never, attendance: {}, terms: []
