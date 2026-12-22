@@ -73,16 +73,16 @@ export function BadgesPanel({ data }: { data: LocalData }) {
 function BadgeRow({ enrollment, group, info, checked, onToggle, onPrint, onReminder, busy, showGroup }: { enrollment: Enrollment; group: Group; info: ReturnType<typeof restrictionsOf>; checked: boolean; onToggle: () => void; onPrint: () => void; onReminder?: () => void; busy: boolean; showGroup: boolean }) {
   const last = enrollment.badges?.at(-1);
   const reminder = enrollment.badgeReminder;
-  return <li className={`min-w-0 rounded-xl border ${checked ? 'border-gaucho-green bg-green-50 dark:bg-gaucho-green/15' : reminder ? 'border-amber-400 bg-amber-50/50 dark:bg-amber-950/20' : 'border-[var(--line)]'}`}><div className="flex min-h-14 items-center gap-3 px-3 py-2">
+  return <li className={`min-w-0 rounded-xl border ${reminder ? `bg-orange-400 text-black ${checked ? 'border-gaucho-green ring-2 ring-gaucho-green' : 'border-orange-600'}` : checked ? 'border-gaucho-green bg-green-50 dark:bg-gaucho-green/15' : 'border-[var(--line)]'}`}><div className="flex min-h-14 items-center gap-3 px-3 py-2">
     <input type="checkbox" aria-label={`Selecionar ${enrollment.participant.name}`} className="size-5 shrink-0 accent-[#005b25] disabled:cursor-not-allowed" checked={checked} onChange={onToggle} />
-    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--soft)] text-[var(--muted)]"><FontAwesomeIcon icon={faIdCard} aria-hidden="true" /></span>
+    <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${reminder ? 'bg-black/10 text-black' : 'bg-[var(--soft)] text-[var(--muted)]'}`}><FontAwesomeIcon icon={faIdCard} aria-hidden="true" /></span>
     <span className="min-w-0 flex-1"><b className="block truncate text-sm">{enrollment.participant.name}</b>
-      <span className="block truncate text-[11px] text-[var(--muted)]">{showGroup ? `${group.title} · ` : ''}{last ? `Crachá gerado em ${localDate(last.at)}` : 'Crachá ainda não gerado'}</span>
-      {!info.regular && <span className="mt-1 block text-[11px] font-semibold text-amber-800 dark:text-amber-300">Pendência do aluno: {info.reasons.join(', ') || 'inscrição inativa'}</span>}</span>
+      <span className={`block truncate text-[11px] ${reminder ? 'text-black/80' : 'text-[var(--muted)]'}`}>{showGroup ? `${group.title} · ` : ''}{last ? `Crachá gerado em ${localDate(last.at)}` : 'Crachá ainda não gerado'}</span>
+      {!info.regular && <span className={`mt-1 block text-[11px] font-semibold ${reminder ? 'text-black' : 'text-amber-800 dark:text-amber-300'}`}>Pendência do aluno: {info.reasons.join(', ') || 'inscrição inativa'}</span>}</span>
     {!info.regular && <span className={`${chip} ${tones[info.blocked ? 'bad' : 'warn']}`}>{studentStatusLabels[info.status]}</span>}<button type="button" className={small} disabled={busy} onClick={onPrint} aria-label={`Pré-visualizar e imprimir o crachá de ${enrollment.participant.name}`}><FontAwesomeIcon icon={faEye} aria-hidden="true" /></button>
   </div>
-    {(reminder || onReminder) && <div className="grid gap-2 border-t border-[var(--line)] px-3 py-2">
-      {reminder && <div className="grid gap-1 text-sm text-amber-900 dark:text-amber-200">
+    {(reminder || onReminder) && <div className={`grid gap-2 border-t px-3 py-2 ${reminder ? 'border-black/20' : 'border-[var(--line)]'}`}>
+      {reminder && <div className="grid gap-1 text-sm text-black">
         <p className="font-bold"><FontAwesomeIcon icon={faTriangleExclamation} className="mr-1.5" aria-hidden="true" />Atenção: {badgeReminderLabels[reminder.reason]}</p>
         {reminder.note && <p className="whitespace-pre-wrap break-words text-xs">{reminder.note}</p>}
       </div>}
