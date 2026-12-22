@@ -25,6 +25,7 @@ import { ImageField } from './ImageField';
 import { ImageFocusEditor } from './ImageFocusEditor';
 import { focusPosition, focusZoom, type ImageFocus } from '@/app/_shared/utils/imageFocus';
 import { RowMenu, rowMenuButton } from './RowMenu';
+import { LessonCalendarDialog } from './LessonCalendarDialog';
 import { sortRows, SortSelect, Th, theadClass, theadRow, useSort } from './DataTable';
 
 const weekdays = ['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado', 'Domingo'];
@@ -52,6 +53,7 @@ export function ClassesPanel({ data }: { data: LocalData }) {
   const action = useLocalAction();
   const [editing, setEditing] = useState<number | null>(null);
   const [sharing, setSharing] = useState<number | null>(null);
+  const [calendar, setCalendar] = useState<number | null>(null);
   const [view, setView] = useState<'cards' | 'lista'>('cards');
   const [tab, setTab] = useState<'atuais' | 'anteriores'>('atuais');
   const [query, setQuery] = useState('');
@@ -68,7 +70,7 @@ export function ClassesPanel({ data }: { data: LocalData }) {
     setNotice('');
     void action.run(() => setGroupStage(group.id, stage), `${group.title}: ${groupStageLabels[stage].toLowerCase()}.`);
   };
-  const actions = { busy: action.busy, onStage: changeStage, onEdit: (id: number) => { setNotice(''); setEditing(id); }, onShare: setSharing };
+  const actions = { busy: action.busy, onStage: changeStage, onEdit: (id: number) => { setNotice(''); setEditing(id); }, onShare: setSharing, onCalendar: (id: number) => { setNotice(''); setCalendar(id); } };
   const shared = data.groups.find(group => group.id === sharing);
   return <div className="grid gap-4">
     <section className={`${card} flex flex-wrap items-center gap-3 p-3 sm:p-4`}>
@@ -90,11 +92,12 @@ export function ClassesPanel({ data }: { data: LocalData }) {
       ? <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{groups.map(group => <li key={group.id} className="min-w-0"><GroupCard data={data} group={group} {...actions} /></li>)}</ul>
       : <GroupTable data={data} groups={groups} {...actions} />}
     {editing !== null && <GroupDialog data={data} group={data.groups.find(group => group.id === editing)} onClose={() => setEditing(null)} onSaved={message => { setEditing(null); setNotice(message); }} />}
+    {data.groups.some(group => group.id === calendar) && <LessonCalendarDialog data={data} group={data.groups.find(group => group.id === calendar)!} onClose={() => setCalendar(null)} onDone={message => { setCalendar(null); setNotice(message); }} />}
     {shared && <AdminDialog title="Link e QR de inscrição" subtitle={shared.title} onClose={() => setSharing(null)}><SignupLink group={shared} /></AdminDialog>}
   </div>;
 }
 
-type Actions = { busy: boolean; onStage: (group: Group, stage: GroupStage) => void; onEdit: (id: number) => void; onShare: (id: number) => void };
+type Actions = { busy: boolean; onStage: (group: Group, stage: GroupStage) => void; onEdit: (id: number) => void; onShare: (id: number) => void; onCalendar: (id: number) => void };
 
 function summary(data: LocalData, group: Group) {
   const details = groupDetails(group);
@@ -121,9 +124,10 @@ function StageSelect({ group, busy, onStage }: { group: Group; busy: boolean; on
   </label>;
 }
 
-function RowActions({ data, group, onEdit, onShare }: Pick<Actions, 'onEdit' | 'onShare'> & { data: LocalData; group: Group }) {
+function RowActions({ data, group, onEdit, onShare, onCalendar }: Pick<Actions, 'onEdit' | 'onShare' | 'onCalendar'> & { data: LocalData; group: Group }) {
   return <RowMenu label={`Ações de ${group.title}`} title={group.title} items={[
     { label: 'Editar turma', icon: faPen, strong: true, onSelect: () => onEdit(group.id) },
+    { label: 'Calendário das aulas', icon: faCalendarDays, onSelect: () => onCalendar(group.id) },
     { label: 'Link e QR de inscrição', icon: faQrcode, onSelect: () => onShare(group.id) }
   ]}><SendMessageLink data={data} category="CURSOS" groupIds={[group.id]} label="Mensagem para a turma" className={rowMenuButton} /></RowMenu>;
 }
@@ -222,7 +226,7 @@ function GroupDialog({ data, group, onClose, onSaved }: { data: LocalData; group
       <Field name="place" label="Local (salão)" defaultValue={group?.place} placeholder="Ex.: CTG Os Praianos" required maxLength={80} />
       <div className="sm:col-span-2"><Field name="address" label="Endereço do local" defaultValue={details?.address} placeholder="Rua, número, bairro" required maxLength={160} /></div>
 
-      <Section title="Calendário e vagas" hint={locked ? 'A primeira aula já foi aberta: data e quantidade de aulas ficam protegidas.' : 'As aulas são semanais a partir da primeira data, sempre no mesmo horário.'} />
+      <Section title="Calendário e vagas" hint={locked ? 'A primeira aula já foi aberta: para mudar o dia, o horário ou a quantidade de aulas, use “Calendário das aulas” nas ações da turma.' : 'As aulas são semanais a partir da primeira data, sempre no mesmo horário. Para ajustar uma aula (feriado, troca de horário), use “Calendário das aulas” nas ações da turma.'} />
       <DatePicker name="date" withTime label="Primeira aula: dia e horário" defaultValue={toInputDate(group?.lessons[0]?.date ?? '')} onChange={value => { setFirst(value); const day = weekdayOf(value); if (day) setWeekday(day); }} min={new Date(new Date().getFullYear() - 1, 0)} required disabled={locked} labelClassName="text-sm font-semibold" buttonClassName={inputStyle} />
       <label className="grid gap-1.5 text-sm font-semibold">Dia da semana<select className={inputStyle} value={weekday} onChange={event => setWeekday(event.target.value)} required><option value="">Selecione</option>{weekdays.map(day => <option key={day}>{day}</option>)}</select></label>
       <Field name="lessonCount" label="Quantidade de aulas" type="number" min={1} max={52} defaultValue={group?.lessons.length ?? 10} required disabled={locked} />

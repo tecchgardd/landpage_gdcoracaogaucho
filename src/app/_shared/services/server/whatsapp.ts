@@ -4,6 +4,7 @@ import { sweepAutomations } from '../local/automations';
 import { LocalError } from '../local/mode';
 import { readLocal } from '../local/storage';
 import { newTokens } from '../local/termAcceptance';
+import { newInviteToken } from '../local/clients';
 import type { LocalData } from '../local/types';
 import { claimWhatsapp, settleWhatsapp, whatsappWindowMs, type WhatsappJob, type WhatsappResult } from '../local/whatsappQueue';
 import { prisma, qualified } from './db/prisma';
@@ -23,7 +24,7 @@ async function hasDue(whatsapp: boolean) {
   const rows = await prisma().$queryRawUnsafe<unknown[]>(
     `select 1 from ${qualified('avisos')} where status <> 'CANCELADA' and agendado_para <= now() and agendado_para > now() - interval '${Math.round(whatsappWindowMs / 3_600_000)} hours'
      and (${whatsapp ? `(dados->'whatsapp'->>'status' = 'PENDENTE' and coalesce(dados->'whatsapp'->>'retryAt', '') <= to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS')) or ` : ''}dados->'email'->>'status' = 'AGENDADA' or (dados->>'source' is not null and status = 'AGENDADA')
-       ${whatsapp ? "or (dados->'whatsapp' is null and status = 'AGENDADA' and (id like 'cota:%' or id like 'cota-prazo:%' or id like 'termo:%' or id like 'termo-prazo:%'))" : ''}) limit 1`);
+       ${whatsapp ? "or (dados->'whatsapp' is null and status = 'AGENDADA' and (id like 'cota:%' or id like 'cota-prazo:%' or id like 'termo:%' or id like 'termo-prazo:%' or id like 'acesso:%'))" : ''}) limit 1`);
   return rows.length > 0;
 }
 // Há automação ativa? (a varredura por data só grava quando precisa)
@@ -72,10 +73,11 @@ export async function dispatchWhatsapp(config: EvolutionConfig | null = automati
     // Desconectado: só grava se houver e-mail ou aviso da central na hora (o WhatsApp pendente espera a conexão).
     if (!sweep && !await hasDue(connected)) return 0;
     const tokens = connected ? await newTokens(batch) : [];
+    const inviteTokens = connected ? await Promise.all(Array.from({ length: batch }, () => newInviteToken())) : [];
     const { result: jobs } = await withState({}, () => {
       const data = readLocal();
       if (sweep) sweepAutomations(data);
-      return claimWhatsapp(data, batch, Date.now(), { whatsapp: connected, tokens });
+      return claimWhatsapp(data, batch, Date.now(), { whatsapp: connected, tokens, inviteTokens });
     }, { write: true });
     if (!jobs.length || !config) return 0;
     const results: WhatsappResult[] = [];

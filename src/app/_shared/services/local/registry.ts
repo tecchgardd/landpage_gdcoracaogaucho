@@ -10,6 +10,8 @@ import './commerce';
 import './course';
 import './deadlines';
 import './enrollmentCancel';
+import './waitlist';
+import './lessonCalendar';
 import './eventTables';
 import './finance';
 import './inbox';

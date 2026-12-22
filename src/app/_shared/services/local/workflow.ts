@@ -3,7 +3,7 @@ import { audit } from './audit';
 import { eventAvailability, moneyTotal } from './catalog';
 import { LocalError } from './mode';
 import { updateLocal } from './storage';
-import { externalPayments, staffPaymentLabels, staffRoles, type AccessProfile, type ExternalPayment, type Audit, type Capability, type Enrollment, type Graduation, type Group, type LocalData, type Notice, type QuotaRequest, type Role, type Ticket } from './types';
+import { accessLinkMarker, externalPayments, staffPaymentLabels, staffRoles, type AccessProfile, type ExternalPayment, type Audit, type Capability, type Enrollment, type Graduation, type Group, type LocalData, type Notice, type QuotaRequest, type Role, type Ticket } from './types';
 import { command } from './command';
 import { renderMessage } from './messages';
 import { noticeStillDue } from './deadlines';
@@ -63,7 +63,21 @@ export function enqueue(data: LocalData, item: Omit<Notice, 'status' | 'at'> & {
   if (!data.notices.some(entry => entry.key === item.key)) data.notices.unshift({ ...item, at: item.at ?? nowIso(), status: 'AGENDADA' });
 }
 
+// Convite da 1ª aula (inscrição da equipe com a opção marcada): sai no horário da 1ª aula, ou logo, se ela já passou.
+// Um só por inscrição: o calendário refaz o agendamento, mas nunca reenvia o que já saiu. Quem já tem acesso é
+// dispensado na hora do envio (whatsappQueue).
+export function scheduleAccessInvite(data: LocalData, enrollment: Enrollment, group: Group) {
+  const first = group.lessons[0];
+  if (!enrollment.accessInvite || enrollment.status !== 'ATIVA' || !first) return;
+  const prefix = `acesso:${enrollment.id}:`;
+  if (data.notices.some(item => item.key.startsWith(prefix) && (item.status !== 'CANCELADA' || ['ENVIANDO', 'ENVIADA'].includes(item.whatsapp?.status ?? '')))) return;
+  const at = new Date(Math.max(Date.parse(first.date), Date.now())).toISOString();
+  enqueue(data, { key: `${prefix}${group.scheduleVersion}`, enrollmentId: enrollment.id, calendar: true, at,
+    ...renderMessage(data, 'acesso-primeira-aula', { nome: enrollment.participant.name.split(/\s+/)[0], turma: group.title, link: accessLinkMarker }) });
+}
+
 export function scheduleReminders(data: LocalData, enrollment: Enrollment, group: Group) {
+  scheduleAccessInvite(data, enrollment, group);
   const first = group.lessons[0];
   if (!first || first.status !== 'AGENDADA') return;
   const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date(first.date));

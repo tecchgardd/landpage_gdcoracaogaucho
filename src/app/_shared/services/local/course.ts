@@ -411,7 +411,7 @@ export const logMessage = command('mensagens/registrar-envio', (target: MessageT
 }));
 
 const sponsorsOf = (enrollment: Enrollment) => [enrollment.graduation?.sponsorOne ?? enrollment.participant.sponsorOne, enrollment.graduation?.sponsorTwo ?? enrollment.participant.sponsorTwo].map(item => text(item)).filter(Boolean);
-export const graduates = (data: LocalData, group: Group) => data.enrollments.filter(item => item.groupId === group.id && item.status === 'ATIVA' && !['DESISTENTE', 'TRANSFERIDO'].includes(situationOf(item, group)));
+export const graduates = (data: LocalData, group: Group) => data.enrollments.filter(item => item.groupId === group.id && item.status === 'ATIVA' && !['DESISTENTE', 'TRANSFERIDO', 'TRANCADO', 'NAO_FORMADO'].includes(situationOf(item, group)));
 
 // Formatura da turma: um certificado por aluno e um por casal de padrinhos. Quem não cumpre as presenças mínimas fica de fora.
 export const issueGroupCertificates = command('formatura/emitir-turma', (groupId: number) => updateLocal(data => {

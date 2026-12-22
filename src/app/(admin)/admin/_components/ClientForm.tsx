@@ -17,7 +17,7 @@ import { formatCep, formatPhone, masks } from './CourseKit';
 // Formulário único do cadastro da pessoa (RN01.06). O contexto muda o título e os padrões: na inscrição, "Novo aluno" com
 // o perfil de aluno marcado. Pagamento e turma são da inscrição e nunca entram aqui. Rascunho por operador e contexto.
 export type ClientFormContext = 'cliente' | 'inscricao' | 'aluno' | 'regularizacao';
-type Form = { name: string; cpf: string; birth: string; gender: string; phone: string; email: string; cep: string; address: string; number: string; complement: string; neighborhood: string; city: string; state: string; notes: string; provisional: boolean; provisionalReason: string; access: boolean; student: boolean };
+type Form = { name: string; cpf: string; birth: string; gender: string; phone: string; email: string; cep: string; address: string; number: string; complement: string; neighborhood: string; city: string; state: string; notes: string; provisional: boolean; provisionalReason: string; access: boolean; student: boolean; partner: string; sponsorOne: string; sponsorTwo: string };
 const genders = [['MASCULINO', 'Masculino'], ['FEMININO', 'Feminino'], ['OUTRO', 'Outro'], ['NAO_INFORMADO', 'Prefiro não informar']];
 const titles: Record<ClientFormContext, string> = { cliente: 'Cadastrar cliente', inscricao: 'Novo aluno', aluno: 'Novo aluno', regularizacao: 'Regularizar cadastro' };
 const when = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
@@ -29,7 +29,8 @@ function startForm(data: LocalData, client: Account | undefined, initial: Client
     name: source.name ?? '', cpf: formatCpf(source.cpf ?? ''), birth: birthDateToBr(source.birthDate), gender: source.gender ?? '', phone: formatPhone(source.phone ?? ''), email: source.email ?? '',
     cep: formatCep(source.cep ?? ''), address: source.address ?? '', number: source.number ?? '', complement: source.complement ?? '', neighborhood: source.neighborhood ?? '', city: source.city ?? '', state: source.state ?? '',
     notes: (source as { notes?: string }).notes ?? '', provisional: Boolean(client?.provisional), provisionalReason: client?.provisional?.reason ?? '',
-    access: status === 'ATIVO' || status === 'CONVITE_PENDENTE', student: client ? Boolean(studentOfClient(data, client.id)) : context === 'inscricao' || context === 'aluno'
+    access: status === 'ATIVO' || status === 'CONVITE_PENDENTE', student: client ? Boolean(studentOfClient(data, client.id)) : context === 'inscricao' || context === 'aluno',
+    partner: '', sponsorOne: '', sponsorTwo: ''
   };
 }
 
@@ -116,7 +117,7 @@ export function ClientDialog({ data, client, initial, context = 'cliente', onClo
     if (Object.keys(problems).length || blockedByCpf) return;
     const birthDate = form.birth ? birthDateFromBr(form.birth) : '';
     const input: ClientInput = { id: client?.id, name: form.name, cpf: form.cpf, birthDate, gender: form.gender, phone: form.phone, email: form.email, cep: form.cep, address: form.address, number: form.number, complement: form.complement, neighborhood: form.neighborhood, city: form.city, state: form.state, notes: form.notes, provisional: form.provisional, provisionalReason: form.provisionalReason };
-    const options: ClientSaveOptions = { access: needsInvite, student: form.student && !student, context: context === 'inscricao' ? 'inscricao' : context === 'aluno' ? 'aluno' : context === 'regularizacao' ? 'regularizacao' : 'cliente' };
+    const options: ClientSaveOptions = { access: needsInvite, student: form.student && !student, ...(form.student && !student ? { studentExtra: { partner: form.partner, sponsorOne: form.sponsorOne, sponsorTwo: form.sponsorTwo } } : {}), context: context === 'inscricao' ? 'inscricao' : context === 'aluno' ? 'aluno' : context === 'regularizacao' ? 'regularizacao' : 'cliente' };
     void action.run(async () => {
       const result = await saveClient(input, options);
       let invite = '';
@@ -185,6 +186,10 @@ export function ClientDialog({ data, client, initial, context = 'cliente', onClo
           <span>Liberar acesso à plataforma<span className="block text-xs font-normal text-[var(--muted)]">{status === 'ATIVO' ? 'Acesso ativo. Desative ou reenvie o link em Gerenciar acesso.' : status === 'DESATIVADO' ? 'Acesso desativado: reative em Gerenciar acesso.' : status === 'CONVITE_PENDENTE' ? 'Convite pendente. Reenvie em Gerenciar acesso, se preciso.' : 'Envia um convite por e-mail para a pessoa criar a própria senha. Sem acesso, ela ainda se inscreve, compra e recebe WhatsApp.'}</span></span></label>
         <label className={`flex items-start gap-3 text-sm font-semibold ${!can.student ? 'opacity-60' : ''}`}><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[#005b25]" checked={form.student} disabled={!can.student || Boolean(student)} onChange={toggle('student')} />
           <span>Cadastrar também como aluno<span className="block text-xs font-normal text-[var(--muted)]">{student ? 'Já é aluno. O perfil de aluno não é removido por aqui (preserva o histórico).' : 'Disponível na busca de inscrições. Não cria inscrição, pagamento, termo, crachá nem ingresso.'}</span></span></label>
+        {form.student && !student && <div className="grid gap-3 rounded-lg bg-[var(--soft)] p-3 sm:grid-cols-3"><p className="text-sm font-bold sm:col-span-3">Par e padrinhos <span className="font-normal text-[var(--muted)]">(opcional, dá para completar depois em Alunos)</span></p>
+          <Field label="Nome do par" autoComplete="off" maxLength={100} value={form.partner} onChange={set('partner')} />
+          <Field label="Padrinho ou madrinha 1" autoComplete="off" maxLength={100} value={form.sponsorOne} onChange={set('sponsorOne')} />
+          <Field label="Padrinho ou madrinha 2" autoComplete="off" maxLength={100} value={form.sponsorTwo} onChange={set('sponsorTwo')} /></div>}
         {can.provisional && <div className="grid gap-2">
           <label className="flex items-start gap-3 text-sm font-semibold"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[#005b25]" checked={form.provisional} onChange={toggle('provisional')} />
             <span>Cadastro provisório (sem CPF ou WhatsApp)<span className="block text-xs font-normal text-[var(--muted)]">Só para registros antigos ou importados. Não invente números: deixe em branco e regularize depois.</span></span></label>

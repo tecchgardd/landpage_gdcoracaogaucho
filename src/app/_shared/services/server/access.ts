@@ -56,6 +56,10 @@ const commandSections: Record<string, readonly AdminSectionKey[]> = {
   'inscricoes/cadastrar-equipe': ['inscricoes'],
   'inscricoes/editar': ['inscricoes', 'alunos'],
   'inscricoes/cancelar': ['inscricoes', 'alunos'],
+  // Lista de espera (waitlist.ts): na aba Em espera das Inscrições e na ficha do aluno.
+  'inscricoes/espera-incluir': ['inscricoes', 'alunos'],
+  'inscricoes/espera-retirar': ['inscricoes', 'alunos'],
+  'inscricoes/reintegrar': ['inscricoes', 'alunos'],
   // Cortesia (indicação etc.): na inscrição, na ficha do aluno e no editor de ingressos; a regra exige Financeiro.
   'inscricoes/cortesia': ['inscricoes', 'alunos', 'solicitacoes-baixa'],
   'inscricoes/cortesia-retirar': ['inscricoes', 'alunos', 'solicitacoes-baixa'],

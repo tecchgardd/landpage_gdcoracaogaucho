@@ -19,6 +19,7 @@ import { chip, small, tones } from './CourseKit';
 import { printIssued } from './BadgesPanel';
 import { CancelEnrollmentDialog } from './CancelEnrollmentDialog';
 import { cancelMotiveLabels } from '@/app/_shared/services/local/enrollmentCancel';
+import { resumedEnrollment, waitMotiveLabels, waitState, waitStateLabels } from '@/app/_shared/services/local/waitlist';
 
 const muted = 'text-xs text-[var(--muted)]';
 const statusTone = { ATIVO: 'ok', PENDENTE: 'warn', BLOQUEADO: 'bad', EM_REGULARIZACAO: 'warn', CONCLUIDO: 'ok', DESISTENTE: 'off', CANCELADO: 'off' } as const;
@@ -61,6 +62,8 @@ export function StudentSituationCard({ data, enrollment, group, badges = true }:
     <div className="grid gap-3 text-sm">
       <Feedback message={notice} error={action.error} />
       {enrollment.canceled && <p className="rounded-xl border border-[var(--line)] bg-[var(--soft)] p-3"><b>Inscrição cancelada em {localDate(enrollment.canceled.at)}</b> por {enrollment.canceled.by} · {cancelMotiveLabels[enrollment.canceled.motive]}<span className={`block ${muted}`}>{enrollment.canceled.reason}. O aluno saiu da turma; cliente, aluno e histórico continuam cadastrados.</span></p>}
+      {enrollment.waitlist && (() => { const state = waitState(data, enrollment)!; const back = resumedEnrollment(data, enrollment); return <p className="rounded-xl border border-amber-300/60 bg-amber-50 p-3 text-amber-950"><b>{waitStateLabels[state]}</b> · {waitMotiveLabels[enrollment.waitlist.motive]} desde {localDate(enrollment.waitlist.at)}<span className="block text-xs">{state === 'ESPERA' ? 'Para a volta, use Reintegrar em turma em Inscrições › Em espera.' : back ? <>Voltou em <Link href={appHref(`/admin/alunos/${back.id}`)} className="font-bold underline">{data.groups.find(item => item.id === back.groupId)?.title ?? 'outra turma'}</Link>{enrollment.waitlist.resumed?.reused ? ', com a inscrição aproveitada' : ''}.</> : enrollment.waitlist.closed ? enrollment.waitlist.closed.reason : 'A volta aguarda o pagamento do link.'}</span></p>; })()}
+      {enrollment.resumedFrom && <p className="rounded-xl border border-gaucho-green/30 bg-green-50/60 p-3"><b>Voltou da lista de espera</b> · antes em <Link href={appHref(`/admin/alunos/${enrollment.resumedFrom.enrollmentId}`)} className="font-bold underline">{data.groups.find(item => item.id === enrollment.resumedFrom!.groupId)?.title ?? 'turma anterior'}</Link>{enrollment.resumedFrom.reused ? ' · inscrição aproveitada' : ''}</p>}
       <ul className="grid gap-2">
         {info.pendencies.map(item => <li key={item.id} className="grid gap-1.5 rounded-xl border border-[var(--line)] p-3">
           <div className="flex flex-wrap items-center gap-2"><b>{pendencyLabels[item.type]}</b><span className={`${chip} ${tones[levelTone[item.level]]}`}>{levelLabels[item.level]}</span>{item.status === 'EM_REGULARIZACAO' && <span className={`${chip} ${tones.warn}`}>Em regularização</span>}</div>

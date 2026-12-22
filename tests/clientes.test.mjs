@@ -122,6 +122,11 @@ test('cadastrar como aluno, sem e com acesso, e converter cliente existente sem 
   assert.equal(accessStatus(account(a.id)), 'SEM_ACESSO', 'aluno sem acesso à plataforma');
   const b = await saveClient(person('Eva Aluna', { email: 'eva@example.test' }), { student: true, access: true });
   assert.ok(b.studentId && b.invite);
+  const pair = await saveClient(person('Gina Par'), { student: true, studentExtra: { partner: ' Hugo Par ', sponsorOne: 'Iara Madrinha', sponsorTwo: '' } });
+  const withPair = readLocal().students.find(item => item.id === pair.studentId);
+  assert.equal(withPair.partner, 'Hugo Par', 'par informado no cadastro do novo aluno');
+  assert.equal(withPair.sponsorOne, 'Iara Madrinha');
+  assert.equal(withPair.sponsorTwo, '');
   const c = await saveClient(person('Fabio Cliente'));
   const first = await makeClientStudent(c.id);
   const again = await makeClientStudent(c.id);

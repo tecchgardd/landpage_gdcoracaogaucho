@@ -7,7 +7,8 @@ import { LocalError } from './mode';
 import { passwordProblem } from './password';
 import { plainText } from './search';
 import { readLocal, updateLocal } from './storage';
-import { clientPermissions, type Account, type ClientOrigin, type ClientPendingField, type ClientPermission, type Capability, type LocalData, type Participant, type Role, type Student } from './types';
+import { absoluteUrl } from '../../utils/hosts';
+import { clientPermissions, type Enrollment, type Account, type ClientOrigin, type ClientPendingField, type ClientPermission, type Capability, type LocalData, type Participant, type Role, type Student } from './types';
 import { queueAccountWelcome } from './welcome';
 import { grantsOf, profileOf, requireStaff } from './workflow';
 import { isGenericCpf, isGenericPhone, isSuspiciousCpf, isValidCpf, isValidEmail, isValidPhone, normalizePhone, onlyDigits } from '../../utils/validators';
@@ -22,7 +23,7 @@ export type ClientInput = {
   provisional?: boolean; provisionalReason?: string;
 };
 // Opções do salvamento: liberar acesso (convite por e-mail) e criar o perfil de aluno. `context` registra a origem.
-export type ClientSaveOptions = { access?: boolean; student?: boolean; context?: 'cliente' | 'inscricao' | 'aluno' | 'regularizacao' };
+export type ClientSaveOptions = { access?: boolean; student?: boolean; studentExtra?: Partial<Pick<Participant, 'partner' | 'sponsorOne' | 'sponsorTwo'>>; context?: 'cliente' | 'inscricao' | 'aluno' | 'regularizacao' };
 // Legado (testes de API e integrações antigas): acesso com usuário e senha definidos pela equipe, gravada só como hash.
 export type ClientAccess = { username: string; password: string; mustChange?: boolean };
 export type ClientSaveResult = { id: string; access: 'CRIADO' | null; invite: boolean; studentId?: string; warnings: string[] };
@@ -163,7 +164,7 @@ export function syncStudentFromClient(data: LocalData, student: Student, account
 }
 
 // Perfil de aluno a partir do cliente, idempotente: devolve o existente (pelo cliente ou pelo CPF) em vez de duplicar.
-export function ensureStudent(data: LocalData, actor: Audit['actor'], client: Account) {
+export function ensureStudent(data: LocalData, actor: Audit['actor'], client: Account, extra?: ClientSaveOptions['studentExtra']) {
   if (client.archived) throw new LocalError('Cliente arquivado: reative o cadastro antes de cadastrar como aluno.', 409);
   const existing = data.students?.find(item => item.clientId === client.id) ?? data.students?.find(item => !item.clientId && item.cpf === client.profile.cpf);
   if (existing) { syncStudentFromClient(data, existing, client); return { student: existing, created: false }; }
@@ -171,7 +172,8 @@ export function ensureStudent(data: LocalData, actor: Audit['actor'], client: Ac
   if (missing.length || client.provisional) throw new LocalError(`Para cadastrar como aluno, regularize antes: ${(missing.length ? missing : ['cpf', 'whatsapp'] as ClientPendingField[]).map(item => pendingLabels[item]).join(', ')}.`, 400);
   if (data.students?.some(item => item.cpf === client.profile.cpf)) throw new LocalError('Já existe um aluno com este CPF ligado a outro cliente.', 409);
   const at = nowIso();
-  const student: Student = { ...personOf(client), birthDate: client.profile.birthDate, id: uid(), clientId: client.id, createdAt: at, updatedAt: at };
+  const pair = { partner: text(extra?.partner).slice(0, 100), sponsorOne: text(extra?.sponsorOne).slice(0, 100), sponsorTwo: text(extra?.sponsorTwo).slice(0, 100) };
+  const student: Student = { ...personOf(client, pair), birthDate: client.profile.birthDate, id: uid(), clientId: client.id, createdAt: at, updatedAt: at };
   (data.students ??= []).push(student);
   syncStudentFromClient(data, student, client);
   audit(data, actor, 'Perfil de aluno criado', student.id, { after: student.name });
@@ -275,7 +277,7 @@ async function saveClientImpl(input: ClientInput, options?: ClientSaveOptions | 
     const student = studentOfClient(data, account.id);
     if (student) syncStudentFromClient(data, student, account);
     let studentId = student?.id;
-    if (settings.student && !student) { requireClient(data, 'aluno'); studentId = ensureStudent(data, actor, account).student.id; }
+    if (settings.student && !student) { requireClient(data, 'aluno'); studentId = ensureStudent(data, actor, account, settings.studentExtra).student.id; }
     const status = accessStatus(account);
     const invite = Boolean(settings.access) && status !== 'ATIVO' && status !== 'DESATIVADO';
     if (current) audit(data, actor, 'Cliente salvo', account.id, { after: profile.name });
@@ -371,6 +373,23 @@ export function planSelfInvite(data: LocalData, cpf: string, hash: string, link:
   return issueInvite(data, account, hash, link, 'site', 'sistema', 'Pedido pelo cadastro do site (CPF já cadastrado)');
 }
 
+// Convite automático da 1ª aula (whatsappQueue): o cliente do aluno, se ainda não criou a senha e o cadastro está ativo.
+export function inviteCandidate(data: LocalData, enrollment: Enrollment) {
+  const student = data.students?.find(item => item.id === enrollment.studentId);
+  const account = data.accounts.find(item => item.id === student?.clientId) ?? data.accounts.find(item => item.id === enrollment.accountId) ?? data.accounts.find(item => item.profile.cpf && item.profile.cpf === enrollment.participant.cpf);
+  return enrollment.status === 'ATIVA' && account && !account.archived && !account.access?.disabled && !clientHasAccess(account) ? account : undefined;
+}
+// Cria o convite na hora do envio pelo WhatsApp (o anterior deixa de valer) e devolve o link, que só vai na mensagem.
+export function automaticInvite(data: LocalData, enrollmentId: string, token: { token: string; hash: string }, origin?: string) {
+  const enrollment = data.enrollments.find(item => item.id === enrollmentId);
+  const account = enrollment && inviteCandidate(data, enrollment);
+  if (!account) return null;
+  const link = absoluteUrl(invitePath(token.token), origin ?? (typeof window !== 'undefined' && window.location ? window.location.origin : (process.env.SITE_URL || 'http://localhost:3000')));
+  issueInvite(data, account, token.hash, link, 'Mensagem automática', 'sistema', 'Primeira aula da turma (WhatsApp)');
+  Object.assign(account.access!.invite!, { status: 'ENVIADO', sentAt: nowIso() });
+  return link;
+}
+
 export function applyInviteDelivery(data: LocalData, clientId: string, ok: boolean, error?: string) {
   const account = data.accounts.find(item => item.id === clientId);
   const invite = account?.access?.invite;
@@ -399,7 +418,7 @@ function inviteOwner(data: LocalData, hash: string) {
 }
 export function viewInvite(data: LocalData, hash: string) {
   const account = inviteOwner(data, hash);
-  return { name: account.profile.name.split(/\s+/)[0], email: maskEmailLog(account.profile.email), reset: clientHasAccess(account), expiresAt: account.access!.invite!.expiresAt };
+  return { name: account.profile.name.split(/\s+/)[0], email: internalEmail(account.profile.email) ? '' : maskEmailLog(account.profile.email), reset: clientHasAccess(account), expiresAt: account.access!.invite!.expiresAt };
 }
 export function acceptInvite(data: LocalData, hash: string, password: { salt: string; digest: string }) {
   const account = inviteOwner(data, hash);
@@ -459,7 +478,7 @@ export function archiveCheck(data: LocalData, clientId: string): ArchiveIssue[] 
   const student = studentOfClient(data, clientId);
   const enrollments = data.enrollments.filter(item => item.accountId === clientId || (student && item.studentId === student.id));
   const issues: ArchiveIssue[] = [];
-  const active = enrollments.filter(item => item.status === 'ATIVA' && !item.certificate && !['DESISTENTE', 'TRANSFERIDO', 'FORMADO'].includes(item.situation ?? ''));
+  const active = enrollments.filter(item => item.status === 'ATIVA' && !item.certificate && !['DESISTENTE', 'TRANSFERIDO', 'TRANCADO', 'NAO_FORMADO', 'FORMADO'].includes(item.situation ?? ''));
   if (active.length) issues.push({ kind: 'INSCRICAO', text: `${active.length} inscrição(ões) ativa(s) em turma: conclua, transfira ou cancele antes.`, blocking: true });
   const pending = data.orders.filter(order => order.accountId === clientId && ['PENDENTE', 'PROCESSANDO'].includes(orderStatus(order)));
   if (pending.length) issues.push({ kind: 'PEDIDO', text: `${pending.length} pedido(s) aguardando pagamento.`, blocking: true });

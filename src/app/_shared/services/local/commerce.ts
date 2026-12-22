@@ -8,7 +8,7 @@ import { findPublicProduct } from './store';
 import { LocalError, serverDataMode } from './mode';
 import { poster, trialCourse } from './seed';
 import { updateLocal } from './storage';
-import { courtesyReasons, staffPaymentLabels, staffPayments, type Audit, type Courtesy, type CourtesyReason, type Enrollment, type EnrollmentCourtesy, type LocalData, type LocalEvent, type LocalOrder, type Participant, type StaffPayment } from './types';
+import { courtesyReasons, staffPaymentLabels, staffPayments, type Audit, type Courtesy, type CourtesyReason, type Enrollment, type EnrollmentCourtesy, type LocalData, type LocalEvent, type LocalOrder, type Participant, type Role, type StaffPayment } from './types';
 import type { TicketHolder } from '../store/types';
 import { enqueue, findGroup, reconcileQuotas, requireStaff, scheduleReminders } from './workflow';
 import { command } from './command';
@@ -159,8 +159,9 @@ export type { StaffPayment };
 // matrícula só é criada na baixa (Financeiro › Pedidos e pagamentos). Fora do prazo, só com liberação (releaseLateSignup).
 export type StaffEnrollmentPayment = StaffPayment | 'LINK';
 const linkDays = 7;
-export const enrollByStaff = command('inscricoes/cadastrar-equipe', (groupId: number, input: string | Partial<Participant>, payment: StaffEnrollmentPayment, release?: string, courtesy?: CourtesyInput) => updateLocal(data =>
-  enrollByStaffIn(data, requireStaff(data, 'alunos'), groupId, input, payment, release, courtesy)));
+// accessInvite: na 1ª aula sai pelo WhatsApp o link para o aluno criar a senha e completar o cadastro (se ainda não tem acesso).
+export const enrollByStaff = command('inscricoes/cadastrar-equipe', (groupId: number, input: string | Partial<Participant>, payment: StaffEnrollmentPayment, release?: string, courtesy?: CourtesyInput, accessInvite?: boolean) => updateLocal(data =>
+  enrollByStaffIn(data, requireStaff(data, 'alunos'), groupId, input, payment, release, courtesy, { accessInvite: accessInvite === true })));
 
 // Cortesia (RN03.07): motivo obrigatório; na indicação, quem indicou (aluno cadastrado ou só o nome, para vincular
 // depois). Indicação não é par de dança nem padrinho. A cortesia vale para a inscrição, não para o compromisso de ingressos.
@@ -185,7 +186,11 @@ function courtesyOf(data: LocalData, input: CourtesyInput | undefined, original:
 }
 
 // A mesma regra, dentro de uma gravação já aberta (usada também pela importação por planilha).
-export function enrollByStaffIn(data: LocalData, actor: Audit['actor'], groupId: number, input: string | Partial<Participant>, payment: StaffEnrollmentPayment, release?: string, courtesyInput?: CourtesyInput) {
+// reuse: volta da lista de espera aproveitando a inscrição anterior (waitlist.ts): sem cobrança e sem cortesia.
+// accessInvite: convite de acesso na 1ª aula (vai no pedido e passa para a inscrição na confirmação).
+export type StaffEnrollmentExtra = { reuse?: NonNullable<LocalOrder['reused']> & { note: string }; accessInvite?: boolean };
+export function enrollByStaffIn(data: LocalData, actor: Audit['actor'], groupId: number, input: string | Partial<Participant>, payment: StaffEnrollmentPayment, release?: string, courtesyInput?: CourtesyInput, extra: StaffEnrollmentExtra = {}) {
+  const { reuse } = extra;
   const group = findGroup(data, groupId);
   if (group.status === 'ENCERRADO' || group.details?.archived) throw new LocalError('Esta turma já foi encerrada.', 409);
   const late = signupExpired(group);
@@ -208,9 +213,10 @@ export function enrollByStaffIn(data: LocalData, actor: Audit['actor'], groupId:
   if (data.orders.some(order => orderStatus(order) === 'PENDENTE' && order.items[0]?.eventId === groupId && order.items[0]?.itemType === 'DANCE' && order.participants?.some(entry => entry.cpf === person.cpf))) {
     throw new LocalError('Já existe uma inscrição aguardando pagamento para este CPF nesta turma.', 409);
   }
+  if (reuse) payment = 'CORTESIA';
   const free = payment === 'CORTESIA' || group.price === 0;
   // A importação por planilha não traz o motivo: vira cortesia administrativa com a anotação da linha.
-  const courtesy = payment === 'CORTESIA' && group.price > 0 ? courtesyOf(data, courtesyInput ?? { reason: 'ADMINISTRATIVA', note: 'Cortesia registrada sem motivo detalhado' }, group.price, data.staff?.name ?? actor, person.cpf) : undefined;
+  const courtesy = payment === 'CORTESIA' && group.price > 0 && !reuse ? courtesyOf(data, courtesyInput ?? { reason: 'ADMINISTRATIVA', note: 'Cortesia registrada sem motivo detalhado' }, group.price, data.staff?.name ?? actor, person.cpf) : undefined;
   const item: ValidatedItem = { eventId: group.id, itemType: 'DANCE', name: group.title, type: 'TURMA PRESENCIAL',
     requestedQuantity: 1, quantity: 1, quantityAdjusted: false, unitPrice: free ? 0 : group.price, total: free ? 0 : moneyTotal(group.price),
     available: groupAvailability(data, group), free };
@@ -223,6 +229,7 @@ export function enrollByStaffIn(data: LocalData, actor: Audit['actor'], groupId:
     order.expiresAt = new Date(Date.now() + linkDays * 86_400_000).toISOString();
     order.createdBy = data.staff?.name ?? actor;
     if (late) order.lateSignup = true;
+    if (extra.accessInvite) order.accessInvite = true;
     enqueue(data, { key: `link-inscricao:${order.id}`, orderId: order.id, ...renderMessage(data, 'inscricao-reservada', { turma: group.title, valor: value, dias: linkDays }) });
     queueEnrollmentReceived(data, order);
     queueEnrollmentReserved(data, order);
@@ -236,7 +243,9 @@ export function enrollByStaffIn(data: LocalData, actor: Audit['actor'], groupId:
   order.payment = method;
   order.createdBy = data.staff?.name ?? actor;
   if (courtesy) order.courtesy = courtesy;
+  if (reuse) { order.reused = { enrollmentId: reuse.enrollmentId, groupId: reuse.groupId, paid: reuse.paid }; order.note = { text: reuse.note, actor: actor as Role, at: nowIso() }; }
   if (late) order.lateSignup = true;
+  if (extra.accessInvite) order.accessInvite = true;
   if (method === 'PIX') order.method = 'PIX';
   if (method === 'DEBITO' || method === 'CREDITO') order.method = 'CARTAO';
   fulfillPaidOrder(data, order, actor);
@@ -248,7 +257,7 @@ export function enrollByStaffIn(data: LocalData, actor: Audit['actor'], groupId:
     applyEnrollmentCourtesy(data, finance, [enrollment], { registration: payment === 'CORTESIA', tickets: true, reason: courtesyInput.reason, note });
   }
   if (courtesy) audit(data, actor, 'Cortesia autorizada', String(order.id), { after: `${courtesyReasonLabels[courtesy.reason]} · valor original R$ ${courtesy.originalValue}`, reason: [courtesy.referrer ? `indicado por ${courtesy.referrer.name}${courtesy.referrer.pending ? ' (a vincular)' : ''}` : '', courtesy.note ?? ''].filter(Boolean).join(' · ') || undefined });
-  audit(data, actor, 'Aluno cadastrado pela equipe', String(order.id), { after: `${person.name} · ${group.title}`, reason: `${staffPaymentLabels[method]} · ${value}${late ? ' · fora do prazo' : ''}` });
+  audit(data, actor, 'Aluno cadastrado pela equipe', String(order.id), { after: `${person.name} · ${group.title}`, reason: `${reuse ? 'Inscrição aproveitada' : staffPaymentLabels[method]} · ${value}${late ? ' · fora do prazo' : ''}` });
   reconcileQuotas(data);
   return { orderId: order.id, enrollmentId: data.enrollments.filter(entry => entry.orderId === order.id).at(-1)!.id as string | null };
 }
@@ -479,7 +488,7 @@ function emitEnrollments(data: LocalData, order: LocalOrder, actor: Audit['actor
     const enrollment: Enrollment = {
       id: uid(), qr: codeFor('MAT'), groupId: group.id, orderId: order.id, participant: person,
       accountId: person.cpf === payer?.profile.cpf ? payer.id : undefined,
-      joinedAt: nowIso(), attendance: {}, status: 'ATIVA', terms: [], quotaIssued: false, ...(order.lateSignup ? { lateSignup: true } : {}),
+      joinedAt: nowIso(), attendance: {}, status: 'ATIVA', terms: [], quotaIssued: false, ...(order.lateSignup ? { lateSignup: true } : {}), ...(order.accessInvite ? { accessInvite: true } : {}),
       ...(order.note ? { notes: [{ id: uid(), at: order.note.at, actor: order.note.actor, text: order.note.text }] } : {})
     };
     prepareEnrollment(data, group, enrollment, order);

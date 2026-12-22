@@ -25,7 +25,7 @@ export function stageOf(group: Group): GroupStage {
   return 'PREPARACAO';
 }
 
-export const situationLabels: Record<Situation, string> = { INSCRITO: 'Inscrito', ATIVO: 'Ativo', ACOMPANHAMENTO: 'Em acompanhamento', DESISTENTE: 'Desistente', TRANSFERIDO: 'Transferido', FORMADO: 'Formado' };
+export const situationLabels: Record<Situation, string> = { INSCRITO: 'Inscrito', ATIVO: 'Ativo', ACOMPANHAMENTO: 'Em acompanhamento', DESISTENTE: 'Desistente', TRANSFERIDO: 'Transferido', TRANCADO: 'Trancado', NAO_FORMADO: 'Não formado', FORMADO: 'Formado' };
 // Nunca vira "desistente" por faltas: só por decisão da equipe ou cancelamento.
 // Formado sozinho quando todas as aulas da turma foram encerradas (a equipe pode mudar à mão).
 export const courseFinished = (group?: Group) => Boolean(group?.lessons.length && group.lessons.every(lesson => lesson.status === 'ENCERRADA'));

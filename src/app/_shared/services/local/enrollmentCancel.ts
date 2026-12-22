@@ -8,7 +8,7 @@ import { LocalError } from './mode';
 import { canSeeGroup } from './pendencies';
 import { updateLocal } from './storage';
 import { numberRanges } from './tickets';
-import { cancelMotives, type CancelMotive, type Enrollment, type LocalData, type LocalOrder } from './types';
+import { cancelMotives, waitMotives, type CancelMotive, type Situation, type WaitMotive, type Enrollment, type LocalData, type LocalOrder } from './types';
 import { requireStaff } from './workflow';
 
 // Cancelamento da inscrição pela equipe: o aluno sai da turma (a vaga volta), mas o cadastro de cliente, o registro de
@@ -16,8 +16,11 @@ import { requireStaff } from './workflow';
 // Ingressos: os em aberto voltam (devolvidos, o número não é reaproveitado); os pagos ficam com o aluno, salvo escolha
 // explícita de devolver (vira estorno no financeiro); os usados na portaria nunca mudam. Baixa em análise segura o
 // cancelamento. O dinheiro da inscrição paga não volta sozinho: o estorno é no Financeiro (ou no Asaas).
-export const cancelMotiveLabels: Record<CancelMotive, string> = { DESISTENCIA: 'Desistência do aluno', TRANSFERENCIA: 'Transferência para outra turma', COORDENACAO: 'Decisão da coordenação' };
-export type CancelInput = { motive: CancelMotive; reason: string; returnPaid?: boolean };
+export const cancelMotiveLabels: Record<CancelMotive, string> = { DESISTENCIA: 'Desistência do aluno', TRANSFERENCIA: 'Transferência para outra turma', TRANCAMENTO: 'Trancamento (pausa para voltar depois)', NAO_FORMADO: 'Não se formou nesta turma', COORDENACAO: 'Decisão da coordenação' };
+const motiveSituation: Partial<Record<CancelMotive, Situation>> = { DESISTENCIA: 'DESISTENTE', TRANSFERENCIA: 'TRANSFERIDO', TRANCAMENTO: 'TRANCADO', NAO_FORMADO: 'NAO_FORMADO' };
+export const isWaitMotive = (motive: CancelMotive): motive is WaitMotive => (waitMotives as readonly CancelMotive[]).includes(motive);
+// waitlist: o aluno vai para a lista de espera (só nos motivos de espera), para voltar depois numa turma.
+export type CancelInput = { motive: CancelMotive; reason: string; returnPaid?: boolean; waitlist?: boolean };
 
 const openRequests = (data: LocalData, enrollmentId: string) => data.quotaRequests.filter(item => item.enrollmentId === enrollmentId && ['NOVA', 'EM_ANALISE', 'LINK_ENVIADO'].includes(item.status));
 
@@ -51,14 +54,15 @@ function cancelConfirmed(data: LocalData, enrollment: Enrollment, input: CancelI
   const keptPaid = input.returnPaid ? [] : preview.paid;
   const label = (list: typeof returned) => numberRanges(list.flatMap(item => item.number ? [item.number] : [])) || `${list.length}`;
   enrollment.status = 'CANCELADA';
-  if (input.motive === 'DESISTENCIA') enrollment.situation = 'DESISTENTE';
-  if (input.motive === 'TRANSFERENCIA') enrollment.situation = 'TRANSFERIDO';
+  const situation = motiveSituation[input.motive];
+  if (situation) enrollment.situation = situation;
   enrollment.canceled = { at, by, actor, motive: input.motive, reason, returned: returned.map(item => item.code), keptPaid: keptPaid.map(item => item.code) };
+  if (input.waitlist && isWaitMotive(input.motive)) enrollment.waitlist = { at, by, motive: input.motive, reason };
   delete enrollment.claim;
   for (const notice of data.notices) if (notice.enrollmentId === enrollment.id && notice.status === 'AGENDADA') notice.status = 'CANCELADA';
   emitDomainEvent(data, 'inscricao.cancelada', { enrollmentId: enrollment.id });
-  audit(data, actor, 'Inscrição cancelada', enrollment.id, { before: 'ATIVA', after: `CANCELADA · ${cancelMotiveLabels[input.motive]}${returned.length ? ` · ${returned.length} ingresso(s) devolvido(s) (nº ${label(returned)})` : ''}${keptPaid.length ? ` · ${keptPaid.length} pago(s) mantido(s) com o aluno` : ''}`, reason });
-  return { enrollmentId: enrollment.id, returned: returned.length, keptPaid: keptPaid.length, orderPaid: preview.orderPaid };
+  audit(data, actor, 'Inscrição cancelada', enrollment.id, { before: 'ATIVA', after: `CANCELADA · ${cancelMotiveLabels[input.motive]}${enrollment.waitlist && !enrollment.waitlist.closed ? ' · lista de espera' : ''}${returned.length ? ` · ${returned.length} ingresso(s) devolvido(s) (nº ${label(returned)})` : ''}${keptPaid.length ? ` · ${keptPaid.length} pago(s) mantido(s) com o aluno` : ''}`, reason });
+  return { enrollmentId: enrollment.id, returned: returned.length, keptPaid: keptPaid.length, orderPaid: preview.orderPaid, waitlist: Boolean(enrollment.waitlist) };
 }
 
 // Reserva ainda sem pagamento (sem inscrição criada): cancela o pedido, se for só desta pessoa.
@@ -72,7 +76,7 @@ function cancelPending(data: LocalData, order: LocalOrder, input: CancelInput) {
   order.status = 'CANCELADO';
   for (const notice of data.notices) if (notice.orderId === order.id && notice.status === 'AGENDADA') notice.status = 'CANCELADA';
   audit(data, actor, 'Reserva de inscrição cancelada', String(order.id), { before: 'PENDENTE', after: `CANCELADO · ${cancelMotiveLabels[input.motive]}`, reason });
-  return { orderId: order.id, returned: 0, keptPaid: 0, orderPaid: false };
+  return { orderId: order.id, returned: 0, keptPaid: 0, orderPaid: false, waitlist: false };
 }
 
 export const cancelEnrollment = command('inscricoes/cancelar', (target: { enrollmentId?: string; orderId?: number }, input: CancelInput) => updateLocal(data => {

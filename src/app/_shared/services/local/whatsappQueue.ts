@@ -6,7 +6,8 @@ import { enrollmentForm, purchaseReceipt } from './documents';
 import { receiveInbound } from './inbox';
 import { brasiliaClock, originLabel, pushHistory, settingsOf, withinHours } from './messaging';
 import { renderMessage, templateOf, type MessageKey } from './messages';
-import type { Enrollment, LocalData, Notice } from './types';
+import { accessLinkMarker, type Enrollment, type LocalData, type Notice } from './types';
+import { automaticInvite, inviteCandidate } from './clients';
 import { siteOf, whatsappNumber, withNote } from './welcome';
 import { currentAcceptance } from './workflow';
 import { automaticTermRequest } from './termAcceptance';
@@ -16,7 +17,7 @@ import { termLinkMarker } from './messaging';
 // agendados da cota e do termo (entrega, lembretes de prazo e prazo vencido), quando chega a hora de cada um.
 // O texto da cota é refeito na hora do envio: ingressos ainda sem baixa e o que falta na inscrição valem para aquele dia.
 // Aviso parado há mais de 48 h não sai mais (fica como estava, para o envio manual), e a pendência resolvida dispensa o envio.
-const automaticPrefixes = ['cota:', 'cota-prazo:', 'termo:', 'termo-prazo:'];
+const automaticPrefixes = ['cota:', 'cota-prazo:', 'termo:', 'termo-prazo:', 'acesso:'];
 export const automaticWhatsapp = (notice: Pick<Notice, 'key'>) => automaticPrefixes.some(prefix => notice.key.startsWith(prefix));
 export const whatsappWindowMs = 48 * 60 * 60_000;
 export const whatsappMaxAttempts = 3;
@@ -77,6 +78,8 @@ export function whatsappMessage(data: LocalData, notice: Notice): { title: strin
   const enrollment = data.enrollments.find(item => item.id === (notice.enrollmentId ?? enrollmentId));
   if (!enrollment || enrollment.status !== 'ATIVA') return null;
   if (kind === 'termo' || kind === 'termo-prazo') return currentAcceptance(data, enrollment) ? null : notice;
+  // Convite da 1ª aula: só para quem ainda não criou a senha (e com o cadastro ativo).
+  if (kind === 'acesso') return inviteCandidate(data, enrollment) ? notice : null;
   if (!openTickets(data, enrollment).length) return null;
   // Lembrete e prazo vencido só para quem ainda deve o compromisso mínimo (excedentes sem baixa não são cobrados).
   if (kind === 'cota-prazo' && !owes(data, enrollment)) return null;
@@ -142,7 +145,7 @@ const sameDay = (value: string | undefined, now: number) => Boolean(value) && ne
 // Reserva os envios da vez (ENVIANDO) dentro da gravação; o envio em si acontece fora dela. Cada aviso é revalidado
 // aqui: termo assinado, pagamento feito, entrega registrada, aula cancelada, disparo pausado... (RN15.01).
 // whatsapp: false quando o canal está desconectado (o e-mail e a central seguem; o WhatsApp espera).
-export function claimWhatsapp(data: LocalData, limit = 10, now = Date.now(), options: { whatsapp?: boolean; tokens?: Array<{ token: string; hash: string }>; origin?: string } = {}): WhatsappJob[] {
+export function claimWhatsapp(data: LocalData, limit = 10, now = Date.now(), options: { whatsapp?: boolean; tokens?: Array<{ token: string; hash: string }>; inviteTokens?: Array<{ token: string; hash: string }>; origin?: string } = {}): WhatsappJob[] {
   const jobs: WhatsappJob[] = [];
   const settings = settingsOf(data);
   const inHours = withinHours(data, now);
@@ -185,6 +188,12 @@ export function claimWhatsapp(data: LocalData, limit = 10, now = Date.now(), opt
       const token = options.tokens?.pop();
       const link = token && notice.enrollmentId ? automaticTermRequest(data, notice.enrollmentId, token, originLabel(data, notice), options.origin) : null;
       text = record.split(termLinkMarker).join(link ?? `${siteOf(data)}/minha-conta`);
+    }
+    // Convite de acesso: convite novo (o anterior deixa de valer) e o link só no texto enviado.
+    if (record.includes(accessLinkMarker)) {
+      const token = options.inviteTokens?.pop();
+      const link = token && notice.enrollmentId ? automaticInvite(data, notice.enrollmentId, token, options.origin) : null;
+      text = text.split(accessLinkMarker).join(link ?? `${siteOf(data)}/recuperar-senha`);
     }
     jobs.push({ key: notice.key, phone, text, ...(text !== record ? { record } : {}), ...(documents.length ? { documents } : {}),
       ...(outcome && 'message' in outcome && outcome.termLink && notice.enrollmentId ? { termLink: notice.enrollmentId } : {}),

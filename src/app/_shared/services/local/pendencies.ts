@@ -79,7 +79,7 @@ export function unpaidTickets(data: Pick<LocalData, 'tickets'>) {
 export function studentStatus(data: LocalData, enrollment: Enrollment, list = activePendencies(data, enrollment)): StudentStatus {
   if (enrollment.status === 'CANCELADA') return enrollment.situation === 'DESISTENTE' ? 'DESISTENTE' : 'CANCELADO';
   if (enrollment.situation === 'DESISTENTE') return 'DESISTENTE';
-  if (enrollment.situation === 'TRANSFERIDO') return 'CANCELADO';
+  if (enrollment.situation === 'TRANSFERIDO' || enrollment.situation === 'TRANCADO' || enrollment.situation === 'NAO_FORMADO') return 'CANCELADO';
   const group = data.groups.find(item => item.id === enrollment.groupId);
   if (enrollment.certificate || enrollment.situation === 'FORMADO' || (!enrollment.situation && group?.lessons.length && group.lessons.every(lesson => lesson.status === 'ENCERRADA'))) return 'CONCLUIDO';
   const suspensions = list.filter(item => item.level === 'SUSPENSAO');

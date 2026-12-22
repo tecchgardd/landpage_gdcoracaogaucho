@@ -111,6 +111,10 @@ export type LocalOrder = {
   delivery?: OrderDelivery; gateway?: OrderGateway;
   // Cortesia da inscrição: motivo, valor original e quem autorizou; na indicação, quem indicou (cadastro ou só o nome).
   courtesy?: Courtesy;
+  // Volta da lista de espera aproveitando a inscrição anterior (sem cobrança e sem ser cortesia).
+  reused?: { enrollmentId: string; groupId: number; paid: boolean };
+  // Inscrição pela equipe com "enviar na 1ª aula o link para completar o cadastro": passa para a inscrição na confirmação.
+  accessInvite?: boolean;
 };
 export const courtesyReasons = ['INDICACAO', 'PROMOCAO', 'ADMINISTRATIVA', 'BENEFICIO', 'OUTRO'] as const;
 export type CourtesyReason = typeof courtesyReasons[number];
@@ -195,9 +199,19 @@ export type Enrollment = {
   exceptions?: ExceptionGrant[];
   // Cancelamento pela equipe (inscricoes/cancelar): sai da turma e libera a vaga; cliente, aluno e histórico ficam.
   canceled?: EnrollmentCancellation;
+  // Lista de espera (waitlist.ts) e, na inscrição nova, de qual inscrição o aluno voltou.
+  waitlist?: EnrollmentWaitlist;
+  resumedFrom?: { enrollmentId: string; groupId: number; reused: boolean };
+  // Na 1ª aula sai pelo WhatsApp o link individual para criar a senha e completar o cadastro (aviso acesso:, workflow.ts).
+  accessInvite?: boolean;
 };
-export const cancelMotives = ['DESISTENCIA', 'TRANSFERENCIA', 'COORDENACAO'] as const;
+export const cancelMotives = ['DESISTENCIA', 'TRANSFERENCIA', 'TRANCAMENTO', 'NAO_FORMADO', 'COORDENACAO'] as const;
 export type CancelMotive = typeof cancelMotives[number];
+// Lista de espera: quem saiu da turma (desistência, transferência, trancamento ou não formado) e pode voltar. A volta é uma
+// inscrição nova numa turma, ligada à antiga; a cobrança é escolhida na hora (inclusive aproveitar a inscrição anterior).
+export const waitMotives = ['DESISTENCIA', 'TRANSFERENCIA', 'TRANCAMENTO', 'NAO_FORMADO'] as const satisfies readonly CancelMotive[];
+export type WaitMotive = typeof waitMotives[number];
+export type EnrollmentWaitlist = { at: string; by: string; motive: WaitMotive; reason: string; closed?: { at: string; by: string; reason: string }; resumed?: { at: string; by: string; groupId: number; orderId: number; enrollmentId?: string; reused: boolean } };
 export type EnrollmentCancellation = { at: string; by: string; actor: Role; motive: CancelMotive; reason: string; returned: string[]; keptPaid: string[] };
 export type EnrollmentConditions = { at: string; price: number; termVersion?: number; eventId?: number; commitment: number; delivery: number; ticketPrice: number; deliveryLesson: number; courtesyEvery: number };
 export const exceptionScopes = ['CRACHA', 'ENTREGA_INGRESSOS', 'AREA_ALUNO', 'ENTREGA_PENDENTE'] as const;
@@ -224,7 +238,7 @@ export type Student = Participant & { id: string; birthDate?: string; clientId?:
 export type Benefit = { id: string; enrollmentId: string; groupId: number; milestone: number; paid: number; createdAt: string; status: 'PENDENTE' | 'CORTESIA' | 'MESA' | 'RECUSADO'; decidedAt?: string; decidedBy?: string; ticketCode?: string; note?: string };
 export type Certificate = { id: string; code: string; kind: 'ALUNO' | 'PADRINHOS'; groupId: number; enrollmentId: string; names: string[]; course: string; issuedAt: string; operator: string };
 export type CertificateTemplate = { background: string; title: string; studentText: string; sponsorText: string; signatureImage: string; signerName: string; signerRole: string; accent: string };
-export const situations = ['INSCRITO', 'ATIVO', 'ACOMPANHAMENTO', 'DESISTENTE', 'TRANSFERIDO', 'FORMADO'] as const;
+export const situations = ['INSCRITO', 'ATIVO', 'ACOMPANHAMENTO', 'DESISTENTE', 'TRANSFERIDO', 'TRANCADO', 'NAO_FORMADO', 'FORMADO'] as const;
 export type Situation = typeof situations[number];
 // Variação: `available` é a base do estoque (entradas e ajustes). Vendas pagas e reservas pendentes são descontadas
 // na hora pelos pedidos (store.ts), então estorno e expiração devolvem o saldo sem gravar nada.
@@ -278,6 +292,8 @@ export type QuotaRequest = {
   // Link de pagamento gerado pela equipe (Asaas): a baixa vem pelo webhook (referência ingressos-<id>).
   gateway?: OrderGateway; createdBy?: string;
 };
+// Link do convite de acesso da 1ª aula: criado só na hora do envio do WhatsApp (convite novo, guardado como hash).
+export const accessLinkMarker = '[link de acesso à plataforma]';
 export const recoveryMarker = '[código de recuperação]';
 export type Notice = {
   key: string; enrollmentId?: string; orderId?: number; accountId?: string; title: string; text: string; at: string;

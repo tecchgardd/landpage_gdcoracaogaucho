@@ -34,7 +34,7 @@ import { RowMenu } from './RowMenu';
 import { accessStatus, accessStatusLabels } from '@/app/_shared/services/local/clients';
 import { FilterBar, FilterSelect, sortRows, SortSelect, Th, theadClass, theadRow, useSort } from './DataTable';
 
-const tone: Record<Situation, string> = { INSCRITO: 'bg-gaucho-cream text-gaucho-leather ring-1 ring-gaucho-leather/25', ATIVO: 'bg-gaucho-green text-white', ACOMPANHAMENTO: 'bg-gaucho-red/10 text-gaucho-red ring-1 ring-gaucho-red/25', DESISTENTE: 'bg-gaucho-ink/10 text-gaucho-ink/70', TRANSFERIDO: 'bg-gaucho-leather/15 text-gaucho-leather', FORMADO: 'bg-gaucho-gold text-gaucho-ink' };
+const tone: Record<Situation, string> = { INSCRITO: 'bg-gaucho-cream text-gaucho-leather ring-1 ring-gaucho-leather/25', ATIVO: 'bg-gaucho-green text-white', ACOMPANHAMENTO: 'bg-gaucho-red/10 text-gaucho-red ring-1 ring-gaucho-red/25', DESISTENTE: 'bg-gaucho-ink/10 text-gaucho-ink/70', TRANSFERIDO: 'bg-gaucho-leather/15 text-gaucho-leather', TRANCADO: 'bg-amber-100 text-amber-900', NAO_FORMADO: 'bg-gaucho-ink/10 text-gaucho-ink/70', FORMADO: 'bg-gaucho-gold text-gaucho-ink' };
 const digits = (value: string) => value.replace(/\D/g, '');
 // Filtros de ingressos da lista de alunos, todos a partir do combinado (dealSummary).
 const ticketFilters = { aguardando: 'Aguardando aula de entrega', nao_recebidos: 'Ingressos não recebidos', sem_recibo: 'Vinculados sem recebimento', recebidos: 'Ingressos recebidos', pendente: 'Acerto pendente', parcial: 'Acerto parcial', concluido: 'Compromisso concluído', vencido: 'Prazo vencido' } as const;
@@ -185,7 +185,7 @@ export function StudentDialog({ data, student, clientId: preset, onClose, onSave
   </AdminDialog>;
 }
 
-export const paymentLabel = (order?: LocalOrder) => !order ? '—' : order.payment ? staffPaymentLabels[order.payment] : order.total === 0 ? 'Gratuita' : order.method === 'PIX' ? 'Pix (site)' : order.method === 'CARTAO' ? 'Cartão (site)' : 'A definir';
+export const paymentLabel = (order?: LocalOrder) => !order ? '—' : order.reused ? 'Inscrição aproveitada' : order.payment ? staffPaymentLabels[order.payment] : order.total === 0 ? 'Gratuita' : order.method === 'PIX' ? 'Pix (site)' : order.method === 'CARTAO' ? 'Cartão (site)' : 'A definir';
 
 const muted = 'text-xs text-[var(--muted)]';
 const channelLabel = { ONLINE: 'Online', PAPEL: 'Papel', PRESENCIAL: 'Na aula' } as const;
@@ -251,7 +251,7 @@ export function StudentFile({ data, id }: { data: LocalData; id: string }) {
 function CourseSwitcher({ data, enrollment }: { data: LocalData; enrollment: Enrollment }) {
   const cpf = onlyDigits(enrollment.participant.cpf);
   const mine = (item: Enrollment) => item.id === enrollment.id || (enrollment.studentId ? item.studentId === enrollment.studentId : false) || (cpf.length === 11 && onlyDigits(item.participant.cpf) === cpf);
-  const rows = data.enrollments.filter(mine).map(item => { const group = data.groups.find(entry => entry.id === item.groupId); const situation = situationOf(item, group); const current = item.status === 'ATIVA' && !['FORMADO', 'DESISTENTE', 'TRANSFERIDO'].includes(situation); return { item, group, situation, current }; })
+  const rows = data.enrollments.filter(mine).map(item => { const group = data.groups.find(entry => entry.id === item.groupId); const situation = situationOf(item, group); const current = item.status === 'ATIVA' && !['FORMADO', 'DESISTENTE', 'TRANSFERIDO', 'TRANCADO', 'NAO_FORMADO'].includes(situation); return { item, group, situation, current }; })
     .sort((a, b) => Number(b.current) - Number(a.current) || b.item.joinedAt.localeCompare(a.item.joinedAt));
   const ongoing = rows.filter(row => row.current);
   const past = rows.filter(row => !row.current);

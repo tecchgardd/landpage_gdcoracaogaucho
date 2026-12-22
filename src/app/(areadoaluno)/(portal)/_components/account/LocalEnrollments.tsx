@@ -14,6 +14,8 @@ function statusOf(data: LocalData, enrollment: Enrollment, group?: Group) {
   const situation = situationOf(enrollment, group);
   if (situation === 'FORMADO') return { label: 'Curso concluído', tone: 'text-gaucho-green' };
   if (situation === 'TRANSFERIDO') return { label: 'Transferido de turma', tone: 'text-gaucho-ink/60' };
+  if (situation === 'TRANCADO') return { label: 'Curso trancado', tone: 'text-gaucho-ink/60' };
+  if (situation === 'NAO_FORMADO') return { label: 'Não concluído nesta turma', tone: 'text-gaucho-ink/60' };
   if (situation === 'DESISTENTE') return { label: 'Desistente', tone: 'text-gaucho-ink/60' };
   return { label: 'Inscrição confirmada', tone: 'text-gaucho-green' };
 }

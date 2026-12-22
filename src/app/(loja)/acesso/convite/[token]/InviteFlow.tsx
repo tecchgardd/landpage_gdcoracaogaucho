@@ -39,7 +39,7 @@ export function InviteFlow({ token }: { token: string }) {
         : !view ? <p role="status">Conferindo o link…</p>
         : <form onSubmit={submit} className="grid gap-4" noValidate>
           <h1 className="font-display text-2xl font-black">Olá, {view.name}!</h1>
-          <p>{view.reset ? 'Crie a sua nova senha' : 'Crie a sua senha'} para o acesso <b>{view.email}</b>. O link vale até {new Date(view.expiresAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</p>
+          <p>{view.reset ? 'Crie a sua nova senha' : 'Crie a sua senha'}{view.email ? <> para o acesso <b>{view.email}</b></> : ' (depois, você entra com o seu CPF)'}. O link vale até {new Date(view.expiresAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</p>
           <label className="grid gap-1.5 text-sm font-semibold">Senha<input type="password" autoComplete="new-password" className={inputStyle} value={password} onChange={event => setPassword(event.target.value)} aria-describedby="senha-regras" aria-invalid={Boolean(problem) || undefined} /></label>
           <ul id="senha-regras" className="grid gap-1 text-xs text-gaucho-ink/70">{passwordRules.map(rule => <li key={rule}>• {rule}</li>)}</ul>
           {problem && <p role="alert" className="text-sm font-bold text-red-700">{problem}</p>}

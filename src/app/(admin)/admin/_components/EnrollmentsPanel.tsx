@@ -27,6 +27,9 @@ import { ClientDialog } from './ClientsPanel';
 import { DealCell, DealDialog, SettlementChip } from './TicketDealView';
 import { AccessInviteButton } from './AccessInviteButton';
 import { CancelEnrollmentDialog } from './CancelEnrollmentDialog';
+import { WaitlistPanel } from './WaitlistPanel';
+import { waitlistOf, waitState } from '@/app/_shared/services/local/waitlist';
+import { clientHasAccess } from '@/app/_shared/services/local/clients';
 import { CourtesyChip, CourtesyDialog } from './CourtesyDialog';
 import { RowMenu, rowMenuButton } from './RowMenu';
 import { dealSummary } from '@/app/_shared/services/local/courseRules';
@@ -62,7 +65,7 @@ export function paymentMessage(data: LocalData, order: LocalOrder) {
 export function EnrollmentsPanel({ data }: { data: LocalData }) {
   const [query, setQuery] = useState('');
   const [groupId, setGroupId] = useState(0);
-  const [filter, setFilter] = useState<'todas' | 'PAGO' | 'PENDENTE'>('todas');
+  const [filter, setFilter] = useState<'todas' | 'PAGO' | 'PENDENTE' | 'ESPERA'>('todas');
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState('');
@@ -88,12 +91,15 @@ export function EnrollmentsPanel({ data }: { data: LocalData }) {
   const cancelRow = canceling ? all.find(row => row.key === canceling) : undefined;
   const doneOrder = done ? data.orders.find(item => item.id === done.orderId) : undefined;
   const doneEnrollment = done?.enrollmentId ? data.enrollments.find(item => item.id === done.enrollmentId) : undefined;
+  const waiting = waitlistOf(data).filter(item => ['ESPERA', 'AGUARDANDO_PAGAMENTO'].includes(waitState(data, item) ?? '')).length;
+  const tabs = <div role="tablist" aria-label="Situação" className="grid grid-cols-2 rounded-lg bg-[var(--soft)] p-1 text-sm font-bold max-sm:w-full sm:grid-cols-4">
+        {([['todas', 'Todas', all.length], ['PAGO', 'Confirmadas', all.length - pending], ['PENDENTE', 'A pagar', pending], ['ESPERA', 'Em espera', waiting]] as const).map(([key, label, count]) => <button key={key} role="tab" aria-selected={filter === key} onClick={() => setFilter(key)} className={`whitespace-nowrap rounded-md px-3 py-2 ${filter === key ? 'bg-[var(--surface)] shadow-sm' : 'text-[var(--muted)]'}`}>{label} <span className="tabular-nums opacity-60">{count}</span></button>)}
+      </div>;
+  if (filter === 'ESPERA') return <div className="grid gap-4"><section className={`${card} p-3 sm:p-4`}>{tabs}</section><WaitlistPanel data={data} /></div>;
   return <div className="grid gap-4">
     <section className={`${card} grid gap-3 p-3 sm:p-4`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-      <div role="tablist" aria-label="Situação" className="grid grid-cols-3 rounded-lg bg-[var(--soft)] p-1 text-sm font-bold max-sm:w-full">
-        {([['todas', 'Todas', all.length], ['PAGO', 'Confirmadas', all.length - pending], ['PENDENTE', 'A pagar', pending]] as const).map(([key, label, count]) => <button key={key} role="tab" aria-selected={filter === key} onClick={() => setFilter(key)} className={`rounded-md px-3 py-2 ${filter === key ? 'bg-[var(--surface)] shadow-sm' : 'text-[var(--muted)]'}`}>{label} <span className="tabular-nums opacity-60">{count}</span></button>)}
-      </div>
+      {tabs}
       <div className="flex flex-wrap gap-2 max-sm:w-full">
       {filter === 'PENDENTE' ? <SendMessageLink data={data} subject="PEDIDO" category="INSCRICOES" reason="Pagamento pendente" ids={rows.map(row => `p:${row.order.id}`)} className={`${secondary} whitespace-nowrap max-sm:flex-1 gap-2`} />
         : <SendMessageLink data={data} category="INSCRICOES" ids={rows.flatMap(row => row.enrollment ? [`i:${row.enrollment.id}`] : [])} className={`${secondary} whitespace-nowrap max-sm:flex-1 gap-2`} />}
@@ -225,6 +231,7 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
   const [query, setQuery] = useState('');
   const [payment, setPayment] = useState<StaffEnrollmentPayment | ''>('');
   const [courtesy, setCourtesy] = useState<CourtesyInput>({ reason: 'INDICACAO' });
+  const [invite, setInvite] = useState(true);
   const courtesyReady = payment !== 'CORTESIA' || (courtesy.exemptTickets && (courtesy.note ?? '').trim().length < 10 ? false : courtesy.reason === 'INDICACAO' ? Boolean(courtesy.referrerStudentId || (courtesy.referrerName ?? '').trim().length >= 3) : !['OUTRO', 'ADMINISTRATIVA'].includes(courtesy.reason) || (courtesy.note ?? '').trim().length >= 5);
   const [release, setRelease] = useState<{ groupId: number; token: string } | null>(null);
   const [asking, setAsking] = useState(false);
@@ -233,6 +240,8 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
   const [note, setNote] = useState('');
   const group = groups.find(item => item.id === groupId);
   const student = data.students?.find(item => item.id === studentId);
+  const client = student ? data.accounts.find(item => item.id === student.clientId) ?? data.accounts.find(item => item.profile.cpf === student.cpf) : undefined;
+  const offersInvite = Boolean(student && !clientHasAccess(client) && !client?.access?.disabled);
   const late = group ? signupExpired(group) : false;
   const token = late && release?.groupId === group?.id ? release?.token : undefined;
   const enrolledHere = (id: string) => data.enrollments.some(item => item.studentId === id && item.groupId === groupId && item.status === 'ATIVA');
@@ -257,7 +266,7 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!group || !student || !payment) return;
-    void action.run(() => enrollByStaff(group.id, student.id, payment, token, payment === 'CORTESIA' ? courtesy : undefined)).then(result => { if (result) onDone(result); });
+    void action.run(() => enrollByStaff(group.id, student.id, payment, token, payment === 'CORTESIA' ? courtesy : undefined, offersInvite && invite)).then(result => { if (result) onDone(result); });
   };
   return <><AdminDialog wide title="Nova inscrição" subtitle="Escolha a turma e o aluno, e registre como a inscrição será paga." busy={action.busy} onClose={onClose}
     footer={<><button type="button" className={secondary} disabled={action.busy} onClick={onClose}>Cancelar</button><button form={formId} className={primary} disabled={action.busy || !group || !student || !payment || !courtesyReady || (late && !token) || (student && enrolledHere(student.id))}><FontAwesomeIcon icon={payment === 'LINK' ? faLink : faUserPlus} className="mr-2" aria-hidden="true" />{payment === 'LINK' ? 'Reservar e gerar link' : 'Inscrever e confirmar pagamento'}</button></>}>
@@ -306,6 +315,7 @@ function EnrollmentDialog({ data, onClose, onDone }: { data: LocalData; onClose:
           <p className="text-xs text-[var(--muted)]">O valor original da inscrição{group ? ` (${brl(group.price)})` : ''} e quem autorizou ficam registrados.</p>
           {grantsOf(data).includes('financeiro') && <label className="flex min-h-11 items-start gap-3 rounded-lg bg-[var(--soft)] p-3"><input type="checkbox" className="mt-0.5 size-4 accent-[#005b25]" checked={Boolean(courtesy.exemptTickets)} onChange={event => setCourtesy(current => ({ ...current, exemptTickets: event.target.checked }))} /><span><b className="block">Isentar também a venda de ingressos</b><span className="text-xs text-[var(--muted)]">O compromisso de venda vai a zero. Sem marcar, o aluno segue com o compromisso dos ingressos. Descreva a regra na observação (pelo menos 10 caracteres).</span></span></label>}
         </div>}
+        {offersInvite && <label className="flex min-h-11 items-start gap-3 rounded-xl border border-gaucho-green/30 bg-green-50/60 p-3 text-sm"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[#005b25]" checked={invite} onChange={event => setInvite(event.target.checked)} /><span><b className="block">Enviar na 1ª aula o link para completar o cadastro</b><span className="text-xs text-[var(--muted)]">{student?.phone ? 'No horário da 1ª aula, o aluno recebe pelo WhatsApp um link individual (vale 72 horas) para criar a senha e acessar a plataforma. Se ele já tiver criado a senha até lá, a mensagem não sai.' : 'O aluno não tem WhatsApp no cadastro: a mensagem não vai sair. Complete o telefone em Clientes.'}</span></span></label>}
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-[var(--soft)] px-4 py-3"><span className="text-sm text-[var(--muted)]">{group ? <>Inscrição em <b className="text-[var(--ink)]">{group.title}</b>{payment ? ` · ${payment === 'LINK' ? 'link de pagamento' : staffPaymentLabels[payment]}` : ''}</> : 'Selecione a turma para ver o valor.'}</span><b className="font-display text-2xl tabular-nums">{brl(total)}</b></div>
       </fieldset>
       <Feedback error={action.error} message={note} />
