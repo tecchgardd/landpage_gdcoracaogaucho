@@ -11,7 +11,8 @@ import { findGroup, requireStaff } from './workflow';
 
 // Consulta, resgate e transferência de um ingresso pela tela de Ingressos.
 // Resgatar: o ingresso sai de quem está (fica DEVOLVIDO, com o motivo) e o número fica livre para uma nova entrega.
-// Transferir: o ingresso sai de quem está e o mesmo número vai direto para outro aluno do baile, com código novo.
+// Transferir: o ingresso sai de quem está e o mesmo número vai direto para outro aluno do baile, com código novo, como
+// adicional: a cota de quem recebe continua na entrega individual com assinatura (RN04.04), sem ser marcada como entregue.
 // Usado na portaria e baixa em análise não saem; venda pelo site sai pelo estorno do pedido (Financeiro).
 
 // "615", "Nº 615", "nº615" ou o código do QR. Número: todos os ingressos que já tiveram esse número no baile
@@ -84,14 +85,12 @@ export const transferTicket = command('ingressos/transferir', (code: string, enr
   const event = data.events.find(item => item.id === ticket.eventId);
   if (!event) throw new LocalError('Evento não encontrado.', 404);
   const note = reasonOf(reason), from = ownerName(data, ticket), label = ticketLabel(ticket);
-  giveBack(data, actor, ticket, `Transferido para ${target.participant.name}: ${note}`);
+  giveBack(data, actor, ticket, `Transferido: ${note}`);
   const fresh = reissueTicket(data, event, ticket.number, {
-    enrollmentId: target.id, price: ticket.price, finance: 'ABERTO', access: 'DISPONIVEL', kind: target.quotaIssued ? 'EXTRA' : 'COTA',
+    enrollmentId: target.id, price: ticket.price, finance: 'ABERTO', access: 'DISPONIVEL', kind: 'EXTRA',
     ...(ticket.origin ? { origin: ticket.origin } : {}),
     transfer: { from: ticket.code, fromName: from, at: nowIso(), by: String(actor), reason: note }
   });
-  target.quotaIssued = true;
-  delete target.quotaCanceled;
   audit(data, actor, 'Ingresso transferido', fresh.code, { before: `${label} · ${from}`, after: `${label} · ${target.participant.name}`, reason: note });
   if (ticket.enrollmentId) audit(data, actor, 'Ingresso transferido', ticket.enrollmentId, { after: `${label} transferido para ${target.participant.name}`, reason: note });
   audit(data, actor, 'Ingresso transferido', target.id, { after: `${label} recebido de ${from} (nº ${ticketNumberLabel(ticket.number)})`, reason: note });

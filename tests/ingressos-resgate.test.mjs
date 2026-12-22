@@ -30,6 +30,9 @@ const course = require('../src/app/_shared/services/local/course.ts');
 const { lookupTickets, rescueTicket, transferTicket, rescueBlock, transferBlock } = require('../src/app/_shared/services/local/ticketRescue.ts');
 const { ticketRecords } = require('../src/app/_shared/services/local/ticketExport.ts');
 const { commandNames } = require('../src/app/_shared/services/local/registry.ts');
+const { scopeState } = require('../src/app/_shared/services/server/db/scope.ts');
+const { tableSpecs } = require('../src/app/_shared/services/server/db/tables.ts');
+const { holdsNumber } = require('../src/app/_shared/services/local/tickets.ts');
 if (original) require.extensions['.ts'] = original;
 else delete require.extensions['.ts'];
 
@@ -150,14 +153,16 @@ test('transferir: o mesmo número vai para outro aluno do baile, com código nov
   const code = await transferTicket(t1.code, b.id, 'Aluna passou para a colega');
   const fresh = readLocal().tickets.find(item => item.code === code);
   assert.notEqual(code, t1.code, 'código novo (o QR antigo não vale mais)');
-  assert.deepEqual([fresh.number, fresh.enrollmentId, fresh.finance, fresh.access, fresh.kind, fresh.price], [1, b.id, 'ABERTO', 'DISPONIVEL', 'COTA', t1.price]);
+  assert.deepEqual([fresh.number, fresh.enrollmentId, fresh.finance, fresh.access, fresh.kind, fresh.price], [1, b.id, 'ABERTO', 'DISPONIVEL', 'EXTRA', t1.price]);
   assert.deepEqual([fresh.transfer.from, fresh.transfer.fromName], [t1.code, readLocal().enrollments.find(item => item.id === a.id).participant.name]);
   const old = readLocal().tickets.find(item => item.code === t1.code);
   assert.equal(old.closed.as, 'DEVOLVIDO');
-  assert.match(old.closed.reason, /Transferido para Bruna Parceira Teste/);
-  assert.equal(readLocal().enrollments.find(item => item.id === b.id).quotaIssued, true, 'conta como cota entregue de quem recebe');
+  assert.equal(old.closed.reason, 'Transferido: Aluna passou para a colega', 'o motivo de saída não leva o nome de quem recebeu');
+  assert.ok(!readLocal().enrollments.find(item => item.id === b.id).quotaIssued, 'a cota de quem recebe continua para a entrega com assinatura');
+  await deliver([b.id], 2);
+  assert.equal(readLocal().tickets.filter(item => item.enrollmentId === b.id && item.kind === 'COTA').length, 2, 'a cota sai normalmente depois da transferência');
   await transferTicket(t2.code, b.id, 'Segundo também para a colega');
-  assert.equal(readLocal().tickets.find(item => item.enrollmentId === b.id && item.number === 2).kind, 'EXTRA', 'o seguinte entra como adicional');
+  assert.equal(readLocal().tickets.find(item => item.enrollmentId === b.id && item.number === 2).kind, 'EXTRA');
   const records = ticketRecords(readLocal()).filter(item => item.ticket.number === 1);
   assert.deepEqual(records.flatMap(item => item.divergences).filter(text => /repetido/.test(text)), []);
   assert.deepEqual(ticketDiagnosis(readLocal()).duplicatedNumbers, []);
@@ -181,4 +186,32 @@ test('transferir: só em aberto, para outro aluno ativo do mesmo baile', async (
 
 test('os comandos de resgate e transferência estão registrados para o servidor', () => {
   for (const name of ['ingressos/resgatar', 'ingressos/transferir']) assert.ok(commandNames().includes(name), name);
+});
+
+test('LGPD: cliente não recebe nome nem motivo da transferência ou do resgate de ingressos', async () => {
+  const { a, b } = await twoStudents();
+  await deliver([a.id], 2);
+  const [t1, t2] = of(a.id);
+  await transferTicket(t1.code, b.id, 'Motivo interno da equipe');
+  await rescueTicket(t2.code, 'Outro motivo interno');
+  await updateLocal(data => { data.staff = null; data.session = 'cliente-de-fora'; });
+  const outsider = scopeState(readLocal()).tickets.filter(item => item.eventId === 100);
+  assert.ok(outsider.length >= 3);
+  for (const ticket of outsider) {
+    assert.match(ticket.code, /^oculto-/);
+    for (const field of ['transfer', 'closed', 'holder', 'holderCpf', 'accountId', 'courtesy', 'paidWith']) assert.equal(ticket[field], undefined, field);
+  }
+  const owner = readLocal().enrollments.find(item => item.id === b.id).accountId;
+  await updateLocal(data => { data.session = owner; });
+  const own = scopeState(readLocal()).tickets.find(item => item.enrollmentId === b.id && item.number === 1);
+  assert.ok(own && !own.code.startsWith('oculto-'), 'o próprio ingresso vem inteiro');
+  assert.equal(own.transfer, undefined, 'sem o nome de quem passou nem o motivo interno');
+});
+
+test('a coluna numero do banco segue a mesma regra de holdsNumber', () => {
+  const spec = tableSpecs.find(item => item.table === 'ingressos');
+  for (const finance of ['ABERTO', 'RESERVADO', 'PAGO', 'CANCELADO']) for (const access of ['DISPONIVEL', 'UTILIZADO', 'INVALIDO']) {
+    const ticket = { code: `${finance}-${access}`, eventId: 100, number: 7, price: 0, finance, access };
+    assert.equal(spec.read({ tickets: [ticket] })[0].columns.numero, holdsNumber(ticket) ? 7 : null, `${finance}/${access}`);
+  }
 });

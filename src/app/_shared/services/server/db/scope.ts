@@ -50,7 +50,12 @@ export function scopeState(data: LocalData): LocalData {
       id: item.id, groupId: item.groupId, orderId: item.orderId, status: item.status, joinedAt: item.joinedAt, quotaIssued: item.quotaIssued,
       qr: '', participant: { name: '' } as never, attendance: {}, terms: []
     }),
-    tickets: data.tickets.map((item, index) => item.accountId === me || (item.enrollmentId && mine.has(item.enrollmentId)) ? item : { ...item, code: `oculto-${index}`, holder: undefined, holderCpf: undefined, accountId: undefined }),
+    // Ingressos dos outros: lista fechada de campos (vagas, numeração e situação). Portador, CPF, motivos de saída,
+    // cortesia e transferência (nome de quem passou e motivo interno) nunca saem. Nos próprios, sem a transferência.
+    tickets: data.tickets.map((item, index) => item.accountId === me || (item.enrollmentId && mine.has(item.enrollmentId)) ? { ...item, transfer: undefined } : {
+      code: `oculto-${index}`, eventId: item.eventId, number: item.number, price: item.price, finance: item.finance, access: item.access,
+      kind: item.kind, origin: item.origin, orderId: item.orderId, enrollmentId: item.enrollmentId, issuedAt: item.issuedAt, usedAt: item.usedAt
+    }),
     quotaRequests: data.quotaRequests.filter(item => mine.has(item.enrollmentId)),
     notices: data.notices.filter(item => item.central !== false && (!item.source || item.status === 'REGISTRADA') && ((item.enrollmentId && mine.has(item.enrollmentId)) || (item.orderId && ownOrders.has(item.orderId)))).map(({ history: _history, by: _by, ...item }) => item),
     onlineAccess: data.onlineAccess.filter(item => item.accountId === me), devices: data.devices.filter(item => item.accountId === me),

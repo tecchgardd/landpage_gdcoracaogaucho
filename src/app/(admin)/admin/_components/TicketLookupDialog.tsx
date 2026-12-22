@@ -75,11 +75,11 @@ export function TicketLookupDialog({ data, event, initial = '', onClose }: { dat
             <div><dt className="text-xs text-[var(--muted)]">Entrega</dt><dd>{deliveryLabels[record.delivery]}{record.receipt ? ` (${record.receipt.signer}, ${localDate(record.receipt.at)})` : ''}</dd></div>
             <div><dt className="text-xs text-[var(--muted)]">Portaria</dt><dd>{accessLabels[record.access]}{ticket.usedAt ? ` em ${dateTime(ticket.usedAt)}` : ''}</dd></div>
             <div><dt className="text-xs text-[var(--muted)]">Emissão</dt><dd>{ticket.issuedAt ? dateTime(ticket.issuedAt) : 'Não registrada'}{ticket.origin !== 'PAPEL' ? <span className="block text-xs text-[var(--muted)] [overflow-wrap:anywhere]">{ticket.code}</span> : null}</dd></div>
-            {ticket.transfer && <div className="sm:col-span-2"><dt className="text-xs text-[var(--muted)]">Transferência</dt><dd>Recebido de {ticket.transfer.fromName} em {localDate(ticket.transfer.at)} · {ticket.transfer.reason}</dd></div>}
-            {ticket.closed && <div className="sm:col-span-2"><dt className="text-xs text-[var(--muted)]">Saída</dt><dd>{ticket.closed.as === 'DEVOLVIDO' ? 'Devolvido' : 'Cancelado'} em {dateTime(ticket.closed.at)}{ticket.closed.reason ? ` · ${ticket.closed.reason}` : ''}</dd></div>}
+            {ticket.transfer && <div className="sm:col-span-2"><dt className="text-xs text-[var(--muted)]">Transferência</dt><dd>Recebido de {ticket.transfer.fromName} em {localDate(ticket.transfer.at)}{canChange ? ` · ${ticket.transfer.reason}` : ''}</dd></div>}
+            {ticket.closed && <div className="sm:col-span-2"><dt className="text-xs text-[var(--muted)]">Saída</dt><dd>{ticket.closed.as === 'DEVOLVIDO' ? 'Devolvido' : 'Cancelado'} em {dateTime(ticket.closed.at)}{canChange && ticket.closed.reason ? ` · ${ticket.closed.reason}` : ''}</dd></div>}
           </dl>
           {record.divergences.length > 0 && <p className="rounded-lg bg-amber-50 p-3 text-amber-900">Atenção: {record.divergences.join(' · ')}</p>}
-          {record.history.length > 0 && <details><summary className="cursor-pointer text-xs font-bold text-[var(--muted)]">Histórico ({record.history.length})</summary>
+          {canChange && record.history.length > 0 && <details><summary className="cursor-pointer text-xs font-bold text-[var(--muted)]">Histórico ({record.history.length})</summary>
             <ul className="mt-2 grid gap-1 text-xs">{record.history.slice(0, 15).map(item => <li key={item.id}><span className="tabular-nums text-[var(--muted)]">{dateTime(item.at)}</span> · <b>{item.action}</b>{item.after ? ` · ${item.after}` : ''}{item.reason ? ` · ${item.reason}` : ''}{item.by ? ` · ${item.by}` : ''}</li>)}</ul>
           </details>}
           {canChange && live && mode?.code !== ticket.code && <div className="flex flex-wrap gap-2">
@@ -89,12 +89,12 @@ export function TicketLookupDialog({ data, event, initial = '', onClose }: { dat
           </div>}
           {mode?.code === ticket.code && <form className="grid gap-3 rounded-lg border border-[var(--line)] bg-[var(--soft)] p-3" onSubmit={submit => { submit.preventDefault(); confirm(); }}>
             <p className="font-semibold">{mode.kind === 'RESGATAR'
-              ? `Resgatar ${ticketLabel(ticket)} de ${owner}? Ele sai do saldo e o número fica livre para uma nova entrega.${ticket.finance === 'PAGO' ? ' Está pago: entra como estorno no financeiro.' : ''}`
-              : `Transferir ${ticketLabel(ticket)} de ${owner} para outro aluno deste baile? Ele recebe o mesmo número, em aberto, com código novo.`}</p>
+              ? `Resgatar ${ticketLabel(ticket)} de ${owner}? Ele sai do saldo e o número fica livre para uma nova entrega.${ticket.finance !== 'PAGO' || !ticket.price ? '' : ticket.enrollmentId ? ' Está pago: entra como estorno no financeiro.' : ' Está pago: a devolução do dinheiro ao comprador precisa ser lançada em Financeiro › Lançamentos.'}`
+              : `Transferir ${ticketLabel(ticket)} de ${owner} para outro aluno deste baile? Ele recebe o mesmo número como ingresso adicional, em aberto e com código novo. A cota dele não muda.`}</p>
             {mode.kind === 'TRANSFERIR' && <div className="grid gap-2">
               <Field label="Aluno que recebe" placeholder="Nome ou CPF" value={who} onChange={e => { setWho(e.target.value); setTarget(''); }} />
               {chosen ? <p className="text-sm">Vai para <b>{chosen.name}</b>{chosen.group ? ` · ${chosen.group}` : ''} <button type="button" className="ml-2 underline" onClick={() => setTarget('')}>trocar</button></p>
-                : options.length > 0 ? <ul className="grid gap-1" aria-label="Alunos encontrados">{options.filter(item => item.id !== ticket.enrollmentId).map(item => <li key={item.id}><button type="button" className={`${small} w-full justify-start`} onClick={() => setTarget(item.id)}>{item.name}<span className="font-normal text-[var(--muted)]">{item.group}</span></button></li>)}</ul>
+                : options.some(item => item.id !== ticket.enrollmentId) ? <ul className="grid gap-1" aria-label="Alunos encontrados">{options.filter(item => item.id !== ticket.enrollmentId).map(item => <li key={item.id}><button type="button" className={`${small} w-full justify-start`} onClick={() => setTarget(item.id)}>{item.name}<span className="font-normal text-[var(--muted)]">{item.group}</span></button></li>)}</ul>
                 : term.length >= 2 && <p className="text-xs text-[var(--muted)]">Nenhum aluno ativo deste baile com esse nome ou CPF.</p>}
             </div>}
             <label className="grid gap-1.5 text-sm font-semibold">Motivo<textarea className={inputStyle} rows={2} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} placeholder={mode.kind === 'RESGATAR' ? 'Ex.: entregue por engano, aluno devolveu' : 'Ex.: aluno passou o ingresso para a colega'} /></label>
