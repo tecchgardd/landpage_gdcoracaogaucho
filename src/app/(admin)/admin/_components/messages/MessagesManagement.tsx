@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircle, faGear, faPlus } from '@fortawesome/free-solid-svg-icons';
+import { faCircle, faClockRotateLeft, faGear, faPlus } from '@fortawesome/free-solid-svg-icons';
 import { serverDataMode } from '@/app/_shared/services/local/mode';
 import { commCategories, type CommCategory, type CommSubject, type LocalData } from '@/app/_shared/services/local/types';
 import { chip, tones } from '../CourseKit';
@@ -13,6 +13,7 @@ import { primary, secondary } from '@/app/_shared/components/local/LocalUi';
 import { canMessage } from '@/app/_shared/services/local/messaging';
 import { queuedMessage, visibleMessage } from '@/app/_shared/services/local/messageQueue';
 import { TechnicalSettings } from './TechnicalSettings';
+import { AdminDialog } from '../AdminDialog';
 
 const tabs = { automaticas: 'Mensagens automáticas', disparos: 'Disparos manuais', historico: 'Histórico de envios' } as const;
 type Tab = keyof typeof tabs;
@@ -47,11 +48,10 @@ function readPrefill(): { tab?: Tab; prefill?: CampaignPrefill } {
 // Configurações › Gestão de mensagens: automações, disparos e histórico numa só tela (o atendimento segue em Mensagens).
 export function MessagesManagement({ data }: { data: LocalData }) {
   const [initial] = useState(readPrefill);
-  const [dialog, setDialog] = useState<'automations' | 'campaigns' | 'technical' | null>(initial.tab === 'disparos' ? 'campaigns' : null);
+  const [dialog, setDialog] = useState<'automations' | 'campaigns' | 'technical' | 'history' | null>(initial.tab === 'disparos' ? 'campaigns' : initial.tab === 'historico' ? 'history' : null);
   const [automationEditor, setAutomationEditor] = useState<string>();
   const [newCampaign, setNewCampaign] = useState(Boolean(initial.prefill));
   const [listView, setListView] = useState<MessageView>(initial.tab === 'historico' ? 'all' : 'queue');
-  const [listVersion, setListVersion] = useState(0);
   const [prefill, setPrefill] = useState<CampaignPrefill | null>(initial.prefill ?? null);
   const [connection, setConnection] = useState<Connection>(null);
   useEffect(() => { if (initial.prefill) window.history.replaceState(null, '', window.location.pathname + '?aba=disparos'); }, [initial.prefill]);
@@ -86,15 +86,16 @@ export function MessagesManagement({ data }: { data: LocalData }) {
       <div className="min-w-0 flex-1 basis-64"><p className="mb-2 text-xs font-semibold text-[var(--muted)]">Conexão do WhatsApp</p><span role="status" className={chip + ' ' + status.tone + ' !whitespace-normal py-1'} title={connection?.text}><FontAwesomeIcon icon={faCircle} className="size-2 shrink-0" aria-hidden="true" />{status.text}</span>
         {connection?.configured && connection.state !== 'open' && <p className="mt-2 text-xs text-[var(--muted)]">Os envios de WhatsApp aguardam a reconexão.</p>}</div>
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <button type="button" className={secondary + ' min-h-11 text-xs'} onClick={() => { setListView('queue'); setListVersion(value => value + 1); document.getElementById('message-list')?.scrollIntoView({ behavior: 'instant', block: 'start' }); }}>{pending} na fila</button>
+        <button type="button" className={secondary + ' min-h-11 text-xs'} onClick={() => { setListView('queue'); setDialog('history'); }}>{pending} na fila</button>
+        <button type="button" className={secondary + ' min-h-11 gap-2 text-xs'} onClick={() => { setListView('all'); setDialog('history'); }}><FontAwesomeIcon icon={faClockRotateLeft} aria-hidden="true" />Histórico de envios</button>
         {paused.length > 0 && <span className={chip + ' ' + tones.warn}>Pausado: {paused.join(' e ')}</span>}
         <button type="button" onClick={() => setDialog('technical')} className={secondary + ' min-h-11 gap-2 text-xs'}><FontAwesomeIcon icon={faGear} aria-hidden="true" />Configurações técnicas</button>
       </div>
     </section>
     <AutomationSummary data={data} onManage={() => automations()} onEdit={automations} />
-    <div id="message-list" className="min-w-0 scroll-mt-4"><MessageList key={`${listView}-${listVersion}`} data={data} initialView={listView} dialogsEnabled={!dialog} whatsappDisconnected={Boolean(connection?.configured && connection.state !== 'open')} /></div>
     {dialog === 'automations' && <AutomationsTab data={data} initialEditor={automationEditor} onClose={close} />}
     {dialog === 'campaigns' && <CampaignsTab data={data} prefill={prefill} initialNew={newCampaign} onPrefillUsed={() => setPrefill(null)} onClose={close} />}
+    {dialog === 'history' && <AdminDialog wide title="Histórico de envios" subtitle="Fila, mensagens enviadas, falhas e canceladas." onClose={close}><MessageList key={listView} data={data} initialView={listView} whatsappDisconnected={Boolean(connection?.configured && connection.state !== 'open')} /></AdminDialog>}
     {dialog === 'technical' && <TechnicalSettings data={data} onClose={close} />}
   </div>;
 }
