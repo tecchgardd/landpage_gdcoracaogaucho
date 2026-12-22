@@ -78,6 +78,9 @@ const commandSections: Record<string, readonly AdminSectionKey[]> = {
   'excecoes': ['alunos'],
   'ingressos/entregar': ['alunos', 'check-in', 'solicitacoes-baixa'],
   'ingressos/desvincular': ['solicitacoes-baixa'],
+  // Consulta e resgate na tela de Ingressos (a regra exige Financeiro); a portaria só valida.
+  'ingressos/resgatar': ['eventos/ingressos', 'solicitacoes-baixa'],
+  'ingressos/transferir': ['eventos/ingressos', 'solicitacoes-baixa'],
   'pagamentos/baixa': ['financeiro'],
   'pendencias': ['alunos'],
   'pagamentos/link': ['inscricoes', 'financeiro'],

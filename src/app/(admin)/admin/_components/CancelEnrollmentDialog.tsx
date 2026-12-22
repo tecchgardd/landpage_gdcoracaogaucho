@@ -36,7 +36,7 @@ export function CancelEnrollmentDialog({ data, enrollment, order, name, onClose,
         <li>O aluno sai da turma e a vaga volta para novas inscrições.</li>
         <li><b>Continuam cadastrados:</b> o cliente{preview?.student ? ', o registro de aluno' : ''} e o histórico da inscrição (presenças, termo, recibos e auditoria).</li>
         {preview ? <>
-          {preview.open.length > 0 && <li>{preview.open.length} ingresso(s) em aberto{numbers(preview.open)} serão devolvidos. O número não volta a ser usado.</li>}
+          {preview.open.length > 0 && <li>{preview.open.length} ingresso(s) em aberto{numbers(preview.open)} serão devolvidos e os números ficam livres para outra entrega.</li>}
           {preview.paid.length > 0 && <li>{preview.paid.length} ingresso(s) pago(s){numbers(preview.paid)} {returnPaid ? 'serão devolvidos e entram como estorno no financeiro.' : 'ficam válidos com o aluno.'}</li>}
           {preview.used.length > 0 && <li>{preview.used.length} ingresso(s) já usado(s) na portaria não mudam.</li>}
           {preview.orderPaid && <li>A inscrição foi paga: o valor <b>não</b> é devolvido aqui. Se for o caso, faça o estorno no Financeiro{preview.asaas ? ' (pago pelo Asaas: “Estornar no Asaas”)' : ''}.</li>}

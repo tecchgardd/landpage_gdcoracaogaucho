@@ -181,6 +181,15 @@ No modo `server`, `POST /api/painel/comandos/turmas/combinado-ingressos` recebe 
 - Solicitar baixa reserva ingressos e não confirma pagamento. A confirmação do financeiro registra `paidAt` e libera QR Code apenas para ingresso `PAGO` com acesso `DISPONIVEL`. As telas consultam novamente ao receber foco e a cada 30 segundos.
 - Ingressos comprados diretamente na loja continuam acessíveis independentemente da habilitação das cotas. O modo `local` serve só para demonstração; o piloto com dados reais exige `server` e banco configurado. Esta regra usa o contrato de estado/comandos do modo `server`; não acrescenta endpoints ao backend externo do modo `api`.
 
+### Lembretes de atenção nos crachás
+
+No modo `server`, a administração usa os comandos abaixo em Curso › Crachás. Exigem sessão da equipe, permissão `alunos`, acesso ao menu `crachas` e turma sob responsabilidade do operador (`StaffUser.groupIds`, vazio = todas).
+
+- `POST /api/painel/comandos/crachas/salvar-lembrete`, corpo `{ args: [enrollmentId, { reason: "CORRECAO" | "REIMPRESSAO", note?: string }] }`: cria ou edita o único lembrete da inscrição ativa. Observação opcional, aparada nas pontas, até 500 caracteres. Retorna `{ data: { reason, note, at, by } }`, com data e responsável definidos pelo servidor. Reenvio idêntico mantém o registro.
+- `POST /api/painel/comandos/crachas/resolver-lembrete`, corpo `{ args: [enrollmentId] }`: remove manualmente o lembrete, inclusive se a inscrição tiver sido cancelada. Retorna `{ data: true }`; sem lembrete é idempotente.
+
+Validação inválida: `400`; sem sessão: `401`; sem permissão/menu/turma: `403`; inscrição inexistente: `404`; tentativa de salvar em inscrição inativa: `409`. Alterações ficam na auditoria, com o conteúdo anterior e o responsável. `GET /api/painel/estado` inclui `enrollments[].badgeReminder` só para a equipe; alunos e visitantes nunca recebem a nota interna, nem na própria inscrição. O campo opcional é persistido no JSON de `inscricoes`, sem migration. Não muda comprador, beneficiário, QR, pagamentos ou pendências e não é removido ao imprimir. No modo `local` é apenas demonstração.
+
 ## 11. Configurações do painel
 
 No modo `server`, as operações abaixo usam `POST /api/painel/comandos/{nome}` com `{ args: [...] }`, exigem sessão da equipe e permissão `configuracoes`. Validações retornam `400`, falta de permissão `403`, registros ou seções inexistentes `404` e duplicidades `409`.

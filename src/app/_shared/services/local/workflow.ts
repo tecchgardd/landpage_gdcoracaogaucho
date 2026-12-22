@@ -8,7 +8,7 @@ import { command } from './command';
 import { renderMessage } from './messages';
 import { noticeStillDue } from './deadlines';
 import { studentTicketsEnabled } from './studentTickets';
-import { emitTickets, repeat } from './tickets';
+import { emitTickets, holdsNumber, repeat } from './tickets';
 import { queueTermReminder } from './termNotices';
 import { checkAbsences, restrictionsOf } from './pendencies';
 import { dealSummary, deliveryPending } from './courseRules';
@@ -423,7 +423,7 @@ export const checkIn = command('ingressos/check-in', (eventId: number, code: str
   const actor = requireStaff(data, 'evento');
   const typed = code.trim().toUpperCase().replace(/^N[ºO°]?\s*/, '');
   // Só número: vale para o ingresso em papel (sem QR). Ingresso da plataforma entra só pelo código do QR.
-  const byNumber = /^\d{1,5}$/.test(typed) ? data.tickets.find(item => item.eventId === eventId && item.number === Number(typed)) : undefined;
+  const byNumber = /^\d{1,5}$/.test(typed) ? data.tickets.find(item => item.eventId === eventId && item.number === Number(typed) && holdsNumber(item)) : undefined;
   if (byNumber && byNumber.origin !== 'PAPEL') throw new LocalError('Este número é de um ingresso emitido pela plataforma: leia o QR code do ingresso.');
   const ticket = byNumber ?? data.tickets.find(item => item.code === code.trim().toUpperCase() && item.eventId === eventId);
   if (!ticket || ticket.finance !== 'PAGO' || ticket.access === 'INVALIDO') throw new LocalError('Ingresso inválido ou sem pagamento para este evento.');

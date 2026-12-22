@@ -13,7 +13,7 @@ import { requireStaff } from './workflow';
 
 // Cancelamento da inscrição pela equipe: o aluno sai da turma (a vaga volta), mas o cadastro de cliente, o registro de
 // aluno e todo o histórico da inscrição (presenças, termo, recibos, auditoria) ficam. Nada é apagado.
-// Ingressos: os em aberto voltam (devolvidos, o número não é reaproveitado); os pagos ficam com o aluno, salvo escolha
+// Ingressos: os em aberto voltam (devolvidos, o número fica livre para outra entrega); os pagos ficam com o aluno, salvo escolha
 // explícita de devolver (vira estorno no financeiro); os usados na portaria nunca mudam. Baixa em análise segura o
 // cancelamento. O dinheiro da inscrição paga não volta sozinho: o estorno é no Financeiro (ou no Asaas).
 export const cancelMotiveLabels: Record<CancelMotive, string> = { DESISTENCIA: 'Desistência do aluno', TRANSFERENCIA: 'Transferência para outra turma', TRANCAMENTO: 'Trancamento (pausa para voltar depois)', NAO_FORMADO: 'Não se formou nesta turma', COORDENACAO: 'Decisão da coordenação' };

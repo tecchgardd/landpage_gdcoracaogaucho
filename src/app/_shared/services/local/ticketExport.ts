@@ -1,6 +1,6 @@
 import { dealSummary, settlementLabels } from './courseRules';
 import { orderStatus } from './catalog';
-import { numberRanges, ticketNumberLabel } from './tickets';
+import { holdsNumber, numberRanges, ticketNumberLabel } from './tickets';
 import { currentAcceptance } from './workflow';
 import type { Audit, Enrollment, Group, LocalData, LocalEvent, Ticket, TicketReceipt } from './types';
 
@@ -55,7 +55,7 @@ export function ticketRecords(data: LocalData): TicketRecord[] {
   for (const entry of data.audit) { const key = entry.target.split('/')[0]; auditBy.set(key, [...(auditBy.get(key) ?? []), entry]); }
   const manualPaid = new Map(data.audit.filter(item => /^Baixa/.test(item.action)).map(item => [item.target, item]));
   const numbers = new Map<string, number>(), codes = new Map<string, number>();
-  for (const ticket of data.tickets) { codes.set(ticket.code, (codes.get(ticket.code) ?? 0) + 1); if (ticket.number) numbers.set(`${ticket.eventId}:${ticket.number}`, (numbers.get(`${ticket.eventId}:${ticket.number}`) ?? 0) + 1); }
+  for (const ticket of data.tickets) { codes.set(ticket.code, (codes.get(ticket.code) ?? 0) + 1); if (ticket.number && holdsNumber(ticket)) numbers.set(`${ticket.eventId}:${ticket.number}`, (numbers.get(`${ticket.eventId}:${ticket.number}`) ?? 0) + 1); }
 
   return data.tickets.map(ticket => {
     const enrollment = ticket.enrollmentId ? enrollments.get(ticket.enrollmentId) : undefined;
@@ -84,7 +84,7 @@ export function ticketRecords(data: LocalData): TicketRecord[] {
     // Divergências: só o que os próprios registros mostram; nada é corrigido aqui.
     const divergences: string[] = [];
     if (!ticket.number) divergences.push('Ingresso sem número');
-    else if ((numbers.get(`${ticket.eventId}:${ticket.number}`) ?? 0) > 1) divergences.push(`Número ${ticketNumberLabel(ticket.number)} repetido no evento`);
+    else if (holdsNumber(ticket) && (numbers.get(`${ticket.eventId}:${ticket.number}`) ?? 0) > 1) divergences.push(`Número ${ticketNumberLabel(ticket.number)} repetido no evento`);
     if ((codes.get(ticket.code) ?? 0) > 1) divergences.push('Código repetido');
     if (!events.has(ticket.eventId)) divergences.push(`Evento #${ticket.eventId} não encontrado`);
     if (ticket.enrollmentId && !enrollment) divergences.push('Inscrição vinculada não encontrada');

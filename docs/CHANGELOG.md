@@ -1,5 +1,16 @@
 # Changelog
 
+## 21/12/2026 — Consultar, resgatar e transferir ingressos
+
+### Adicionado
+- Ingressos: “Consultar ingresso” (no topo e em cada linha da lista). Pelo número ou pelo código do QR, mostra com quem o ingresso está, o tipo, o financeiro, a entrega e o recibo, a portaria, a emissão, as divergências e o histórico. Pelo número, aparecem também os ingressos que já tiveram aquele número, com o válido primeiro.
+- “Resgatar” (`ingressos/resgatar`): o ingresso sai de quem está, como devolvido e com motivo, e o número fica livre para uma nova entrega. Se estava pago, entra como estorno no financeiro. Ingresso usado na portaria, com baixa em análise ou vendido pelo site (que sai pelo estorno do pedido) não pode ser resgatado.
+- “Transferir” (`ingressos/transferir`): o mesmo número vai direto para outro aluno ativo do mesmo baile como ingresso adicional, em aberto e com código novo, porque o QR antigo deixa de valer. A cota de quem recebe não muda e continua na entrega com assinatura. O ingresso anterior fica devolvido; quem recebeu fica registrado na auditoria. Só ingresso em aberto pode ser transferido. Pago ou cortesia: resgate e entregue de novo.
+- Privacidade: o cliente logado recebe os ingressos dos outros só com os campos de vagas e numeração. Portador, CPF, motivos, cortesia e transferência não saem, e nos próprios ingressos a transferência também não vem.
+
+### Corrigido
+- Número de ingresso devolvido ou cancelado não fica mais preso. O bloco em papel pode registrar o mesmo número para outra pessoa, e a entrega pela plataforma preenche primeiro os números liberados. No banco, o ingresso fechado grava `numero` nulo (migração `20261221120000_ingressos_numero_liberado`).
+
 ## 17/12/2026 — Mapa e venda das mesas
 
 ### Adicionado

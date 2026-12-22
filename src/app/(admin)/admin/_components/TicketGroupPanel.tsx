@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBan, faCheck, faFileCsv, faGift, faSignature, faPen, faSliders } from '@fortawesome/free-solid-svg-icons';
+import { faBan, faCheck, faFileCsv, faGift, faMagnifyingGlass, faSignature, faPen, faSliders } from '@fortawesome/free-solid-svg-icons';
 import { Feedback, inputStyle, localDate, primary, secondary } from '@/app/_shared/components/local/LocalUi';
 import { dealSummary, settlementDeadline } from '@/app/_shared/services/local/courseRules';
 import { currentAcceptance, grantsOf } from '@/app/_shared/services/local/workflow';
@@ -13,6 +13,7 @@ import { card, chip, Empty, maskCpf, Search, small, tones } from './CourseKit';
 import { TicketEditorDialog, ticketSituation, type TicketSection } from './TicketEditorDialog';
 import { TicketDealDialog } from './TicketDealPanel';
 import { TicketExportDialog } from './TicketExportDialog';
+import { TicketLookupDialog } from './TicketLookupDialog';
 import { CourtesyChip } from './CourtesyDialog';
 import { RowMenu } from './RowMenu';
 import { FilterBar, FilterSelect, SortSelect, Th, theadClass, theadRow } from './DataTable';
@@ -31,6 +32,7 @@ export function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; g
   const finance = grantsOf(data).includes('financeiro');
   const [editingDeal, setEditingDeal] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [lookup, setLookup] = useState(false);
   const [query, setQuery] = useState('');
   const [situation, setSituation] = useState('');
   const [termFilter, setTermFilter] = useState('');
@@ -62,6 +64,7 @@ export function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; g
     <div className="flex flex-wrap items-end gap-3">
       <label className="grid min-w-0 flex-1 basis-64 gap-1.5 text-sm font-semibold">Turma<select className={inputStyle} value={group.id} onChange={event => onPick(Number(event.target.value))}>{groups.map(item => <option key={item.id} value={item.id}>{item.title} · {item.city}</option>)}</select></label>
       <button type="button" className={`${secondary} min-h-11 gap-2 max-sm:flex-1`} aria-haspopup="dialog" onClick={() => setEditingDeal(true)}><FontAwesomeIcon icon={faSliders} aria-hidden="true" />Regras da turma</button>
+      {event && <button type="button" className={`${secondary} min-h-11 gap-2 max-sm:flex-1`} aria-haspopup="dialog" onClick={() => setLookup(true)}><FontAwesomeIcon icon={faMagnifyingGlass} aria-hidden="true" />Consultar ingresso</button>}
       <button type="button" className={`${primary} min-h-11 gap-2 max-sm:flex-1`} aria-haspopup="dialog" onClick={() => setExporting(true)}><FontAwesomeIcon icon={faFileCsv} aria-hidden="true" />Exportar lista</button>
     </div>
     <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-xl border border-[var(--line)] bg-[var(--soft)] px-4 py-3 text-sm"><b>{event?.title ?? 'Baile não definido'}</b><span>{group.details?.initialTickets ?? 10} por aluno</span><span>Compromisso de venda: <b>{group.rules.quotaSize}</b></span><span>Acerto até <b>{dueAt ? localDate(dueAt) : 'data a definir'}</b></span></div>
@@ -102,5 +105,6 @@ export function QuotaGroup({ data, group, groups, onPick }: { data: LocalData; g
     {target && <TicketEditorDialog key={target.id} data={data} enrollment={target} group={group} initial={editing?.section} onClose={() => setEditing(null)} />}
     {editingDeal && <TicketDealDialog data={data} group={group} onClose={() => setEditingDeal(false)} onSaved={message => { setNotice(message); setEditingDeal(false); }} />}
     {exporting && <TicketExportDialog data={data} groupId={group.id} eventId={event?.id} onClose={() => setExporting(false)} />}
+    {lookup && event && <TicketLookupDialog data={data} event={event} onClose={() => setLookup(false)} />}
   </section>;
 }

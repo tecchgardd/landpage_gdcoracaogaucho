@@ -10,7 +10,7 @@ import { LocalError } from './mode';
 import { updateLocal } from './storage';
 import type { Capability, Certificate, CertificateTemplate, Enrollment, Group, LocalData, Role, Student, Ticket } from './types';
 import { attendanceCount, currentAcceptance, detectBenefits, enqueue, findGroup, grantsOf, issueQuota, reconcileQuotas, requireStaff } from './workflow';
-import { emitPaperTickets, emitTickets, numberLegacyTickets, numberRanges, parseTicketNumbers, repeat, ticketLabel, ticketNumberLabel } from './tickets';
+import { emitPaperTickets, emitTickets, holdsNumber, numberLegacyTickets, numberRanges, parseTicketNumbers, repeat, ticketLabel, ticketNumberLabel } from './tickets';
 import { isValidCpf, onlyDigits } from '../../utils/validators';
 import { signatureBytes } from './termSigning';
 
@@ -221,7 +221,8 @@ export const registerPaperQuota = command('cotas/registrar-papel', (enrollmentId
 }));
 
 // Devolução ou cancelamento de ingressos da cota (em aberto ou pagos; pago exige motivo e entra como estorno no financeiro).
-// Usado na portaria e baixa em análise não saem. O ingresso sai do saldo do aluno e libera a vaga do baile; o número não é reaproveitado.
+// Usado na portaria e baixa em análise não saem. O ingresso sai do saldo do aluno e libera a vaga e o número no baile
+// (a próxima entrega pode usar o mesmo número para outra pessoa).
 export const closeQuotaTickets = command('cotas/devolver', (enrollmentId: string, codes: string[], outcome: 'DEVOLVIDO' | 'CANCELADO', reason = '') => updateLocal(data => {
   const actor = requireStaff(data, 'financeiro');
   if (outcome !== 'DEVOLVIDO' && outcome !== 'CANCELADO') throw new LocalError('Escolha devolver ou cancelar.');
@@ -237,7 +238,7 @@ export const closeQuotaTickets = command('cotas/devolver', (enrollmentId: string
 export const ticketClosable = (ticket: Ticket) => ticket.access === 'DISPONIVEL' && (ticket.finance === 'ABERTO' || ticket.finance === 'PAGO');
 
 // Fecha ingressos da cota. Pago também sai (erro de entrega ou teste), com motivo: o financeiro registra o estorno na data do cancelamento.
-// Usado na portaria e com baixa em análise não saem; o número nunca volta.
+// Usado na portaria e com baixa em análise não saem; o número fica livre para outra entrega (tickets.ts, holdsNumber).
 export function closeTickets(data: LocalData, actor: Role, enrollmentId: string, tickets: Ticket[], outcome: 'DEVOLVIDO' | 'CANCELADO', note: string) {
   const verb = outcome === 'DEVOLVIDO' ? 'devolvidos' : 'cancelados';
   const used = tickets.filter(item => item.access === 'UTILIZADO');
@@ -323,7 +324,7 @@ export const editQuotaTicket = command('cotas/editar-ingresso', (enrollmentId: s
     if (ticket.access === 'UTILIZADO') throw new LocalError('Ingresso já usado na portaria.', 409);
     if (!Number.isInteger(number) || number < 1) throw new LocalError('Número inválido.');
     if (event && number > event.capacity) throw new LocalError(`A capacidade do baile vai até o nº ${ticketNumberLabel(event.capacity)}.`);
-    if (data.tickets.some(item => item !== ticket && item.eventId === ticket.eventId && item.number === number)) throw new LocalError(`O nº ${ticketNumberLabel(number)} já está registrado neste baile.`, 409, 'NUMERO_OCUPADO');
+    if (data.tickets.some(item => item !== ticket && item.eventId === ticket.eventId && item.number === number && holdsNumber(item))) throw new LocalError(`O nº ${ticketNumberLabel(number)} já está registrado neste baile.`, 409, 'NUMERO_OCUPADO');
     ticket.number = number;
   }
   if (input?.holder !== undefined || input?.holderCpf !== undefined) {
