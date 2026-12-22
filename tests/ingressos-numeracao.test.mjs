@@ -124,17 +124,23 @@ test('transição de 999 para 1000 e limite configurado por evento', async () =>
   assert.equal(readLocal().tickets.length, before);
 });
 
-test('ingresso cancelado não devolve o número e salvar o evento não reinicia a sequência', async () => {
-  const { a } = await twoStudents();
+test('número de ingresso cancelado fica livre para outra entrega e salvar o evento não reinicia a sequência', async () => {
+  const { a, b } = await twoStudents();
   await deliver([a.id], 3);
-  await updateLocal(data => { const last = data.tickets.at(-1); last.finance = 'CANCELADO'; last.access = 'INVALIDO'; });
+  await course.closeQuotaTickets(a.id, [readLocal().tickets.find(item => item.number === 2).code], 'CANCELADO', 'Entregue por engano');
   await setStaff('admin');
   const event = readLocal().events.find(item => item.id === 100);
   await saveEvent({ ...event, title: `${event.title} (editado)`, ticketSeq: 0 });
   assert.equal(readLocal().events.find(item => item.id === 100).ticketSeq, 3, 'a edição do evento não mexe no contador');
   await setStaff('financeiro');
+  await deliver([b.id], 2);
+  assert.deepEqual(numbers(readLocal().tickets.filter(item => item.enrollmentId === b.id)), ['002', '004'], 'o 002 cancelado vai para a outra aluna e a sequência segue do 004');
+  const two = readLocal().tickets.filter(item => item.number === 2);
+  assert.equal(two.length, 2, 'o cancelado guarda o número no histórico');
+  assert.equal(two.find(item => item.enrollmentId === a.id).closed.as, 'CANCELADO');
+  assert.deepEqual(ticketDiagnosis(readLocal()).duplicatedNumbers, [], 'só um ingresso válido por número');
   await addExtraTickets(a.id, 1, 'Reposição');
-  assert.equal(readLocal().tickets.at(-1).number, 4, 'o 003 cancelado não é reaproveitado');
+  assert.equal(readLocal().tickets.at(-1).number, 5, 'sem número liberado, continua a sequência');
 });
 
 test('ingressos antigos, sem número, ficam como estão e a numeração segue depois deles', async () => {
@@ -270,6 +276,44 @@ test('portaria: papel entra pelo número digitado, uma vez; ingresso da platafor
   await assert.rejects(checkIn(100, String(platform.number)), /leia o QR/);
   assert.equal(await checkIn(100, platform.code), platform.holder);
   await assert.rejects(checkIn(100, '777'), /inválido/);
+});
+
+test('papel devolvido ou cancelado pode ser registrado de novo para outra pessoa e a portaria aceita só o válido', async () => {
+  const { a, b } = await twoStudents();
+  await setStaff('financeiro');
+  await course.registerPaperQuota(a.id, '001-002');
+  const paperOf = (id, number) => readLocal().tickets.find(item => item.enrollmentId === id && item.number === number);
+  await course.closeQuotaTickets(a.id, [paperOf(a.id, 1).code], 'DEVOLVIDO', '');
+  await addExtraTickets(a.id, 1, 'Pedido na aula');
+  assert.equal(readLocal().tickets.at(-1).number, 3, 'a plataforma não pega o número liberado do papel');
+  await assert.rejects(course.registerPaperQuota(b.id, '002'), error => error.code === 'NUMERO_OCUPADO', 'o 002 segue com a aluna A');
+  assert.equal(await course.registerPaperQuota(b.id, '001'), 1, 'o 001 devolvido vai para a aluna B');
+  const fresh = paperOf(b.id, 1);
+  await updateLocal(data => { const ticket = data.tickets.find(item => item.code === fresh.code); ticket.finance = 'PAGO'; ticket.paidAt = new Date().toISOString(); });
+  await setStaff('evento');
+  await checkIn(100, '001');
+  assert.equal(readLocal().tickets.find(item => item.code === fresh.code).access, 'UTILIZADO', 'a portaria encontra o ingresso válido, não o devolvido');
+  await setStaff('financeiro');
+  await course.closeQuotaTickets(a.id, [paperOf(a.id, 2).code], 'CANCELADO', 'Papel rasgado');
+  await course.registerPaperQuota(b.id, '030');
+  await course.editQuotaTicket(b.id, paperOf(b.id, 30).code, { number: 2 });
+  assert.ok(paperOf(b.id, 2), 'a correção do número pode usar o número liberado');
+  assert.deepEqual(ticketDiagnosis(readLocal()).duplicatedNumbers, []);
+});
+
+test('banco: ingresso fechado grava numero nulo e a gravação atualiza antes de criar', () => {
+  const { tableSpecs } = (() => { const previous = require.extensions['.ts']; require.extensions['.ts'] = (module, filename) => { const { outputText } = ts.transpileModule(readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }); module._compile(outputText, filename); }; try { return require('../src/app/_shared/services/server/db/tables.ts'); } finally { if (previous) require.extensions['.ts'] = previous; else delete require.extensions['.ts']; } })();
+  const spec = tableSpecs.find(item => item.table === 'ingressos');
+  const base = { eventId: 100, price: 30, number: 20 };
+  const rows = spec.read({ tickets: [
+    { ...base, code: 'A', finance: 'CANCELADO', access: 'INVALIDO' },
+    { ...base, code: 'B', finance: 'ABERTO', access: 'DISPONIVEL' },
+    { ...base, code: 'C', number: 21, finance: 'CANCELADO', access: 'UTILIZADO' }
+  ] });
+  assert.deepEqual(rows.map(row => row.columns.numero), [null, 20, 21]);
+  assert.equal(rows[0].value.number, 20, 'o número segue no histórico');
+  const state = readFileSync(new URL('../src/app/_shared/services/server/db/state.ts', import.meta.url), 'utf8');
+  assert.ok(state.indexOf('model.update(') < state.indexOf('model.createMany('), 'updates antes de creates no índice único');
 });
 
 test('ingressos antigos (sem número) recebem os menores números livres na ordem de emissão, sem trocar o código', async () => {

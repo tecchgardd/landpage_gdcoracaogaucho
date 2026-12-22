@@ -92,8 +92,11 @@ async function persist(tx: Tx, snapshot: Snapshot, data: LocalData) {
       (before.has(key) ? updates : creates).push(record);
     }
     const model = delegate(tx, spec.table);
-    if (creates.length) await model.createMany({ data: creates });
+    // Atualiza antes de criar, e entre as atualizações primeiro as que soltam o número (numero nulo): um ingresso
+    // fechado libera o número antes de outro ocupar o mesmo número no índice único (evento_id, numero).
+    updates.sort((a, b) => Number(b.numero === null) - Number(a.numero === null));
     for (const record of updates) { const { [id]: key, ...values } = record; await model.update({ where: { [id]: key }, data: values }); }
+    if (creates.length) await model.createMany({ data: creates });
     changed += creates.length + updates.length;
     const gone = [...before.keys()].filter(key => !seen.has(key));
     if (gone.length) removals.push({ table: spec.table, id, keys: gone.map(key => keyOf(spec.table, key)) });
