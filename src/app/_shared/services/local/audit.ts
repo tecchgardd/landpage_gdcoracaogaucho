@@ -36,6 +36,8 @@ const categoriesByAction = {
   'Entrega da cota desfeita': 'ingressos',
   'Recebimento de ingressos assinado': 'ingressos',
   'Ingresso editado': 'ingressos',
+  'Ingresso resgatado': 'ingressos',
+  'Ingresso transferido': 'ingressos',
   'Ingressos antigos numerados': 'ingressos',
   'Ingressos da turma entregues': 'ingressos',
   'Cotas da turma geradas': 'ingressos',

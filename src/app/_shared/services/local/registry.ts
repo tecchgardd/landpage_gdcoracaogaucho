@@ -16,6 +16,7 @@ import './inbox';
 import './settings';
 import './staffSession';
 import './termSigning';
+import './ticketRescue';
 import './pendencies';
 import './workflow';
 export { commandNamed, commandNames } from './command';

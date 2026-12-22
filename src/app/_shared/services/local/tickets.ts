@@ -118,6 +118,16 @@ export function emitPaperTickets(data: LocalData, event: LocalEvent, numbers: nu
   return tickets;
 }
 
+// Emite um ingresso novo com um número já conhecido (transferência: o número sai de um ingresso fechado e vai para
+// outra pessoa). Código novo, mesma origem (papel ou plataforma). Não mexe na capacidade: quem chama fecha o anterior.
+export function reissueTicket(data: LocalData, event: LocalEvent, number: number, draft: TicketDraft & { origin?: Ticket['origin'] }): Ticket {
+  if (data.tickets.some(ticket => ticket.eventId === event.id && ticket.number === number && holdsNumber(ticket))) throw new LocalError(`O nº ${ticketNumberLabel(number)} ainda está com outro ingresso válido.`, 409, 'NUMERO_OCUPADO');
+  const codes = new Set(data.tickets.map(ticket => ticket.code));
+  const ticket: Ticket = { ...draft, code: uniqueCode(codes, draft.origin === 'PAPEL' ? 'PAPEL' : 'TRANSF'), eventId: event.id, number, issuedAt: nowIso() };
+  data.tickets.push(ticket);
+  return ticket;
+}
+
 // Ingressos emitidos antes da numeração recebem os menores números livres, na ordem de emissão. O código continua
 // o mesmo (o QR já enviado segue valendo). Só numera quem não tem número; repetir não muda nada.
 export function numberLegacyTickets(data: LocalData, eventId: number) {
