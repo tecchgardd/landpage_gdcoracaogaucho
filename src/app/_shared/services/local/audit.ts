@@ -169,6 +169,7 @@ const categoriesByAction = {
   'Aviso do Asaas registrado': 'pagamentos',
   'Fila local processada': 'mensagens',
   'WhatsApp reenviado': 'mensagens',
+  'Mensagem excluída da fila': 'mensagens',
   'Automação criada': 'mensagens',
   'Automação editada': 'mensagens',
   'Automação ativada': 'mensagens',

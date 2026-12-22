@@ -30,7 +30,7 @@ export const adminSections = [
   { key: 'configuracoes/usuarios', title: 'Usuários', subtitle: 'Quem pode entrar no painel, com qual perfil e senha.', menu: 'config', grants: ['configuracoes'] },
   { key: 'configuracoes/perfis', title: 'Perfis de acesso', subtitle: 'O que cada perfil pode ver e fazer no painel.', menu: 'config', grants: ['configuracoes'] },
   { key: 'configuracoes/empresa', title: 'Perfil da empresa', subtitle: 'Dados do grupo, contatos, redes sociais e logo.', menu: 'config', grants: ['configuracoes'] },
-  { key: 'configuracoes/mensagens', title: 'Gestão de mensagens', subtitle: 'Mensagens automáticas, disparos manuais, histórico de envios e configurações técnicas da comunicação.', menu: 'config', grants: ['configuracoes'] },
+  { key: 'configuracoes/mensagens', title: 'Gestão de mensagens', subtitle: 'Automações, disparos e acompanhamento em um só lugar.', menu: 'config', grants: ['configuracoes'] },
   { key: 'configuracoes/termo', title: 'Termo de compromisso', subtitle: 'Texto do termo que os alunos aceitam. Publicar cria uma nova versão.', menu: 'config', grants: ['configuracoes', 'termos'] },
   { key: 'configuracoes/certificado', title: 'Modelo do certificado', subtitle: 'Arte, texto, assinatura e nome do aluno nos certificados de formatura.', menu: 'config', grants: ['configuracoes'] },
   { key: 'configuracoes/site', title: 'Configuração do site', subtitle: 'Textos e fotos da página inicial do site.', menu: 'config', grants: ['configuracoes'] },

@@ -71,6 +71,7 @@ const commandSections: Record<string, readonly AdminSectionKey[]> = {
   'loja': ['loja/produtos', 'loja/estoque'],
   'loja/entrega': ['loja/pedidos'],
   'mensagens': ['automacoes'],
+  'mensagens/excluir-fila': ['configuracoes/mensagens'],
   'mensagens/registrar-envio': ['clientes', 'alunos', 'inscricoes', 'termos', 'financeiro', 'solicitacoes-baixa', 'formaturas'],
   'mesas': ['eventos/mesas'],
   // Ocorrências agora ficam em Alunos (TASK 02, RN08).

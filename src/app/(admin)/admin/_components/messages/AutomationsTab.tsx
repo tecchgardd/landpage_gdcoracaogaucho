@@ -23,9 +23,9 @@ const lastRun = (data: LocalData, id: string) => automationNotices(data, id).fil
 const channelShort = (channel: string) => commChannelLabels[channel as keyof typeof commChannelLabels].split(' (')[0];
 
 // Gestão de mensagens › Mensagens automáticas: tabela de todas as automações (liga/desliga na linha) e editor num painel lateral.
-export function AutomationsTab({ data }: { data: LocalData }) {
+export function AutomationsTab({ data, initialEditor, onClose }: { data: LocalData; initialEditor?: string; onClose?: () => void }) {
   const [query, setQuery] = useState(''), [category, setCategory] = useState(''), [status, setStatus] = useState('');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(initialEditor ?? null);
   const action = useLocalAction();
   const items = useMemo<Item[]>(() => [
     ...builtinAutomations.map(item => ({ kind: 'padrao' as const, id: item.id, name: item.label, category: item.category, channels: item.channels, status: item.obsolete ? 'PAUSADA' : builtinStatus(data, item.id), summary: item.when, last: lastRun(data, item.id), obsolete: item.obsolete })),
@@ -39,7 +39,8 @@ export function AutomationsTab({ data }: { data: LocalData }) {
   const current = items.find(item => `${item.kind}:${item.id}` === open);
   const toggle = (item: Item) => { const on = item.status === 'ATIVA'; void action.run(() => item.kind === 'padrao' ? setBuiltinStatus(item.id, on ? 'PAUSADA' : 'ATIVA') : setAutomationStatus(item.id, on ? 'PAUSADA' : 'ATIVA'), `${item.name}: ${on ? 'pausada. Os envios agendados ficam esperando (e expiram depois de 48 h).' : 'ativada. Só eventos a partir de agora geram envios.'}`); };
   const compact = `${select} !min-h-11 !py-2 !text-sm`;
-  return <div className="grid gap-4">
+  if (open) return <AutomationEditor data={data} kind={kind} id={id} title={kind === 'nova' ? 'Nova automação' : current?.name ?? 'Automação'} onClose={() => setOpen(null)} onSaved={value => setOpen(`criada:${value}`)} />;
+  const content = <div className="grid gap-4">
     <div className="grid gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 className="font-display text-lg font-black">Automações</h2><p className="text-sm text-[var(--muted)]">{active} ativa(s) de {items.filter(item => item.kind !== 'modelo').length} automações · clique numa linha para ver e editar</p></div>
@@ -77,11 +78,27 @@ export function AutomationsTab({ data }: { data: LocalData }) {
       </table>
       {!shown.length && <div className="p-4"><Empty>Nenhuma automação com estes filtros.</Empty></div>}
     </div>
-    {open && <AdminDialog side title={kind === 'nova' ? 'Nova automação' : current?.name ?? 'Automação'} subtitle={kind === 'nova' ? 'Começa como rascunho: nada é enviado até você ativar.' : current ? `${categoryLabels[current.category]} · ${kind === 'padrao' ? 'automação padrão da plataforma' : kind === 'modelo' ? 'mensagem pronta da equipe' : 'criada pela equipe'}` : undefined} onClose={() => setOpen(null)}>
-      {kind === 'padrao' ? <BuiltinEditor key={id} data={data} id={id} /> : kind === 'modelo' ? <TemplateOnly key={id} data={data} id={id as MessageKey} />
-        : <CustomEditor key={id || 'nova'} data={data} automation={(data.automations ?? []).find(item => item.id === id)} onSaved={value => setOpen(`criada:${value}`)} />}
-    </AdminDialog>}
   </div>;
+  return onClose ? <AdminDialog wide title="Gerenciar automações" onClose={onClose} busy={action.busy} footer={<button type="button" className={secondary} onClick={onClose}>Fechar</button>}>{content}</AdminDialog> : content;
+}
+
+function AutomationEditor({ data, kind, id, title, onClose, onSaved }: { data: LocalData; kind: string; id: string; title: string; onClose: () => void; onSaved: (id: string) => void }) {
+  if (kind !== 'padrao' && kind !== 'modelo') return <CustomEditor key={id || 'nova'} data={data} automation={(data.automations ?? []).find(item => item.id === id)} onSaved={onSaved} onClose={onClose} />;
+  return <AdminDialog side title={title} onClose={onClose}>{kind === 'padrao' ? <BuiltinEditor data={data} id={id} /> : <TemplateOnly data={data} id={id as MessageKey} />}</AdminDialog>;
+}
+
+export function AutomationSummary({ data, onManage, onEdit }: { data: LocalData; onManage: () => void; onEdit: (key: string) => void }) {
+  const action = useLocalAction();
+  const items = [...builtinAutomations.map(item => ({ id: item.id, key: `padrao:${item.id}`, name: item.label, channels: item.channels, status: item.obsolete ? 'PAUSADA' : builtinStatus(data, item.id), obsolete: item.obsolete, builtin: true })), ...(data.automations ?? []).filter(item => item.status !== 'ARQUIVADA').map(item => ({ ...item, key: `criada:${item.id}`, obsolete: undefined, builtin: false }))];
+  return <details open className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
+    <summary className="min-h-11 cursor-pointer font-display text-lg font-bold">Automações <span className="ml-2 font-sans text-sm font-normal text-[var(--muted)]">{items.filter(item => item.status === 'ATIVA').length} ativas de {items.length} regras</span></summary>
+    <div className="mt-3 grid gap-3"><ul className="divide-y divide-[var(--line)] border-y border-[var(--line)]">{items.slice(0, 2).map(item => <li key={item.key} className="flex flex-wrap items-center gap-3 py-2">
+      <button type="button" onClick={() => onEdit(item.key)} className="min-h-11 min-w-0 flex-1 basis-48 text-left text-sm font-bold hover:underline">{item.name}</button>
+      <span className="flex flex-wrap gap-1">{item.channels.map(channel => <span key={channel} className={`${chip} ${tones.off}`}>{channelShort(channel)}</span>)}</span>
+      <span className={`${chip} ${statusTone(item.status)}`}>{statusLabels[item.status]}</span>
+      {canMessage(data, 'automacao-pausar') && !item.obsolete && ['ATIVA', 'PAUSADA'].includes(item.status) && <button type="button" role="switch" aria-checked={item.status === 'ATIVA'} aria-label={`${item.status === 'ATIVA' ? 'Pausar' : 'Ativar'} ${item.name}`} disabled={action.busy} className="inline-flex min-h-11 min-w-11 items-center justify-center" onClick={() => void action.run(() => item.builtin ? setBuiltinStatus(item.id, item.status === 'ATIVA' ? 'PAUSADA' : 'ATIVA') : setAutomationStatus(item.id, item.status === 'ATIVA' ? 'PAUSADA' : 'ATIVA'), 'Automação atualizada.')}><span className={`relative h-7 w-12 rounded-full ${item.status === 'ATIVA' ? 'bg-gaucho-green' : 'bg-[var(--line)]'}`}><span className={`absolute top-1 size-5 rounded-full bg-white ${item.status === 'ATIVA' ? 'right-1' : 'left-1'}`} /></span></button>}
+    </li>)}</ul><Feedback {...action} /><button type="button" onClick={onManage} className={`${small} justify-self-start`}>Gerenciar automações</button></div>
+  </details>;
 }
 
 function Executions({ data, id }: { data: LocalData; id: string }) {
@@ -129,7 +146,7 @@ function sampleSubject(data: LocalData, subject: CommSubject, groupIds?: number[
   const account = data.accounts.find(item => !item.archived); return account ? { accountId: account.id } : null;
 }
 
-function CustomEditor({ data, automation, onSaved }: { data: LocalData; automation?: Automation; onSaved: (id: string) => void }) {
+function CustomEditor({ data, automation, onSaved, onClose }: { data: LocalData; automation?: Automation; onSaved: (id: string) => void; onClose: () => void }) {
   const [form, setForm] = useState<AutomationInput>(() => automation ? structuredClone({ ...automation }) : blank());
   const [applyPending, setApplyPending] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -157,9 +174,9 @@ function CustomEditor({ data, automation, onSaved }: { data: LocalData; automati
   const save = () => action.run(async () => { const id = await saveAutomation({ ...form, id: automation?.id }, { applyPending }); if (typeof id === 'string') onSaved(id); return id; },
     automation ? (applyPending ? 'Automação salva. Os envios agendados usam o novo texto.' : 'Automação salva. O novo texto vale para os próximos envios.') : 'Automação criada como rascunho. Revise e ative quando estiver pronta.');
   const settings = settingsOf(data);
-  return <SettingsCard title="Configuração" subtitle={automation ? `Versão ${automation.version} · criada por ${automation.createdBy} em ${localDate(automation.createdAt)}` : 'Começa como rascunho: nada é enviado até você ativar.'} bodyClassName="grid gap-4"
-    actions={automation && <span className={`${chip} ${statusTone(automation.status)}`}>{statusLabels[automation.status]}</span>}
+  return <AdminDialog side title={automation ? `Editar automação: ${automation.name}` : 'Nova automação'} subtitle={automation ? `Versão ${automation.version} · ${statusLabels[automation.status]}` : 'Começa como rascunho: nada é enviado até você ativar.'} onClose={onClose} busy={action.busy}
     footer={<>
+      <button type="button" className={secondary + ' min-h-11'} disabled={action.busy} onClick={onClose}>Voltar</button>
       {create && !archived && <button type="button" className={primary + ' min-h-11 gap-2'} disabled={action.busy} onClick={() => void save()}><FontAwesomeIcon icon={faFloppyDisk} aria-hidden="true" />Salvar</button>}
       {automation && pause && !archived && automation.status !== 'ATIVA' && <button type="button" className={secondary + ' min-h-11 gap-2'} disabled={action.busy} onClick={() => void action.run(() => setAutomationStatus(automation.id, 'ATIVA'), 'Automação ativada. Só eventos a partir de agora geram envios (nada retroativo).')}><FontAwesomeIcon icon={faPlay} aria-hidden="true" />{automation.status === 'PAUSADA' ? 'Reativar' : 'Ativar'}</button>}
       {automation?.status === 'ATIVA' && pause && <button type="button" className={secondary + ' min-h-11 gap-2'} disabled={action.busy} onClick={() => void action.run(() => setAutomationStatus(automation.id, 'PAUSADA'), 'Automação pausada.')}><FontAwesomeIcon icon={faPause} aria-hidden="true" />Pausar</button>}
@@ -167,7 +184,7 @@ function CustomEditor({ data, automation, onSaved }: { data: LocalData; automati
       {automation && create && !archived && <button type="button" className={secondary + ' min-h-11 gap-2'} disabled={action.busy} onClick={() => { const reason = window.prompt('Motivo do arquivamento (os envios agendados serão cancelados):'); if (reason?.trim()) void action.run(() => setAutomationStatus(automation.id, 'ARQUIVADA', reason), 'Automação arquivada.'); }}><FontAwesomeIcon icon={faBoxArchive} aria-hidden="true" />Arquivar</button>}
       {automation?.preset && create && !archived && <button type="button" className={secondary + ' min-h-11 gap-2'} title="Volta ao texto original do modelo do calendário" onClick={() => { const first = automation.versions?.[0]; if (first) set({ title: first.title, text: first.text }); }}><FontAwesomeIcon icon={faRotateLeft} aria-hidden="true" />Restaurar padrão</button>}
       <div className="min-w-0 basis-full sm:flex-1 sm:basis-0"><Feedback {...action} /></div>
-    </>}>
+    </>}><div className="grid gap-4">
     <fieldset className="grid gap-4" disabled={!create || archived}>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className={label}>Nome<input className={inputStyle} maxLength={80} value={form.name ?? ''} onChange={event => set({ name: event.target.value })} /></label>
@@ -216,5 +233,5 @@ function CustomEditor({ data, automation, onSaved }: { data: LocalData; automati
     {automation?.versions && automation.versions.length > 1 && <details className="rounded-xl border border-[var(--line)] p-3"><summary className="cursor-pointer text-sm font-bold">Versões do texto ({automation.versions.length})</summary>
       <ul className="mt-2 grid gap-2">{[...automation.versions].reverse().map(item => <li key={item.version} className="rounded-lg bg-[var(--soft)] p-3 text-sm"><b>Versão {item.version}</b> · {localDate(item.at)} · {item.by}<p className="mt-1 whitespace-pre-line text-[var(--muted)]">{item.title}{'\n'}{item.text}</p>{create && !archived && <button type="button" className={`${small} mt-2`} onClick={() => set({ title: item.title, text: item.text })}>Usar este texto</button>}</li>)}</ul>
     </details>}
-  </SettingsCard>;
+  </div></AdminDialog>;
 }

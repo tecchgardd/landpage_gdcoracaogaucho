@@ -320,6 +320,7 @@ export const resendWhatsapp = command('mensagens/reenviar-whatsapp', (key: strin
   needMessage(data, 'historico');
   const notice = data.notices.find(item => item.key === key);
   if (!notice?.whatsapp) throw new LocalError('Aviso não encontrado.', 404);
+  if (notice.status === 'CANCELADA') throw new LocalError('Esta mensagem foi cancelada e não pode voltar à fila.', 409);
   if (notice.whatsapp.status !== 'FALHOU' && notice.whatsapp.status !== 'DISPENSADA') throw new LocalError(notice.whatsapp.status === 'ENVIADA' ? 'Esta mensagem já foi enviada.' : 'Esta mensagem já está na fila de envio.', 409);
   const { error, sentAt, retryAt, ...delivery } = notice.whatsapp;
   void error; void sentAt; void retryAt;
@@ -335,6 +336,7 @@ export const resendEmail = command('mensagens/reenviar-email', (key: string) => 
   needMessage(data, 'historico');
   const notice = data.notices.find(item => item.key === key);
   if (!notice?.email) throw new LocalError('Aviso não encontrado.', 404);
+  if (notice.status === 'CANCELADA') throw new LocalError('Esta mensagem foi cancelada e não pode voltar à fila.', 409);
   if (notice.email.status !== 'FALHOU') throw new LocalError(notice.email.status === 'ENVIADA' ? 'Este e-mail já foi enviado.' : 'Este e-mail já está na fila de envio.', 409);
   if (notice.text.includes(recoveryMarker)) throw new LocalError('O código de recuperação de senha não é reenviado: a pessoa pede um novo na página "Esqueci minha senha".', 409);
   const { error, sentAt, ...delivery } = notice.email;

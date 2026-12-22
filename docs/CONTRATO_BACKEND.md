@@ -119,6 +119,14 @@ O site não guarda mais o carrinho no navegador.
 - `POST /api/payments/checkout` continua recebendo `items` (contrato e testes atuais). O backend pode validar contra o carrinho do servidor.
 - Carrinhos abandonados (sem alteração há mais de 30 dias) podem ser apagados por job.
 
+### Gestão de mensagens: exclusão da fila (modo `server`)
+
+`POST /api/painel/comandos/mensagens/excluir-fila`, corpo `{ "args": [["chave-do-aviso", "outra-chave"]] }`, exige sessão da equipe, acesso a Configurações › Gestão de mensagens e permissão `campanha-cancelar`. Recebe entre 1 e 100 chaves (até 500 caracteres cada), elimina repetições e retorna `{ "data": quantidadeCancelada }`.
+
+O lote é atômico: revalida existência, turma do operador e estado antes de qualquer alteração. Apenas mensagens agendadas ou com canal pendente podem ser retiradas; mensagens com WhatsApp/e-mail `ENVIANDO`, já aceitas pelo provedor ou com evidência de envio são recusadas com `409 FILA_ALTERADA`. Mensagem inexistente retorna `404`, falta de acesso/turma retorna `403` e entrada inválida retorna `400`. Chaves já canceladas são ignoradas (repetir o mesmo lote retorna zero).
+
+Os avisos permanecem em `notices` como `CANCELADA`, com WhatsApp pendente `DISPENSADA` e e-mail pendente/agendado `CANCELADA`, histórico e auditoria com operador/data. O reprocessamento não reabre avisos cancelados. A reserva de e-mails usa a mesma trava transacional das escritas do painel para impedir disputa com a exclusão. O frontend reúne automações, disparos e histórico; a fila inclui agendamentos de qualquer data e os demais registros respeitam o período escolhido. `local` continua sendo apenas demonstração.
+
 ## 6. Invalidação do cache do catálogo
 
 O site expõe `POST {site}/api/revalidate` com o header `x-revalidate-secret: <REVALIDATE_SECRET>` e o corpo `{ "tags": ["catalog:events"] }`.

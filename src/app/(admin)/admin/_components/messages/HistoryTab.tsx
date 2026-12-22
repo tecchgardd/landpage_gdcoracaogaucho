@@ -66,16 +66,18 @@ export function HistoryTab({ data }: { data: LocalData }) {
   </div>;
 }
 
-function SendDetail({ data, notice, onClose }: { data: LocalData; notice: Notice; onClose: () => void }) {
+export function SendDetail({ data, notice, onClose, onExclude }: { data: LocalData; notice: Notice; onClose: () => void; onExclude?: () => void }) {
   const action = useLocalAction();
-  const reprocess = canMessage(data, 'historico');
+  const reprocess = notice.status !== 'CANCELADA' && canMessage(data, 'historico');
   const whatsappRetry = notice.whatsapp && (notice.whatsapp.status === 'FALHOU' || (notice.whatsapp.status === 'DISPENSADA' && !notice.source));
   return <AdminDialog wide title={notice.title} subtitle={`${personOf(data, notice)} · ${originLabel(data, notice)}`} onClose={onClose} busy={action.busy}
-    footer={reprocess && (whatsappRetry || notice.email?.status === 'FALHOU') ? <>
+    footer={<>
+      <button type="button" className={small} disabled={action.busy} onClick={onClose}>Fechar</button>
+      {onExclude && <button type="button" className={`${small} !border-gaucho-red/40 !text-gaucho-red`} disabled={action.busy} onClick={onExclude}>Excluir da fila</button>}
       <div className="min-w-0 basis-full sm:flex-1 sm:basis-0"><Feedback {...action} /></div>
-      {whatsappRetry && <button type="button" className={small} disabled={action.busy} onClick={() => void action.run(() => resendWhatsapp(notice.key), 'WhatsApp de volta à fila. Ele é revalidado antes de sair.')}><FontAwesomeIcon icon={faRotateRight} aria-hidden="true" />Reprocessar WhatsApp</button>}
-      {notice.email?.status === 'FALHOU' && <button type="button" className={small} disabled={action.busy} onClick={() => void action.run(() => resendEmail(notice.key), 'E-mail de volta à fila.')}><FontAwesomeIcon icon={faRotateRight} aria-hidden="true" />Reprocessar e-mail</button>}
-    </> : undefined}>
+      {reprocess && whatsappRetry && <button type="button" className={small} disabled={action.busy} onClick={() => void action.run(() => resendWhatsapp(notice.key), 'WhatsApp de volta à fila. Ele é revalidado antes de sair.')}><FontAwesomeIcon icon={faRotateRight} aria-hidden="true" />Reprocessar WhatsApp</button>}
+      {reprocess && notice.email?.status === 'FALHOU' && <button type="button" className={small} disabled={action.busy} onClick={() => void action.run(() => resendEmail(notice.key), 'E-mail de volta à fila.')}><FontAwesomeIcon icon={faRotateRight} aria-hidden="true" />Reprocessar e-mail</button>}
+    </>}>
     <div className="grid gap-4">
       <div className="grid gap-2 sm:grid-cols-2">
         <Info title="Agendado para">{localDate(notice.at)}</Info>

@@ -6,7 +6,7 @@ Cada regra de negócio de `src/app/_shared/services/local/*.ts` é registrada co
 
 **Nível de acesso** (fixo, conferido antes da regra em `server/access.ts`): `público` (sem login), `conta` (cliente logado; a regra confere se o registro é dele), `equipe` (sessão do painel; a regra confere a permissão) e `bloqueado` (só existe no modo local; no servidor tem rota própria). **Permissão** é a capacidade exigida por `requireStaff`; **Telas** são as páginas do painel que precisam estar liberadas para perfis com menus escolhidos.
 
-Total: **169** comandos em 33 domínios · público 4 · conta 11 · equipe 134 · bloqueado 20.
+Total: **170** comandos em 33 domínios · público 4 · conta 11 · equipe 135 · bloqueado 20.
 
 ## Índice
 
@@ -226,10 +226,11 @@ Total: **169** comandos em 33 domínios · público 4 · conta 11 · equipe 134 
 | `mensagens/assumir` | `(id)` | equipe | — | automacoes | — | [inbox.ts:192](../src/app/_shared/services/local/inbox.ts#L192) `assumeConversation` |
 | `mensagens/encerrar` | `(id)` | equipe | — | automacoes | — | [inbox.ts:259](../src/app/_shared/services/local/inbox.ts#L259) `closeConversation` |
 | `mensagens/enviar` | `(id, body, note = false)` | equipe | — | automacoes | — | [inbox.ts:178](../src/app/_shared/services/local/inbox.ts#L178) `sendMessage` |
+| `mensagens/excluir-fila` | `(keys)` | equipe | — | configuracoes/mensagens | Retira da fila sem apagar o aviso: lote atômico, permissão de cancelamento e revalidação antes de alterar. | [messageQueue.ts:20](../src/app/_shared/services/local/messageQueue.ts#L20) `excludeQueuedMessages` |
 | `mensagens/iniciar` | `(contactId, channel, queue)` | equipe | automacoes | automacoes | — | [inbox.ts:302](../src/app/_shared/services/local/inbox.ts#L302) `startConversation` |
 | `mensagens/marcar-lida` | `(id)` | equipe | — | automacoes | — | [inbox.ts:273](../src/app/_shared/services/local/inbox.ts#L273) `markRead` |
 | `mensagens/reabrir` | `(id)` | equipe | — | automacoes | — | [inbox.ts:267](../src/app/_shared/services/local/inbox.ts#L267) `reopenConversation` |
-| `mensagens/reenviar-email` | `(key)` | equipe | automacoes | automacoes | Reenvio de um e-mail automático que falhou (Gmail fora, senha de app trocada). Os anexos guardados continuam no aviso. | [inbox.ts:333](../src/app/_shared/services/local/inbox.ts#L333) `resendEmail` |
+| `mensagens/reenviar-email` | `(key)` | equipe | automacoes | automacoes | Reenvio de um e-mail automático que falhou (Gmail fora, senha de app trocada). Os anexos guardados continuam no aviso. | [inbox.ts:334](../src/app/_shared/services/local/inbox.ts#L334) `resendEmail` |
 | `mensagens/reenviar-whatsapp` | `(key)` | equipe | automacoes | automacoes | Reenvio de um aviso automático cujo WhatsApp falhou (desconectado, número inválido corrigido, 3 tentativas esgotadas). Volta para a fila com novas tentativas; a chave do aviso continua a mesma, então não duplica. | [inbox.ts:318](../src/app/_shared/services/local/inbox.ts#L318) `resendWhatsapp` |
 | `mensagens/registrar-envio` | `(target, channel, title, body)` | equipe | — | clientes, alunos, inscricoes, termos, financeiro, solicitacoes-baixa, formaturas | Envio pelo WhatsApp (wa.me) ou e-mail (mailto) feito no aparelho da equipe: fica registrado na fila de mensagens e no histórico do aluno. | [course.ts:400](../src/app/_shared/services/local/course.ts#L400) `logMessage` |
 | `mensagens/salvar-contato` | `(input)` | equipe | automacoes | automacoes | — | [inbox.ts:283](../src/app/_shared/services/local/inbox.ts#L283) `saveContact` |

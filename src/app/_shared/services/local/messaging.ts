@@ -319,7 +319,7 @@ export const messagePermissionInfo: Record<MessagePermission, { label: string; t
   academico: { label: 'Consultar dados acadêmicos', text: 'Vê turmas, presenças, termos, bloqueios e combinado do contato.' },
   'campanha-criar': { label: 'Criar disparos', text: 'Cria e edita disparos manuais (rascunho).' },
   'campanha-aprovar': { label: 'Aprovar disparos', text: 'Confirma, agenda, pausa e retoma disparos.' },
-  'campanha-cancelar': { label: 'Cancelar disparos', text: 'Cancela e arquiva disparos.' },
+  'campanha-cancelar': { label: 'Cancelar disparos e mensagens', text: 'Cancela e arquiva disparos e exclui mensagens pendentes da fila, preservando o histórico.' },
   modelos: { label: 'Editar modelos', text: 'Altera o texto das mensagens automáticas e prontas.' },
   'automacao-criar': { label: 'Criar automações', text: 'Cria, edita, duplica e arquiva automações.' },
   'automacao-pausar': { label: 'Ativar e pausar automações', text: 'Ativa, pausa e retoma automações.' },

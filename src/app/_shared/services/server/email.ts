@@ -43,10 +43,14 @@ export async function dispatchEmails(config = automaticEmailConfig(), limit = 5,
   if (!config) return 0;
   const table = qualified('avisos');
   const db = prisma();
-  const claimed = await db.$queryRawUnsafe<Array<{ id: string; dados: Notice }>>(
+  const claimed = await db.$transaction(async tx => {
+    // A reserva compartilha a trava das escritas do painel, inclusive a exclusão da fila.
+    await tx.$queryRawUnsafe('select pg_advisory_xact_lock(7141)::text');
+    return tx.$queryRawUnsafe<Array<{ id: string; dados: Notice }>>(
     `update ${table} set dados = jsonb_set(dados, '{email,status}', '"ENVIANDO"'), atualizado_em = now()
      where id in (select id from ${table} where dados->'email'->>'status' = 'PENDENTE' order by seq limit ${Math.max(1, Math.min(20, limit))} for update skip locked)
      returning id, dados`);
+  }, { timeout: 60_000, maxWait: 20_000 });
   let sent = 0;
   for (const row of claimed) {
     const delivery = row.dados.email as Delivery;

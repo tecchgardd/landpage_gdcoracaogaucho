@@ -16,6 +16,7 @@ import './lessonCalendar';
 import './eventTables';
 import './finance';
 import './inbox';
+import './messageQueue';
 import './settings';
 import './staffSession';
 import './termSigning';

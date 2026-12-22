@@ -18,7 +18,8 @@ const { createEnrollmentOrder, selectPayment, settleOrder } = require('../src/ap
 const { noticeVisible } = require('../src/app/_shared/services/local/deadlines.ts');
 const { readLocal, updateLocal } = require('../src/app/_shared/services/local/storage.ts');
 const { signInStaff, staffDemoEmails, staffDemoPassword } = require('../src/app/_shared/services/local/staffSession.ts');
-const { receiveInbound, assumeConversation, applyMessageStatus } = require('../src/app/_shared/services/local/inbox.ts');
+const { receiveInbound, assumeConversation, applyMessageStatus, resendWhatsapp, resendEmail } = require('../src/app/_shared/services/local/inbox.ts');
+const { excludeQueuedMessages, removableMessage, queuedMessage } = require('../src/app/_shared/services/local/messageQueue.ts');
 const { claimWhatsapp } = require('../src/app/_shared/services/local/whatsappQueue.ts');
 const { checkCondition, cleanConditions, canMessage, defaultMessagePermissions } = require('../src/app/_shared/services/local/messaging.ts');
 const { checkTemplate, saveAutomation, setAutomationStatus, sweepAutomations } = require('../src/app/_shared/services/local/automations.ts');
@@ -55,6 +56,47 @@ async function enrolled() {
 
 const automationInput = (extra = {}) => ({ name: 'Boas-vindas do curso', reason: 'Acolher o aluno', event: 'inscricao.confirmada', channels: ['WHATSAPP', 'CENTRAL'],
   conditions: { mode: 'E', items: [{ field: 'situacao', op: 'eq', value: 'ATIVA' }] }, timing: { mode: 'IMEDIATO' }, title: 'Bem-vindo', text: 'Olá, {primeiro_nome}! Sua turma: {turma}.', ...extra });
+
+test('exclusão da fila: lote atômico, histórico preservado, idempotência e nenhum reenvio cancelado', async () => {
+  const { a } = await enrolled();
+  const make = (key, patch = {}) => ({ key, enrollmentId: a.id, title: 'Aviso de teste', text: 'Mensagem de teste', at: new Date().toISOString(), status: 'AGENDADA', central: false,
+    whatsapp: { phone: '5548999999999', status: 'PENDENTE', attempts: 0 }, ...patch });
+  await updateLocal(data => data.notices.push(make('fila:um'), make('fila:dois', { email: { to: 'teste@example.test', status: 'AGENDADA', attempts: 0, files: [] } }), make('fila:enviando', { whatsapp: { phone: '5548999999999', status: 'ENVIANDO', attempts: 0 } })));
+  await assert.rejects(excludeQueuedMessages(['fila:um', 'fila:enviando']), /iniciou o envio/);
+  assert.equal(readLocal().notices.find(item => item.key === 'fila:um').status, 'AGENDADA');
+  assert.equal(await excludeQueuedMessages(['fila:um', 'fila:dois', 'fila:um']), 2);
+  for (const key of ['fila:um', 'fila:dois']) {
+    const notice = readLocal().notices.find(item => item.key === key);
+    assert.equal(notice.status, 'CANCELADA');
+    assert.equal(notice.whatsapp.status, 'DISPENSADA');
+    assert.equal(queuedMessage(notice), false);
+    assert.equal(notice.history.at(-1).status, 'CANCELADA');
+    assert.equal(notice.text, 'Mensagem de teste');
+    if (notice.email) assert.equal(notice.email.status, 'CANCELADA');
+  }
+  assert.equal(await excludeQueuedMessages(['fila:um']), 0);
+  await assert.rejects(resendWhatsapp('fila:um'), /cancelada/);
+  await updateLocal(data => { data.notices.find(item => item.key === 'fila:um').email = { to: 'teste@example.test', status: 'FALHOU', attempts: 1, files: [] }; });
+  await assert.rejects(resendEmail('fila:um'), /cancelada/);
+  assert.ok(readLocal().audit.some(item => item.action === 'Mensagem excluída da fila'));
+});
+
+test('exclusão da fila: recusa mensagens enviadas, reserva de e-mail, permissão e turma alheia', async () => {
+  const { a } = await enrolled();
+  const base = { key: 'fila:protegida', enrollmentId: a.id, title: 'Teste', text: 'Texto', at: new Date().toISOString(), status: 'REGISTRADA', whatsapp: { phone: '5548999999999', status: 'PENDENTE', attempts: 0 } };
+  assert.equal(removableMessage(base), true);
+  for (const patch of [{ whatsapp: { ...base.whatsapp, status: 'ENVIANDO' } }, { whatsapp: { ...base.whatsapp, status: 'ENVIADA' } }, { email: { to: 'teste@example.test', status: 'ENVIANDO', attempts: 0, files: [] } }, { whatsapp: { ...base.whatsapp, sentAt: base.at } }, { whatsapp: { ...base.whatsapp, externalId: 'aceita' } }]) assert.equal(removableMessage({ ...base, ...patch }), false);
+  await updateLocal(data => data.notices.push(base));
+  await assert.rejects(excludeQueuedMessages([]), /Selecione/);
+  await assert.rejects(excludeQueuedMessages(['inexistente']), /não encontrada/);
+  await setStaff('professor');
+  await assert.rejects(excludeQueuedMessages([base.key]), /acesso/);
+  await setStaff('admin');
+  await updateLocal(data => { data.staff.userId = 'fila-professor'; data.staffUsers = [{ id: 'fila-professor', name: 'Equipe Teste', email: 'equipe@example.test', active: true, groupIds: [999] }]; });
+  await assert.rejects(excludeQueuedMessages([base.key]), /suas turmas/);
+  await updateLocal(data => { data.staff = null; });
+  await assert.rejects(excludeQueuedMessages([base.key]), /Entre no painel/);
+});
 
 test('condições: catálogo fechado, operadores por campo e comparação numérica', () => {
   assert.equal(checkCondition(3, { field: 'saldo_compromisso', op: 'gt', value: 0 }), true);
