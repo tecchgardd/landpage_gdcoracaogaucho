@@ -189,6 +189,8 @@ export type Enrollment = {
   badges?: Array<{ at: string; by: string }>;
   // Registro do crachá, criado na confirmação da inscrição (o QR é o da inscrição); impressão e entrega são separadas.
   badge?: { id: string; createdAt: string };
+  // Lembrete interno, criado e resolvido manualmente pela administração; imprimir não o remove.
+  badgeReminder?: { reason: 'CORRECAO' | 'REIMPRESSAO'; note: string; at: string; by: string };
   // Condições da turma aceitas na confirmação: mudanças posteriores na turma não alteram estes valores.
   conditions?: EnrollmentConditions;
   // Autorizações excepcionais (nunca marcam o termo como assinado): escopo, justificativa, responsável e validade.

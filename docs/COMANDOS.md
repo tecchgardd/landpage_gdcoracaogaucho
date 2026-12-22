@@ -6,7 +6,7 @@ Cada regra de negócio de `src/app/_shared/services/local/*.ts` é registrada co
 
 **Nível de acesso** (fixo, conferido antes da regra em `server/access.ts`): `público` (sem login), `conta` (cliente logado; a regra confere se o registro é dele), `equipe` (sessão do painel; a regra confere a permissão) e `bloqueado` (só existe no modo local; no servidor tem rota própria). **Permissão** é a capacidade exigida por `requireStaff`; **Telas** são as páginas do painel que precisam estar liberadas para perfis com menus escolhidos.
 
-Total: **163** comandos em 33 domínios · público 4 · conta 11 · equipe 128 · bloqueado 20.
+Total: **165** comandos em 33 domínios · público 4 · conta 11 · equipe 130 · bloqueado 20.
 
 ## Índice
 
@@ -128,6 +128,8 @@ Total: **163** comandos em 33 domínios · público 4 · conta 11 · equipe 128 
 | Comando | Parâmetros | Acesso | Permissão | Telas | O que faz | Código |
 |---|---|---|---|---|---|---|
 | `crachas/emitir` | `(enrollmentIds)` | equipe | — | crachas | — | [pendencies.ts:275](../src/app/_shared/services/local/pendencies.ts#L275) `issueBadges` |
+| `crachas/resolver-lembrete` | `(enrollmentId)` | equipe | alunos | crachas | Administração (permissão Alunos): resolve manualmente o lembrete, preservando o registro na auditoria. | [badgeReminders.ts:37](../src/app/_shared/services/local/badgeReminders.ts#L37) `resolveBadgeReminder` |
+| `crachas/salvar-lembrete` | `(enrollmentId, input)` | equipe | alunos | crachas | Administração (permissão Alunos): marca ou edita um lembrete interno de correção/reimpressão do crachá. | [badgeReminders.ts:20](../src/app/_shared/services/local/badgeReminders.ts#L20) `saveBadgeReminder` |
 
 ## empresa
 
@@ -182,8 +184,8 @@ Total: **163** comandos em 33 domínios · público 4 · conta 11 · equipe 128 
 | `ingressos/entregar` | `(enrollmentId, input)` | equipe | alunos | alunos, check-in, solicitacoes-baixa | — | [courseRules.ts:103](../src/app/_shared/services/local/courseRules.ts#L103) `deliverTickets` |
 | `ingressos/numerar-antigos` | `(eventId)` | equipe | financeiro | check-in, eventos/ingressos | Numera os ingressos emitidos antes da numeração (menores números livres, na ordem de emissão), sem trocar o código. | [course.ts:357](../src/app/_shared/services/local/course.ts#L357) `numberOldTickets` |
 | `ingressos/registrar-papel` | `(eventId, numbers, input)` | equipe | financeiro | check-in, eventos/ingressos | Ingressos em papel vendidos fora da plataforma (avulsos, já pagos): nome de quem comprou; valem na portaria pelo número. | [course.ts:341](../src/app/_shared/services/local/course.ts#L341) `registerPaperSale` |
-| `ingressos/resgatar` | `(code, reason)` | equipe | financeiro | eventos/ingressos, solicitacoes-baixa | — | [ticketRescue.ts:62](../src/app/_shared/services/local/ticketRescue.ts#L62) `rescueTicket` |
-| `ingressos/transferir` | `(code, enrollmentId, reason)` | equipe | financeiro | eventos/ingressos, solicitacoes-baixa | — | [ticketRescue.ts:73](../src/app/_shared/services/local/ticketRescue.ts#L73) `transferTicket` |
+| `ingressos/resgatar` | `(code, reason)` | equipe | financeiro | eventos/ingressos, solicitacoes-baixa | — | [ticketRescue.ts:63](../src/app/_shared/services/local/ticketRescue.ts#L63) `rescueTicket` |
+| `ingressos/transferir` | `(code, enrollmentId, reason)` | equipe | financeiro | eventos/ingressos, solicitacoes-baixa | — | [ticketRescue.ts:74](../src/app/_shared/services/local/ticketRescue.ts#L74) `transferTicket` |
 
 ## inscricoes
 
