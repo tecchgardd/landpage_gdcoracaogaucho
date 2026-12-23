@@ -78,6 +78,8 @@ const commandSections: Record<string, readonly AdminSectionKey[]> = {
   'ocorrencias': ['alunos', 'termos'],
   'excecoes': ['alunos'],
   'ingressos/entregar': ['alunos', 'check-in', 'solicitacoes-baixa'],
+  // O recibo assinado depois (ingressos vinculados sem assinatura) regulariza o bloqueio: mesmas telas da entrega.
+  'cotas/assinar-recebimento': ['alunos', 'check-in', 'solicitacoes-baixa'],
   'ingressos/desvincular': ['solicitacoes-baixa'],
   // Consulta e resgate na tela de Ingressos (a regra exige Financeiro); a portaria só valida.
   'ingressos/resgatar': ['eventos/ingressos', 'solicitacoes-baixa'],

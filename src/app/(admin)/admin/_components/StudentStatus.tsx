@@ -8,12 +8,13 @@ import { faBan, faIdCard, faSignature, faTicket, faUnlock, faUserXmark } from '@
 import { Feedback, inputStyle, localDate, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { derivedTypes, levelLabels, openPendency, pendencyLabels, regularize, releaseStudent, releaseStudents, restrictionsOf, studentStatusLabels } from '@/app/_shared/services/local/pendencies';
 import { grantsOf, profileOf, registerAttendance } from '@/app/_shared/services/local/workflow';
-import { activeException, deliveryLesson, deliveryPending, exceptionLabels, grantException, revokeException } from '@/app/_shared/services/local/courseRules';
+import { activeException, deliveryLesson, deliveryPending, exceptionLabels, grantException, receiptBlockLesson, revokeException, ticketsReceived } from '@/app/_shared/services/local/courseRules';
 import { exceptionScopes, type ExceptionGrant, type ExceptionScope } from '@/app/_shared/services/local/types';
 import type { Enrollment, Group, LocalData, Pendency } from '@/app/_shared/services/local/types';
 import { AdminDialog } from './AdminDialog';
 import { InPersonTermDialog } from './InPersonTermDialog';
 import { TicketDeliveryDialog } from './TicketDeliveryDialog';
+import { QuotaTicketsDialog } from './QuotaTicketsDialog';
 import { SettingsCard } from './SettingsCard';
 import { chip, small, tones } from './CourseKit';
 import { printIssued } from './BadgesPanel';
@@ -26,7 +27,7 @@ const statusTone = { ATIVO: 'ok', PENDENTE: 'warn', BLOQUEADO: 'bad', EM_REGULAR
 const levelTone = { INFORMATIVA: 'off', RESTRITIVA: 'warn', SUSPENSAO: 'bad' } as const;
 const lessonTone = { PRESENTE: 'bg-gaucho-green text-white', FALTA: 'bg-red-100 text-red-800', JUSTIFICADA: 'bg-amber-100 text-amber-900' } as const;
 const stateLabels = { PRESENTE: 'Presente', FALTA: 'Falta', JUSTIFICADA: 'Falta justificada' } as const;
-type Dialog = '' | 'reativar' | 'bloquear' | 'cancelar' | 'ingressos' | 'termo' | 'excecao' | { resolve: Pendency } | { revoke: ExceptionGrant } | { lesson: string };
+type Dialog = '' | 'reativar' | 'bloquear' | 'cancelar' | 'ingressos' | 'recibo' | 'termo' | 'excecao' | { resolve: Pendency } | { revoke: ExceptionGrant } | { lesson: string };
 
 // Situação do aluno no cadastro: o que falta (termo, pagamento, ingressos, crachá, faltas) com a ação de cada um,
 // reativar e bloquear. A equipe nunca é barrada; as restrições valem só do lado do aluno.
@@ -48,7 +49,7 @@ export function StudentSituationCard({ data, enrollment, group, badges = true }:
     if (item.type === 'PAGAMENTO_EM_ATRASO' || item.type === 'INGRESSOS_PENDENTES') return <Link className={small} href={appHref('/admin/solicitacoes-baixa')}>Baixa dos ingressos</Link>;
     if (item.type === 'CADASTRO_INCOMPLETO') return <span className={muted}>Complete o endereço em Clientes.</span>;
     if (item.type === 'FALTAS_CONSECUTIVAS') return <span className={muted}>Regra antiga, eliminada: reavalie em Alunos › Bloqueados.</span>;
-    if (item.type === 'INGRESSOS_NAO_RECEBIDOS') return <button type="button" className={small} onClick={() => setDialog('ingressos')}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />Entregar com assinatura</button>;
+    if (item.type === 'INGRESSOS_NAO_RECEBIDOS') return enrollment.quotaIssued ? <button type="button" className={small} onClick={() => setDialog('recibo')}><FontAwesomeIcon icon={faSignature} aria-hidden="true" />Assinar recibo</button> : <button type="button" className={small} onClick={() => setDialog('ingressos')}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />Entregar com assinatura</button>;
     if (!derivedTypes.includes(item.type) && item.level !== 'SUSPENSAO') return <button type="button" className={small} onClick={() => setDialog({ resolve: item })}>Resolver</button>;
     return null;
   };
@@ -71,8 +72,8 @@ export function StudentSituationCard({ data, enrollment, group, badges = true }:
           <div>{actionFor(item)}</div>
         </li>)}
         {active && group && event && <li className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] p-3">
-          <span className="mr-auto"><b>Entrega de ingressos</b><span className={`block ${muted}`}>{enrollment.quotaIssued ? `Entregues${enrollment.quotaLesson ? ` na ${enrollment.quotaLesson.number}ª aula` : ''}${enrollment.ticketReceipts?.length ? ', com recebimento assinado' : ''}.` : pendingDelivery ? `Não recebidos na ${pendingDelivery.number}ª aula (${pendingDelivery.present ? 'presente, sem a entrega' : 'ausente'}).` : `Entrega com assinatura na ${enrollment.conditions?.deliveryLesson ?? deliveryLesson(group)}ª aula.`}</span></span>
-          {!enrollment.quotaIssued && <button type="button" className={small} onClick={() => setDialog('ingressos')}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />Entregar ingressos</button>}
+          <span className="mr-auto"><b>Entrega de ingressos</b><span className={`block ${muted}`}>{ticketsReceived(enrollment) ? `Entregues${enrollment.quotaLesson ? ` na ${enrollment.quotaLesson.number}ª aula` : ''}, com recibo assinado.` : pendingDelivery ? (pendingDelivery.unsigned ? `Entregues sem recibo assinado até a ${pendingDelivery.number}ª aula: colete a assinatura do recibo.` : `Não recebidos até a ${pendingDelivery.number}ª aula (${pendingDelivery.present ? 'presente, sem a entrega' : 'ausente'}).`) : enrollment.quotaIssued ? `Entregues sem recibo assinado: colete a assinatura (sem ela, bloqueia ao encerrar a ${receiptBlockLesson(group)}ª aula).` : `Entrega com assinatura na ${enrollment.conditions?.deliveryLesson ?? deliveryLesson(group)}ª aula; sem o recebimento, bloqueia ao encerrar a ${receiptBlockLesson(group)}ª aula.`}</span></span>
+          {!enrollment.quotaIssued ? <button type="button" className={small} onClick={() => setDialog('ingressos')}><FontAwesomeIcon icon={faTicket} aria-hidden="true" />Entregar ingressos</button> : <button type="button" className={small} onClick={() => setDialog('recibo')}><FontAwesomeIcon icon={faSignature} aria-hidden="true" />{ticketsReceived(enrollment) ? 'Recibos' : 'Assinar recibo'}</button>}
         </li>}
         {active && group && badges && <li className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] p-3">
           <span className="mr-auto"><b>Crachá</b><span className={`block ${muted}`}>{badge ? `Gerado em ${localDate(badge.at)} por ${badge.by}.` : 'Ainda não gerado.'}</span></span>
@@ -92,6 +93,7 @@ export function StudentSituationCard({ data, enrollment, group, badges = true }:
     {dialog === 'reativar' && <ReleaseDialog data={data} enrollments={[enrollment]} onClose={() => setDialog('')} onDone={done} />}
     {dialog === 'cancelar' && <CancelEnrollmentDialog data={data} enrollment={enrollment} name={enrollment.participant.name} onClose={() => setDialog('')} onDone={done} />}
     {dialog === 'bloquear' && <BlockDialog enrollment={enrollment} onClose={() => setDialog('')} onDone={done} />}
+    {dialog === 'recibo' && <QuotaTicketsDialog data={data} enrollment={enrollment} receipt={!ticketsReceived(enrollment)} mode="receipt" onClose={() => setDialog('')} onDone={done} />}
     {dialog === 'ingressos' && group && <TicketDeliveryDialog data={data} enrollment={enrollment} group={group} onClose={() => setDialog('')} onDone={done} />}
     {dialog === 'termo' && <InPersonTermDialog data={data} enrollment={enrollment} onClose={() => setDialog('')} />}
     {dialog === 'excecao' && <ExceptionDialog enrollment={enrollment} onClose={() => setDialog('')} onDone={done} />}

@@ -18,8 +18,8 @@ import { onlyDigits } from '../../utils/validators';
 export type TermSignInput = { enrollmentId: string; version: number; contentHash: string; accepted: boolean; signature: string; inPerson?: boolean; mode?: 'ASSINATURA' | 'ACEITE'; read?: boolean };
 export type PreparedSignature = { values: TermValues; contentHash: string; signedAt: string };
 
-const signatureLimit = 400_000;
-// Assinatura: PNG em data URL (o quadro do navegador). O servidor ainda confere se há traço (server/termSignature.ts).
+export const signatureLimit = 400_000;
+// Assinatura: PNG em data URL (o quadro do navegador). O servidor ainda confere se há traço (server/signatureInk.ts).
 export function signatureBytes(value: unknown) {
   const text = typeof value === 'string' ? value : '';
   const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(text);
@@ -29,6 +29,19 @@ export function signatureBytes(value: unknown) {
   const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
   return bytes.length > 200 && png.every((byte, index) => bytes[index] === byte) ? bytes : null;
 }
+
+// Conferência do traço: o servidor registra a sua (server/signatureInk.ts, lê os pixels do PNG); na demonstração do
+// navegador vale só o formato. validSignature é a regra única do recibo de entrega dos ingressos.
+let inkCheck: ((bytes: Uint8Array) => boolean) | undefined;
+export const setSignatureInkCheck = (check: (bytes: Uint8Array) => boolean) => { inkCheck = check; };
+export function signatureProblem(value: unknown): string | undefined {
+  if (typeof value === 'string' && value.length > signatureLimit) return 'A imagem da assinatura ficou grande demais. Limpe o quadro e assine de novo.';
+  const bytes = signatureBytes(value);
+  if (!bytes || (inkCheck && !inkCheck(bytes))) return 'A assinatura não foi reconhecida. Peça para assinar de novo no quadro antes de confirmar.';
+  return undefined;
+}
+// Recibo já gravado com assinatura (leitura barata: o formato foi validado na gravação).
+export const hasSignature = (value: unknown) => typeof value === 'string' && value.startsWith('data:image/png;base64,') && value.length > 300;
 
 function check(data: LocalData, input: TermSignInput) {
   if (input?.inPerson === true) return checkInPerson(data, input);

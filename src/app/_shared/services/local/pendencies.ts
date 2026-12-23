@@ -5,7 +5,7 @@ import { onCommit, updateLocal } from './storage';
 import { grantsOf, reconcileQuotas, requireStaff } from './workflow';
 import type { Account } from './types';
 import { queueEnrollmentBlocked, queueEnrollmentReactivated } from './welcome';
-import { activeException, deliveryPending, termGate } from './courseRules';
+import { activeException, deliveryPending, firstBlockLesson, receiptBlockLesson, termGate, ticketsReceived } from './courseRules';
 import type { Enrollment, Group, LocalData, Pendency, PendencyLevel, PendencyStatus, PendencyType } from './types';
 
 // Central de situação do aluno: pendências independentes por inscrição. A situação consolidada sai de todas as
@@ -53,7 +53,7 @@ function liveDerived(data: LocalData, enrollment: Enrollment, openTickets?: numb
     else found.push({ type: 'INGRESSOS_PENDENTES', level: 'INFORMATIVA', description: `${unpaid} ingresso(s) sem baixa; prazo até ${day(enrollment.quotaPlan.dueAt)}.`, since: enrollment.quotaPlan.at });
   }
   const pending = deliveryPending(data, enrollment);
-  if (pending) found.push({ type: 'INGRESSOS_NAO_RECEBIDOS', level: 'SUSPENSAO', description: `Ingressos não recebidos na ${pending.number}ª aula (${pending.present ? 'presente, sem a entrega' : 'ausente'}). A entrega com assinatura desfaz o bloqueio.`, since: pending.since });
+  if (pending) found.push({ type: 'INGRESSOS_NAO_RECEBIDOS', level: 'SUSPENSAO', description: pending.unsigned ? `Ingressos sem recibo de entrega assinado até a ${pending.number}ª aula. A assinatura do recibo desfaz o bloqueio.` : `Ingressos não recebidos na ${pending.number}ª aula (${pending.present ? 'presente, sem a entrega' : 'ausente'}). A entrega com assinatura desfaz o bloqueio.`, since: pending.since });
   const person = enrollment.participant;
   if (!(person.address?.trim() && person.city?.trim())) found.push({ type: 'CADASTRO_INCOMPLETO', level: 'INFORMATIVA', description: 'Falta o endereço do aluno.', since: enrollment.joinedAt });
   return found;
@@ -105,6 +105,19 @@ export function requireStudentFree(data: LocalData, account: Account) {
   if (blocked) throw new LocalError('Sua inscrição está bloqueada. Procure o professor ou a coordenação para regularizar antes de continuar.', 409, 'ALUNO_BLOQUEADO');
 }
 
+// Por que o bloqueio por ingressos não recebidos saiu. Sem entrega nem autorização, é o bloqueio aplicado antes da
+// 4ª aula pela regra antiga: regularizado com o motivo na auditoria, sem mexer nas outras pendências da inscrição.
+function deliveryResolution(data: LocalData, enrollment: Enrollment) {
+  if (enrollment.status !== 'ATIVA') return 'Inscrição encerrada';
+  if (ticketsReceived(enrollment)) return 'Ingressos entregues com recibo assinado';
+  if (activeException(enrollment, 'ENTREGA_PENDENTE')) return 'Entrega adiada com autorização excepcional';
+  if (enrollment.certificate) return 'Curso concluído';
+  if (enrollment.quotaCanceled) return 'Entrega desfeita pela equipe';
+  const group = data.groups.find(item => item.id === enrollment.groupId);
+  if (group && group.lessons[receiptBlockLesson(group) - 1]?.status !== 'ENCERRADA') return `Regularizado: o bloqueio por ingressos não recebidos só vale a partir da ${firstBlockLesson}ª aula`;
+  return 'A regra do bloqueio deixou de se aplicar';
+}
+
 // Grava as automáticas com histórico: abre quando a regra aparece, resolve quando some (assinatura, pagamento, baixa).
 export function syncPendencies(data: LocalData) {
   if (!data.enrollments?.length || !data.groups) return;
@@ -122,7 +135,7 @@ export function syncPendencies(data: LocalData) {
     }
     for (const entry of enrollment.pendencies ?? []) {
       if (!open(entry) || !derivedTypes.includes(entry.type) || live.some(item => item.type === entry.type)) continue;
-      const reason = entry.type === 'TERMO_NAO_ASSINADO' ? 'Termo de compromisso aceito' : entry.type === 'INGRESSOS_NAO_RECEBIDOS' ? 'Ingressos entregues ou entrega autorizada' : financialTypes.includes(entry.type) ? 'Pagamento confirmado' : entry.type === 'INGRESSOS_PENDENTES' ? 'Ingressos com baixa ou devolvidos' : enrollment.status !== 'ATIVA' ? 'Inscrição encerrada' : 'Cadastro atualizado';
+      const reason = entry.type === 'TERMO_NAO_ASSINADO' ? 'Termo de compromisso aceito' : entry.type === 'INGRESSOS_NAO_RECEBIDOS' ? deliveryResolution(data, enrollment) : financialTypes.includes(entry.type) ? 'Pagamento confirmado' : entry.type === 'INGRESSOS_PENDENTES' ? 'Ingressos com baixa ou devolvidos' : enrollment.status !== 'ATIVA' ? 'Inscrição encerrada' : 'Cadastro atualizado';
       Object.assign(entry, { status: 'RESOLVIDA', resolvedAt: at, resolvedBy: 'sistema', justification: reason });
       entry.history.push({ at, by: 'sistema', action: 'Resolvida automaticamente', note: reason });
       audit(data, 'sistema', 'Pendência resolvida', enrollment.id, { after: pendencyLabels[entry.type], reason });

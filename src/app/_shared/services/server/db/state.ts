@@ -10,6 +10,8 @@ import { accessProfiles } from '../../local/workflow';
 import { scheduleEmails } from '../email';
 import { freshWhatsapp, scheduleWhatsapp } from '../whatsapp';
 import { pendingEmail } from '../../local/emails';
+import { setSignatureInkCheck } from '../../local/termSigning';
+import { signatureInk } from '../signatureInk';
 import { prisma, qualified, type Db, type Tx } from './prisma';
 import { authRowsSql, liveSessionSql, createAuthUser, deleteAuthUsers, isAuthId, revokeOtherSessions, setAuthPassword, updateAuthUser, type AuthUserRow } from './authTables';
 import { emptyState, intIdTables, models, tableSpecs } from './tables';
@@ -33,6 +35,7 @@ function current() {
 }
 function install() {
   setStorageDriver({ read: current, update: async action => action(current()) });
+  setSignatureInkCheck(bytes => signatureInk(bytes) > 0);
   setCredentialDriver({
     make: async password => ({ salt: hashSalt, digest: await hashPassword(password) }),
     check: async (credential, password) => credential.salt === hashSalt && verifyPassword({ hash: credential.digest, password })

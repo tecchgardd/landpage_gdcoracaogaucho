@@ -40,14 +40,18 @@ export const SignaturePad = forwardRef<SignaturePadHandle, { onChange: (valid: b
   useImperativeHandle(ref, () => ({
     clear() { state.current.strokes = []; state.current.length = 0; const element = canvas.current; element?.getContext('2d')?.clearRect(0, 0, element.width, element.height); onChange(false); },
     toDataUrl() {
-      // Recorta a área assinada (com margem) para a imagem ficar leve e centralizada no documento.
+      // Recorta a área assinada (com margem) para a imagem ficar leve e centralizada no documento. A resolução de saída é
+      // limitada (até 2× e 900 px de largura): na tela 3× do celular, deitada ou no tablet, o PNG passava do limite do servidor.
       const element = canvas.current; if (!element) return '';
       const points = state.current.strokes.flat(); if (!points.length) return '';
-      const ratio = element.width / element.getBoundingClientRect().width, pad = 12;
+      const ratio = element.width / (element.getBoundingClientRect().width || state.current.size.width || element.width), pad = 12;
       const minX = Math.max(0, Math.min(...points.map(p => p.x)) - pad), minY = Math.max(0, Math.min(...points.map(p => p.y)) - pad);
       const maxX = Math.min(element.width / ratio, Math.max(...points.map(p => p.x)) + pad), maxY = Math.min(element.height / ratio, Math.max(...points.map(p => p.y)) + pad);
-      const out = document.createElement('canvas'); out.width = Math.round((maxX - minX) * ratio); out.height = Math.round((maxY - minY) * ratio);
-      out.getContext('2d')?.drawImage(element, minX * ratio, minY * ratio, out.width, out.height, 0, 0, out.width, out.height);
+      const width = Math.max(1, maxX - minX), height = Math.max(1, maxY - minY), scale = Math.min(ratio, 2, 900 / width);
+      const out = document.createElement('canvas'); out.width = Math.max(1, Math.round(width * scale)); out.height = Math.max(1, Math.round(height * scale));
+      const context = out.getContext('2d'); if (!context) return '';
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(element, minX * ratio, minY * ratio, width * ratio, height * ratio, 0, 0, out.width, out.height);
       return out.toDataURL('image/png');
     }
   }), [onChange]);

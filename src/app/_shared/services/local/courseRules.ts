@@ -6,7 +6,7 @@ import { command } from './command';
 import { LocalError } from './mode';
 import { updateLocal } from './storage';
 import { emitPaperTickets, emitTickets, numberRanges, parseTicketNumbers, repeat, ticketLabel } from './tickets';
-import { signatureBytes } from './termSigning';
+import { hasSignature, signatureProblem } from './termSigning';
 import { planQuotaDeadline } from './deadlines';
 import { canSeeGroup, derivedTypes, pendencyLabels } from './pendencies';
 import { closeTickets } from './course';
@@ -26,6 +26,12 @@ const who = (data: LocalData) => data.staff?.name || data.staff?.role || 'sistem
 
 // Aula de entrega configurada na turma (padrão: 4ª). Nunca fixa no código.
 export const deliveryLesson = (group: Group) => Math.max(1, Math.trunc(group.rules.quotaLesson || 4));
+// Aula a partir da qual a falta de recebimento bloqueia: nunca antes da 4ª, nem antes da aula de entrega da turma.
+export const firstBlockLesson = 4;
+export const receiptBlockLesson = (group: Group) => Math.max(firstBlockLesson, deliveryLesson(group));
+// Recebimento comprovado: só a entrega com recibo assinado. Ingressos vinculados sem assinatura (papel, lote, entrega
+// automática antiga) não contam; a assinatura do recibo depois (Assinatura › Recibo de entrega) regulariza.
+export const ticketsReceived = (enrollment: Enrollment) => (enrollment.ticketReceipts ?? []).some(item => item.codes?.length && hasSignature(item.signature));
 export const ticketEvent = (data: LocalData, group: Group) => group.rules.eventId ? data.events.find(item => item.id === group.rules.eventId) : undefined;
 export const usesTickets = (data: LocalData, group: Group) => Boolean(group.rules.quotaSize > 0 && ticketEvent(data, group));
 
@@ -74,18 +80,19 @@ export function termGate(data: LocalData, group: Group, enrollment: Enrollment, 
 }
 const gateBlocked = (result: ReturnType<typeof termGate>) => result === null;
 
-// Entrega pendente: a aula de entrega foi encerrada, a inscrição já existia nela, os ingressos não saíram e não há
-// autorização para adiar. Presença e entrega são independentes: estar presente não conta como entrega.
+// Regra única do bloqueio por ingressos não recebidos (telas, comandos, pendências e mensagens usam esta função):
+// a aula do bloqueio (4ª ou a de entrega, se for depois) foi encerrada, a inscrição já existia nela, não há recibo
+// assinado e não há autorização para adiar. Até a 3ª aula nunca bloqueia. Estar presente não conta como entrega.
 export function deliveryPending(data: LocalData, enrollment: Enrollment) {
-  if (enrollment.status !== 'ATIVA' || enrollment.quotaIssued || enrollment.quotaCanceled || enrollment.certificate) return undefined;
+  if (enrollment.status !== 'ATIVA' || enrollment.quotaCanceled || enrollment.certificate || ticketsReceived(enrollment)) return undefined;
   const group = data.groups.find(item => item.id === enrollment.groupId);
   if (!group || !usesTickets(data, group)) return undefined;
-  const number = deliveryLesson(group);
+  const number = receiptBlockLesson(group);
   const lesson = group.lessons[number - 1];
   if (!lesson || lesson.status !== 'ENCERRADA') return undefined;
   if (enrollment.joinedAt > (lesson.openedAt ?? lesson.closedAt ?? lesson.date)) return undefined;
   if (activeException(enrollment, 'ENTREGA_PENDENTE')) return undefined;
-  return { group, lesson, number, present: enrollment.attendance[lesson.id]?.state === 'PRESENTE', since: lesson.closedAt ?? lesson.date };
+  return { group, lesson, number, present: enrollment.attendance[lesson.id]?.state === 'PRESENTE', unsigned: Boolean(enrollment.quotaIssued), since: lesson.closedAt ?? lesson.date };
 }
 
 function staffEnrollment(data: LocalData, id: string) {
@@ -99,9 +106,14 @@ function staffEnrollment(data: LocalData, id: string) {
 
 // Entrega individual: a pessoa assina o recebimento no quadro e só então os ingressos ficam ligados à inscrição.
 // Tudo numa gravação só (lock do estado): o mesmo aluno não recebe duas vezes e o mesmo número não sai duas vezes.
-export type DeliveryInput = { lessonId?: string; quantity?: number; paper?: string; signer?: string; signature: string; markPresent?: boolean };
+// requestId: a mesma tentativa enviada de novo devolve o recibo já gravado (nada é entregue duas vezes).
+export type DeliveryInput = { lessonId?: string; quantity?: number; paper?: string; signer?: string; signature: string; markPresent?: boolean; requestId?: string };
+export const requestIdOf = (value: unknown) => typeof value === 'string' && /^[\w-]{8,64}$/.test(value) ? value : undefined;
 export const deliverTickets = command('ingressos/entregar', (enrollmentId: string, input: DeliveryInput) => updateLocal(data => {
   const { actor, enrollment } = staffEnrollment(data, enrollmentId);
+  const requestId = requestIdOf(input?.requestId);
+  const repeated = requestId && (enrollment.ticketReceipts ?? []).find(item => item.requestId === requestId);
+  if (repeated) return { count: repeated.codes.length, numbers: repeated.numbers ?? '', dueAt: enrollment.quotaPlan?.dueAt, receiptId: repeated.id, repeated: true };
   if (enrollment.status !== 'ATIVA') throw new LocalError('A inscrição não está ativa.');
   if (enrollment.quotaIssued) throw new LocalError('Os ingressos deste aluno já foram entregues.', 409);
   const group = data.groups.find(item => item.id === enrollment.groupId);
@@ -112,7 +124,8 @@ export const deliverTickets = command('ingressos/entregar', (enrollmentId: strin
   const quantity = Number(input?.quantity ?? enrollment.conditions?.delivery ?? group.details?.initialTickets ?? 10);
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 50) throw new LocalError('Informe de 1 a 50 ingressos.');
   const signature = String(input?.signature ?? '');
-  if (!signatureBytes(signature) || signature.length > 200_000) throw new LocalError('Peça a assinatura do recebimento no quadro antes de confirmar.');
+  const problem = signatureProblem(signature);
+  if (problem) throw new LocalError(problem, 422, 'ASSINATURA_INVALIDA');
   const numbers = clean(input?.paper, 200) ? parseTicketNumbers(String(input.paper)) : [];
   if (numbers.length && numbers.length !== quantity) throw new LocalError(`Informe ${quantity} números do bloco (vieram ${numbers.length}).`);
   const at = nowIso(), by = who(data);
@@ -137,7 +150,8 @@ export const deliverTickets = command('ingressos/entregar', (enrollmentId: strin
   if (lessonRecord) enrollment.quotaLesson = lessonRecord;
   const list = tickets.flatMap(item => item.number ? [item.number] : []);
   const signer = clean(input?.signer, 120) || enrollment.participant.name;
-  (enrollment.ticketReceipts ??= []).push({ id: uid(), at, by: actor, signer, codes: tickets.map(item => item.code), ...(list.length ? { numbers: numberRanges(list) } : {}), signature });
+  const receipt = { id: uid(), at, by: actor, byName: by, signer, codes: tickets.map(item => item.code), ...(list.length ? { numbers: numberRanges(list) } : {}), signature, ...(requestId ? { requestId } : {}), ...(lessonRecord ? { lessonId: lessonRecord.lessonId } : {}) };
+  (enrollment.ticketReceipts ??= []).push(receipt);
   if (gate) gate.usedAt = at;
   const dueAt = settlementDeadline(data, group, event.id);
   const prazo = dueAt ? planQuotaDeadline(data, enrollment, dueAt, quantity, price, by) : '';
@@ -145,7 +159,7 @@ export const deliverTickets = command('ingressos/entregar', (enrollmentId: strin
   audit(data, actor, 'Ingressos entregues ao aluno', enrollment.id, { after: `${quantity} ingressos${list.length ? ` · nº ${numberRanges(list)}` : ''} · recebido por ${signer}${gate ? ' · com autorização excepcional do termo' : ''}` });
   audit(data, actor, 'Recebimento de ingressos assinado', enrollment.id, { after: `${quantity} ingresso(s) · ${signer}` });
   emitDomainEvent(data, 'ingressos.recebidos', { enrollmentId: enrollment.id }, { anchor: 'entrega' });
-  return { count: quantity, numbers: list.length ? numberRanges(list) : '', dueAt };
+  return { count: quantity, numbers: list.length ? numberRanges(list) : '', dueAt, receiptId: receipt.id, repeated: false };
 }));
 
 // Autorização excepcional (administração): escopo, justificativa e validade. Não muda o termo nem resolve pendências.

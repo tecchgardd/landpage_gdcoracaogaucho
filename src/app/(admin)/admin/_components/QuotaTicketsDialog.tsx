@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBan, faBoxOpen, faCheck, faPen, faRotateLeft, faSignature, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faBan, faBoxOpen, faCheck, faPen, faPrint, faRotateLeft, faSignature, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { SignaturePad, type SignaturePadHandle } from '@/app/_shared/components/documents/SignaturePad';
 import { brl, Feedback, inputStyle, primary, secondary, useLocalAction } from '@/app/_shared/components/local/LocalUi';
 import { cancelQuotaDelivery, closeQuotaTickets, editQuotaTicket, signTicketReceipt, ticketClosable as closable } from '@/app/_shared/services/local/course';
@@ -10,6 +10,7 @@ import { ticketLabel } from '@/app/_shared/services/local/tickets';
 import type { Enrollment, LocalData, Ticket } from '@/app/_shared/services/local/types';
 import { formatCpf } from '@/app/_shared/utils/validators';
 import { AdminDialog } from './AdminDialog';
+import { printTicketReceipt, receiptDeclaration } from './printTicketReceipt';
 import { chip, small, tones } from './CourseKit';
 
 const statusOf = (ticket: Ticket): [string, keyof typeof tones] =>
@@ -33,10 +34,14 @@ export function QuotaTicketsDialog({ data, enrollment, onClose, onDone, receipt:
   const [signer, setSigner] = useState(enrollment.participant.name);
   const [drawn, setDrawn] = useState(false);
   const pad = useRef<SignaturePadHandle>(null);
+  const [attempt, setAttempt] = useState(() => crypto.randomUUID());
+  const [printError, setPrintError] = useState('');
+  const print = (item: typeof receipts[number]) => { setPrintError(''); try { printTicketReceipt(data, enrollment, item); } catch (caught) { setPrintError(caught instanceof Error ? caught.message : 'Não foi possível abrir a impressão.'); } };
   const openReceipt = () => { setMode(null); setUndo(null); setSelected(selected.length ? selected.filter(code => unsigned.some(item => item.code === code)) : unsigned.map(item => item.code)); setReceipt(true); };
   const receiptCodes = selected.filter(code => unsigned.some(item => item.code === code));
-  const signReceipt = () => void action.run(() => signTicketReceipt(enrollment.id, receiptCodes, pad.current?.toDataUrl() ?? '', signer)).then(id => {
+  const signReceipt = () => void action.run(() => signTicketReceipt(enrollment.id, receiptCodes, pad.current?.toDataUrl() ?? '', signer, attempt)).then(id => {
     if (!id) return;
+    setAttempt(crypto.randomUUID());
     onDone?.(`Recebimento de ${receiptCodes.length} ingresso(s) assinado por ${signer || enrollment.participant.name}.`);
     setReceipt(false); setSelected([]); setDrawn(false);
   });
@@ -77,14 +82,15 @@ export function QuotaTicketsDialog({ data, enrollment, onClose, onDone, receipt:
       {receipt && <div role="group" aria-label="Assinatura de recebimento" className="grid gap-3 rounded-xl border border-gaucho-green/30 bg-green-50 p-4">
         <p className="text-sm font-bold text-[var(--ink)]">Recibo de entrega: {receiptCodes.length} ingresso(s) marcado(s) na lista{(() => { const list = tickets.filter(item => receiptCodes.includes(item.code)).flatMap(item => item.number ? [item.number] : []).sort((a, b) => a - b); return list.length ? ` · nº ${list.map(value => String(value).padStart(3, '0')).join(', ')}` : ''; })()}. Quem recebe assina no quadro abaixo.</p>
         <label className="grid gap-1.5 text-sm font-semibold">Nome de quem recebe<input className={inputStyle} value={signer} maxLength={120} onChange={event => setSigner(event.target.value)} /></label>
-        <p className="text-xs text-[var(--muted)]">Declaro que recebi os ingressos acima e me responsabilizo pela venda ou devolução, conforme o termo de compromisso.</p>
+        <p className="text-xs text-[var(--muted)]">{receiptDeclaration}</p>
         <SignaturePad ref={pad} onChange={setDrawn} label="Quadro para a assinatura de recebimento" />
         <div className="flex flex-wrap gap-2"><button type="button" className={primary} disabled={action.busy || !drawn || !receiptCodes.length} onClick={signReceipt}><FontAwesomeIcon icon={faCheck} className="mr-2" aria-hidden="true" />Confirmar recebimento</button><button type="button" className={secondary} onClick={() => pad.current?.clear()}>Limpar quadro</button><button type="button" className={secondary} onClick={() => setReceipt(false)}>Voltar</button></div>
       </div>}
-      {receipts.length > 0 && <details className="rounded-xl border border-[var(--line)] p-3"><summary className="min-h-11 cursor-pointer content-center text-sm font-bold">Recibos assinados ({receipts.length})</summary>
+      {receipts.length > 0 && <details open={section === 'receipt' || undefined} className="rounded-xl border border-[var(--line)] p-3"><summary className="min-h-11 cursor-pointer content-center text-sm font-bold">Recibos assinados ({receipts.length})</summary>
         <ul className="mt-2 grid gap-2">{receipts.map(item => <li key={item.id} className="flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-2 text-sm">
           <img src={item.signature} alt={`Assinatura de ${item.signer}`} className="h-14 max-w-[12rem] rounded bg-white object-contain" />
-          <span className="min-w-0"><b>{item.signer}</b><span className="block text-xs text-[var(--muted)]">{new Date(item.at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })} · {item.codes.length} ingresso(s){item.numbers ? ` · nº ${item.numbers}` : ''}</span></span></li>)}</ul></details>}
+          <span className="min-w-0"><b>{item.signer}</b><span className="block text-xs text-[var(--muted)]">{new Date(item.at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })} · {item.codes.length} ingresso(s){item.numbers ? ` · nº ${item.numbers}` : ''}</span></span>
+          <button type="button" className={`${small} ml-auto`} onClick={() => print(item)}><FontAwesomeIcon icon={faPrint} aria-hidden="true" />Imprimir recibo</button></li>)}</ul>{printError && <p role="alert" className="mt-2 text-sm text-red-800">{printError}</p>}</details>}
       {mode && <div role="group" aria-label="Confirmar" className={`grid gap-3 rounded-xl border p-4 ${mode === 'CANCELADO' ? 'border-red-300/60 bg-red-50' : 'border-amber-300/60 bg-amber-50'}`}>
         <p className="text-sm font-bold text-[var(--ink)]">{mode === 'DEVOLVIDO' ? `Devolver ${selected.length} ingresso(s)?` : `Cancelar ${selected.length} ingresso(s)?`} Eles saem do saldo do aluno e liberam a vaga e o número no baile, que pode ser entregue a outra pessoa.{paidSelected ? ` ${paidSelected} já pago(s): entram como estorno no financeiro.` : ''}</p>
         <label className="grid gap-1.5 text-sm font-semibold">{needsReason ? 'Motivo (obrigatório)' : 'Observação (opcional)'}<input className={inputStyle} value={reason} maxLength={300} onChange={event => setReason(event.target.value)} placeholder={mode === 'CANCELADO' ? 'Ex.: ingresso extraviado' : 'Ex.: aluno devolveu o bloco na aula'} /></label>

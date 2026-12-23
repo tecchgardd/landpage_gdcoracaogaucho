@@ -277,7 +277,9 @@ export type Ticket = {
   // Ingresso recebido por transferência: de qual ingresso (código) e de quem veio o número.
   transfer?: { from: string; fromName: string; at: string; by: string; reason: string };
 };
-export type TicketReceipt = { id: string; at: string; by: Role; signer: string; codes: string[]; numbers?: string; signature: string };
+// Recibo de entrega (separado do termo): quem recebeu, os ingressos entregues e a assinatura. requestId: a tentativa
+// do painel, para que repetir o envio (clique duplo, rede caiu) devolva o mesmo recibo em vez de entregar de novo.
+export type TicketReceipt = { id: string; at: string; by: Role; byName?: string; signer: string; codes: string[]; numbers?: string; signature: string; requestId?: string; lessonId?: string };
 // Reserva/venda da mesa (só pelo painel): a pagar (RESERVADA) ou paga (PAGA, com lançamento de entrada no Financeiro).
 // Reservas antigas não têm status nem preço (contam como reservadas).
 export type TableReservation = {
